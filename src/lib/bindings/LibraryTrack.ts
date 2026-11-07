@@ -11,7 +11,11 @@ title: string, artist: string | null, album: string | null,
 /**
  * Albüm sanatçısı; albümler bununla (yoksa sanatçıyla) gruplanır.
  */
-albumArtist: string | null, trackNumber: number | null, durationSecs: number | null, codec: string, 
+albumArtist: string | null, trackNumber: number | null, 
+/**
+ * Disk numarası (etiket yoksa gönderilmez): çok diskli albümün sırası (akıllı ses yüksekliği).
+ */
+discNumber?: number, durationSecs: number | null, codec: string, 
 /**
  * Tempo (önbellekteki geçerli analizden); analiz edilmediyse ya da ritim yoksa `None`.
  */

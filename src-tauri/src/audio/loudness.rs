@@ -68,7 +68,8 @@ pub fn album_loudness(tracks: &[(f64, Loudness)]) -> Option<Loudness> {
     let mut seconds = 0.0;
     let mut peak = f64::NEG_INFINITY;
     for &(secs, loudness) in tracks {
-        if !(secs > 0.0) || !loudness.integrated_lufs.is_finite() {
+        // Süresi olmayan (0, eksi ya da NaN) ve ölçümü sonlu olmayan şarkı sayılmaz.
+        if secs.is_nan() || secs <= 0.0 || !loudness.integrated_lufs.is_finite() {
             continue;
         }
         energy += secs * 10f64.powf(loudness.integrated_lufs / 10.0);
@@ -761,13 +762,20 @@ mod tests {
         // Tepe şarkıların en yükseği.
         assert_eq!(album.true_peak_dbtp, a.true_peak_dbtp.max(b.true_peak_dbtp));
         // Daha uzun ve daha yüksek şarkı ağırlıklı: albüm ikisinin arasında, yükseğe yakın.
-        assert!(album.integrated_lufs > a.integrated_lufs && album.integrated_lufs < b.integrated_lufs);
-        assert!(b.integrated_lufs - album.integrated_lufs < album.integrated_lufs - a.integrated_lufs);
+        assert!(
+            album.integrated_lufs > a.integrated_lufs && album.integrated_lufs < b.integrated_lufs
+        );
+        assert!(
+            b.integrated_lufs - album.integrated_lufs < album.integrated_lufs - a.integrated_lufs
+        );
     }
 
     #[test]
     fn albumde_suresiz_ve_olculmemis_sarki_sayilmaz() {
-        let l = |lufs: f64, peak: f64| Loudness { integrated_lufs: lufs, true_peak_dbtp: peak };
+        let l = |lufs: f64, peak: f64| Loudness {
+            integrated_lufs: lufs,
+            true_peak_dbtp: peak,
+        };
         assert_eq!(album_loudness(&[]), None);
         assert_eq!(album_loudness(&[(0.0, l(-10.0, -1.0))]), None);
         let one = album_loudness(&[(60.0, l(-12.0, -2.0)), (0.0, l(-3.0, 0.0))]).unwrap();

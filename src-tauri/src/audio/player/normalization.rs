@@ -80,7 +80,11 @@ impl Player {
         }
         asked.insert(PathBuf::from(path), now);
         if let Ok(Some(album)) = cache.album_loudness(path) {
-            session.shared.controls.levels.set_album_loudness(index, album);
+            session
+                .shared
+                .controls
+                .levels
+                .set_album_loudness(index, album);
         }
     }
 

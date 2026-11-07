@@ -221,12 +221,10 @@ impl TrackLevels {
             return None;
         }
         let slot = self.slot(index)?;
-        slot.album_known
-            .load(Ordering::Acquire)
-            .then(|| Loudness {
-                integrated_lufs: f64::from_bits(slot.album_lufs.load(Ordering::Relaxed)),
-                true_peak_dbtp: f64::from_bits(slot.album_peak.load(Ordering::Relaxed)),
-            })
+        slot.album_known.load(Ordering::Acquire).then(|| Loudness {
+            integrated_lufs: f64::from_bits(slot.album_lufs.load(Ordering::Relaxed)),
+            true_peak_dbtp: f64::from_bits(slot.album_peak.load(Ordering::Relaxed)),
+        })
     }
 
     /// `index`. şarkının bas tepeleri biliniyor mu?
@@ -330,9 +328,7 @@ impl TrackLevels {
                 // Albüm modunda albümün kazancı (şarkılar arasındaki fark korunur); boşluk yine
                 // şarkının kendi tepesinden.
                 let gain_db = if normalize {
-                    self.album(index)
-                        .unwrap_or(loudness)
-                        .gain_db(TARGET_LUFS)
+                    self.album(index).unwrap_or(loudness).gain_db(TARGET_LUFS)
                 } else {
                     0.0
                 };
@@ -609,11 +605,17 @@ mod tests {
     fn kapsam_albumu_ne_zaman_acar() {
         let control = LoudnessControl::new(true);
         assert_eq!(control.scope(), LoudnessScope::Smart, "varsayılan akıllı");
-        assert!(!control.album_active(), "akıllı: albüm sırası bildirilmedikçe şarkı");
+        assert!(
+            !control.album_active(),
+            "akıllı: albüm sırası bildirilmedikçe şarkı"
+        );
         control.set_album_in_order(true);
         assert!(control.album_active());
         control.set_scope(LoudnessScope::Track);
-        assert!(!control.album_active(), "şarkı kapsamı albüm sırasında da şarkı");
+        assert!(
+            !control.album_active(),
+            "şarkı kapsamı albüm sırasında da şarkı"
+        );
         control.set_scope(LoudnessScope::Album);
         control.set_album_in_order(false);
         assert!(control.album_active(), "albüm kapsamı karışıkta da albüm");
@@ -639,7 +641,10 @@ mod tests {
         levels.set_album_mode(true);
         let level = levels.level(0, true);
         assert_eq!(level.gain_db, -3.0);
-        assert_eq!(level.headroom_db, 2.0, "tepe 0 − 3 = −3 dBTP; tavana (−1) 2 dB");
+        assert_eq!(
+            level.headroom_db, 2.0,
+            "tepe 0 − 3 = −3 dBTP; tavana (−1) 2 dB"
+        );
         // Eşitleme kapalıyken albüm modu kazanç vermez.
         assert_eq!(levels.level(0, false).gain_db, 0.0);
         // Yuvası yeniden kullanılan yeni şarkı (8 şarkı sonra aynı yuva) eski albüm değerini taşımaz.

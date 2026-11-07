@@ -186,6 +186,7 @@ fn run_bit_perfect(path: &Path) -> Result<(), Outcome> {
         .set_playback_options(PlaybackOptions {
             normalize: false,
             bit_perfect: true,
+            ..Default::default()
         })
         .map_err(|e| Outcome::Failed(e.to_string()))?;
     player
