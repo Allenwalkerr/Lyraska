@@ -53,19 +53,39 @@ input_end_frame`) değişmez, boşluksuz geçiş (albüm sırası) bekletme sür
    (`TailHold::blend_last` → `crossfade::mix_in_place`).
 4. Karışım ve gelenin devamı yine kuyruktan geçer (sonraki geçiş için gelenin sonu da bekletilir).
 
-Maliyet: açılışta ve sarmada ilk ses için N + 0,25 sn çözülmesi gerekir (10 sn'de birkaç on ms). Geçiş
-kapalıyken kuyruk boş kalır, ek iş ve bellek yoktur.
+Maliyet: açılışta ve sarmada ilk ses için N + 0,25 sn çözülmesi gerekir. Süresi **ölçülmedi**; 192 kHz çok kanallı
+şarkıda ya da yavaş diskte ön dolumun 3 sn sınırını (`PREFILL_TIMEOUT`) zorlayabilir (sınır aşılırsa çalma yine
+başlar, ilk anda takılma olabilir). Arayüze çıkmadan önce gerçek bilgisayarda ölçülmeli. Geçiş kapalıyken kuyruk
+boş kalır, ek iş ve bellek yoktur.
 
 **Bellek** (çözme iş parçacığında, gerçek zamanlı yolda değil): kuyruk ve gelen şarkının başı önceden ayrılmaz,
 ihtiyaç oldukça büyür; her biri en çok `crossfade::MAX_HOLD_SAMPLES` = 4 milyon örnek (32 MB, `f64`). 10 sn stereo
 48 kHz ~7,7 MB; 192 kHz stereo ve 48 kHz 7.1'de 10 sn sınırın içinde; 192 kHz 7.1'de (10 sn 123 MB olurdu) geçiş
 sınıra göre ~2,6 sn'ye kısalır. Karışım kuyruğun yerinde yapılır (`TailHold::blend_last`, kopya yok): en çok iki
-tampon (~64 MB). Test: `player::geciste_bekletilen_son_bellek_sinirini_asmaz`.
+tampon (~64 MB). Geçişten sonra dilim tamponu halka tampona yazılınca 512 KB'a küçülür (`decode_thread::recycle`);
+kuyruğun belleği geçiş açıkken tutulur (her şarkının sonu için yine gerekir), geçiş kapatılınca bırakılır
+(`TailHold::trim`). Testler: `player::geciste_bekletilen_son_bellek_sinirini_asmaz`,
+`player::gecisten_sonra_dilim_tamponu_kuculur`, `crossfade::gecis_kapatilinca_kuyrugun_bellegi_birakilir`.
 
 **Kısa gelen şarkı:** gelen şarkı geçişten kısaysa (geçiş için çözülürken bitti) geçiş onun yarısına kısalır
 (`crossfade::overlap_for_incoming`): "çalan şarkı" onun içinde değişir, sonraki şarkıya geçiş de kalanında yapılır.
 Bir geçiş, önceki karışımın sonundan önce başlamaz; üç şarkı üst üste binmez. Test:
 `player::gecisten_kisa_sarki_yarisinda_girer_yarisinda_sonrakine_gecer`.
+
+**Geç bildirilen sıradaki (bağımsız inceleme, 7 Kasım 2026):** arayüz sıradakini ancak önceki sınır duyulunca
+bildirir (`usePlayback`). Kuyruk her şarkının son N sn'sini beklettiği için çözme iş parçacığı dosyanın sonuna
+duyulanın N + 2 sn önünde varır; eskiden o an sıradaki yoksa şarkı biterdi: albüm sırasında N + 2 sn'den, geçişten
+sonra 1,5·N + 2 sn'den kısa şarkı zinciri koparırdı (N = 10'da 12/17 sn; kısa ara parçalar albümü bölerdi). Şimdi
+dosya sonunda sıradaki yoksa ve son bekletiliyorsa şarkı bitirilmez: bekletilen son, halka tamponda 0,5 sn kalacak
+biçimde azar azar çalınır (`TailHold::release`) ve her turda sıradaki yeniden sorulur; gelirse kalan kuyrukla geçiş
+(ya da albüm sırasında boşluksuz geçiş) yapılır, kuyruk biterse şarkı biter. Geçiş kapalıyken kuyruk boştur, akış
+bit bit aynı. Testler: `player::geciste_kisa_sarkidan_sonraki_sinir_duyulunca_…`,
+`player::gecis_acikken_albumun_kisa_sarkisi_sinir_duyulunca_…` (sıradaki yalnızca sınır duyulunca bildirilir).
+
+**Aynı şarkının yeniden bildirilmesi:** çözme sıradakini aldıktan sonra o duyulana kadar (artık N + 2 sn) arayüz aynı
+yolu yeniden bildirirse şarkı ikinci kez sıraya girmez (`SharedState::taken_unheard`; oturumun sıradakisi
+boşaltılır, arayüz o şarkı duyulunca sırayı yeniden bildirir). Duyulduktan sonra aynı yol (tekrar-bir) yine sıraya
+girer. Test: `player::alinmis_ama_henuz_duyulmamis_siradaki_…`, `player::tekrar_birde_sarki_kendisiyle_…`.
 
 ### Yol haritasından sapmalar (bilerek)
 
@@ -115,6 +135,10 @@ Ses iş parçacığı her karede **tek** bir "çalan şarkının" eşitleme kaza
   süresinden başlar. `gapless_count` `M`'de artar; arayüz sırayı orada ilerletir ve sonraki şarkıyı bildirir.
 - Görseller (`visual_bridge`, `playing_at`) aynı `Segment`'lerden okur: ilk yarıda giden şarkının analizi,
   ikinci yarıda gelenin (konumu `L/2`'den). Görsel Yönetmen'in geçişi koreografe etmesi sonraki bölüm.
+- Görsellerin ham dalgası (`waveform`, MilkDrop ve "Kendi resmin" çubukları) halka tampona giden karışımı, eşitleme
+  kazancından **önce** okur: geçişte `M`'den önce gelen şarkı `r` kat, sonra giden `1/r` kat görünür (duyulan doğru).
+  Dalga her zaman eşitlemesiz okunur; geçişte buna oran da eklenir. Görsel Yönetmen geçişi koreografe ederken bunu
+  dikkate almalı.
 - Geçiş, giden şarkının "çalan şarkı" olduğu kareden önce başlamaz (kısa şarkılar, art arda geçişler): sınırlar
   hep artan sırada kalır.
 
@@ -127,8 +151,13 @@ Ses iş parçacığı her karede **tek** bir "çalan şarkının" eşitleme kaza
 - Durdurma çalan şarkının başına, duraklatılmış döner. Karışımın ilk yarısında durdurulursa yarım karışım yeni
   oturuma geçmez (tek şarkı), gelen şarkı sırada kalır, `gaplessCount` artmaz; yeniden çalınca geçiş baştan, tam
   yapılır. İkinci yarıda sarılınca gelen şarkı sıradan düşmüş sayılır (`next_consumed`), sayaç geri gitmez.
+- Aygıt değişimi sarma gibidir (çalan şarkı kaldığı yerden yeni oturumda): ilk yarıda değişirse geçiş yeni aygıtta
+  giden şarkının kalanı kadar yapılır.
+- Geçiş süresi şarkının ortasında değişebilir: kapatılınca bekletilen son sırasıyla akışa geçer, sıradaki boşluksuz
+  gelir.
 - Testler: `geciste_sarinca_gecis_sarilan_yerden_kisalarak_ya_da_hic_olmadan_surer`,
-  `geciste_durdurup_sarinca_siradaki_ve_sayac_tutarli`.
+  `geciste_durdurup_sarinca_siradaki_ve_sayac_tutarli`, `gecisin_ilk_yarisinda_aygit_degisince_…`,
+  `gecis_sarkinin_ortasinda_kapatilinca_kuyruk_bosalir_…`.
 
 ## Testler
 

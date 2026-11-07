@@ -175,8 +175,9 @@ pub struct PlaybackOptions {
     /// 7 Kasım 2026: varsayılan akıllı).
     pub loudness_scope: LoudnessScope,
     /// Geçiş (saniye; 0 = kapalı): şarkı kendiliğinden bitince son saniyeleri sıradakinin ilk
-    /// saniyeleriyle üst üste çalar (eşit güçlü geçiş). Arayüz Kapalı / 2 / 5 / 10 sn sunar; en çok
-    /// 10. Varsayılan kapalı: boşluksuz çalma aynen sürer. Bit-perfect'te ve albüm sırasında
+    /// saniyeleriyle üst üste çalar (eşit güçlü geçiş). Çekirdek 0 / 2 / 5 / 10 sn kabul eder (en
+    /// çok 10); arayüzde henüz yok (düz geçiş kullanıcıya sunulmaz, vuruş/cümle hizalı geçişle
+    /// gelir). Varsayılan kapalı: boşluksuz çalma aynen sürer. Bit-perfect'te ve albüm sırasında
     /// geçiş yapılmaz.
     pub crossfade_secs: u8,
 }
