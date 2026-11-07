@@ -105,13 +105,13 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     boşluk yetiyorsa hiç kısılmaz, yetmezse yalnızca eksik kadar kısılır (hızlı iner, yavaş kalkar).
   - Oturumdaki her şarkının akıştaki başlangıç karesi `TrackLevels`'ta tutulur: boşluksuz geçişte kazanç tam
     şarkı sınırında değişir.
-- **Akıllı geçiş** (Faz 6, 1. bölüm; `audio/crossfade.rs`, `player/decode_thread.rs`): ayar açıksa (2/5/10 sn) şarkı
-  kendiliğinden bitince son N saniyesi sıradakinin ilk N saniyesiyle eşit güçle (cos/sin) üst üste çalar.
+- **Akıllı geçiş** (Faz 6, 1. bölüm; `audio/crossfade.rs`, `player/decode_thread.rs`; arayüzde henüz yok, düz geçiş
+  kullanıcıya sunulmaz): çekirdek ayarı açıksa (2/5/10 sn) şarkı kendiliğinden bitince son N saniyesi sıradakinin ilk N saniyesiyle eşit güçle (cos/sin) üst üste çalar.
   Karıştırma çözme iş parçacığındadır: şarkının son N saniyesi halka tampona yazılmadan bekletilir, gelen şarkı
   kendi dönüştürücüsüyle aygıtın hızına çevrilip karıştırılır; halka tampona karışmış örnekler gider. "Çalan şarkı"
   (konum, durum, görseller, eşitleme kazancı) geçişin ortasında değişir; karışımda kazanç oranı o noktaya göre
   dağıtılır, ses iş parçacığı orada kazancı tam bu oranla çarpar (`TrackLevels::begin_blend`), ses sürekli kalır.
-  Kapalıyken, bit-perfect'te ve aynı albümün sıradaki şarkısında akış boşluksuz çalmayla bit bit aynıdır.
+  Kapalıyken, bit-perfect'te ve albüm sırasında (`crossfade::album_order`) akış boşluksuz çalmayla bit bit aynıdır.
   Tasarım: `docs/arastirma/akilli-gecis/TASARIM.md`.
   - İlk ses, ölçüm (ya da ilk 5 saniyeden erken tahmin) için en fazla 0,15 sn bekler (sessizlik yazılır, şarkı
     yerinde durur); önbellekteki şarkıda ve sarmada beklenmez. Ölçüm yetişmezse tipik bir kayıt (−10 LUFS)
