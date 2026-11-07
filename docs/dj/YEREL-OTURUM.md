@@ -38,6 +38,12 @@ inceleme ve PR işlerini yürütür; bu oturum yalnızca **o bilgisayarda yapıl
 
 ### Y1 — Ritim modeliyle kütüphanenin yeniden ölçümü
 
+**Önce dikkat** (plan taraması, `docs/arastirma/plan-taramasi/donem-31-ekim-5-kasim.md` A2): `examples/koy_isi.rs` bugün
+ritim modelini **yüklemiyor** (model yolu yalnızca programın `lib.rs`'inde kuruluyor; `ritim_olcum.rs`'teki
+`LYRASKA_RITIM_MODELI` koy_isi'nde yok) ve ölçü güveninin tanımı model yolunda değişti. Ölçümden önce koy_isi'ne model
+kipi eklenir (bulut oturumunda küçük bir PR; yoksa burada), çıktıya hangi yolun kullanıldığı yazılır ve iki güven tanımı
+ayrı raporlanır.
+
 1 Kasım "köy işi" ölçümünde 656 şarkının 339'unda ölçü güveni 0,5'in altındaydı; ritim modeli (Beat This) programa
 ondan sonra girdi. Aynı araçla (`src-tauri/examples/koy_isi.rs`, başlatıcı
 `docs/arastirma/koy-isi/betikler/koy-isi.ps1`; ayrıntı `docs/arastirma/koy-isi/README.md`) kütüphane modelle yeniden
