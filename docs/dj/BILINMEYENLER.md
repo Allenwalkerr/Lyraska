@@ -42,3 +42,33 @@ Her sonucu çürütmeye çalıştım; sonuç ve güncel güven aşağıda.
    _Karşı kanıt:_ Raveform EDM ve MixesDB'deki mix'lerden; hip-hop, turntablism ya da Türkiye sahnesi için aynı yoğunlukta
    veri olmayabilir; tracklist'i belli olmayan mix'te hizalama yapılamaz [KAYNAKLI · I-048]. _Sonuç:_ EDM DJ'leri
    için **çürütülemedi**; tür çeşitliliği hedefi için **açık** (B0'da DJ başına sayılmalı).
+
+## 3. Aşama B1: bilmediklerim ve yanılabileceğim yerler
+
+| Konu                       | Neden bilmiyorum / nerede yanılabilirim                                                                   | Etkisi                                              | Nasıl kapanır                           |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | --------------------------------------- |
+| Geçişin kesin başı ve sonu | Hizalama uçları birkaç vuruş belirsiz; ölçü başı payı şansa yakın [ÖLÇÜLDÜ · I-104]                       | Cümle yığılması küçük görünebilir [HİPOTEZ · I-118] | B2'de kazanç eğrisiyle uç kestirimi     |
+| Örtüşmesiz %46             | O ≤ 0 çiftler kesme mi, yoksa hizalamanın geçişte parçayı kaybetmesi mi, ayıramıyorum [ÖLÇÜLDÜ · I-098]   | "Kesme payı" ölçülemedi                             | Sesli inceleme (B2)                     |
+| Zaman damgası doğrulaması  | MixesDB damgasının neyi işaretlediği belirsiz [ÖLÇÜLDÜ · I-107]                                           | Dış doğrulama zayıf                                 | UnmixDB'de bilinen gerçekle sınama (B2) |
+| İmzanın kaynağı            | Kayıt türü, dönem ve tracklist kalitesi karıştırıcı [HİPOTEZ · I-119]                                     | İmza büyüklüğü abartılmış olabilir                  | Karıştırıcılı model                     |
+| DJ adının ayrıştırılması   | Başlıktan; ortak setler dışlandı, adaşlar ayrılmadı                                                       | Küçük etiket hatası                                 | Elle denetim                            |
+| Tür kapsamı                | Raveform EDM ağırlıklı; B0'daki hip-hop, disko ve Türkiye isimleri yok denecek kadar az [ÖLÇÜLDÜ · I-121] | B1 sonuçları EDM'ye özgü                            | B2                                      |
+| Ton, EQ, enerji            | Bu veride yok                                                                                             | Kitabın 3, 4, 5, 8 numaralı ölçümleri yapılmadı     | B2                                      |
+
+## 4. Aşama B1 çürütme turu
+
+1. **"DJ'lerin imzası var."** [ÖLÇÜLDÜ · I-108]
+   _Karşı kanıt:_ imza biçim ve tempo düzeyinden gelebilir. _Sınama:_ yalnız kulüp kayıtlarında imza sürdü
+   [ÖLÇÜLDÜ · I-110]; tempo düzeyi çıkarılınca da şansın 17 katı. Ama bazı DJ'lerde hız sapması ≈ 0, bu stüdyoda kurulmuş
+   kayıt izlenimi veriyor [ÖLÇÜLDÜ · I-113]. _Sonuç:_ **çürütülemedi**; büyüklüğü karıştırıcılar denetlenince
+   küçülebilir.
+2. **"Cümle hizası evrensel, ayırt edici değil."** [ÇIKARIM · I-116]
+   _Karşı kanıt:_ cümle payının ICC'si ≈ 0, ama bu ölçümün kendisi gürültülü olduğu için de olabilir; gürültülü ölçü
+   her DJ'i aynı gösterir [ÖLÇÜLDÜ · I-104]. _Sonuç:_ **kısmen çürütüldü**. "Ayırt edici değil" bu veriyle
+   söylenemez, yalnız "bu çözünürlükte ayrım görünmüyor" denebilir.
+3. **"Örtüşme ortanca ~16 ölçü."** [ÖLÇÜLDÜ · I-098]
+   _Karşı kanıt:_ uçların belirsizliği her iki yöne birkaç vuruş ekler; bu, 66 vuruşta en çok ±%10'luk bir hatadır;
+   örtüşmesiz çiftler dışarıda. _Sonuç:_ **çürütülemedi** (harmanlı geçişler için).
+4. **"%8 kuralı gerçek geçişlerin %94'ünü kapsar."** [ÇIKARIM · I-114]
+   _Karşı kanıt:_ özgün tempo B = BPM_mix / r hesaplandı; r ve BPM_mix'in hatası (V2 ortanca %0,54) farkı birkaç onda
+   bir oynatır, %8 eşiğinde bu küçük [ÖLÇÜLDÜ · I-106]. _Sonuç:_ **çürütülemedi** (EDM için).

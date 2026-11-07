@@ -45,7 +45,8 @@ lisans. Sonuç tablosu `ZANAAT-MODELI.md` §3.
     - H2a. ≤ 10 ms çoğu dinleyiciye yeter. _Orta_ [HİPOTEZ · I-088]
     - H2b. Küçük varispeed duyulmaz. _Düşük_ [HİPOTEZ · I-089]
   - **H3.** Tekrarlanan sabit kalıp tanınır; uyarlanan EQ tanınmaz. _Düşük_ [HİPOTEZ · I-091]
-  - **H4.** DJ'lerin ölçülebilir imzası vardır. _Düşük_ [HİPOTEZ · I-090]
+  - **H4.** DJ'lerin ölçülebilir imzası vardır. _Düşük_ [HİPOTEZ · I-090] → B1'den sonra _orta–yüksek_: imza var,
+    büyüklüğü karıştırıcılara bağlı [ÖLÇÜLDÜ · I-108] [HİPOTEZ · I-119]
 
 ## 3. Sapmalar (olduğu anda yazıldı)
 
@@ -65,6 +66,15 @@ lisans. Sonuç tablosu `ZANAAT-MODELI.md` §3.
   girecek **kod** için CLAUDE.md lisans kuralı geçerli; aynı gün o kural da değişti: AGPL serbest, yalnız ticari
   olmayan lisanslı kod programa girmez.
 - **S6.** Ağır ses işleme (indirme + ölçüm) yapılmadı: başka bir ajan cargo çalıştırıyor; Aşama B başlatılmadı.
+
+- **S7 (19:00 UTC).** MixesDB'yi başka bir tarayıcı kimliğiyle sorgulama denemesi izin sisteminde reddedildi; aşmaya
+  çalışılmadı. Kayıt sayıları normal WebFetch aracıyla kategori sayfalarından okundu.
+- **S8.** B1'de Kim ve ark. 2020'nin cue tanımı Raveform'un mixin/mixout değerlerine uymadı (geçişlerin %31–42'si
+  negatif). Tanıdan sonra ölçü "örtüşme" (iki parçanın birlikte duyulduğu süre) olarak yeniden tanımlandı ve yalnız
+  tracklist'te bitişik çiftler alındı (B1-SONUCLAR.md §1).
+- **S9.** UnmixDB ile doğrulama yapılmadı: hizalamanın sesten yeniden çalıştırılmasını gerektirir (ağır iş, B2).
+  Yerine üç iç doğrulama yapıldı (V1–V3).
+- **S10.** Disk: Raveform zip'i 479 MB indirildi (açılmadan okundu; açık hâli 1,33 GB olurdu); disk boş alanı 21 GB.
 
 ## 4. Öz eleştiri
 
