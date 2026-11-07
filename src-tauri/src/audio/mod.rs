@@ -193,6 +193,8 @@ pub enum LoudnessScope {
     /// Albümün bütün şarkıları albümün kazancıyla: şarkılar arasındaki fark korunur.
     Album,
     /// Albüm sırasıyla çalınırken albüm, karışık çalarken şarkı (arayüz bağlamı bildirir).
+    /// Ayar dosyasındaki bilinmeyen değer de bu sayılır (öteki ses ayarları bozulmasın).
     #[default]
+    #[serde(other)]
     Smart,
 }

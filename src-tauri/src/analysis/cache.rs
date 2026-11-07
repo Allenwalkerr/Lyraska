@@ -244,6 +244,7 @@ impl AnalysisCache {
              JOIN tracks t2 ON t2.album = t1.album
               AND COALESCE(t2.album_artist, t2.artist) IS COALESCE(t1.album_artist, t1.artist)
              LEFT JOIN analyses a ON a.path = t2.path
+              AND a.file_size = t2.file_size AND a.modified = t2.modified
              WHERE t1.path = ?1 AND t1.album IS NOT NULL AND t1.album <> ''",
         )?;
         let rows = stmt.query_map(params![path.to_string_lossy()], |r| {
@@ -1044,6 +1045,12 @@ mod tests {
         // Albüm sanatçısı olan derleme: sanatçıları farklı şarkılar bir albüm; sessiz sayılmaz.
         let compilation = cache.album_loudness(Path::new("c1")).unwrap().unwrap();
         assert!((compilation.integrated_lufs + 10.0).abs() < 1e-9);
+        // Dosyası değişmiş şarkının (boyut ya da zaman tutmuyor) eski ölçümü sayılmaz.
+        cache
+            .lock_for_test()
+            .execute("UPDATE tracks SET modified = 2 WHERE path = 'a2'", [])
+            .unwrap();
+        assert_eq!(cache.album_loudness(Path::new("a1")).unwrap(), None);
         // Albümsüz ya da kütüphanede olmayan şarkı.
         assert_eq!(cache.album_loudness(Path::new("d1")).unwrap(), None);
         assert_eq!(cache.album_loudness(Path::new("yok")).unwrap(), None);

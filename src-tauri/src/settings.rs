@@ -188,6 +188,29 @@ mod tests {
     use crate::audio::test_util::temp_path;
 
     #[test]
+    fn esitlemenin_kapsami_kalici_eski_ve_bilinmeyen_deger_oteki_ayarlari_bozmaz() {
+        use crate::audio::LoudnessScope;
+        let path = temp_path("ayarlar-kapsam").join("settings.json");
+        let read = |text: &str| parse_lenient(text, &path).playback;
+        // Eski dosya (alan yok): akıllı.
+        let old = read(r#"{"playback":{"normalize":false,"bitPerfect":true}}"#);
+        assert_eq!(old.loudness_scope, LoudnessScope::Smart);
+        assert!(!old.normalize && old.bit_perfect);
+        assert_eq!(
+            read(r#"{"playback":{"normalize":true,"loudnessScope":"album"}}"#).loudness_scope,
+            LoudnessScope::Album
+        );
+        // Bilinmeyen değer (ör. daha yeni sürümün): yalnızca kapsam varsayılana döner.
+        let unknown =
+            read(r#"{"playback":{"normalize":false,"bitPerfect":true,"loudnessScope":"x"}}"#);
+        assert_eq!(unknown.loudness_scope, LoudnessScope::Smart);
+        assert!(
+            !unknown.normalize && unknown.bit_perfect,
+            "öteki ses ayarları korunur"
+        );
+    }
+
+    #[test]
     fn ayarlar_kaydedilir_ve_yeniden_okunur() {
         let path = temp_path("ayarlar").join("alt/settings.json");
         let store = SettingsStore::open(&path);

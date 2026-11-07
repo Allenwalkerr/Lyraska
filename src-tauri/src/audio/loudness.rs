@@ -68,13 +68,16 @@ pub fn album_loudness(tracks: &[(f64, Loudness)]) -> Option<Loudness> {
     let mut seconds = 0.0;
     let mut peak = f64::NEG_INFINITY;
     for &(secs, loudness) in tracks {
-        // Süresi olmayan (0, eksi ya da NaN) ve ölçümü sonlu olmayan şarkı sayılmaz.
+        // Tepe her ölçülmüş şarkıdan (süresi bilinmese de): yükseltme sınırı albümün en yüksek tepesi.
+        if loudness.true_peak_dbtp.is_finite() {
+            peak = peak.max(loudness.true_peak_dbtp);
+        }
+        // Süresi olmayan (0, eksi ya da NaN) ve ölçümü sonlu olmayan şarkı ortalamaya girmez.
         if secs.is_nan() || secs <= 0.0 || !loudness.integrated_lufs.is_finite() {
             continue;
         }
         energy += secs * 10f64.powf(loudness.integrated_lufs / 10.0);
         seconds += secs;
-        peak = peak.max(loudness.true_peak_dbtp);
     }
     (seconds > 0.0).then(|| Loudness {
         integrated_lufs: 10.0 * (energy / seconds).log10(),
@@ -780,7 +783,9 @@ mod tests {
         assert_eq!(album_loudness(&[(0.0, l(-10.0, -1.0))]), None);
         let one = album_loudness(&[(60.0, l(-12.0, -2.0)), (0.0, l(-3.0, 0.0))]).unwrap();
         assert!((one.integrated_lufs + 12.0).abs() < 1e-12);
-        assert_eq!(one.true_peak_dbtp, -2.0);
         assert!(album_loudness(&[(60.0, l(f64::NEG_INFINITY, -2.0))]).is_none());
+        // Süresi bilinmeyen şarkı ortalamaya girmez ama tepesi albümün tepesidir (yükseltme sınırı).
+        let peaked = album_loudness(&[(60.0, l(-12.0, -2.0)), (0.0, l(-8.0, 0.5))]).unwrap();
+        assert_eq!(peaked.true_peak_dbtp, 0.5);
     }
 }

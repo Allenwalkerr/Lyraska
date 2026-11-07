@@ -13,7 +13,11 @@
 //! yalnızca bu boşluğun yetmediği kadar düşürülür. Böylece bas +6 dediğinizde bas gerçekten
 //! +6 dB artar, sesin geri kalanı kısılmaz.
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use super::bass::{BassBoost, BassPeaks, PEAK_STEPS_DB};
 use super::limiter::CEILING_DBTP;
@@ -42,6 +46,45 @@ const UPDATE_SECONDS: f64 = 1.5;
 /// Ekolayzerin koruma kısması: taşmayı önlemek için hızlı iner, yavaş kalkar.
 const PROTECT_ATTACK_SECONDS: f64 = 0.01;
 const PROTECT_RELEASE_SECONDS: f64 = 0.5;
+
+/// Albümü henüz bütünüyle ölçülmemiş (ya da albümsüz) şarkının albüm değeri en çok bu sıklıkla
+/// yeniden sorulur (arka plan analizi albümün öteki şarkılarını ölçtükçe).
+pub const ALBUM_RETRY: Duration = Duration::from_secs(30);
+
+/// Şarkıların bulunmuş albüm değerleri (oynatıcı boyunca; ses iş parçacığı kullanmaz). Yeni oturum
+/// (açma, sarma, aygıt değişimi) ilk şarkının albüm değerini buradan, ses başlamadan alır; böylece
+/// albüm kazancı ilk örnekten uygulanır (bağımsız inceleme: oturum her kurulduğunda kayboluyordu).
+#[derive(Debug, Default)]
+pub struct AlbumGains {
+    known: Mutex<HashMap<PathBuf, (Option<Loudness>, Instant)>>,
+}
+
+impl AlbumGains {
+    /// Şarkının bulunmuş albüm değeri.
+    pub fn get(&self, path: &Path) -> Option<Loudness> {
+        self.known
+            .lock()
+            .ok()?
+            .get(path)
+            .and_then(|(album, _)| *album)
+    }
+
+    /// Önbelleğe sorulmalı mı: hiç sorulmadıysa ya da bulunamadıysa ve [`ALBUM_RETRY`] geçtiyse.
+    pub fn due(&self, path: &Path, now: Instant) -> bool {
+        self.known.lock().is_ok_and(|known| match known.get(path) {
+            None => true,
+            Some((Some(_), _)) => false,
+            Some((None, at)) => now.saturating_duration_since(*at) >= ALBUM_RETRY,
+        })
+    }
+
+    /// Sorunun sonucu (`None`: albüm yok ya da henüz bütünüyle ölçülmedi).
+    pub fn put(&self, path: &Path, album: Option<Loudness>, now: Instant) {
+        if let Ok(mut known) = self.known.lock() {
+            known.insert(path.to_path_buf(), (album, now));
+        }
+    }
+}
 
 /// Kullanıcının eşitleme ayarı (arayüzden ses iş parçacığına kilitsiz): açık mı, kapsamı ve
 /// çalma sırasının albüm sırası olup olmadığı (akıllı kapsam için; arayüz bildirir).
@@ -599,6 +642,34 @@ mod tests {
             gain = leveler.next_gain(levels, true);
         }
         gain
+    }
+
+    #[test]
+    fn album_degerleri_bulununca_saklanir_bulunamayinca_arayla_sorulur() {
+        let gains = AlbumGains::default();
+        let path = Path::new("C:/Müzik/a.flac");
+        let t0 = Instant::now();
+        assert!(gains.due(path, t0), "hiç sorulmadı");
+        gains.put(path, None, t0);
+        assert!(
+            !gains.due(path, t0 + ALBUM_RETRY / 2),
+            "yeni sorulanı hemen yinelemez"
+        );
+        assert!(
+            gains.due(path, t0 + ALBUM_RETRY),
+            "bulunamayan arayla yeniden sorulur"
+        );
+        assert_eq!(gains.get(path), None);
+        let album = Loudness {
+            integrated_lufs: -11.0,
+            true_peak_dbtp: -0.5,
+        };
+        gains.put(path, Some(album), t0 + ALBUM_RETRY);
+        assert_eq!(gains.get(path), Some(album));
+        assert!(
+            !gains.due(path, t0 + ALBUM_RETRY * 10),
+            "bulunan bir daha sorulmaz"
+        );
     }
 
     #[test]

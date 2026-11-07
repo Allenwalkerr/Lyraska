@@ -2,15 +2,10 @@
 //! tablosuna yazılır (boşluksuz geçişle eklenenler dahil); çalan şarkının eşitleme kazancı
 //! ve tepesine kalan boşluk ekolayzerin taşma korumasına verilir.
 
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::Player;
 use crate::audio::normalize::TrackLevel;
-
-/// Albümü henüz bütünüyle ölçülmemiş şarkının albüm değeri en çok bu sıklıkla yeniden sorulur
-/// (arka plan analizi albümün öteki şarkılarını ölçtükçe).
-const ALBUM_RETRY: Duration = Duration::from_secs(30);
 
 impl Player {
     /// Analizi biten şarkıların ses yüksekliğini oturumun seviye tablosuna yazar
@@ -22,12 +17,24 @@ impl Player {
         };
         let levels = &session.shared.controls.levels;
         levels.set_album_mode(self.loudness.album_active());
+        // Çalan şarkının sırası bölümler kilitlenmeden önce (`now_playing_index` de aynı kilidi alır).
+        let playing = session.shared.now_playing_index();
         let Ok(segments) = session.shared.segments.lock() else {
             return;
         };
         for (index, segment) in segments.iter().enumerate() {
-            if levels.album_mode() && !levels.has_album_loudness(index) {
-                self.sync_album(index, &segment.info.path);
+            // Albüm değeri çalan ve sıradaki şarkılar için sorulur, ama yalnızca henüz başlamamış
+            // şarkıya yazılır: çalan şarkının kazancı ortasında değişmez (bulunan değer saklanır,
+            // sarınca ya da yeniden açılınca ilk örnekten kullanılır). Pencerenin dışındaki ve henüz
+            // eklenmemiş şarkılar (`is_known` değil) sorulmaz.
+            let current_or_later = playing.is_some_and(|now| index >= now);
+            if levels.album_mode()
+                && current_or_later
+                && levels.is_known(index)
+                && !levels.has_album_loudness(index)
+            {
+                let apply = playing.is_some_and(|now| index > now);
+                self.sync_album(index, &segment.info.path, apply);
             }
             let known = levels.is_final(index);
             let bass_known = levels.has_bass_peaks(index);
@@ -58,28 +65,29 @@ impl Player {
         }
     }
 
-    /// `index`. şarkının albüm değerini önbellekten okuyup yazar (albüm modunda). Albümün öteki
-    /// şarkıları henüz ölçülmediyse [`ALBUM_RETRY`] sonra yeniden sorar; o arada şarkı kendi
-    /// kazancıyla çalar.
-    fn sync_album(&self, index: usize, path: &std::path::Path) {
+    /// `index`. şarkının albüm değerini bulur (`apply`: yazar da): bulunmuşsa depodan, değilse önbelleğe sorarak
+    /// (bulunamayan [`crate::audio::normalize::ALBUM_RETRY`] sonra yeniden sorulur). Bulunan değer
+    /// depoda kalır: sonraki oturumlar (sarma, yeniden açma) onu ilk örnekten kullanır.
+    fn sync_album(&self, index: usize, path: &std::path::Path, apply: bool) {
         let Some(session) = &self.session else {
             return;
         };
-        let Some(cache) = &self.analysis_context.cache else {
-            return;
+        let album = match self.album_gains.get(path) {
+            Some(album) => Some(album),
+            None => {
+                let now = Instant::now();
+                let Some(cache) = &self.analysis_context.cache else {
+                    return;
+                };
+                if !self.album_gains.due(path, now) {
+                    return;
+                }
+                let found = cache.album_loudness(path).ok().flatten();
+                self.album_gains.put(path, found, now);
+                found
+            }
         };
-        let Ok(mut asked) = self.album_asked.lock() else {
-            return;
-        };
-        let now = Instant::now();
-        if asked
-            .get(path)
-            .is_some_and(|at| now.duration_since(*at) < ALBUM_RETRY)
-        {
-            return;
-        }
-        asked.insert(PathBuf::from(path), now);
-        if let Ok(Some(album)) = cache.album_loudness(path) {
+        if let (true, Some(album)) = (apply, album) {
             session
                 .shared
                 .controls

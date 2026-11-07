@@ -250,10 +250,14 @@ export function PlayerScreen() {
   );
   // Akıllı ses yüksekliği: çalma sırası bir albümün sırasıysa çekirdek albüm kazancını uygular
   // (albümdeki sessiz ve gürültülü şarkıların farkı korunur). Yalnızca değişince bildirilir.
-  const albumOrder = useMemo(() => {
-    const byPath = new Map(library.allTracks.map((t) => [t.path, t]));
-    return isAlbumOrder(playback.queue, (path) => byPath.get(path) ?? null);
-  }, [library.allTracks, playback.queue]);
+  const tracksByPath = useMemo(
+    () => new Map(library.allTracks.map((t) => [t.path, t])),
+    [library.allTracks],
+  );
+  const albumOrder = useMemo(
+    () => isAlbumOrder(playback.queue, (path) => tracksByPath.get(path) ?? null),
+    [tracksByPath, playback.queue],
+  );
   useEffect(() => {
     setAlbumOrder(albumOrder).catch((e) => {
       logFrontendError(`Albüm sırası bildirilemedi: ${errorMessage(e)}`).catch(() => {

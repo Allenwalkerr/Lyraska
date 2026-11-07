@@ -11,7 +11,7 @@ use super::bass::BassProcessor;
 use super::crossfeed::{CrossfeedControl, CrossfeedProcessor};
 use super::eq::{EqControl, EqProcessor};
 use super::limiter::Limiter;
-use super::normalize::{Leveler, LoudnessControl, TrackLevels};
+use super::normalize::{AlbumGains, Leveler, LoudnessControl, TrackLevels};
 use super::peq::{PeqControl, PeqProcessor};
 use super::Sample;
 
@@ -28,6 +28,8 @@ pub struct RenderControls {
     pub crossfeed: Arc<CrossfeedControl>,
     pub loudness: Arc<LoudnessControl>,
     pub levels: Arc<TrackLevels>,
+    /// Bulunmuş albüm değerleri: oturum ilk şarkının değerini ses başlamadan yazar.
+    pub album_gains: Arc<AlbumGains>,
     /// Bit-perfect oturum: ses hiç işlenmez (yalnızca duraklatma geçişi ve taşma koruması,
     /// o da tam ölçeğe kadar olan sese dokunmaz).
     pub bit_perfect: bool,
@@ -43,6 +45,7 @@ impl Default for RenderControls {
             crossfeed: Arc::default(),
             loudness: Arc::new(LoudnessControl::new(false)),
             levels: Arc::new(TrackLevels::new()),
+            album_gains: Arc::default(),
             bit_perfect: false,
         }
     }
@@ -490,6 +493,7 @@ mod tests {
             crossfeed: crossfeed.clone(),
             loudness: loudness.clone(),
             levels: levels.clone(),
+            album_gains: Arc::default(),
             bit_perfect: false,
         };
         let mut renderer = Renderer::new(2, rate, controls.clone());
@@ -789,6 +793,7 @@ mod tests {
                 crossfeed: crossfeed.clone(),
                 loudness: Arc::new(LoudnessControl::new(true)),
                 levels,
+                album_gains: Arc::default(),
                 bit_perfect: false,
             },
         );
