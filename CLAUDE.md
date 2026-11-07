@@ -43,7 +43,8 @@ Görselleri şarkıyı **önceden bilen**, tamamen **çevrimdışı** çalışan
 - Nostalji modları (eski araba teybi, VU ibreleri vb.) **özgün tasarımdır**.
   **Pioneer adı, logosu, yazı tipi veya herhangi bir varlığı asla kullanılmaz**; başka markaların da.
 - Program hiçbir zaman internete bağlanmak zorunda değildir. Telemetri yoktur. Tek ağ isteği: kullanıcı Sözler
-  panelinde "Sözü internette ara"ya basınca LRCLIB'e sanatçı ve şarkı adı (proje sahibinin kararı, 7 Kasım 2026).
+  panelinde "Sözü internette ara"ya basınca LRCLIB'e sanatçı ve şarkı adı (etiket yoksa temizlenmiş dosya adı); bağlantının
+  kendisi IP adresini ve sürümlü User-Agent'ı taşır, Windows sertifika iptalini sorabilir (proje sahibinin kararı, 7 Kasım 2026).
 
 Yol haritası ve kalite hedefleri: [docs/ROADMAP.md](docs/ROADMAP.md). Mimari, iş parçacıkları ve hangi kuralı
 neyin denetlediği: [docs/MIMARI.md](docs/MIMARI.md).
@@ -146,7 +147,7 @@ lyraska/
 │   │   │   ├── playlists.rs  #   çalma listeleri: ad, sıra (yolla; aynı şarkı iki kez olabilir), kolaj için albümler
 │   │   │   ├── covers.rs     #   kullanıcının albüme ve çalma listesine seçtiği kapaklar, "Kendi resmin" arka planı (hareketli resim en çok 600 kare / 50 milyon piksel; veri klasöründe `kapaklar/`; müzik dosyalarına dokunulmaz)
 │   │   │   ├── user_lyrics.rs #  kullanıcının yapıştırıp düzenlediği sözler (veri klasöründe `sozler/`; müzik dosyasına dokunulmaz; her zaman önce)
-│   │   │   ├── lyrics_online.rs # sözü internette arama: programın ağa çıkan tek dosyası; yalnızca "Sözü internette ara"yla, yalnızca LRCLIB (sanatçı + ad gider), süre ±5 sn eşleşme, bulunan taslağa (kaydı kullanıcı yapar)
+│   │   │   ├── lyrics_online.rs # sözü internette arama: programın ağa çıkan tek dosyası; yalnızca "Sözü internette ara"yla, yalnızca LRCLIB (sanatçı + ad ya da temiz dosya adı), yönlendirmesiz, yalnızca commands.rs çağırır, süre ±5 sn eşleşme, bulunan taslağa (kaydı kullanıcı yapar)
 │   │   │   ├── service.rs    #   arka plan taraması; komutların kullandığı katman
 │   │   │   └── watch.rs      #   klasör izleme (notify): eklenen/silinen şarkıda yalnızca o alt klasör taranır (2 sn
 │   │   │                     #   sessizlik; yazılan dosya bitene kadar beklenir); kaybolan kök 2 dk'da bir aranır, 30 dk'da bir izleme yenileme + tam tarama

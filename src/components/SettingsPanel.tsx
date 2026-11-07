@@ -116,9 +116,10 @@ export function SettingsPanel({
             </>
           )}
           <p className="settings__hint">
-            Sözler yalnızca sizin dosyalarınızdan okunur: şarkının yanındaki aynı adlı{" "}
-            <code>.lrc</code> dosyası ya da şarkının içine gömülü sözler. Zamanlı sözler kelime
-            kelime akar; Lyraska söz indirmez, saklamaz.
+            Sözler sizin dosyalarınızdan okunur: şarkının yanındaki aynı adlı <code>.lrc</code>{" "}
+            dosyası, şarkının içine gömülü sözler ya da Sözler panelinde kaydettikleriniz. Zamanlı
+            sözler kelime kelime akar. Lyraska kendiliğinden söz indirmez; yalnızca siz Sözler
+            panelinde "Sözü internette ara"ya basınca LRCLIB'de arar.
             {lyrics.lyrics &&
               (lyrics.lyrics.synced
                 ? ` Çalan şarkının sözleri: ${LYRICS_SOURCE_TEXT[lyrics.lyrics.source]}.`

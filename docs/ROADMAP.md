@@ -226,7 +226,8 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
 - [x] Kinetik şarkı sözleri (0.0.56): sözler yalnızca kullanıcının kendi dosyalarından (şarkının yanındaki `.lrc` ya
       da şarkıya gömülü sözler: ID3 USLT, Vorbis `LYRICS`, MP4 `©lyr`); program söz dağıtmaz. ~~Program söz
       indirmez~~: 7 Kasım 2026 kararıyla kullanıcı Sözler panelinde "Sözü internette ara"ya basınca söz LRCLIB'de
-      aranır (yalnızca sanatçı ve ad gider); bulunan taslağa konur, kullanıcı kaydeder (`library/lyrics_online.rs`).
+      aranır (sanatçı ve ad, etiket yoksa temizlenmiş dosya adı; bağlantının IP adresi ve User-Agent'ı; Windows
+      sertifika iptal denetimi); bulunan taslağa konur, kullanıcı kaydeder (`library/lyrics_online.rs`).
       LRC: satır ve kelime zamanları ("enhanced LRC"), `[offset:]`, aynı zamandaki satır çeviri olarak; UTF-8, UTF-16 ve
       Windows-1254 (eski Türkçe `.lrc` dosyaları). Kelime zamanı yoksa hece sayısıyla tahmin. Sahnede söylenen satır
       kelime kelime belirir (parlaklık değişmez, "animasyonları azalt"ta hareket yok), sıradaki satır soluk; ses

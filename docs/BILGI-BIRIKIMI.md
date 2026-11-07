@@ -452,8 +452,11 @@ kısaltılır.
 - **Sözü internette arama: yalnızca LRCLIB, yalnızca düğmeyle** (7 Kasım 2026; 30 Ekim'deki "program söz indirmez,
   programa ağ kodu girmez" kararının yerine; sahibinin sorusu "her şarkıya tek tek mi yazacağım?", ölçüm
   `docs/arastirma/sozler/lrclib/`: 80 şarkının 35'inde doğru söz). Program internete yalnızca kullanıcı Sözler
-  panelinde "Sözü internette ara"ya basınca ve yalnızca lrclib.net'e bağlanır (ücretsiz, hesapsız); giden yalnızca
-  sanatçı ve şarkı adı (süre eşleşmeyi doğrulamak için programda kalır). Geri kalan her şey çevrimdışı; telemetri yok.
+  panelinde "Sözü internette ara"ya basınca ve yalnızca lrclib.net'e bağlanır (ücretsiz, hesapsız). Giden:
+  sanatçı ve şarkı adı (etiket yoksa temizlenmiş dosya adı), her bağlantının taşıdığı IP adresi ve programın sürümünü
+  söyleyen User-Agent; Windows sertifikanın iptal durumunu sertifika yetkilisine sorabilir. Süre gönderilmez
+  (eşleşmeyi doğrulamak için programda kalır); yönlendirme izlenmez. Geri kalan her şey çevrimdışı; telemetri yok.
   Bulunan kendiliğinden kaydedilmez: taslağa konur, kullanıcı Kaydet'e basar. Ağ kodu yalnızca
-  `library/lyrics_online.rs`'te (`check:rules`; `deny.toml`'da `ureq` yalnızca programın kendisine açık); arayüz ve CSP
-  yine ağa çıkmaz. İstemci `ureq` 3 (rustls + ring, sertifikalar işletim sisteminden; webpki-roots ve aws-lc yok).
+  `library/lyrics_online.rs`'te, onu yalnızca `commands.rs` çağırır (`check:rules`, bütün `src-tauri`; `deny.toml`'da
+  `ureq` yalnızca programın kendisine açık); arayüz ve CSP yine ağa çıkmaz. İstemci `ureq` 3 (rustls + ring,
+  sertifikalar işletim sisteminden; webpki-roots ve aws-lc yok).
