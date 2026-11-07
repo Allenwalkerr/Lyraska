@@ -12,7 +12,8 @@ export function onlineLyricsNote(result: OnlineLyrics): string {
     case "found":
       return (
         `LRCLIB'de bulundu: ${result.artist} – ${result.title} ` +
-        `(${formatMinutes(result.durationSecs)}). Doğruysa Kaydet'e basın.`
+        `(${formatMinutes(result.durationSecs)}), ` +
+        `${result.synced ? "zamanlı" : "düz (Lyraska şarkıya oturtacak)"}. Doğruysa Kaydet'e basın.`
       );
     case "instrumental":
       return `Arşivde sözsüz parça olarak geçiyor (${result.artist} – ${result.title}).`;

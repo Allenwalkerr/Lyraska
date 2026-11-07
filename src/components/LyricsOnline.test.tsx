@@ -53,7 +53,7 @@ describe("Sözler paneli: sözü internette ara", () => {
     expect(online.search).toHaveBeenCalledWith("C:/a.flac");
     expect(box().value).toBe(FOUND.text);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "LRCLIB'de bulundu: Gülben Ergen – Şıkır Şıkır (3:40). Doğruysa Kaydet'e basın.",
+      "LRCLIB'de bulundu: Gülben Ergen – Şıkır Şıkır (3:40), zamanlı. Doğruysa Kaydet'e basın.",
     );
     expect(lyrics.saveText).not.toHaveBeenCalled();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Kaydet" })));
@@ -119,6 +119,39 @@ describe("Sözler paneli: sözü internette ara", () => {
     await act(async () => answer(FOUND));
     expect(box().value).toBe("");
     expect(screen.queryByText(/LRCLIB'de bulundu/)).toBeNull();
+  });
+
+  it("şarkının metni yüklenmeden arama düğmesi kapalı (geç gelen yükleme bulunanı ezemez)", async () => {
+    let loaded: (text: LyricsText | null) => void = () => undefined;
+    const lyrics = controls(null);
+    lyrics.loadText.mockImplementation(
+      () =>
+        new Promise<LyricsText | null>((resolve) => {
+          loaded = resolve;
+        }),
+    );
+    render(<LyricsPanel lyrics={lyrics} trackPath="C:/f.flac" trackTitle="F" visible />);
+    await waitFor(() => expect(lyrics.loadText).toHaveBeenCalled());
+    expect(searchButton()).toBeDisabled();
+    await act(async () => loaded({ source: "file", text: "Kendi" }));
+    expect(box().value).toBe("Kendi");
+    expect(searchButton()).toBeEnabled();
+  });
+
+  it("arama sürerken şarkı değişirse yeni şarkının düzenleyicisi kilitli kalmaz", async () => {
+    online.search.mockImplementation(() => new Promise<OnlineLyrics>(() => undefined));
+    const lyrics = controls(null);
+    const { rerender } = render(
+      <LyricsPanel lyrics={lyrics} trackPath="C:/g.flac" trackTitle="G" visible />,
+    );
+    await waitFor(() => expect(searchButton()).toBeEnabled());
+    fireEvent.click(searchButton());
+    await waitFor(() => expect(box()).toBeDisabled());
+    rerender(<LyricsPanel lyrics={lyrics} trackPath="C:/h.flac" trackTitle="H" visible />);
+    await waitFor(() => expect(lyrics.loadText).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(box()).toBeEnabled());
+    expect(searchButton()).toBeEnabled();
+    expect(screen.queryByText(/LRCLIB'de aranıyor/)).toBeNull();
   });
 
   it("şarkı yokken düğme kapalı", () => {

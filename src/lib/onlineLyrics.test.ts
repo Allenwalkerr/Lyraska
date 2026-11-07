@@ -21,7 +21,21 @@ describe("Sözü internette arama notu", () => {
         text: "Şıkır şıkır",
         synced: true,
       }),
-    ).toBe("LRCLIB'de bulundu: Gülben Ergen – Şıkır Şıkır (3:40). Doğruysa Kaydet'e basın.");
+    ).toBe(
+      "LRCLIB'de bulundu: Gülben Ergen – Şıkır Şıkır (3:40), zamanlı. Doğruysa Kaydet'e basın.",
+    );
+    expect(
+      onlineLyricsNote({
+        kind: "found",
+        artist: "A",
+        title: "B",
+        durationSecs: 61,
+        text: "düz söz",
+        synced: false,
+      }),
+    ).toBe(
+      "LRCLIB'de bulundu: A – B (1:01), düz (Lyraska şarkıya oturtacak). Doğruysa Kaydet'e basın.",
+    );
     expect(onlineLyricsNote({ kind: "instrumental", artist: "A", title: "B" })).toBe(
       "Arşivde sözsüz parça olarak geçiyor (A – B).",
     );

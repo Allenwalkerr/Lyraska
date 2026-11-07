@@ -22,6 +22,12 @@ export interface LyricsPanelProps {
 
 type Loaded = { path: string; text: LyricsText | null };
 
+/** "Sözü internette ara"nın ipucu: ne gönderildiği tam olarak. */
+const ONLINE_SEARCH_HINT =
+  "LRCLIB söz arşivinde (lrclib.net) arar. Gönderilen: sanatçı ve şarkı adı (etiket yoksa temizlenmiş " +
+  "dosya adı) ile her bağlantının taşıdığı IP adresi ve program sürümü; Windows sertifikanın iptal " +
+  "edilip edilmediğini sertifika yetkilisine sorabilir. Bulunan söz kaydedilmez, buraya konur.";
+
 /**
  * Şarkı sözlerini yapıştırma ve düzenleme: kullanıcının bulduğu düz metin ya da şarkının kendi sözleri
  * (yan `.lrc`, gömülü) burada düzeltilir. Kaydedilen metin Lyraska'nın klasöründe saklanır, müzik
@@ -38,6 +44,9 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
   const [draft, setDraft] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // İnternette aranan şarkının yolu: yalnızca o şarkının düzenleyicisi kilitlenir; arama sürerken şarkı
+  // değişirse yeni şarkı hemen düzenlenebilir.
+  const [searching, setSearching] = useState<string | null>(null);
   // Söz paketi kurulu mu (panel açılınca okunur; bilinmiyorsa `null`).
   const [packageInstalled, setPackageInstalled] = useState<boolean | null>(null);
   const adding = useRef(false);
@@ -82,6 +91,9 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
   const original = current?.text ?? "";
   const changed = draft !== original;
   const stats = lyricsTextStats(draft);
+  // Çalan şarkının metni okundu mu? Okunmadan arama yapılmaz: geç gelen okuma bulunan sözü ezerdi.
+  const textLoaded = trackPath !== null && loaded?.path === trackPath;
+  const locked = busy || (searching !== null && searching === trackPath);
 
   const run = async (action: () => Promise<void>, done: string, next: LyricsText | null) => {
     setBusy(true);
@@ -119,7 +131,7 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
   };
 
   const searchOnline = async () => {
-    if (!trackPath) return;
+    if (!trackPath || !textLoaded) return;
     if (
       changed &&
       draft.trim() &&
@@ -128,8 +140,8 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
       return;
     }
     const path = trackPath;
-    setBusy(true);
-    setMessage("LRCLIB'de aranıyor… (yalnızca sanatçı ve şarkı adı gönderilir)");
+    setSearching(path);
+    setMessage("LRCLIB'de aranıyor… (sanatçı ve şarkı adı; etiket yoksa dosya adı gönderilir)");
     try {
       const result = await searchTrackLyricsOnline(path);
       if (currentPath.current !== path) return;
@@ -139,7 +151,7 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
     } catch (e) {
       if (currentPath.current === path) setMessage(errorMessage(e));
     } finally {
-      setBusy(false);
+      setSearching((now) => (now === path ? null : now));
     }
   };
 
@@ -192,7 +204,7 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
               <button
                 type="button"
                 className="chip chip--button"
-                disabled={busy}
+                disabled={locked}
                 onClick={() => void addPackage()}
               >
                 Söz paketini ekle…
@@ -209,7 +221,7 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
           className="lyricsedit__text"
           value={draft}
           onChange={(e) => setDraft(e.currentTarget.value)}
-          disabled={!trackPath || busy}
+          disabled={!trackPath || locked}
           spellCheck={false}
           placeholder={"Her satır ayrı satırda:\nGece yolunda yalnız\nIşıklar akıyor"}
           rows={14}
@@ -228,7 +240,7 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
           <button
             type="button"
             className="hw-button hw-button--primary"
-            disabled={!trackPath || busy || !changed}
+            disabled={!trackPath || locked || !changed}
             onClick={() => void save()}
           >
             Kaydet
@@ -236,7 +248,7 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
           <button
             type="button"
             className="chip chip--button"
-            disabled={busy || !changed}
+            disabled={locked || !changed}
             onClick={() => setDraft(original)}
           >
             Vazgeç
@@ -244,8 +256,8 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
           <button
             type="button"
             className="chip chip--button"
-            disabled={!trackPath || busy}
-            title="LRCLIB söz arşivinde arar; yalnızca sanatçı ve şarkı adı gönderilir. Bulunan söz kaydedilmez, buraya konur."
+            disabled={!trackPath || locked || !textLoaded}
+            title={ONLINE_SEARCH_HINT}
             onClick={() => void searchOnline()}
           >
             Sözü internette ara
@@ -254,7 +266,7 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
             <button
               type="button"
               className="chip chip--button"
-              disabled={busy}
+              disabled={locked}
               onClick={() => void revert()}
             >
               Şarkının kendi sözlerine dön

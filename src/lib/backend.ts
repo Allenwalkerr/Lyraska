@@ -159,8 +159,10 @@ export function clearTrackLyrics(path: string): Promise<void> {
 
 /**
  * Şarkının sözünü internette (LRCLIB) arar: programın ağa çıktığı tek yer, yalnızca kullanıcı düğmeye
- * basınca (proje sahibinin kararı, 7 Kasım 2026). Giden yalnızca sanatçı ve şarkı adı; arama çekirdekte
- * yapılır (arayüz ağa çıkmaz). Bulunan kaydedilmez: taslağa konur, kullanıcı doğruysa kaydeder.
+ * basınca (proje sahibinin kararı, 7 Kasım 2026). Giden: sanatçı ve şarkı adı (etiket yoksa temizlenmiş
+ * dosya adı) ve bağlantının kendi bilgileri (IP adresi, program sürümünü söyleyen User-Agent); ayrıntı
+ * `library/lyrics_online.rs`. Arama çekirdekte yapılır (arayüz ağa çıkmaz). Bulunan kaydedilmez: taslağa
+ * konur, kullanıcı doğruysa kaydeder.
  */
 export function searchTrackLyricsOnline(path: string): Promise<OnlineLyrics> {
   return invoke<OnlineLyrics>("track_lyrics_search_online", { path });
