@@ -16,6 +16,8 @@ LT = "src/analysis/lyrics_text.rs"
 GL = "src/audio/gapless.rs"
 SP = "src/analysis/spectrogram.rs"
 NR = "src/analysis/net_rhythm.rs"
+LA = "src/analysis/lyrics_align.rs"
+LAT = "analysis::lyrics_align::tests::"
 
 TARGETS = [
     # biquad
@@ -61,6 +63,65 @@ TARGETS = [
     # ritim paketi (bu oturumun kodu): aksak oranı, ızgara süzgeci
     (SP, ".filter(|a| a.beat_grid().bpm >= NET_AKSAK_MIN_TEMPO_RATIO * grid.bpm)", ".filter(|a| a.beat_grid().bpm >= 0.0 * grid.bpm)", "analysis::spectrogram::tests::model_varken_aksak"),
     (NR, "let bpm = super::evaluate::interval_bpm(&self.beats)?;", "let bpm = (600.0 / median_interval(&self.beats)?).round() / 10.0;", "analysis::net_rhythm::tests::fazladan_sik"),
+    # 3. bölüm: lyrics_align.rs (tam taramanın kaçanları; başlangıç 36, sonuç hedef-bozmalar-2026-11-07-soz.txt)
+    (LA, "skip_ok[2 * i + 1] = true;", "skip_ok[2 * i - 1] = true;", LAT + "ctc_durumlari"),
+    (LA, "let (hi, lo) = if a > b {", "let (hi, lo) = if a == b {", LAT + "log_toplami"),
+    (LA, "SKIP_PER_LABEL * (b - a + 1) as f64", "SKIP_PER_LABEL + (b - a + 1) as f64", LAT + "atlama_yaylari"),
+    (LA, "SKIP_PER_LABEL * (b - a + 1) as f64", "SKIP_PER_LABEL / (b - a + 1) as f64", LAT + "atlama_yaylari"),
+    (LA, "SKIP_PER_LABEL * (b - a + 1) as f64", "SKIP_PER_LABEL * (b - a * 1) as f64", LAT + "atlama_yaylari"),
+    (LA, "[2 * prev_end + 1, 2 * prev_end + 2]", "[2 * prev_end * 1, 2 * prev_end + 2]", LAT + "atlama_yaylari"),
+    (LA, ".entry(2 * a + 1)", ".entry(2 * a - 1)", LAT + "atlama_yaylari"),
+    (LA, ".entry(2 * a + 1)", ".entry(2 * a * 1)", LAT + "atlama_yaylari"),
+    (LA, ".push((source, skipped(j - k, j)));", ".push((source, skipped(j / k, j)));", LAT + "atlama_yaylari"),
+    (LA, "} else if j == k {", "} else if j != k {", LAT + "atlama_yaylari"),
+    (LA, "start_penalty[2 * a + 1] = start_penalty[2 * a + 1].min(p);", "start_penalty[2 / a + 1] = start_penalty[2 * a + 1].min(p);", LAT + "atlama_yaylari"),
+    (LA, "start_penalty[2 * a + 1] = start_penalty[2 * a + 1].min(p);", "start_penalty[2 * a - 1] = start_penalty[2 * a + 1].min(p);", LAT + "atlama_yaylari"),
+    (LA, "start_penalty[2 * a + 1] = start_penalty[2 * a + 1].min(p);", "start_penalty[2 * a * 1] = start_penalty[2 * a + 1].min(p);", LAT + "atlama_yaylari"),
+    (LA, "start_penalty[2 * a + 1] = start_penalty[2 * a + 1].min(p);", "start_penalty[2 * a + 1] = start_penalty[2 + a + 1].min(p);", LAT + "atlama_yaylari"),
+    (LA, "start_penalty[2 * a + 1] = start_penalty[2 * a + 1].min(p);", "start_penalty[2 * a + 1] = start_penalty[2 * a - 1].min(p);", LAT + "atlama_yaylari"),
+    (LA, "start_penalty[2 * a] = start_penalty[2 * a].min(p);", "start_penalty[2 * a] = start_penalty[2 + a].min(p);", LAT + "atlama_yaylari"),
+    (LA, "start_penalty[2 * a] = start_penalty[2 * a].min(p);", "start_penalty[2 * a] = start_penalty[2 / a].min(p);", LAT + "atlama_yaylari"),
+    (LA, "let after = real.len() - 1 - j;", "let after = real.len() + 1 - j;", LAT + "atlama_yaylari"),
+    (LA, "let after = real.len() - 1 - j;", "let after = real.len() / 1 - j;", LAT + "atlama_yaylari"),
+    (LA, "end_penalty[2 * b + 1] = end_penalty[2 * b + 1].min(p);", "end_penalty[2 + b + 1] = end_penalty[2 * b + 1].min(p);", LAT + "atlama_yaylari"),
+    (LA, "end_penalty[2 * b + 1] = end_penalty[2 * b + 1].min(p);", "end_penalty[2 * b * 1] = end_penalty[2 * b + 1].min(p);", LAT + "atlama_yaylari"),
+    (LA, "end_penalty[2 * b + 1] = end_penalty[2 * b + 1].min(p);", "end_penalty[2 * b + 1] = end_penalty[2 + b + 1].min(p);", LAT + "atlama_yaylari"),
+    (LA, "end_penalty[2 * b + 2] = end_penalty[2 * b + 2].min(p);", "end_penalty[2 * b + 2] = end_penalty[2 + b + 2].min(p);", LAT + "atlama_yaylari"),
+    (LA, "em.at(0, st.emit[s]) - arcs.start_penalty[s]", "em.at(0, st.emit[s]) + arcs.start_penalty[s]", LAT + "sesin_karsi"),
+    (LA, ".map(|s| (s, d[s] - arcs.end_penalty[s]))", ".map(|s| (s, d[s] + arcs.end_penalty[s]))", LAT + "sesin_karsi"),
+    (LA, "arcs.incoming[&s][usize::from(code - 3)]", "arcs.incoming[&s][usize::from(code / 3)]", LAT + "iki_satir_birden"),
+    (LA, "    if s_count > 1 {\n        alpha[1]", "    if s_count == 1 {\n        alpha[1]", LAT + "kenar_karelerde"),
+    (LA, "    if s_count > 1 {\n        alpha[1]", "    if s_count < 1 {\n        alpha[1]", LAT + "kenar_karelerde"),
+    (LA, "let z = log_add(alpha[s_count - 1], alpha[s_count - 2]);", "let z = log_add(alpha[s_count - 1], alpha[s_count / 2]);", LAT + "kenar_karelerde"),
+    (LA, "    beta[s_count - 2] = 0.0;", "    beta[s_count / 2] = 0.0;", LAT + "kenar_karelerde"),
+    (LA, "let mut v = prev[s - 1];\n            if s >= 2 && st.skip_ok[s] {", "let mut v = prev[s - 1];\n            if s >= 2 || st.skip_ok[s] {", LAT + "kenar_karelerde"),
+    (LA, "if lo == 0 && hi > 0 {", "if lo != 0 && hi > 0 {", LAT + "kenar_karelerde"),
+    (LA, "if lo == 0 && hi > 0 {", "if lo == 0 || hi > 0 {", LAT + "kenar_karelerde"),
+    (LA, "if lo == 0 && hi > 0 {", "if lo == 0 && hi == 0 {", LAT + "kenar_karelerde"),
+    (LA, "if lo == 0 && hi > 0 {", "if lo == 0 && hi < 0 {", LAT + "kenar_karelerde"),
+    (LA, "if lo == 0 && hi > 0 {", "if lo == 0 && hi >= 0 {", LAT + "kenar_karelerde"),
+    (LA, "let p = checkpoints[0][1] + beta[1] - z;", "let p = checkpoints[0][1] - beta[1] - z;", LAT + "kenar_karelerde"),
+    (LA, "let p = checkpoints[0][1] + beta[1] - z;", "let p = checkpoints[0][1] * beta[1] - z;", LAT + "kenar_karelerde"),
+    (LA, "let p = checkpoints[0][1] + beta[1] - z;", "let p = checkpoints[0][1] + beta[1] + z;", LAT + "kenar_karelerde"),
+    (LA, "let p = checkpoints[0][1] + beta[1] - z;", "let p = checkpoints[0][1] + beta[1] / z;", LAT + "kenar_karelerde"),
+    (LA, "if p > -700.0 {\n            mass[0]", "if p == -700.0 {\n            mass[0]", LAT + "kenar_karelerde"),
+    (LA, "if p > -700.0 {\n            mass[0]", "if p < -700.0 {\n            mass[0]", LAT + "kenar_karelerde"),
+    (LA, "if p > -700.0 {\n            mass[0]", "if p > 700.0 {\n            mass[0]", LAT + "kenar_karelerde"),
+    (LA, "mass[0] += p.exp();", "mass[0] *= p.exp();", LAT + "kenar_karelerde"),
+    (LA, "(values[n / 2 - 1] + values[n / 2]) / 2.0", "(values[n / 2 / 1] + values[n / 2]) / 2.0", LAT + "ortanca"),
+    (LA, "(values[n / 2 - 1] + values[n / 2]) / 2.0", "(values[n / 2 - 1] + values[n / 2]) % 2.0", LAT + "ortanca"),
+    (LA, "        || em.frame_secs <= 0.0", "        && em.frame_secs <= 0.0", LAT + "hatali_kare_suresi"),
+    (LA, "        || vocab.blank >= em.columns", "        && vocab.blank >= em.columns", LAT + "hatali_kare_suresi"),
+    (LA, "        || vocab.space.is_some_and", "        && vocab.space.is_some_and", LAT + "hatali_kare_suresi"),
+    (LA, ".filter(|w| w[0] == w[1]).count();", ".filter(|w| w[0] != w[1]).count();", LAT + "en_kisa_ses"),
+    (LA, "if em.frames < labels.columns.len() + repeats {", "if em.frames == labels.columns.len() + repeats {", LAT + "en_kisa_ses"),
+    (LA, "if em.frames < labels.columns.len() + repeats {", "if em.frames <= labels.columns.len() + repeats {", LAT + "en_kisa_ses"),
+    (LA, "if em.frames < labels.columns.len() + repeats {", "if em.frames < labels.columns.len() - repeats {", LAT + "en_kisa_ses"),
+    (LA, "let state_count = 2 * labels.columns.len() + 1;", "let state_count = 2 + labels.columns.len() + 1;", LAT + "bellek_butcesi"),
+    (LA, "let state_count = 2 * labels.columns.len() + 1;", "let state_count = 2 * labels.columns.len() - 1;", LAT + "bellek_butcesi"),
+    (LA, "let state_count = 2 * labels.columns.len() + 1;", "let state_count = 2 * labels.columns.len() * 1;", LAT + "bellek_butcesi"),
+    (LA, "end: secs(last[wb] + 1).max(secs(first[wa])),", "end: secs(last[wb] * 1).max(secs(first[wa])),", LAT + "kelimenin_ve_satirin"),
+    (LA, "let verdict = if doubtful as f64 / n > 0.5 {", "let verdict = if doubtful as f64 / n >= 0.5 {", LAT + "satirlarin_tam_yarisi"),
 ]
 
 current = None
@@ -86,4 +147,7 @@ for path, old, new, filt in TARGETS[start:]:
     r = subprocess.run(["cargo", "test", "-q", "--lib", filt], capture_output=True, text=True)
     p.write_text(text, encoding="utf-8")
     current = None
-    print(f"{'yakalandı' if r.returncode != 0 else 'KAÇTI'}\t{path}\t{filt}\t{old.strip()[:50]!r}", flush=True)
+    # Derlenmeyen bozma da "yakalandı" sayılır ama ayrıca işaretlenir: testin değil derleyicinin yakaladığı.
+    built = "test result:" in r.stdout
+    verdict = "KAÇTI" if r.returncode == 0 else ("yakalandı" if built else "yakalandı (derlenmedi)")
+    print(f"{verdict}\t{path}\t{filt}\t{old.strip()[:50]!r}\t→ {new.strip()[:50]!r}", flush=True)
