@@ -48,6 +48,10 @@ pub struct TrackRow {
     /// Albüm sanatçısı; albümler bununla (yoksa sanatçıyla) gruplanır.
     pub album_artist: Option<String>,
     pub track_number: Option<u32>,
+    /// Disk numarası (etiket yoksa gönderilmez): çok diskli albümün sırası (akıllı ses yüksekliği).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub disc_number: Option<u32>,
     pub duration_secs: Option<f64>,
     pub codec: String,
     /// Tempo (önbellekteki geçerli analizden); analiz edilmediyse ya da ritim yoksa `None`.
@@ -435,7 +439,7 @@ impl Library {
                     "SELECT t.id, t.path, COALESCE(t.title, t.file_name), t.artist, t.album,
                             t.album_artist, t.track_number, t.duration_secs, t.codec, a.bpm,
                             a.path IS NOT NULL AND {FULLY_CURRENT},
-                            CASE WHEN a.key_version = ?5 THEN a.camelot END
+                            CASE WHEN a.key_version = ?5 THEN a.camelot END, t.disc_number
                      FROM tracks t LEFT {VALID_ANALYSIS_JOIN}"
                 ),
                 analysis_versions().into_iter().map(Into::into).collect(),
@@ -443,7 +447,8 @@ impl Library {
         } else {
             (
                 "SELECT t.id, t.path, COALESCE(t.title, t.file_name), t.artist, t.album,
-                        t.album_artist, t.track_number, t.duration_secs, t.codec, NULL, 0, NULL
+                        t.album_artist, t.track_number, t.duration_secs, t.codec, NULL, 0, NULL,
+                        t.disc_number
                  FROM tracks t"
                     .to_owned(),
                 Vec::new(),
@@ -470,6 +475,7 @@ impl Library {
                 album: r.get(4)?,
                 album_artist: r.get(5)?,
                 track_number: r.get(6)?,
+                disc_number: r.get(12)?,
                 duration_secs: r.get(7)?,
                 codec: r.get(8)?,
                 bpm: r.get(9)?,

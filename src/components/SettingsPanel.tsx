@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { errorMessage, openLog, type AppInfo, type PlaybackStatus } from "../lib/backend";
+import {
+  errorMessage,
+  openLog,
+  type AppInfo,
+  type LoudnessScope,
+  type PlaybackStatus,
+} from "../lib/backend";
 import { signalPathText } from "../lib/format";
 import {
   LYRICS_SOURCE_TEXT,
@@ -37,6 +43,23 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl + O", "Dosya aç"],
   ["Esc", "Paneli kapat"],
 ];
+
+/** Eşitlemenin kapsamı (proje sahibinin seçimi, 7 Kasım 2026: varsayılan akıllı). */
+const LOUDNESS_SCOPES: readonly { id: LoudnessScope; name: string }[] = [
+  { id: "smart", name: "Akıllı" },
+  { id: "album", name: "Albüm" },
+  { id: "track", name: "Parça" },
+];
+
+const LOUDNESS_SCOPE_HINT: Record<LoudnessScope, string> = {
+  smart:
+    "Bir albümü sırasıyla çalarken albümün sesi tek kazançla ayarlanır (sessiz ve gürültülü " +
+    "şarkılar arasındaki fark korunur); karışık çalarken ya da listeden her şarkı ayrı ayarlanır.",
+  album:
+    "Albümün bütün şarkıları albümün kazancıyla çalar, karışık çalarken de. Albümü olmayan ya da " +
+    "albümünün bütün şarkıları henüz ölçülmemiş şarkı kendi kazancıyla çalar.",
+  track: "Her şarkı ayrı ayarlanır: hepsi aynı yükseklikte çalar.",
+};
 
 /** Ayarlar: gece göğünün görünümü, görsel güvenlik, ses, sesin yolu, kısayollar, program bilgisi, hata günlüğü, lisanslar. */
 export function SettingsPanel({
@@ -206,6 +229,24 @@ export function SettingsPanel({
           yükseltebilir: bas dediğinizde bas gerçekten artar. Diğer programlardan biraz kısık
           gelirse Windows sesini açın.
         </p>
+        {playback.options.normalize && (
+          <>
+            <div className="settings__looks" role="group" aria-label="Eşitlemenin kapsamı">
+              {LOUDNESS_SCOPES.map(({ id, name }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`settings__look${playback.options.loudnessScope === id ? " is-on" : ""}`}
+                  aria-pressed={playback.options.loudnessScope === id}
+                  onClick={() => void playback.setLoudnessScope(id)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <p className="settings__hint">{LOUDNESS_SCOPE_HINT[playback.options.loudnessScope]}</p>
+          </>
+        )}
         <button
           type="button"
           className={`settings__toggle${playback.options.bitPerfect ? " is-on" : ""}`}

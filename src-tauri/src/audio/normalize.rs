@@ -13,12 +13,24 @@
 //! yalnızca bu boşluğun yetmediği kadar düşürülür. Böylece bas +6 dediğinizde bas gerçekten
 //! +6 dB artar, sesin geri kalanı kısılmaz.
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use super::bass::{BassBoost, BassPeaks, PEAK_STEPS_DB};
 use super::limiter::CEILING_DBTP;
 use super::loudness::{Loudness, TARGET_LUFS};
-use super::Sample;
+use super::{LoudnessScope, Sample};
+
+fn scope_code(scope: LoudnessScope) -> u8 {
+    match scope {
+        LoudnessScope::Track => 0,
+        LoudnessScope::Album => 1,
+        LoudnessScope::Smart => 2,
+    }
+}
 
 /// Ölçüm gelmeden önce varsayılan şarkı yüksekliği (LUFS): günümüz kayıtlarının tipik
 /// düzeyi. Ölçüm genellikle şarkı başlamadan biter; bitmezse kazanç ondan sonra yumuşakça
@@ -35,10 +47,52 @@ const UPDATE_SECONDS: f64 = 1.5;
 const PROTECT_ATTACK_SECONDS: f64 = 0.01;
 const PROTECT_RELEASE_SECONDS: f64 = 0.5;
 
-/// Kullanıcının eşitleme ayarı (arayüzden ses iş parçacığına kilitsiz).
+/// Albümü henüz bütünüyle ölçülmemiş (ya da albümsüz) şarkının albüm değeri en çok bu sıklıkla
+/// yeniden sorulur (arka plan analizi albümün öteki şarkılarını ölçtükçe).
+pub const ALBUM_RETRY: Duration = Duration::from_secs(30);
+
+/// Şarkıların bulunmuş albüm değerleri (oynatıcı boyunca; ses iş parçacığı kullanmaz). Yeni oturum
+/// (açma, sarma, aygıt değişimi) ilk şarkının albüm değerini buradan, ses başlamadan alır; böylece
+/// albüm kazancı ilk örnekten uygulanır (bağımsız inceleme: oturum her kurulduğunda kayboluyordu).
+#[derive(Debug, Default)]
+pub struct AlbumGains {
+    known: Mutex<HashMap<PathBuf, (Option<Loudness>, Instant)>>,
+}
+
+impl AlbumGains {
+    /// Şarkının bulunmuş albüm değeri.
+    pub fn get(&self, path: &Path) -> Option<Loudness> {
+        self.known
+            .lock()
+            .ok()?
+            .get(path)
+            .and_then(|(album, _)| *album)
+    }
+
+    /// Önbelleğe sorulmalı mı: hiç sorulmadıysa ya da bulunamadıysa ve [`ALBUM_RETRY`] geçtiyse.
+    pub fn due(&self, path: &Path, now: Instant) -> bool {
+        self.known.lock().is_ok_and(|known| match known.get(path) {
+            None => true,
+            Some((Some(_), _)) => false,
+            Some((None, at)) => now.saturating_duration_since(*at) >= ALBUM_RETRY,
+        })
+    }
+
+    /// Sorunun sonucu (`None`: albüm yok ya da henüz bütünüyle ölçülmedi).
+    pub fn put(&self, path: &Path, album: Option<Loudness>, now: Instant) {
+        if let Ok(mut known) = self.known.lock() {
+            known.insert(path.to_path_buf(), (album, now));
+        }
+    }
+}
+
+/// Kullanıcının eşitleme ayarı (arayüzden ses iş parçacığına kilitsiz): açık mı, kapsamı ve
+/// çalma sırasının albüm sırası olup olmadığı (akıllı kapsam için; arayüz bildirir).
 #[derive(Debug)]
 pub struct LoudnessControl {
     enabled: AtomicBool,
+    scope: AtomicU8,
+    album_in_order: AtomicBool,
 }
 
 impl Default for LoudnessControl {
@@ -51,6 +105,35 @@ impl LoudnessControl {
     pub fn new(enabled: bool) -> Self {
         Self {
             enabled: AtomicBool::new(enabled),
+            scope: AtomicU8::new(scope_code(LoudnessScope::default())),
+            album_in_order: AtomicBool::new(false),
+        }
+    }
+
+    pub fn set_scope(&self, scope: LoudnessScope) {
+        self.scope.store(scope_code(scope), Ordering::Relaxed);
+    }
+
+    pub fn scope(&self) -> LoudnessScope {
+        match self.scope.load(Ordering::Relaxed) {
+            0 => LoudnessScope::Track,
+            1 => LoudnessScope::Album,
+            _ => LoudnessScope::Smart,
+        }
+    }
+
+    /// Çalma sırası bir albümün sırası mı (karışık değil, hepsi aynı albümden, albüm sırasıyla)?
+    pub fn set_album_in_order(&self, on: bool) {
+        self.album_in_order.store(on, Ordering::Relaxed);
+    }
+
+    /// Şu an albüm kazancı mı uygulanmalı: albüm kapsamında her zaman, akıllıda albüm sırasıyla
+    /// çalınırken, şarkı kapsamında hiç.
+    pub fn album_active(&self) -> bool {
+        match self.scope() {
+            LoudnessScope::Track => false,
+            LoudnessScope::Album => true,
+            LoudnessScope::Smart => self.album_in_order.load(Ordering::Relaxed),
         }
     }
 
@@ -83,6 +166,11 @@ struct Slot {
     /// Bas tepeleri ölçüldü mü (tam analizden; ses yüksekliğinden sonra gelebilir).
     bass_known: AtomicBool,
     bass: [AtomicU64; BASS_VALUES],
+    /// Şarkının albümünün ses yüksekliği ve tepesi (albüm modu; albümün bütün şarkıları
+    /// ölçülmüşse).
+    album_known: AtomicBool,
+    album_lufs: AtomicU64,
+    album_peak: AtomicU64,
 }
 
 impl Default for Slot {
@@ -94,6 +182,9 @@ impl Default for Slot {
             peak: AtomicU64::new(0),
             bass_known: AtomicBool::new(false),
             bass: std::array::from_fn(|_| AtomicU64::new(0)),
+            album_known: AtomicBool::new(false),
+            album_lufs: AtomicU64::new(0),
+            album_peak: AtomicU64::new(0),
         }
     }
 }
@@ -104,6 +195,8 @@ pub struct TrackLevels {
     slots: [Slot; SLOTS],
     /// Oturum başından beri eklenen şarkı sayısı.
     count: AtomicUsize,
+    /// Albüm modu: albümü bilinen şarkılar albümün kazancıyla çalar (oynatıcı yazar).
+    album_mode: AtomicBool,
 }
 
 /// Bir şarkının ses iş parçacığının kullandığı seviyesi.
@@ -133,7 +226,48 @@ impl TrackLevels {
         slot.first_frame.store(first_frame, Ordering::Relaxed);
         slot.state.store(UNKNOWN, Ordering::Relaxed);
         slot.bass_known.store(false, Ordering::Relaxed);
+        slot.album_known.store(false, Ordering::Relaxed);
         self.count.store(index + 1, Ordering::Release);
+    }
+
+    /// Albüm modu açık mı (ses yüksekliğinin kapsamı ve albüm bağlamı; oynatıcı yazar). Değişince
+    /// kazanç yumuşakça yeni hedefe gider.
+    pub fn set_album_mode(&self, on: bool) {
+        self.album_mode.store(on, Ordering::Relaxed);
+    }
+
+    pub fn album_mode(&self) -> bool {
+        self.album_mode.load(Ordering::Relaxed)
+    }
+
+    /// `index`. şarkının albümünün ölçümü ([`super::loudness::album_loudness`]).
+    pub fn set_album_loudness(&self, index: usize, album: Loudness) {
+        let Some(slot) = self.slot(index) else {
+            return;
+        };
+        slot.album_lufs
+            .store(album.integrated_lufs.to_bits(), Ordering::Relaxed);
+        slot.album_peak
+            .store(album.true_peak_dbtp.to_bits(), Ordering::Relaxed);
+        slot.album_known.store(true, Ordering::Release);
+    }
+
+    /// `index`. şarkının albüm ölçümü yazıldı mı?
+    pub fn has_album_loudness(&self, index: usize) -> bool {
+        self.slot(index)
+            .is_some_and(|s| s.album_known.load(Ordering::Acquire))
+    }
+
+    /// Albüm modundaysa ve albüm biliniyorsa albümün ölçümü.
+    fn album(&self, index: usize) -> Option<Loudness> {
+        if !self.album_mode() {
+            return None;
+        }
+        let slot = self.slot(index)?;
+        slot.album_known.load(Ordering::Acquire).then(|| Loudness {
+            integrated_lufs: f64::from_bits(slot.album_lufs.load(Ordering::Relaxed)),
+            true_peak_dbtp: f64::from_bits(slot.album_peak.load(Ordering::Relaxed)),
+        })
     }
 
     /// `index`. şarkının bas tepeleri biliniyor mu?
@@ -234,8 +368,10 @@ impl TrackLevels {
         let bass_peaks = self.bass_peaks(index);
         match measured {
             Some(Some(loudness)) => {
+                // Albüm modunda albümün kazancı (şarkılar arasındaki fark korunur); boşluk yine
+                // şarkının kendi tepesinden.
                 let gain_db = if normalize {
-                    loudness.gain_db(TARGET_LUFS)
+                    self.album(index).unwrap_or(loudness).gain_db(TARGET_LUFS)
                 } else {
                     0.0
                 };
@@ -506,6 +642,90 @@ mod tests {
             gain = leveler.next_gain(levels, true);
         }
         gain
+    }
+
+    #[test]
+    fn album_degerleri_bulununca_saklanir_bulunamayinca_arayla_sorulur() {
+        let gains = AlbumGains::default();
+        let path = Path::new("C:/Müzik/a.flac");
+        let t0 = Instant::now();
+        assert!(gains.due(path, t0), "hiç sorulmadı");
+        gains.put(path, None, t0);
+        assert!(
+            !gains.due(path, t0 + ALBUM_RETRY / 2),
+            "yeni sorulanı hemen yinelemez"
+        );
+        assert!(
+            gains.due(path, t0 + ALBUM_RETRY),
+            "bulunamayan arayla yeniden sorulur"
+        );
+        assert_eq!(gains.get(path), None);
+        let album = Loudness {
+            integrated_lufs: -11.0,
+            true_peak_dbtp: -0.5,
+        };
+        gains.put(path, Some(album), t0 + ALBUM_RETRY);
+        assert_eq!(gains.get(path), Some(album));
+        assert!(
+            !gains.due(path, t0 + ALBUM_RETRY * 10),
+            "bulunan bir daha sorulmaz"
+        );
+    }
+
+    #[test]
+    fn kapsam_albumu_ne_zaman_acar() {
+        let control = LoudnessControl::new(true);
+        assert_eq!(control.scope(), LoudnessScope::Smart, "varsayılan akıllı");
+        assert!(
+            !control.album_active(),
+            "akıllı: albüm sırası bildirilmedikçe şarkı"
+        );
+        control.set_album_in_order(true);
+        assert!(control.album_active());
+        control.set_scope(LoudnessScope::Track);
+        assert!(
+            !control.album_active(),
+            "şarkı kapsamı albüm sırasında da şarkı"
+        );
+        control.set_scope(LoudnessScope::Album);
+        control.set_album_in_order(false);
+        assert!(control.album_active(), "albüm kapsamı karışıkta da albüm");
+        assert_eq!(control.scope(), LoudnessScope::Album);
+    }
+
+    #[test]
+    fn album_modunda_albumun_kazanci_sarkinin_tepesiyle() {
+        // Şarkı −8 LUFS (tepe −0 dBTP); albüm −11 LUFS (albüm tepesi −0 dBTP).
+        let levels = TrackLevels::new();
+        levels.set_loudness(0, Some(loud()));
+        let album = Loudness {
+            integrated_lufs: -11.0,
+            true_peak_dbtp: 0.0,
+        };
+        // Albüm değeri gelmeden ya da albüm modu kapalıyken şarkının kendi kazancı.
+        levels.set_album_mode(true);
+        assert_eq!(levels.level(0, true).gain_db, -6.0);
+        levels.set_album_loudness(0, album);
+        levels.set_album_mode(false);
+        assert_eq!(levels.level(0, true).gain_db, -6.0);
+        // Albüm modunda albümün kazancı: −14 − (−11) = −3 dB; boşluk şarkının kendi tepesinden.
+        levels.set_album_mode(true);
+        let level = levels.level(0, true);
+        assert_eq!(level.gain_db, -3.0);
+        assert_eq!(
+            level.headroom_db, 2.0,
+            "tepe 0 − 3 = −3 dBTP; tavana (−1) 2 dB"
+        );
+        // Eşitleme kapalıyken albüm modu kazanç vermez.
+        assert_eq!(levels.level(0, false).gain_db, 0.0);
+        // Yuvası yeniden kullanılan yeni şarkı (8 şarkı sonra aynı yuva) eski albüm değerini taşımaz.
+        for _ in 0..SLOTS {
+            levels.begin_track(0);
+        }
+        let newest = levels.count() - 1;
+        assert_eq!(newest % SLOTS, 0, "ilk şarkının yuvası");
+        levels.set_loudness(newest, Some(loud()));
+        assert_eq!(levels.level(newest, true).gain_db, -6.0);
     }
 
     #[test]

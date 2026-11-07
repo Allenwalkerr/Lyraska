@@ -3,6 +3,7 @@ import {
   errorMessage,
   getPlaybackOptions,
   setPlaybackOptions,
+  type LoudnessScope,
   type PlaybackOptions,
 } from "../lib/backend";
 
@@ -11,6 +12,7 @@ export interface PlaybackOptionsControls {
   error: string | null;
   setNormalize: (on: boolean) => Promise<void>;
   setBitPerfect: (on: boolean) => Promise<void>;
+  setLoudnessScope: (scope: LoudnessScope) => Promise<void>;
 }
 
 /**
@@ -20,7 +22,11 @@ export interface PlaybackOptionsControls {
  * - Bit-perfect: ses aygıta hiç değişmeden gider (özel mod); çalan şarkı kaldığı yerden sürer.
  */
 export function usePlaybackOptions(): PlaybackOptionsControls {
-  const [options, setOptions] = useState<PlaybackOptions>({ normalize: true, bitPerfect: false });
+  const [options, setOptions] = useState<PlaybackOptions>({
+    normalize: true,
+    bitPerfect: false,
+    loudnessScope: "smart",
+  });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,6 +57,10 @@ export function usePlaybackOptions(): PlaybackOptionsControls {
 
   const setNormalize = useCallback((normalize: boolean) => update({ normalize }), [update]);
   const setBitPerfect = useCallback((bitPerfect: boolean) => update({ bitPerfect }), [update]);
+  const setLoudnessScope = useCallback(
+    (loudnessScope: LoudnessScope) => update({ loudnessScope }),
+    [update],
+  );
 
-  return { options, error, setNormalize, setBitPerfect };
+  return { options, error, setNormalize, setBitPerfect, setLoudnessScope };
 }

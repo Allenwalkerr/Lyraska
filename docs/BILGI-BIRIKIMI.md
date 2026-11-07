@@ -418,6 +418,10 @@ kısaltılır.
   düzeltilir); Işık Ustası'nda Normal'de drop flaşı yumuşar (tam flaş Çılgın'da), söz işlerinden hemen sonra bağımsız
   inceleme + PR; drop v2 için **B** (ikisi programda, varsayılan eski, İşaretle'de yan yana; karar sahibinin 5–10
   şarkılık işaretiyle), uygulaması sırada yine en sonda. Sahibinin kendi denemeleri (A16, #25, #27) ona kalır.
+- **Ses yüksekliği eşitlemesinin kapsamı (7 Kasım 2026, sahibinin seçimi "A"):** Ayarlar'da Parça / Albüm / Akıllı,
+  varsayılan Akıllı: albüm sırasıyla çalınırken (karışık değil, hepsi aynı albümden, disk+şarkı numarası artıyor) albüm
+  kazancı, başka zaman parça. Albümün yüksekliği şarkıların süreyle ağırlıklı enerji ortalaması (bağıl kapı yaklaşımı);
+  albümün bir şarkısı ölçülmemişse şarkı kendi kazancıyla çalar. Kütüphanenin çoğu albümsüz: etkisi gerçek albümlerde.
 - **"Kendi resmin" sözlerinin görünümü (7 Kasım 2026, sahibi):** "yazı çok küçüktü, resim açık renkli olunca
   okunmuyor; kullanıcı yazının konumunu, rengini, boyutunu ayarlayabilsin". Galeride "Sözler": boyut (0,8–2,4×,
   varsayılan 1,4), yer (başlığın altında ya da üstte + yükseklik), renk (hazır ya da özel), zemin (otomatik/kapalı).

@@ -1032,6 +1032,33 @@ fn takilmayan_oturum_kisilarak_kapanir() {
 }
 
 #[test]
+fn yeni_oturum_album_kazancini_ilk_ornekten_bilir() {
+    // Bağımsız inceleme: sarma, yeniden açma, aygıt değişimi yeni oturum kurar; albüm değeri
+    // önceden bulunmuşsa ses başlamadan yazılır (eskiden 30 sn şarkının kendi kazancıyla çalıyordu).
+    let path = ramp_song("albumlu-oturum.wav");
+    let player = Player::new();
+    player
+        .loudness
+        .set_scope(crate::audio::LoudnessScope::Album);
+    let album = crate::audio::loudness::Loudness {
+        integrated_lufs: -11.0,
+        true_peak_dbtp: -1.0,
+    };
+    player
+        .album_gains
+        .put(&path, Some(album), std::time::Instant::now());
+    let controls = player.render_controls();
+    let session = Session::start(&path, false, None, None, &controls, None, false).unwrap();
+    let levels = &session.shared.controls.levels;
+    assert!(levels.album_mode(), "albüm kapsamı oturumun başında açık");
+    assert!(
+        levels.has_album_loudness(0),
+        "albüm değeri ilk şarkıya ses başlamadan yazıldı"
+    );
+    std::fs::remove_file(path).ok();
+}
+
+#[test]
 fn analiz_baslatilamazsa_ilk_ses_beklemez() {
     // Analiz yoksa ölçüm hiç gelmeyecek: eşitleme bu şarkıya uygulanmaz, ses beklemeden
     // başlar (SES-04).

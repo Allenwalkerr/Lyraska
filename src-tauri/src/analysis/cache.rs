@@ -232,6 +232,48 @@ impl AnalysisCache {
         self.conn.lock().unwrap()
     }
 
+    /// Şarkının albümünün ses yüksekliği (albüm modu; [`crate::audio::loudness::album_loudness`]).
+    /// Albüm, albüm sayfalarındaki gibi albüm adı ve albüm sanatçısı (yoksa sanatçı). Albümün
+    /// bütün şarkıları güncel sürümle ölçülmüş olmalı (sessiz şarkı sayılmaz); biri eksikse, şarkı
+    /// kütüphanede değilse ya da albüm adı yoksa `None`: şarkı kendi kazancıyla çalar.
+    pub fn album_loudness(&self, path: &Path) -> Result<Option<Loudness>, CacheError> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT t2.duration_secs, a.loudness_lufs, a.true_peak_dbtp, a.loudness_version
+             FROM tracks t1
+             JOIN tracks t2 ON t2.album = t1.album
+              AND COALESCE(t2.album_artist, t2.artist) IS COALESCE(t1.album_artist, t1.artist)
+             LEFT JOIN analyses a ON a.path = t2.path
+              AND a.file_size = t2.file_size AND a.modified = t2.modified
+             WHERE t1.path = ?1 AND t1.album IS NOT NULL AND t1.album <> ''",
+        )?;
+        let rows = stmt.query_map(params![path.to_string_lossy()], |r| {
+            Ok((
+                r.get::<_, Option<f64>>(0)?,
+                r.get::<_, Option<f64>>(1)?,
+                r.get::<_, Option<f64>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+            ))
+        })?;
+        let mut tracks = Vec::new();
+        for row in rows {
+            let (secs, lufs, peak, version) = row?;
+            if version != Some(VERSIONS.loudness) {
+                return Ok(None); // albümün bir şarkısı henüz ölçülmedi
+            }
+            if let (Some(secs), Some(lufs), Some(peak)) = (secs, lufs, peak) {
+                tracks.push((
+                    secs,
+                    Loudness {
+                        integrated_lufs: lufs,
+                        true_peak_dbtp: peak,
+                    },
+                ));
+            }
+        }
+        Ok(crate::audio::loudness::album_loudness(&tracks))
+    }
+
     /// Şarkının kaydı (dosya değişmemişse). Kareleri eski bir sürümle hesaplanmışsa, kayıt
     /// yoksa ya da bozuksa `None` (şarkı baştan analiz edilir). Diğer parçalardan eskimiş
     /// olanlar boş döner ve [`CachedAnalysis::stale`] içinde işaretlidir.
@@ -934,5 +976,83 @@ mod tests {
     fn kutuphane_tablosu_yoksa_bekleyen_sarki_yok() {
         let cache = AnalysisCache::open_in_memory().unwrap();
         assert!(cache.pending_library_tracks(10).unwrap().is_empty());
+    }
+
+    /// Albüm testleri için: şarkının ses yüksekliği kaydı (`lufs`: `None` sessiz).
+    fn measure_loudness(cache: &AnalysisCache, path: &str, lufs: Option<f64>, version: i64) {
+        cache
+            .lock_for_test()
+            .execute(
+                "INSERT OR REPLACE INTO analyses (path, file_size, modified, version, frames, levels,
+                     meters, onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version, loudness_lufs, true_peak_dbtp)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', ?2, ?3, ?4, ?5, ?6, ?7, -1.0)",
+                params![
+                    path,
+                    VERSIONS.spectrum,
+                    VERSIONS.rhythm,
+                    version,
+                    VERSIONS.bass,
+                    VERSIONS.key,
+                    lufs
+                ],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn albumun_yuksekligi_butun_sarkilari_olculunce_ve_ayni_albumden() {
+        let cache = AnalysisCache::open_in_memory().unwrap();
+        {
+            let conn = cache.lock_for_test();
+            conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+                .unwrap();
+            // (yol, albüm, albüm sanatçısı, sanatçı, süre)
+            for (path, album, album_artist, artist, secs) in [
+                ("a1", Some("Gece"), None, Some("Kuş"), 10.0),
+                ("a2", Some("Gece"), None, Some("Kuş"), 30.0),
+                ("b1", Some("Gece"), None, Some("Başka"), 60.0), // aynı adlı başka sanatçının albümü
+                ("c1", Some("Derleme"), Some("Çeşitli"), Some("X"), 60.0),
+                ("c2", Some("Derleme"), Some("Çeşitli"), Some("Y"), 60.0),
+                ("d1", None, None, Some("Kuş"), 60.0),
+            ] {
+                conn.execute(
+                    "INSERT INTO tracks (folder_id, path, file_name, album, album_artist, artist,
+                         duration_secs, codec, sample_rate, channels, file_size, modified, sort_key,
+                         search)
+                     VALUES (1, ?1, ?1, ?2, ?3, ?4, ?5, 'flac', 48000, 2, 1, 1, '', '')",
+                    params![path, album, album_artist, artist, secs],
+                )
+                .unwrap();
+            }
+        }
+        let now = VERSIONS.loudness;
+        measure_loudness(&cache, "a1", Some(-18.0), now);
+        // a2 ölçülmedi: albüm bilinmez.
+        assert_eq!(cache.album_loudness(Path::new("a1")).unwrap(), None);
+        // Eski sürümle ölçülmüş de sayılmaz.
+        measure_loudness(&cache, "a2", Some(-14.0), now - 1);
+        assert_eq!(cache.album_loudness(Path::new("a1")).unwrap(), None);
+        measure_loudness(&cache, "a2", Some(-14.0), now);
+        measure_loudness(&cache, "b1", Some(-30.0), now); // aynı adlı başka albüm karışmaz
+        measure_loudness(&cache, "c1", Some(-10.0), now);
+        measure_loudness(&cache, "c2", None, now); // sessiz şarkı sayılmaz
+        measure_loudness(&cache, "d1", Some(-10.0), now);
+        let album = cache.album_loudness(Path::new("a2")).unwrap().unwrap();
+        let expected = 10.0 * ((10.0 * 10f64.powf(-1.8) + 30.0 * 10f64.powf(-1.4)) / 40.0).log10();
+        assert!((album.integrated_lufs - expected).abs() < 1e-9);
+        assert_eq!(album.true_peak_dbtp, -1.0);
+        // Albüm sanatçısı olan derleme: sanatçıları farklı şarkılar bir albüm; sessiz sayılmaz.
+        let compilation = cache.album_loudness(Path::new("c1")).unwrap().unwrap();
+        assert!((compilation.integrated_lufs + 10.0).abs() < 1e-9);
+        // Dosyası değişmiş şarkının (boyut ya da zaman tutmuyor) eski ölçümü sayılmaz.
+        cache
+            .lock_for_test()
+            .execute("UPDATE tracks SET modified = 2 WHERE path = 'a2'", [])
+            .unwrap();
+        assert_eq!(cache.album_loudness(Path::new("a1")).unwrap(), None);
+        // Albümsüz ya da kütüphanede olmayan şarkı.
+        assert_eq!(cache.album_loudness(Path::new("d1")).unwrap(), None);
+        assert_eq!(cache.album_loudness(Path::new("yok")).unwrap(), None);
     }
 }

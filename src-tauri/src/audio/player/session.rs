@@ -307,6 +307,11 @@ impl Session {
         if let Some(peaks) = analysis.as_ref().and_then(|a| a.bass_peaks()) {
             levels.set_bass_peaks(0, &peaks);
         }
+        // Albüm modu ve önceden bulunmuş albüm değeri ilk örnekten (sarma, yeniden açma).
+        levels.set_album_mode(controls.loudness.album_active());
+        if let Some(album) = controls.album_gains.get(&info.path) {
+            levels.set_album_loudness(0, album);
+        }
         let shared = Arc::new(SharedState::new(
             !autoplay,
             first,

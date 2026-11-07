@@ -191,6 +191,8 @@ pub struct Player {
     pending: Option<PendingTransition>,
     /// Aygıt değişiminde art arda yapılan otomatik yeniden açma sayısı.
     device_recoveries: u8,
+    /// Bulunmuş albüm değerleri (albüm modu): yeni oturumlar ilk şarkınınkini buradan alır.
+    album_gains: Arc<crate::audio::normalize::AlbumGains>,
 }
 
 impl Player {

@@ -317,6 +317,7 @@ pub fn run() {
             commands::visual_safe_set,
             commands::playback_options_get,
             commands::playback_options_set,
+            commands::playback_album_order,
             commands::audio_delay_get,
             commands::audio_delay_set,
             commands::calibration_track,

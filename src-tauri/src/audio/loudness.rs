@@ -56,6 +56,35 @@ impl Loudness {
     }
 }
 
+/// Albümün ses yüksekliği (albüm modunda eşitleme: albümün bütün şarkıları aynı kazançla çalar,
+/// şarkılar arasındaki yükseklik farkı korunur). `tracks`: (süre saniye, ölçüm). Bütünleşik
+/// yükseklik süreyle ağırlıklı enerji ortalamasıdır; şarkıların ard arda ölçülmesine, bağıl kapı
+/// (−10 LU) hiçbir şarkıyı dışarıda bırakmadığı sürece eşittir. Bu bir yaklaşım: çok sessiz bir ara
+/// şarkı (albümden 10 LU'dan fazla alçak) tam ölçümde kapıdan düşer, burada albümü biraz alçaltır.
+/// Tepe şarkıların en yükseği (yükseltme sınırı albümün tepesine göre). Süresi olmayan şarkı
+/// sayılmaz; hiç şarkı yoksa `None`.
+pub fn album_loudness(tracks: &[(f64, Loudness)]) -> Option<Loudness> {
+    let mut energy = 0.0;
+    let mut seconds = 0.0;
+    let mut peak = f64::NEG_INFINITY;
+    for &(secs, loudness) in tracks {
+        // Tepe her ölçülmüş şarkıdan (süresi bilinmese de): yükseltme sınırı albümün en yüksek tepesi.
+        if loudness.true_peak_dbtp.is_finite() {
+            peak = peak.max(loudness.true_peak_dbtp);
+        }
+        // Süresi olmayan (0, eksi ya da NaN) ve ölçümü sonlu olmayan şarkı ortalamaya girmez.
+        if secs.is_nan() || secs <= 0.0 || !loudness.integrated_lufs.is_finite() {
+            continue;
+        }
+        energy += secs * 10f64.powf(loudness.integrated_lufs / 10.0);
+        seconds += secs;
+    }
+    (seconds > 0.0).then(|| Loudness {
+        integrated_lufs: 10.0 * (energy / seconds).log10(),
+        true_peak_dbtp: peak,
+    })
+}
+
 /// İkinci dereceden süzgeç (çift doğrusal dönüşümle tasarlanmış), doğrudan biçim I.
 #[derive(Debug, Clone, Copy)]
 struct Biquad {
@@ -718,5 +747,45 @@ mod tests {
             0.0,
             "tepesi zaten yüksekse yükseltilmez"
         );
+    }
+
+    #[test]
+    fn albumun_yuksekligi_ard_arda_olcumle_ayni() {
+        // İki "şarkı": 10 sn −18 dBFS ve 30 sn −14 dBFS (ikisi de bağıl kapının üstünde).
+        let a = measure(RATE, 2, 1000.0, &[(10.0, -18.0)]);
+        let b = measure(RATE, 2, 1000.0, &[(30.0, -14.0)]);
+        let together = measure(RATE, 2, 1000.0, &[(10.0, -18.0), (30.0, -14.0)]);
+        let album = album_loudness(&[(10.0, a), (30.0, b)]).unwrap();
+        assert!(
+            (album.integrated_lufs - together.integrated_lufs).abs() < 0.05,
+            "albüm {} ↔ ard arda {}",
+            album.integrated_lufs,
+            together.integrated_lufs
+        );
+        // Tepe şarkıların en yükseği.
+        assert_eq!(album.true_peak_dbtp, a.true_peak_dbtp.max(b.true_peak_dbtp));
+        // Daha uzun ve daha yüksek şarkı ağırlıklı: albüm ikisinin arasında, yükseğe yakın.
+        assert!(
+            album.integrated_lufs > a.integrated_lufs && album.integrated_lufs < b.integrated_lufs
+        );
+        assert!(
+            b.integrated_lufs - album.integrated_lufs < album.integrated_lufs - a.integrated_lufs
+        );
+    }
+
+    #[test]
+    fn albumde_suresiz_ve_olculmemis_sarki_sayilmaz() {
+        let l = |lufs: f64, peak: f64| Loudness {
+            integrated_lufs: lufs,
+            true_peak_dbtp: peak,
+        };
+        assert_eq!(album_loudness(&[]), None);
+        assert_eq!(album_loudness(&[(0.0, l(-10.0, -1.0))]), None);
+        let one = album_loudness(&[(60.0, l(-12.0, -2.0)), (0.0, l(-3.0, 0.0))]).unwrap();
+        assert!((one.integrated_lufs + 12.0).abs() < 1e-12);
+        assert!(album_loudness(&[(60.0, l(f64::NEG_INFINITY, -2.0))]).is_none());
+        // Süresi bilinmeyen şarkı ortalamaya girmez ama tepesi albümün tepesidir (yükseltme sınırı).
+        let peaked = album_loudness(&[(60.0, l(-12.0, -2.0)), (0.0, l(-8.0, 0.5))]).unwrap();
+        assert_eq!(peaked.true_peak_dbtp, 0.5);
     }
 }

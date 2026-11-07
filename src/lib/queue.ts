@@ -171,3 +171,39 @@ export function upcomingPath(queue: Queue, playingPath: string | null): string |
 
 /** "Önceki" düğmesi: şarkının ilk 3 saniyesinden sonra basılırsa şarkı başa sarılır. */
 export const RESTART_THRESHOLD_SECONDS = 3;
+
+/** Albüm sırasını anlamak için şarkının bilgisi (kütüphaneden). */
+export interface AlbumTrackInfo {
+  album: string | null;
+  albumArtist: string | null;
+  artist: string | null;
+  trackNumber: number | null;
+  discNumber?: number | null;
+}
+
+/**
+ * Sıra bir albümün sırası mı (akıllı ses yüksekliği kapsamı: albümü baştan sona dinlerken
+ * şarkılar arasındaki yükseklik farkı korunur)? Karışık değil, en az iki şarkı, hepsi aynı
+ * albümden (albüm sayfalarındaki gibi albüm adı ve albüm sanatçısı, yoksa sanatçı) ve (disk, şarkı
+ * numarası) sırası artıyor (disk etiketi yoksa 1). Bilinmeyen ya da numarasız şarkı varsa hayır.
+ */
+export function isAlbumOrder(
+  queue: Queue,
+  lookup: (path: string) => AlbumTrackInfo | null,
+): boolean {
+  if (isShuffled(queue) || queue.paths.length < 2) return false;
+  let key: string | null = null;
+  let last = -1;
+  for (const path of queue.paths) {
+    const track = lookup(path);
+    if (!track?.album || track.trackNumber === null) return false;
+    const trackKey = `${track.album}\u0000${track.albumArtist ?? track.artist ?? ""}`;
+    if (key === null) key = trackKey;
+    else if (trackKey !== key) return false;
+    // Disk numarası şarkı numarasından önce gelir (bir diskte en çok 10 000 şarkı).
+    const n = (track.discNumber ?? 1) * 10_000 + track.trackNumber;
+    if (n <= last) return false;
+    last = n;
+  }
+  return true;
+}
