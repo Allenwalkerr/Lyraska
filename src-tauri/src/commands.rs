@@ -1152,6 +1152,17 @@ pub async fn playback_options_set(
     Ok(options)
 }
 
+/// Çalma sırası bir albümün sırası mı (karışık değil, hepsi aynı albümden, albüm sırasıyla)?
+/// Akıllı kapsamda albüm kazancını açar ya da kapatır (kaydedilmez; sıra değişince yeniden bildirilir).
+#[tauri::command]
+pub async fn playback_album_order(
+    in_order: bool,
+    player: State<'_, PlayerState>,
+) -> Result<(), String> {
+    player.lock()?.set_album_in_order(in_order);
+    Ok(())
+}
+
 /// Kulaklık düzeltmesi ve eğrisi.
 #[tauri::command]
 pub async fn headphone_get(player: State<'_, PlayerState>) -> Result<HeadphoneState, String> {

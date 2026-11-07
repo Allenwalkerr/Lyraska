@@ -191,6 +191,8 @@ pub struct Player {
     pending: Option<PendingTransition>,
     /// Aygıt değişiminde art arda yapılan otomatik yeniden açma sayısı.
     device_recoveries: u8,
+    /// Albüm modunda albüm değeri sorulan şarkılar ve ne zaman (önbellek her karede sorulmasın).
+    album_asked: std::sync::Mutex<std::collections::HashMap<PathBuf, std::time::Instant>>,
 }
 
 impl Player {

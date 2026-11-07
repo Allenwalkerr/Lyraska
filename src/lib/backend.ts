@@ -50,6 +50,7 @@ import type { MilkdropEntry } from "./bindings/MilkdropEntry";
 import type { MilkdropFolder } from "./bindings/MilkdropFolder";
 import type { MilkdropPreset } from "./bindings/MilkdropPreset";
 import type { MusicalKey } from "./bindings/MusicalKey";
+import type { LoudnessScope } from "./bindings/LoudnessScope";
 import type { OnlineLyrics } from "./bindings/OnlineLyrics";
 import type { PlaybackOptions } from "./bindings/PlaybackOptions";
 import type { PlaybackState } from "./bindings/PlaybackState";
@@ -112,6 +113,7 @@ export type {
   MilkdropFolder,
   MilkdropPreset,
   MusicalKey,
+  LoudnessScope,
   OnlineLyrics,
   PlaybackOptions,
   PlaybackState,
@@ -722,7 +724,7 @@ export async function setVisualSafe(enabled: boolean): Promise<boolean> {
 
 /** Çalma seçenekleri (ses yüksekliği eşitlemesi, bit-perfect). Tarayıcı önizlemesinde varsayılanlar. */
 export async function getPlaybackOptions(): Promise<PlaybackOptions> {
-  if (!isTauri()) return { normalize: true, bitPerfect: false };
+  if (!isTauri()) return { normalize: true, bitPerfect: false, loudnessScope: "smart" };
   return invoke<PlaybackOptions>("playback_options_get");
 }
 
@@ -730,6 +732,15 @@ export async function getPlaybackOptions(): Promise<PlaybackOptions> {
 export async function setPlaybackOptions(options: PlaybackOptions): Promise<PlaybackOptions> {
   if (!isTauri()) return options;
   return invoke<PlaybackOptions>("playback_options_set", { options });
+}
+
+/**
+ * Çalma sırası bir albümün sırası mı (karışık değil, hepsi aynı albümden, albüm sırasıyla)?
+ * Akıllı kapsamda albüm kazancını açar ya da kapatır. Tarayıcı önizlemesinde bir şey yapmaz.
+ */
+export async function setAlbumOrder(inOrder: boolean): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("playback_album_order", { inOrder });
 }
 
 /** Ses aygıtının ek gecikmesi (ms). Tarayıcı önizlemesinde 0. */

@@ -168,6 +168,9 @@ pub struct PlaybackOptions {
     /// (ekolayzer, kulaklık düzeltmesi, eşitleme devre dışı). Proje sahibinin kararıyla
     /// varsayılan kapalı.
     pub bit_perfect: bool,
+    /// Eşitlemenin kapsamı: şarkı şarkı, albüm albüm ya da akıllı (proje sahibinin seçimi,
+    /// 7 Kasım 2026: varsayılan akıllı).
+    pub loudness_scope: LoudnessScope,
 }
 
 impl Default for PlaybackOptions {
@@ -175,6 +178,21 @@ impl Default for PlaybackOptions {
         Self {
             normalize: true,
             bit_perfect: false,
+            loudness_scope: LoudnessScope::Smart,
         }
     }
+}
+
+/// Ses yüksekliği eşitlemesinin kapsamı.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub enum LoudnessScope {
+    /// Her şarkı kendi yüksekliğinden hedefe (karışık çalmaya uygun).
+    Track,
+    /// Albümün bütün şarkıları albümün kazancıyla: şarkılar arasındaki fark korunur.
+    Album,
+    /// Albüm sırasıyla çalınırken albüm, karışık çalarken şarkı (arayüz bağlamı bildirir).
+    #[default]
+    Smart,
 }

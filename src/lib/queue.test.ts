@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isAlbumOrder,
   EMPTY_QUEUE,
   currentPath,
   followQueue,
@@ -176,5 +177,55 @@ describe("aynı şarkı sırada iki kez", () => {
 describe("listede olmayan şarkı", () => {
   it("listede yoksa sıra yalnızca o şarkıdan oluşur", () => {
     expect(queueFrom(["a.flac", "b.flac"], "c.flac")).toEqual({ paths: ["c.flac"], index: 0 });
+  });
+});
+
+describe("albüm sırası (akıllı ses yüksekliği kapsamı)", () => {
+  const t = (
+    path: string,
+    album: string | null,
+    trackNumber: number | null,
+    artist = "Kuş",
+    discNumber: number | null = null,
+  ) => ({ path, album, albumArtist: null, artist, trackNumber, discNumber });
+  const lib = new Map(
+    [
+      t("a1", "Gece", 1),
+      t("a2", "Gece", 2),
+      t("a3", "Gece", 3),
+      t("d1", "İki Disk", 1),
+      t("d2", "İki Disk", 2),
+      t("e1", "İki Disk", 1, "Kuş", 2), // ikinci diskin ilk şarkısı
+      t("x1", "Başka", 1),
+      t("g1", "Gece", 4, "Başka sanatçı"), // aynı adlı başka sanatçının albümü
+      t("n1", null, 1),
+      t("n2", null, 2),
+    ].map((track) => [track.path, track]),
+  );
+  const look = (path: string) => lib.get(path) ?? null;
+
+  it("aynı albüm, albüm sırasıyla, karışık değil: albüm", () => {
+    expect(isAlbumOrder({ paths: ["a1", "a2", "a3"], index: 0 }, look)).toBe(true);
+    // Albümün ortasından başlamış sıra da albüm sırasıdır.
+    expect(isAlbumOrder({ paths: ["a2", "a3"], index: 0 }, look)).toBe(true);
+    // İki disk: numara 1'e döner.
+    expect(isAlbumOrder({ paths: ["d1", "d2", "e1"], index: 0 }, look)).toBe(true);
+  });
+
+  it("karışık, sırasız, karma liste, albümsüz ya da tek şarkı: şarkı", () => {
+    expect(
+      isAlbumOrder({ paths: ["a2", "a1", "a3"], index: 0, original: ["a1", "a2", "a3"] }, look),
+    ).toBe(false);
+    expect(isAlbumOrder({ paths: ["a2", "a1", "a3"], index: 0 }, look)).toBe(false);
+    // İkinci disk birinciden önce.
+    expect(isAlbumOrder({ paths: ["e1", "d1", "d2"], index: 0 }, look)).toBe(false);
+    // Aynı şarkı iki kez.
+    expect(isAlbumOrder({ paths: ["a1", "a1"], index: 0 }, look)).toBe(false);
+    expect(isAlbumOrder({ paths: ["a1", "x1"], index: 0 }, look)).toBe(false);
+    expect(isAlbumOrder({ paths: ["a1", "a2", "g1"], index: 0 }, look)).toBe(false);
+    expect(isAlbumOrder({ paths: ["n1", "n2"], index: 0 }, look)).toBe(false);
+    expect(isAlbumOrder({ paths: ["a1"], index: 0 }, look)).toBe(false);
+    expect(isAlbumOrder({ paths: ["a1", "bilinmeyen"], index: 0 }, look)).toBe(false);
+    expect(isAlbumOrder({ paths: [], index: -1 }, look)).toBe(false);
   });
 });

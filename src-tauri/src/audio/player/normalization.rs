@@ -2,8 +2,15 @@
 //! tablosuna yazılır (boşluksuz geçişle eklenenler dahil); çalan şarkının eşitleme kazancı
 //! ve tepesine kalan boşluk ekolayzerin taşma korumasına verilir.
 
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
 use super::Player;
 use crate::audio::normalize::TrackLevel;
+
+/// Albümü henüz bütünüyle ölçülmemiş şarkının albüm değeri en çok bu sıklıkla yeniden sorulur
+/// (arka plan analizi albümün öteki şarkılarını ölçtükçe).
+const ALBUM_RETRY: Duration = Duration::from_secs(30);
 
 impl Player {
     /// Analizi biten şarkıların ses yüksekliğini oturumun seviye tablosuna yazar
@@ -14,10 +21,14 @@ impl Player {
             return;
         };
         let levels = &session.shared.controls.levels;
+        levels.set_album_mode(self.loudness.album_active());
         let Ok(segments) = session.shared.segments.lock() else {
             return;
         };
         for (index, segment) in segments.iter().enumerate() {
+            if levels.album_mode() && !levels.has_album_loudness(index) {
+                self.sync_album(index, &segment.info.path);
+            }
             let known = levels.is_final(index);
             let bass_known = levels.has_bass_peaks(index);
             if known && bass_known {
@@ -45,6 +56,39 @@ impl Player {
                 }
             }
         }
+    }
+
+    /// `index`. şarkının albüm değerini önbellekten okuyup yazar (albüm modunda). Albümün öteki
+    /// şarkıları henüz ölçülmediyse [`ALBUM_RETRY`] sonra yeniden sorar; o arada şarkı kendi
+    /// kazancıyla çalar.
+    fn sync_album(&self, index: usize, path: &std::path::Path) {
+        let Some(session) = &self.session else {
+            return;
+        };
+        let Some(cache) = &self.analysis_context.cache else {
+            return;
+        };
+        let Ok(mut asked) = self.album_asked.lock() else {
+            return;
+        };
+        let now = Instant::now();
+        if asked
+            .get(path)
+            .is_some_and(|at| now.duration_since(*at) < ALBUM_RETRY)
+        {
+            return;
+        }
+        asked.insert(PathBuf::from(path), now);
+        if let Ok(Some(album)) = cache.album_loudness(path) {
+            session.shared.controls.levels.set_album_loudness(index, album);
+        }
+    }
+
+    /// Çalma sırası bir albümün sırası mı (akıllı kapsam için; arayüz bildirir). Kazanç çalan
+    /// şarkıda yumuşakça yeni hedefe gider.
+    pub fn set_album_in_order(&self, on: bool) {
+        self.loudness.set_album_in_order(on);
+        self.sync_levels();
     }
 
     /// Çalan şarkının eşitlemeden sonra tepesine kalan boşluk (dB): ekolayzer bu kadar

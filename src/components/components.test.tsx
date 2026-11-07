@@ -59,6 +59,8 @@ const backend = vi.hoisted(() => ({
   pickProfile: vi.fn(),
   importProfile: vi.fn(),
   setNext: vi.fn(),
+  /** Çekirdeğe bildirilen "çalma sırası albüm sırası mı" (akıllı ses yüksekliği). */
+  albumOrder: vi.fn(),
   openLog: vi.fn(),
   saveMarks: vi.fn(),
   annotation: null as import("../lib/backend").Annotation | null,
@@ -334,6 +336,9 @@ vi.mock("../lib/backend", async (importOriginal) => {
     }),
     setNextTrack: async (path: string | null) => {
       backend.setNext(path);
+    },
+    setAlbumOrder: async (inOrder: boolean) => {
+      backend.albumOrder(inOrder);
     },
     setParametric: async (settings: import("../lib/backend").ParametricSettings) => {
       backend.setParametric(settings);
@@ -1434,6 +1439,39 @@ describe("kütüphane", () => {
     coverPath: tracks[0]!.path,
     bpm: 128,
     key: "8A",
+  });
+
+  it("albümü sırasıyla çalınca çekirdeğe 'albüm sırası' bildirilir; karışık çalınca kalkar", async () => {
+    backend.desktop = true;
+    backend.library = library;
+    const inAlbum = (id: number, title: string) => ({
+      ...song(id, title),
+      album: "Kelimeler",
+      albumArtist: "Şebnem Ferah",
+      trackNumber: id,
+    });
+    backend.tracks = [
+      inAlbum(1, "Mayın Tarlası"),
+      inAlbum(2, "Bir Kedi Gördüm"),
+      inAlbum(3, "Fırtına"),
+    ];
+    backend.albums = [kelimeler(backend.tracks)];
+    backend.albumTracks.mockReturnValue(backend.tracks.map((t) => t.path));
+    render(<App />);
+    await screen.findByText("Mayın Tarlası");
+    // Henüz sıra yok: albüm sırası değil.
+    await waitFor(() => expect(backend.albumOrder).toHaveBeenLastCalledWith(false));
+    await act(async () => fireEvent.keyDown(window, { key: "2", ctrlKey: true }));
+    await act(async () =>
+      fireEvent.click(await screen.findByRole("button", { name: /Kelimeler/ })),
+    );
+    const playAll = await screen.findByRole("button", { name: "Albümü çal" });
+    await waitFor(() => expect(playAll).toBeEnabled());
+    await act(async () => fireEvent.click(playAll));
+    await waitFor(() => expect(backend.albumOrder).toHaveBeenLastCalledWith(true));
+    // Karışık çal: artık albüm sırası değil.
+    await act(async () => fireEvent.keyDown(window, { key: "s" }));
+    await waitFor(() => expect(backend.albumOrder).toHaveBeenLastCalledWith(false));
   });
 
   it("albüm sayfası: büyük kapak, özet ve albüm sırasıyla şarkılar; çift tık o şarkıdan çalar", async () => {
@@ -4111,6 +4149,21 @@ describe("bit-perfect", () => {
     bitDepth: 24,
     notice: null,
   };
+
+  it("eşitlemenin kapsamı seçilir: akıllı varsayılan, albüm, parça; eşitleme kapalıyken gizli", async () => {
+    render(<App />);
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Ayarlar" })));
+    const smart = await screen.findByRole("button", { name: "Akıllı" });
+    expect(smart).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Bir albümü sırasıyla çalarken/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Albüm" })));
+    expect(screen.getByRole("button", { name: "Albüm" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/karışık çalarken de/)).toBeInTheDocument();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Ses yüksekliği eşitleme: Açık" })),
+    );
+    expect(screen.queryByRole("group", { name: "Eşitlemenin kapsamı" })).toBeNull();
+  });
 
   it("ayarlardan açılır; uyarı ve açıklama görünür", async () => {
     render(<App />);

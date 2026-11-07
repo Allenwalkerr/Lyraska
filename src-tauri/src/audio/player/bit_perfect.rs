@@ -65,6 +65,7 @@ impl Player {
         PlaybackOptions {
             normalize: self.loudness.enabled(),
             bit_perfect: self.bit_perfect,
+            loudness_scope: self.loudness.scope(),
         }
     }
 
@@ -73,6 +74,7 @@ impl Player {
     /// (duraklatılmışsa duraklatılmış olarak) sürer.
     pub fn set_playback_options(&mut self, options: PlaybackOptions) -> Result<(), AudioError> {
         self.loudness.set(options.normalize);
+        self.loudness.set_scope(options.loudness_scope);
         if options.bit_perfect == self.bit_perfect {
             return Ok(());
         }

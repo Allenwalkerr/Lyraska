@@ -63,6 +63,8 @@ export interface PlaybackControls {
   queueLabel: string | null;
   /** Sıradaki şarkının yolu (boşluksuz geçiş için çekirdeğe bildirilen). */
   upcoming: string | null;
+  /** Çalan sıra (akıllı ses yüksekliği: albüm sırası mı). */
+  queue: Queue;
 }
 
 /**
@@ -248,6 +250,7 @@ export function usePlayback(
         ? `${activeQueue.index + 1} / ${activeQueue.paths.length}`
         : null,
     upcoming,
+    queue: activeQueue,
   };
 }
 

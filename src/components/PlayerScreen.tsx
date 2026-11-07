@@ -26,7 +26,10 @@ import { AbxPanel } from "./AbxPanel";
 import { CloseIcon, LibraryIcon, LyraMark, SettingsIcon, SlidersIcon } from "./icons";
 import {
   BROWSER_FALLBACK,
+  errorMessage,
   getAppInfo,
+  logFrontendError,
+  setAlbumOrder,
   type AppInfo,
   type LibraryTrack,
   type KeyMap,
@@ -49,6 +52,7 @@ import { LyricsPanel } from "./LyricsPanel";
 import { hasTimedLyrics, lyricTime } from "../lib/lyrics";
 import type { LyricEffect } from "../lib/lyricMotion";
 import { PhotoLyrics } from "./PhotoLyrics";
+import { isAlbumOrder } from "../lib/queue";
 import type { Lyrics } from "../lib/backend";
 import { useIdle } from "../hooks/useIdle";
 import { useKeyboardFocusWithin } from "../hooks/useKeyboardFocus";
@@ -244,6 +248,19 @@ export function PlayerScreen() {
     () => libraryTrack(library.allTracks, upcoming),
     [library.allTracks, upcoming],
   );
+  // Akıllı ses yüksekliği: çalma sırası bir albümün sırasıysa çekirdek albüm kazancını uygular
+  // (albümdeki sessiz ve gürültülü şarkıların farkı korunur). Yalnızca değişince bildirilir.
+  const albumOrder = useMemo(() => {
+    const byPath = new Map(library.allTracks.map((t) => [t.path, t]));
+    return isAlbumOrder(playback.queue, (path) => byPath.get(path) ?? null);
+  }, [library.allTracks, playback.queue]);
+  useEffect(() => {
+    setAlbumOrder(albumOrder).catch((e) => {
+      logFrontendError(`Albüm sırası bildirilemedi: ${errorMessage(e)}`).catch(() => {
+        /* Günlüğe yazılamazsa yapılacak bir şey yok. */
+      });
+    });
+  }, [albumOrder]);
   const cover = useCover(statusPath, coverAlbum(status.track));
   const upcomingCover = useCover(upcoming, coverAlbum(upcomingTrack ?? null));
   const upNext: UpNext | null = upcoming
