@@ -493,3 +493,12 @@ kısaltılır.
 - **Hedef: kütüphaneden kendi kendine profesyonel DJ** (7 Kasım 2026, sahibi): Lyraska her şarkıyı DJ gözüyle derin
   analiz eder (cümle yapısı, giriş/çıkış pencereleri, bas/davul/vokal katmanları, ton/makam/gerilim, enerji, tını) ve
   kütüphaneden seti kendisi kurar. Ayrıntı ve "bugün var / yapılacak" tablosu: `docs/dj/YOL-HARITASI-TASLAK.md` §11.
+- **Bit-perfect modda geçiş yok** (7 Kasım 2026; sahibi kararı Claude'a bıraktı: "Lyraska'nın vizyonu için sen karar
+  ver"; görev kitabı §9 E'nin önerisi): özel (bit-perfect) modda ses değişmeden çalınır; Otomatik DJ şarkıları yine
+  seçer ve sıralar, ama karıştırmaz, şarkılar boşluksuz art arda çalar. Gerekçe: bu modu seçen kullanıcı sese
+  dokunulmamasını istiyor; geçiş için modu geçici kapatmak aygıt değişimi (tık, gecikme) demek.
+- **7 Kasım'da değişen dört mevcut test onaylandı** (aynı yetkiyle, Claude'un incelemesiyle): `storage.rs` göç testi
+  (V13 eklendi, beklenen son adım güncellendi); `soz_zamanlamasi_iki_kez_kapattiysa…` (aynı davranışı doğrudan
+  denetler); `check:scenes` uzun satır (sabit 16 px yerine söz yerinin kendi boyunun %90'ı: boy kullanıcıya göre
+  değiştiği için doğru değişmez "en az %10 küçülür"dür) ve `lit` (söylenmemiş kelime 0,5 → 0,75 olunca eşik yine iki
+  saydamlığın ortası). Hiçbiri gevşetme değil; ilke aynen: mevcut test değişecekse önce sahibine söylenir.

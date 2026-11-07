@@ -366,7 +366,7 @@ Yerel oturuma verilen her iş için koordinatör önce depoya **tam komutu ve be
 | K3  | D: sürücüsünde boş alan ve indirme için gece saatleri    | **D: 194 GB boş; C: kullanılmaz** (7 Kasım)         | Y2'den önce         |
 | K4  | İlk sürümde geçiş stilleri                               | Düz + Cümle hizalı + Bas takası; yankı/süzgeç sonra | P5'ten önce         |
 | K5  | Rubber Band lisansı (`deny.toml` GPL-2.0-or-later)       | Yalnızca Signalsmith ölçülebilir kötüyse            | P6 ölçümünden sonra |
-| K6  | Çıkış modu: özel modda karışım yok                       | Evet                                                | Faz 7 başında (E)   |
+| K6  | Çıkış modu: özel modda karışım yok                       | **Karar (7 Kasım): evet** — sıralar, karıştırmaz    | Faz 7 başında (E)   |
 | K7  | Tezler (Aşama C) seçimi                                  | T1, T2, T3, T7, T9                                  | C v1                |
 | K8  | Otomatik DJ arayüzünün yeri ve görünümü                  | Çekmecede panel; önizleme ile                       | F6                  |
 | K9  | Faz 6 bitince geçişin varsayılanı (kapalı mı, 8 ölçü mü) | Sahibinin kör testinden sonra                       | P8                  |
