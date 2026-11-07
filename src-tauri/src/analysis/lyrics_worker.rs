@@ -234,8 +234,10 @@ impl LyricsWorker {
         };
         let mut shown = with_auto(&self.cache, path, lyrics, &text.text, &self.model_sha256);
         if !shown.synced {
-            self.request(path, &text.text);
+            // Durum istekten önce okunur: iş çok hızlı biterse (ör. kelimesiz söz) gösterilen durum yine
+            // gösterim anındaki bilgidir; biten iş zaten bildirilir, arayüz sözleri yeniden okur.
             shown.auto_state = Some(self.state(path, &text.text));
+            self.request(path, &text.text);
         }
         Some(shown)
     }

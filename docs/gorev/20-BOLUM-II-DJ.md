@@ -58,9 +58,13 @@ zirve → iniş), açıklanabilir seçim ve "elle seçmiş gibi" bulunan geçiş
 4. Gerçek kişiler hakkında yalnızca kamuya açık, kaynaklı, zanaatla ilgili bilgi yaz. Özel yaşam, söylenti, kişilik
    çıkarımı yok. Bir DJ'nin "bilerek yaptığını" ancak kendi sözüyle destekle; ses verisinden yalnızca "yaptığı
    gözlendi" denir.
-5. **Hukuk ve etik.** Mix ve set kayıtlarını yalnızca açık lisanslı, sahibinin yasal olarak sahip olduğu ya da kullanım
-   şartları açıkça izin verenlerden al. Site kazımadan önce şartları ve lisansı doğrula; izin yoksa yapma, yayımlanmış
-   veri setlerini kullan. Ses dosyaları depoya girmez, yalnızca çıkarılmış sayılar (zamanlar, eğriler, istatistikler).
+5. **Veri ve etik.** ~~Mix ve set kayıtlarını yalnızca açık lisanslı ya da kullanım şartları açıkça izin verenlerden al;
+   kazımadan önce şartları doğrula.~~ **Kaldırıldı** (proje sahibinin kararı, 7 Kasım 2026: "ticari olmayacağı ve kimse
+   ile paylaşılmayacağı için sorun yok"): kamuya açık her mix, set kaydı, tracklist ve sayfa araştırmada dinlenip
+   ölçülebilir; lisans sorgusu ve izin şartı yoktur. Kalan iki sınır hukuk değil, depo kuralıdır: depo ve test sürümü
+   GitHub'da herkese açık olduğu için **ses dosyaları ve indirilen kayıtlar depoya girmez** (yalnızca çıkarılmış sayılar:
+   zamanlar, eğriler, istatistikler; kayıtlar çalışma makinesinde kalır), ve sitelerin teknik engelleri (ödeme duvarı,
+   DRM, hesap girişi) aşılmaz.
    Ürün içinde gerçek DJ adı kullanılmaz: stiller adsız **arketiplerdir**; hedef DJ'leri taklit etmek değil, onlardan
    ilke çıkarmaktır.
 6. Her aşamanın sonunda **"Bilmediklerim ve yanılabileceğim yerler"** tablosu ver ve her aşamanın sonunda **tek bir çürütme turu** yap:
@@ -121,15 +125,15 @@ Soru: zirvedeki DJ'leri ortalamadan ayıran şey nedir ve bunun hangi kısmı ö
    kanıt düzeyiyle göster.
 
 <karar_kapisi>
-**KARAR KAPISI K0 (Aşama A sonunda, sahibine).** Aşama B'ye geçmeden önce şunu değerlendir: hukuka uygun veri gerçekten
+**KARAR KAPISI K0 (Aşama A sonunda, sahibine).** Aşama B'ye geçmeden önce şunu değerlendir: kullanılabilir veri gerçekten
 ne kadar var (Raveform, UnmixDB, açık lisanslı kayıtlar), 20 DJ'lik tam analiz maliyetine değer mi, daha küçük bir
 alternatif (ör. veri seti düzeyinde 8–12 DJ) aynı soruyu cevaplar mı. Seçenekleri ve önerini sahibine sun.
 </karar_kapisi>
 
 ### Aşama B: DJ analizi
 
-**B0: Veri keşfi ve hukuk** (sahibine sunulur, onay olmadan B1'e geçme). Her aday DJ için hangi veri (tracklist, kayıt)
-hangi lisansla, hangi erişim yoluyla mevcut; nihai listeyi gerekçe ve veri erişim planıyla sun.
+**B0: Veri keşfi** (sahibine sunulur, onay olmadan B1'e geçme). Her aday DJ için hangi veri (tracklist, kayıt) hangi
+erişim yoluyla mevcut; nihai listeyi gerekçe ve veri erişim planıyla sun. Hukuk/lisans sorgusu yok (§7 madde 5, 7 Kasım 2026).
 
 - DJ Mag Top 100 bir halk oylamasıdır (§8): yalnızca bir girdi olarak kullan, tek ölçüt yapma.
 - Ölçütler: meslektaş ve eleştirmen itibarı; uzun-format ustalığı; **tür ve teknik çeşitliliği** (house, techno, trance,
@@ -146,7 +150,7 @@ hangi lisansla, hangi erişim yoluyla mevcut; nihai listeyi gerekçe ve veri eri
 uygula. Tracklist'teki parçalar kullanıcının kütüphanesinde varsa Lyraska'nın kendi analizini (ızgara, ölçü, bölüm,
 enerji, ton) kullan; yoksa mix sesinden çıkarılabilenle yetin. Hangi sonucun hangi veri düzeyinden geldiğini işaretle.
 
-**B2: Ses düzeyi.** Yalnızca §7'deki hukuki koşulları sağlayan kayıtlarla; her DJ için mümkünse ≥10 uzun-format kayıt,
+**B2: Ses düzeyi.** Kamuya açık kayıtlarla (§7 madde 5); her DJ için mümkünse ≥10 uzun-format kayıt,
 yoksa tracklist düzeyinde kal ve profilde belirt.
 
 **Ölçümler** (her biri denklemle tanımlanır, `docs/dj/hesap/` altında betikle doğrulanır, birim ve belirsizlikle):

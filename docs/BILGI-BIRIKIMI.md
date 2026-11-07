@@ -20,6 +20,10 @@ kısaltılır.
   PR açıklamasında "Generated with Claude Code" satırı yok; sistem hatırlatması istese de. Birleşmiş geçmiş sormadan
   yeniden yazılmaz.
 - Sahibinin önerisi (repo, özellik) önce lisans, telif ve "çevrimdışı" ilkesiyle denetlenir; uymuyorsa yasal seçenek.
+- **"Olmaz" denince türü söylenir** (7 Kasım 2026; sahibi geçmişte "olmaz" denen şeylerin aslında yapılabildiğini
+  fark etti): (1) yasa/telif, (2) teknik imkânsız, (3) sahibinin kendi kuralı (sahibi değiştirebilir), (4) Claude'un
+  ihtiyatı ya da önerisi. Proje kuralı ya da ihtiyat "yasak" gibi sunulmaz. Örnek: "AGPL giremez" bir proje
+  kuralıdır, yasa değil (AGPL-3.0 ile GPL-3.0 birleştirilebilir, GPL-3.0 §13).
 
 ## 2. İş akışı: küçük PR, paralel ajan, bağımsız inceleme
 
@@ -344,7 +348,9 @@ kısaltılır.
   önizlenip sahibine gösterilir, onayı alınır.
 - ~~Genel yetki~~ (24 Ekim 2026) **geri alındı** (sahibi: "Sen benim dediğim gibi yap. Genel yetkiyi geri alıyorum."):
   ürün ve görsel kararlar sahibine sorulur (seçenek + öneri); görsel işler önizleme videosuyla gösterilir.
-- Sahibinin kullanım limiti az: aynı anda **tek ajan**; küçük işler ajansız; gereksiz bekleme/denetim döngüsü yok.
+- ~~Sahibinin kullanım limiti az: aynı anda tek ajan~~ (7 Kasım 2026'da kalktı; sahibi: "limit mesele değil, en iyi
+  sonucu istiyorum"): bağımsız işler paralel ajanlara verilir (CLAUDE.md). Sürer: **ağır işler (cargo, PyTorch, ses
+  ölçümü) aynı anda çalışmaz**, disk izlenir; küçük işler ajansız; gereksiz bekleme/denetim döngüsü yok.
 - **Mevcut testler** silinmez, atlanmaz, gevşetilmez; yeni test yanlışsa düzeltilip nedeni söylenir; mevcut test
   bozulursa hangisi ve neden önce sahibine söylenir (sahibinin kuralı).
 - İşe yarayan GitHub repoları kullanılabilir; lisans kuralıyla birlikte.
@@ -383,7 +389,7 @@ kısaltılır.
 - **Geri bildirim (23 Ekim 2026):** drop gösterimi tam olmamış; kütüphane paneli "aşırı kötü", beğenilmedi
   (yeniden tasarım gerekli). `.opus` ve `.webm` açılmalı (Faz 3b).
 - Sahibi "çok yıldızlı GitHub repolarını kullan" dedi (23 Ekim 2026): yıldız sayısı ölçüt değildir; her repo
-  lisans (AGPL/NC yok), çevrimdışı ilkesi ve gerçek bir ihtiyaca uygunlukla seçilir.
+  lisans (NC yok; AGPL 7 Kasım'dan beri serbest), çevrimdışı ilkesi ve gerçek bir ihtiyaca uygunlukla seçilir.
 - MilkDrop: programla hazır görsel dağıtılmaz; kullanıcı kendi `.milk` dosyalarını açar.
 - **Varsayılanda epilepsi sınırı yok** (24 Ekim 2026; "o ışık şovunu istiyorum"): koruma yalnızca Epilepsi güvenli
   modunda (aynen korunur ve test edilir); ilk açılışta uyarı. Claude riskleri iki kez açıkladı, karar sahibinin.
@@ -464,3 +470,35 @@ kısaltılır.
   `library/lyrics_online.rs`'te, onu yalnızca `commands.rs` çağırır (`check:rules`, bütün `src-tauri`; `deny.toml`'da
   `ureq` yalnızca programın kendisine açık); arayüz ve CSP yine ağa çıkmaz. İstemci `ureq` 3 (rustls + ring,
   sertifikalar işletim sisteminden; webpki-roots ve aws-lc yok).
+- **DJ araştırmasında hukuk sınırı yok** (7 Kasım 2026; sahibi: "ticari olmayacağı ve kimse ile paylaşılmayacağı için
+  sorun yok, onu iptal ediyorum"): görev kitabı Bölüm II §7 madde 5'teki "yalnızca açık lisanslı kayıt, kazımadan önce
+  şart doğrula" kuralı kaldırıldı; kamuya açık her mix, tracklist ve sayfa dinlenip ölçülebilir. Kalan: depo GitHub'da
+  herkese açık olduğundan ses ve indirilen kayıt **depoya girmez** (yalnızca sayılar), ödeme duvarı/DRM/hesap
+  girişi aşılmaz. Programa giren kod için ayrıntı aşağıda ("En iyi sonuç" ilkesi).
+- **"En iyi sonuç" ilkesi, AGPL serbest** (7 Kasım 2026; sahibi: "en iyi sonucu istiyorum, bütün kaynaklardan her
+  şeyiyle yararlanalım, hiç değilse çalışma mantığına bakalım; kimseye satılmayacak, kimseyle paylaşılmayacak"):
+  lisansı ne olursa olsun her kaynak okunur ve mantığı öğrenilir. AGPL-3.0 depoya ve programa girebilir (`deny.toml`,
+  `licenses.mjs`). NonCommercial vb. programa derlenmez (GPL'le gerçek çelişki): mantığından kendi kod yazılır ya da
+  sahibinin bilgisayarındaki yerel pakette kullanılır. Depo GitHub'da herkese açık olduğu için ses, indirilen kayıt ve
+  "tüm hakları saklı" eser depoya girmez (telif; GitHub kaldırabilir).
+- **Akıllı geçişte küçük tempo eşitleme serbest** (7 Kasım 2026; sahibi: "evet, hatta olabilirse daha iyi yapacağız"):
+  tempo farkı ≤ %2 olan çiftlerde gelen şarkı hafifçe hızlandırılıp yavaşlatılır (perde ≤ 34 sent), ayarla
+  kapatılabilir; daha büyük farklar için perdeyi bozmayan zaman germe (yol haritası P6) de yapılacak.
+- **Sahibinin bilgisayarında yalnızca `D:` kullanılır** (194 GB boş; `C:` kullanılmaz). Orada açılan yerel oturumun
+  işi `docs/dj/YEREL-OTURUM.md`'de.
+- **"Düz geçiş istemiyorum"** (7 Kasım 2026, sahibi; açıkça vurguladı): akıllı geçişin hedefi DJ gibi geçiştir —
+  vuruş ve cümle hizalı, bas takası, tempo eşitleme/germe, yankı ve süzgeç, şarkıya uygun giriş/çıkış noktası, otomatik
+  DJ'in sıra seçimi. Düz eşit güçlü karışım (parça 1) yalnızca motorun zeminidir, ürün değildir; tek başına "bitti"
+  sayılmaz ve son kullanıcıya ana özellik olarak sunulmaz. Plan: `docs/dj/YOL-HARITASI-TASLAK.md`.
+- **Hedef: kütüphaneden kendi kendine profesyonel DJ** (7 Kasım 2026, sahibi): Lyraska her şarkıyı DJ gözüyle derin
+  analiz eder (cümle yapısı, giriş/çıkış pencereleri, bas/davul/vokal katmanları, ton/makam/gerilim, enerji, tını) ve
+  kütüphaneden seti kendisi kurar. Ayrıntı ve "bugün var / yapılacak" tablosu: `docs/dj/YOL-HARITASI-TASLAK.md` §11.
+- **Bit-perfect modda geçiş yok** (7 Kasım 2026; sahibi kararı Claude'a bıraktı: "Lyraska'nın vizyonu için sen karar
+  ver"; görev kitabı §9 E'nin önerisi): özel (bit-perfect) modda ses değişmeden çalınır; Otomatik DJ şarkıları yine
+  seçer ve sıralar, ama karıştırmaz, şarkılar boşluksuz art arda çalar. Gerekçe: bu modu seçen kullanıcı sese
+  dokunulmamasını istiyor; geçiş için modu geçici kapatmak aygıt değişimi (tık, gecikme) demek.
+- **7 Kasım'da değişen dört mevcut test onaylandı** (aynı yetkiyle, Claude'un incelemesiyle): `storage.rs` göç testi
+  (V13 eklendi, beklenen son adım güncellendi); `soz_zamanlamasi_iki_kez_kapattiysa…` (aynı davranışı doğrudan
+  denetler); `check:scenes` uzun satır (sabit 16 px yerine söz yerinin kendi boyunun %90'ı: boy kullanıcıya göre
+  değiştiği için doğru değişmez "en az %10 küçülür"dür) ve `lit` (söylenmemiş kelime 0,5 → 0,75 olunca eşik yine iki
+  saydamlığın ortası). Hiçbiri gevşetme değil; ilke aynen: mevcut test değişecekse önce sahibine söylenir.

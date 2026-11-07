@@ -337,9 +337,15 @@ Görsel güvenlik (zorunlu):
 ## Lisans kuralları
 
 - Proje lisansı **GPL-3.0-only** (`LICENSE`). Yeni kaynak dosyalarına lisans başlığı gerekmez.
-- **AGPL lisanslı** ve **ticari kullanımı yasaklayan** (NonCommercial, SSPL, BUSL, Commons Clause,
-  Elastic, PolyForm Noncommercial vb.) hiçbir bağımlılık, yazı tipi, shader veya görsel eklenmez; depoya ve
-  herkese açık sürüme giren hiçbir şey bu lisanslarla gelmez (depo ve test sürümü herkese açık).
+- **"En iyi sonuç" ilkesi** (proje sahibinin kararı, 7 Kasım 2026: "bütün kaynaklardan her şeyiyle yararlanalım;
+  kimseye satılmayacak, kimseyle paylaşılmayacak"): her açık kaynak proje, makale, kod ve veri **incelenir**, çalışma
+  mantığı öğrenilir ve Lyraska ona göre yapılır; lisansı ne olursa olsun okumak ve fikrini almak serbesttir.
+- **AGPL serbest** (aynı karar): AGPL-3.0 kod GPL-3.0 ile birleştirilebilir (GPL-3.0 §13); masaüstü programda ek
+  yükü yoktur. Depoya ve programa girebilir.
+- **Ticari kullanımı yasaklayan** (NonCommercial, SSPL, BUSL, Commons Clause, Elastic, PolyForm Noncommercial vb.)
+  kod programın içine derlenmez ve depoya girmez: GPL "herkes satabilir" der, bunlar "satamazsın" der; aynı
+  programda ikisi birden sağlanamaz (yasal çelişki, tercih değil). Böyle bir şey gerekirse ya çalışma mantığından
+  Lyraska'nın kendi kodu yazılır ya da aşağıdaki gibi yerel pakette kullanılır.
 - **Yerel model paketleri** (proje sahibinin kararı, 6 Kasım 2026): Lyraska ticari olmayacak, yalnızca sahibinin
   kişisel kullanımı için. Yapay zekâ model ağırlıkları ve veri setleri ticari olmayan ya da araştırma lisanslı olabilir
   (ör. MUSDB18 ile eğitilmiş ayrıştırma modelleri; ölçüm için MUSDB18-HQ). Bunlar **yalnızca sahibinin
@@ -348,7 +354,7 @@ Görsel güvenlik (zorunlu):
   de yerel pakette kullanılabilir; en iyi sonuç için modeller harmanlanabilir (ensemble). İkisi de sahibinin
   kararıdır (6 Kasım 2026, "o kuralı kaldır, en iyi şekilde olacak şekilde yapacağız"). Yerel kalma şartı aynen sürer.
 - İzin verilen lisanslar `src-tauri/deny.toml` içinde listelidir (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0,
-  LGPL, GPL-3.0, yazı tipleri için OFL-1.1 vb.). Listede olmayan bir lisans gerekirse önce proje sahibine sorulur.
+  LGPL, GPL-3.0, AGPL-3.0, yazı tipleri için OFL-1.1 vb.). Listede olmayan bir lisans gerekirse önce proje sahibine sorulur.
 - CI iki denetim yapar: `cargo deny check licenses bans sources` ve `npm run check:licenses`.
 - Dışarıdan alınan veri ve varlıkların (AutoEq profilleri, MilkDrop presetleri, örnek şarkılar, yazı tipleri)
   lisansı eklemeden önce doğrulanır ve kaynağıyla birlikte `docs/LISANSLAR.md` içinde not edilir. Lisans metni
