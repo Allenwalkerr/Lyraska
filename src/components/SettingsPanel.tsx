@@ -15,7 +15,7 @@ import {
 } from "../lib/lyrics";
 import { LYRIC_EFFECTS } from "../lib/lyricMotion";
 import { SKY_LOOKS } from "../lib/sky";
-import { CROSSFADE_CHOICES, type PlaybackOptionsControls } from "../hooks/usePlaybackOptions";
+import type { PlaybackOptionsControls } from "../hooks/usePlaybackOptions";
 import type { SkyLookControls } from "../hooks/useSkyLook";
 import type { LyricEffectControls } from "../hooks/useLyricEffect";
 import type { LyricsControls } from "../hooks/useLyrics";
@@ -247,30 +247,6 @@ export function SettingsPanel({
             <p className="settings__hint">{LOUDNESS_SCOPE_HINT[playback.options.loudnessScope]}</p>
           </>
         )}
-        <div className="settings__looks" role="group" aria-label="Şarkılar arası geçiş">
-          {CROSSFADE_CHOICES.map((seconds) => {
-            const on = playback.options.crossfadeSecs === seconds;
-            const name = seconds === 0 ? "Kapalı" : `${seconds} sn`;
-            return (
-              <button
-                key={seconds}
-                type="button"
-                className={`settings__look${on ? " is-on" : ""}`}
-                aria-pressed={on}
-                aria-label={`Geçiş: ${name}`}
-                onClick={() => void playback.setCrossfade(seconds)}
-              >
-                <span className="settings__look-name">Geçiş: {name}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="settings__hint">
-          Geçiş açıkken bir şarkı kendiliğinden bitince son saniyeleri sıradaki şarkının ilk
-          saniyeleriyle üst üste çalar: biri yavaşça kısılırken öteki açılır. Kapalıyken şarkılar
-          arada boşluk olmadan art arda çalar. Aynı albümün şarkıları sırayla çalarken, bit-perfect
-          açıkken ve "Sonraki"ye basınca geçiş yapılmaz.
-        </p>
         <button
           type="button"
           className={`settings__toggle${playback.options.bitPerfect ? " is-on" : ""}`}
