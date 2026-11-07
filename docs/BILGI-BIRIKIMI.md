@@ -464,3 +464,8 @@ kısaltılır.
   `library/lyrics_online.rs`'te, onu yalnızca `commands.rs` çağırır (`check:rules`, bütün `src-tauri`; `deny.toml`'da
   `ureq` yalnızca programın kendisine açık); arayüz ve CSP yine ağa çıkmaz. İstemci `ureq` 3 (rustls + ring,
   sertifikalar işletim sisteminden; webpki-roots ve aws-lc yok).
+- **DJ araştırmasında hukuk sınırı yok** (7 Kasım 2026; sahibi: "ticari olmayacağı ve kimse ile paylaşılmayacağı için
+  sorun yok, onu iptal ediyorum"): görev kitabı Bölüm II §7 madde 5'teki "yalnızca açık lisanslı kayıt, kazımadan önce
+  şart doğrula" kuralı kaldırıldı; kamuya açık her mix, tracklist ve sayfa dinlenip ölçülebilir. Kalan: depo GitHub'da
+  herkese açık olduğundan ses ve indirilen kayıt **depoya girmez** (yalnızca sayılar), ödeme duvarı/DRM/hesap
+  girişi aşılmaz. Bu karar araştırma içindir; programa giren lisans kuralları (AGPL, NonCommercial yok) aynen sürer.
