@@ -22,6 +22,7 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 
 ## Proje sahibinden beklenenler
 
+- Denensin: "Sözü internette ara" (doğru şarkının sözü mü), "Kendi resmin" söz ayarları (okunur mu).
 - ZFTurbo'nun MIT ayrıştırma kodunu bu bulut makinesinde çalıştırma izni (otomatik denetim "dış kod" diye durdurdu):
   mod seçiciden "Accept edits", sonra komutun onay kartı.
 - Ritim modeli (test sürümü): kütüphane bir kez yeniden analiz edilir; Türk aksak/maksumda ölçü ve tempo doğru mu.
