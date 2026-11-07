@@ -6,6 +6,33 @@ belgeleri taradı (yalnızca okuma, her bulgu dosya:satır ile); oturum yönetic
 arayüz düğmeleri, A10 "tek ajan" kuralı). Sohbet kayıtları depoda olmadığından "sahibine soruldu mu" türü sorular
 yalnızca belgelerden cevaplandı.
 
+## Bütün proje: öncelik sırası (7 Kasım 2026, dört dönem taramasının birleşimi)
+
+Ayrıntılar: [2–16 Ekim](donem-2-16-ekim.md), [20–29 Ekim](donem-20-29-ekim.md),
+[31 Ekim – 5 Kasım](donem-31-ekim-5-kasim.md), [yol haritası ↔ kod](yol-haritasi-kod.md); 6–7 Kasım bu dosyanın
+aşağısında. Yeni oturum bu listeden başlar.
+
+1. **Ses hatası, açık:** Equalizer APO dosyası okumada `Preamp:` toplanmıyor ve `Channel:` bölümleri ayrılmıyor (D1-05/ARY-05,
+   `peq.rs:297-304`; denetimde kanal başına +12 dB'e varan hata). DENETIM-3 belgesi yalnızca silinebilecek
+   `origin/ccr-a69bd749-djgi3v` dalında: `main`'e alınır, §5.2 (D1-02, D1-03, ARY-04/07/08/18, DSP-07) izlemeye girer.
+2. **Yedek dallar silinmesin:** `claude/clever-euler-pmhee7-yedek-drop` ve `…-yedek-sonislem` birleşmedi (notlar yanlışlıkla
+   "birleşti, silinebilir" diyor).
+3. **Köy işi yeniden ölçümü (Y1) için araç:** `koy_isi` ritim modelini yüklemiyor; ölçü güveninin tanımı değişti.
+4. **Ölçülmeyen kalite hedefleri:** 60 fps, 1 saat sıfır takılma, aygıtta ±20 ms senkron, ton ≥ %80; `ROADMAP.md:16-17`
+   yanlış iddia. Ölçüm araçları (çoğu sahibinin bilgisayarında) ve karneler.
+5. **U2:** bit-perfect'te boşluksuz olmayan geçiş arayüzün yoklamasına bağlı; küçültülmüş pencerede sessizlik riski
+   (bit-perfect'te geçiş yok kararıyla önemlendi). K2 ve sonsuz analiz yoklaması ile büyük kütüphane yükü.
+6. **Bellek ayırma testi albüm kazancı dalını kapsamıyor** (`render.rs:413-596`); `indexing_slicing` açık değil.
+7. **Söz:** "oturmadı" hükmü fazla temkinli (eşikler `soz-satirlari.csv` ile bulutta yeniden ayarlanabilir); söz modeli
+   "düşük öncelik" kararına uymuyor (≤ 4 iş parçacığı, normal öncelik); satır satır düzeltme yok; Türkçe deneme maddesi yok.
+8. **CI kapıları:** KAP-01 (CI ayar gevşetmeleri denetlenmiyor), KAP-04 (göç adımının değişmezliği).
+9. **Belgeler:** ROADMAP (albüm modu, ritim modeli, söz oturtma, Faz 6–7 kararları, hazır ayar ve sahne sayıları, MilkDrop
+   freni), MIMARI (iş parçacıkları, veri, galeri, `net`), DOGRULAMA (eksik maddeler, sonuç tablosu, E10, `:7`), ACIK-KONULAR,
+   FINDINGS.json, VERITAS niteleme, sahneler-v2 (reddedilen Işık Ustası), `DEVIR-PROMPTU` "tek ajan".
+10. **Sahibine sorulacaklar:** #25 "müzikler garip geliyor", #27 ID3v1 çelişkisi, hazır AutoEq listesi, kütüphanenin açılış
+    ekranı (Gökyüzü kararı uygulanmamış), "görseller ses yolundan veri çekmez" kuralının MilkDrop/canlı spektrum istisnası,
+    Faz 0 üçüncü puanlama bulguları, Ö-F2 (güvenli modda kırmızı ölçüsü); #56 GitHub'da kapatılmalı.
+
 ## A. Uyulmamış ya da eksik kalan önceki planlar (önem sırasıyla)
 
 | #   | Ne                                                                                                                                                                                                                                                                                                                                                                               | Ne yapılacak                                                                                                                                      |
