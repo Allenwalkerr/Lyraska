@@ -65,8 +65,8 @@ Knuckles, Calvin Harris, Martin Garrix. Eksik kalan rol: "global bass" (Gilles P
 ## 4. Sahibinin eklediği DJ'ler (7 Kasım 2026)
 
 Proje sahibi iki ekleme yaptı. İlkini "bunlar bu işi hakikaten yapıyor" diye gerekçelendirdi. İkincisi Dimitri Vegas
-& Like Mike, KSHMR ve "acid ile trance'ten en iyilerden birkaç DJ" oldu. Mevcut 20 isimden kimse çıkmadı; liste 35
-oldu. Acid ve trance adaylarını ben seçtim; seçim tek bir oylamaya dayanmıyor [ÇIKARIM · I-141].
+& Like Mike, KSHMR ve "acid ile trance'ten en iyilerden birkaç DJ" oldu. Mevcut 20 isimden kimse çıkmadı; liste 36 oldu
+(20 + ilk eklemede 8 + ikinci eklemede 2 + acid ve trance için 3'er). Acid ve trance adaylarını ben seçtim; seçim tek bir oylamaya dayanmıyor [ÇIKARIM · I-141].
 
 Sayılar: MixesDB [KAYNAKLI · I-125, I-132], Raveform [ÖLÇÜLDÜ · I-127, I-133]. Programlar ve kayıt türleri MixesDB
 başlıklarında görünenlerden [KAYNAKLI · I-126]; doğrulayamadığım program adını yazmadım.
@@ -89,8 +89,6 @@ başlıklarında görünenlerden [KAYNAKLI · I-126]; doğrulayamadığım progr
 | 34  | Paul Oakenfold                         | Trance (öncü) [KAYNAKLI · I-139]                                                    | Essential Mix, Planet Perfecto, Global Underground                           | 872            | 119 (1.560)          |
 | 35  | Markus Schulz                          | Trance; haftalık program [KAYNAKLI · I-139]                                         | Global DJ Broadcast                                                          | 1.121          | 30 (528)             |
 | 36  | Ferry Corsten                          | Trance [KAYNAKLI · I-139]                                                           | Corsten's Countdown                                                          | 1.411          | 14 (176)             |
-
-(Numara 36'ya çıktı çünkü trance ve acid için üçer isim seçtim; sahibin "2–3" sınırı içinde.)
 
 **B1'deki konumları** (en az 8 uygun mix'i olanlar; 76 DJ arasında yüzdelik, betik `hesap/b1_konum.py`):
 
