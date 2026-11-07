@@ -14,6 +14,8 @@ ADAYLAR = [
     "Jeff Mills", "Carl Cox", "Sven Väth", "Richie Hawtin", "Charlotte de Witte", "Laurent Garnier", "Dixon",
     "John Digweed", "Armin van Buuren", "Andy C", "Ben UFO", "Gilles Peterson", "Black Coffee", "Honey Dijon",
     "Jazzy Jeff", "A-Trak", "Larry Levan", "David Guetta", "Barış K", "Ferhat Albayrak",
+    # Proje sahibinin eklediği DJ'ler (7 Kasım 2026)
+    "Mahmut Orhan", "Tiësto", "Kygo", "Avicii", "Sick Individuals", "Da Tweekaz", "Blasterjaxx", "Alan Walker",
 ]
 
 z = zipfile.ZipFile(sys.argv[1])
