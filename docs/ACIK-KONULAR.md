@@ -33,7 +33,7 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 ## Ele alınmayı bekleyen geri bildirim ve bulgular
 
 - Söz kayması (sahibi, 7 Kasım): Sean Paul – Mad Love'da satırlar kayıyor, panel "çoğu oturmadı" diyor (82 satır, çok
-  tekrar eden "Watch the tempo"). Ses dosyası elimde yok; söz paneli başarısız işi "oturtuluyor" diye gösteriyor.
+  tekrar eden "Watch the tempo"). Ses dosyası elimde yok.
 - Şarkı kapağı (0.0.82) küçüğü: kütüphaneden çıkan şarkının kapağı `kapaklar/`'da kalır (temizlik yok).
 - Güvenlik uyarıları (Scorecard): SAST (CodeQL eklendi), Branch-Protection (sahibinin kuralı) ve Pinned-Dependencies
   (#13, #14: söz hizalama betiğinin `pip install`'ları karmalı istek dosyasından) bir sonraki taramada kapanmalı;

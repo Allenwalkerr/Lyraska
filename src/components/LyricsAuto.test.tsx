@@ -111,6 +111,25 @@ describe("Sözler panelinde otomatik zamanlama", () => {
     expect(screen.getByText(/oturtuluyor/)).toBeInTheDocument();
   });
 
+  it("oturtulamayan sözde neden yazar, 'oturtuluyor' demez", async () => {
+    pkg.installed = true;
+    try {
+      const failed: Lyrics = {
+        ...untimed,
+        autoState: { kind: "failed", reason: "söz paketi açılamadı (bellek yetmedi)" },
+      };
+      render(
+        <LyricsPanel lyrics={controls(failed)} trackPath="C:/a.flac" trackTitle="A" visible />,
+      );
+      expect(
+        await screen.findByText(/oturtulamadı: söz paketi açılamadı \(bellek yetmedi\)/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/oturtuluyor/)).toBeNull();
+    } finally {
+      pkg.installed = false;
+    }
+  });
+
   it("paket değilse hata yazar, düğme kalır", async () => {
     pkg.install.mockRejectedValueOnce("Bu dosya Lyraska söz paketi değil.");
     pkg.picked = "C:/baska.onnx";

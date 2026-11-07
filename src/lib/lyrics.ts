@@ -12,9 +12,10 @@ export const LYRICS_SOURCE_TEXT: Record<LyricsSource, string> = {
  * da zamanlar dosyadan geliyorsa `null`.
  * - `noPackage`: söz zamansız, söz paketi kurulu değil.
  * - `pending`: söz zamansız, paket kurulu: arka planda oturtuluyor.
+ * - `failed`: oturtulamadı; neden çekirdekten (`Lyrics.autoState`), bu oturumda yeniden denenmez.
  * - `good`, `partly`, `unaligned`: oturtuldu; hepsi güvenli / bazı satırlar tahmini / çoğu oturmadı.
  */
-export type AutoTiming = "noPackage" | "pending" | "good" | "partly" | "unaligned";
+export type AutoTiming = "noPackage" | "pending" | "failed" | "good" | "partly" | "unaligned";
 
 /** `packageInstalled`: söz paketi kurulu mu (henüz bilinmiyorsa `null`). */
 export function autoTiming(
@@ -33,7 +34,8 @@ export function autoTiming(
       break;
   }
   if (lyrics.synced || packageInstalled === null) return null;
-  return packageInstalled ? "pending" : "noPackage";
+  if (!packageInstalled) return "noPackage";
+  return lyrics.autoState?.kind === "failed" ? "failed" : "pending";
 }
 
 /** Sözler panelinde otomatik zamanlamanın durum yazısı. */
@@ -41,13 +43,28 @@ export const AUTO_TIMING_TEXT: Record<AutoTiming, string> = {
   noPackage:
     "Bu sözlerin zamanı yok. Lyraska onları şarkının sesine kendiliğinden oturtabilir; bunun için bir kez " +
     "söz paketini eklemeniz gerekir (366 MB, test sürümü sayfasından indirilir).",
-  pending: "Sözler şarkının sesine oturtuluyor (arka planda; birkaç dakika sürebilir).",
+  pending:
+    "Sözler şarkının sesine oturtuluyor: önce şarkının analizi biter, sonra sözler oturtulur (arka " +
+    "planda; birkaç dakika sürebilir).",
+  failed: "Sözler şarkının sesine oturtulamadı.",
   good: "Sözler şarkının sesine kendiliğinden oturtuldu.",
   partly: "Sözler şarkının sesine oturtuldu; soluk satırlar tahmini (emin olunamadı).",
   unaligned:
     "Sözlerin çoğu bu şarkıya oturmadı: sözler başka bir şarkının ya da başka bir sürümün olabilir. " +
     "Satırlar tahmini gösteriliyor.",
 };
+
+/** Durum yazısı; başarısızsa çekirdeğin bildirdiği nedenle. */
+export function autoTimingText(timing: AutoTiming, lyrics: Lyrics | null): string {
+  const state = lyrics?.autoState;
+  if (timing === "failed" && state?.kind === "failed") {
+    return (
+      `Sözler şarkının sesine oturtulamadı: ${state.reason}. Sözleri düzeltip kaydederseniz ` +
+      "yeniden denenir."
+    );
+  }
+  return AUTO_TIMING_TEXT[timing];
+}
 
 /** Satır başlamadan bu kadar önce belirmeye başlar (saniye). */
 export const LYRIC_LEAD = 0.25;

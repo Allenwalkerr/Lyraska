@@ -5184,7 +5184,8 @@ kbd {
   border-color: color-mix(in srgb, var(--aurora) 40%, transparent);
 }
 
-.lyricsedit__auto.is-unaligned {
+.lyricsedit__auto.is-unaligned,
+.lyricsedit__auto.is-failed {
   border-color: color-mix(in srgb, var(--key-7) 60%, transparent);
   color: var(--ink);
 }
