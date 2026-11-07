@@ -43,7 +43,7 @@ kaynak_dosyasi = json.loads((DJ / "kaynaklar.json").read_text(encoding="utf-8"))
 kaynaklar: dict[str, dict] = {}
 for k in kaynak_dosyasi["kaynaklar"]:
     kid = k.get("id", "")
-    if not re.fullmatch(r"K-\d{2}", kid):
+    if not re.fullmatch(r"K-\d{2,3}", kid):
         sorun(f"kaynak kimliği biçimsiz: {kid!r}")
     if kid in kaynaklar:
         sorun(f"kaynak kimliği iki kez: {kid}")

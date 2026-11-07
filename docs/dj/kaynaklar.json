@@ -139,10 +139,10 @@
     {
       "id": "K-16",
       "sinif": "a",
-      "baslik": "DJ AI: Optimizing Playlist Alignment and Generating Transitions with Generative and Embedding Models, Audio Mostly 2025 (Sabancı Üniversitesi)",
+      "baslik": "DJ AI: Optimizing Playlist Alignment and Generating Transitions with Generative and Embedding Models (Sabancı, Audio Mostly 2025; tam metin 7 Kasım 2026'da okundu)",
       "baglanti": "https://research.sabanciuniv.edu/id/eprint/52373/",
       "erisim": "2026-11-07",
-      "okuma": "kismi",
+      "okuma": "tam",
       "lisans_notu": "MusicGen ağırlıkları ticari olmayan lisanslı (bilgi)"
     },
     {
@@ -630,6 +630,465 @@
       "erisim": "2026-11-07",
       "okuma": "ozet",
       "lisans_notu": "—"
+    },
+    {
+      "id": "K-71",
+      "sinif": "a",
+      "baslik": "Montecchio, Roy, Pachet, The Skipping Behavior of Users of Music Streaming Services and its Relation to Musical Structure, PLOS ONE 15(9) 2020 (arXiv 1903.06008)",
+      "baglanti": "https://arxiv.org/abs/1903.06008",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-72",
+      "sinif": "a",
+      "baslik": "Kamehkhosh, Jannach, User Perception of Next-Track Music Recommendations, UMAP 2017",
+      "baglanti": "https://web-ainf.aau.at/pub/jannach/files/Conference_UMAP_2017.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-73",
+      "sinif": "a",
+      "baslik": "Zamani, Schedl, Lamere, Chen, An Analysis of Approaches Taken in the ACM RecSys Challenge 2018 for Automatic Music Playlist Continuation, ACM TIST 10(5) 2019 (arXiv 1810.01520)",
+      "baglanti": "https://arxiv.org/abs/1810.01520",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-74",
+      "sinif": "a",
+      "baslik": "Gebhardt, Davies, Seeber, Harmonic Mixing Based on Roughness and Pitch Commonality (DAFx 2015) ve Psychoacoustic Approaches for Harmonic Music Mixing (Applied Sciences 6(5):123, 2016)",
+      "baglanti": "https://www.mdpi.com/2076-3417/6/5/123",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "MDPI sayfası 403 verdi; özet ve DAFx arşiv kaydından"
+    },
+    {
+      "id": "K-75",
+      "sinif": "a",
+      "baslik": "Ward, Goodman, Irwin, The Same Old Song: The Power of Familiarity in Music Choice, Marketing Letters 25(1) 2014",
+      "baglanti": "https://link.springer.com/article/10.1007/s11002-013-9238-1",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-76",
+      "sinif": "a",
+      "baslik": "Interiano ve ark., Musical trends and predictability of success in contemporary songs in and out of the top charts, Royal Society Open Science 2018",
+      "baglanti": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5990848",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-77",
+      "sinif": "a",
+      "baslik": "Pachet, Roy, Hit Song Science Is Not Yet a Science, ISMIR 2008",
+      "baglanti": "https://ismir2008.ismir.net/papers/ISMIR2008_133.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "PDF indi ama yazı tipi kodlaması metne çevrilemedi; özetten"
+    },
+    {
+      "id": "K-78",
+      "sinif": "a",
+      "baslik": "Liebman, Saar-Tsechansky, Stone, DJ-MC: A Reinforcement-Learning Agent for Music Playlist Recommendation, AAMAS 2015 (arXiv 1401.1880v2)",
+      "baglanti": "https://arxiv.org/abs/1401.1880",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-79",
+      "sinif": "a",
+      "baslik": "Jannach, Kamehkhosh, Bonnin, Biases in Automated Music Playlist Generation: A Comparison of Next-Track Recommending Techniques, UMAP 2016",
+      "baglanti": "https://web-ainf.aau.at/pub/jannach/files/Conference_UMAP2016.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-80",
+      "sinif": "a",
+      "baslik": "Cunningham, Bainbridge, Falconer, 'More of an art than a science': Supporting the creation of playlists and mixes, ISMIR 2006",
+      "baglanti": "https://archives.ismir.net/ismir2006/paper/000085.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-81",
+      "sinif": "a",
+      "baslik": "Bontempelli ve ark., Flow Moods: Recommending Music by Moods on Deezer, RecSys 2022 (arXiv 2207.11229)",
+      "baglanti": "https://arxiv.org/abs/2207.11229",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-82",
+      "sinif": "b",
+      "baslik": "Faraldo, Tonality Estimation in Electronic Dance Music: A Computational and Musically Informed Examination, doktora tezi, UPF 2017/2018",
+      "baglanti": "https://zenodo.org/records/1154586/files/Faraldo_PhDThesis.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "kismi",
+      "lisans_notu": "§2.4.2 Harmonic Mixing ve giriş okundu"
+    },
+    {
+      "id": "K-83",
+      "sinif": "u",
+      "baslik": "DJ.Studio yardım merkezi: Harmonize (previously Automix)",
+      "baglanti": "https://help.dj.studio/en/articles/7878402-harmonize-previously-automix",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-84",
+      "sinif": "e",
+      "baslik": "VirtualDJ forumu, 'Automix discussion' ipliği (Kasım 2014)",
+      "baglanti": "https://virtualdj.com/forums/195723/General_Discussion/Automix_discussion.html",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-85",
+      "sinif": "d",
+      "baslik": "DJ TechTools, Spotify Now Auto-Mixing Tracks In Playlists, Gets Phrasing Right (Usually), 12 Mart 2018",
+      "baglanti": "https://djtechtools.com/2018/03/12/spotify-now-auto-mixing-tracks-in-playlists-gets-phrasing-right-usually/",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-86",
+      "sinif": "a",
+      "baslik": "Kell, Tzanetakis, Empirical Analysis of Track Selection and Ordering in Electronic Dance Music using Audio Feature Extraction, ISMIR 2013",
+      "baglanti": "https://archives.ismir.net/ismir2013/paper/000210.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-87",
+      "sinif": "a",
+      "baslik": "Vall, Quadrana, Schedl, Widmer, The Importance of Song Context and Song Order in Automated Music Playlist Generation, 2018 (arXiv 1807.04690)",
+      "baglanti": "https://arxiv.org/abs/1807.04690",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-88",
+      "sinif": "a",
+      "baslik": "Schedl, Zamani, Chen, Deldjoo, Elahi, Current Challenges and Visions in Music Recommender Systems Research, IJMIR 2018 (arXiv 1710.03208)",
+      "baglanti": "https://arxiv.org/abs/1710.03208",
+      "erisim": "2026-11-07",
+      "okuma": "kismi",
+      "lisans_notu": "Soğuk başlangıç bölümü okundu"
+    },
+    {
+      "id": "K-89",
+      "sinif": "a",
+      "baslik": "Brost, Mehrotra, Jehan, The Music Streaming Sessions Dataset, WWW 2019 (arXiv 1901.09851)",
+      "baglanti": "https://arxiv.org/abs/1901.09851",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-90",
+      "sinif": "e",
+      "baslik": "Neto, Hartmann, Luck, Toiviainen, The algorithmic nature of song-sequencing: statistical regularities in music albums, arXiv 2408.04383 (2024, hakemsiz ön baskı; Sarroff & Casey 2012'yi aktarır)",
+      "baglanti": "https://arxiv.org/abs/2408.04383",
+      "erisim": "2026-11-07",
+      "okuma": "kismi",
+      "lisans_notu": "Ön baskı; hakemli değil"
+    },
+    {
+      "id": "K-91",
+      "sinif": "a",
+      "baslik": "McInerney ve ark., Explore, Exploit, and Explain: Personalizing Explainable Recommendations with Bandits, RecSys 2018 (+ sunum slaytları)",
+      "baglanti": "https://doi.org/10.1145/3240323.3240354",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "Slayt okundu, makale metni okunmadı"
+    },
+    {
+      "id": "K-92",
+      "sinif": "a",
+      "baslik": "Rossetti, Stella, Zanker, Contrasting Offline and Online Results when Evaluating Recommendation Algorithms, RecSys 2016",
+      "baglanti": "https://doi.org/10.1145/2959100.2959176",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-93",
+      "sinif": "u",
+      "baslik": "Plex: Sonic Analysis (Music) destek sayfası; TechCrunch 12 Ağustos 2021; Plex forumu Sonic Adventure iplikleri",
+      "baglanti": "https://support.plex.tv/articles/sonic-analysis-music/",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "Sayfalar 403; arama özetlerinden"
+    },
+    {
+      "id": "K-94",
+      "sinif": "u",
+      "baslik": "bliss-rs kaynak kodu (Polochon-street, master, 7 Kasım 2026): README.md, Cargo.toml, src/lib.rs, src/playlist.rs; bliss-metric-learning deposu",
+      "baglanti": "https://github.com/Polochon-street/bliss-rs",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "GPL-3.0-only"
+    },
+    {
+      "id": "K-95",
+      "sinif": "u",
+      "baslik": "Mixxx kaynak kodu: src/library/dao/autodjcratesdao.cpp (main, 7 Kasım 2026)",
+      "baglanti": "https://github.com/mixxxdj/mixxx/blob/main/src/library/dao/autodjcratesdao.cpp",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "GPL-2.0-or-later"
+    },
+    {
+      "id": "K-96",
+      "sinif": "u",
+      "baslik": "lenvdv/dnb-autodj-3 GitHub deposu sayfası (dosya listesi, yıldız, commit sayısı)",
+      "baglanti": "https://github.com/lenvdv/dnb-autodj-3",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "AGPL-3.0; kod dosyaları ağ kısıtıyla okunamadı"
+    },
+    {
+      "id": "K-97",
+      "sinif": "u",
+      "baslik": "LAION-AI/CLAP deposu LICENSE dosyası (CC0 1.0) ve README",
+      "baglanti": "https://github.com/LAION-AI/CLAP",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "Ağırlıkların ayrı lisans notu doğrulanamadı"
+    },
+    {
+      "id": "K-98",
+      "sinif": "u",
+      "baslik": "Hugging Face model kartı m-a-p/MERT-v1-95M (lisans etiketi CC-BY-NC-4.0)",
+      "baglanti": "https://huggingface.co/m-a-p/MERT-v1-95M",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-99",
+      "sinif": "u",
+      "baslik": "tencent-ailab/MuQ GitHub README (kod MIT, ağırlıklar CC-BY-NC 4.0)",
+      "baglanti": "https://github.com/tencent-ailab/MuQ",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-100",
+      "sinif": "u",
+      "baslik": "Essentia models sayfası (MTG-UPF): lisans ve model listesi, Discogs400/519 tür listeleri",
+      "baglanti": "https://essentia.upf.edu/models.html",
+      "erisim": "2026-11-07",
+      "okuma": "kismi",
+      "lisans_notu": "CC BY-NC-SA 4.0"
+    },
+    {
+      "id": "K-101",
+      "sinif": "u",
+      "baslik": "Habr, Yandex Music blogu (A. Safronov): 'Моя волна' çevrimdışı önerilerin cihaz üzerinde çalışması",
+      "baglanti": "https://habr.com/ru/articles/1010992/",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-102",
+      "sinif": "u",
+      "baslik": "Habr, Yandex Music: Yambda veri seti (A. Ploshkin); Hugging Face yandex/yambda",
+      "baglanti": "https://habr.com/ru/articles/913294/",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-103",
+      "sinif": "d",
+      "baslik": "'Моя волна' basın: iphones.ru (Kasım 2021), Habr haberleri (2023), AdIndex (Mayıs 2026), T—Ж",
+      "baglanti": "https://www.iphones.ru/iNotes/v-yandeksmuzyke-poyavilas-moya-volna-eto-beskonechnyy-personalnyy-pleylist-11-15-2021",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-104",
+      "sinif": "b",
+      "baslik": "Fedi, Secuenciamiento automático de playlists con modelos auto-supervisados y heurísticas TSP, Tesis de Licenciatura, UBA 2024 (yön. P. Riera)",
+      "baglanti": "https://bibliotecadigital.exactas.uba.ar/download/seminario/seminario_nCOM000814_Fedi.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "kismi",
+      "lisans_notu": "Özet, giriş ve sonuç bölümleri okundu"
+    },
+    {
+      "id": "K-105",
+      "sinif": "b",
+      "baslik": "Almeida, geração automática de playlists (ROPE/STRAW), UFMG yüksek lisans tezi; UFCG tezi (DJ'lerin bakışıyla otomatik playlist)",
+      "baglanti": "https://repositorio.ufmg.br/bitstream/1843/31794/1/DissertacaoMarcosAlmeidaFinal.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "PDF'ler HTML döndürdü; özetten"
+    },
+    {
+      "id": "K-106",
+      "sinif": "d",
+      "baslik": "'I Tried Using These 2 AI Tools to DJ My Parties. A Real Person Is Better' (AOL'de yayımlanan tüketici denemesi, 2025)",
+      "baglanti": "https://www.aol.com/tried-using-2-ai-tools-121302408.html",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "Sayfa 404; arama özetinden"
+    },
+    {
+      "id": "K-107",
+      "sinif": "d",
+      "baslik": "Spotify Smart Reorder basın haberleri (Android Authority, Engadget, Technobezz, Şubat 2026) ve Spotify newsroom 'playlist mixing tool' etiketi",
+      "baglanti": "https://www.androidauthority.com/spotify-smart-reorder-playlist-transitions-3644159",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-108",
+      "sinif": "a",
+      "baslik": "Jawaheer, Szomszor, Kostkova, Comparison of implicit and explicit feedback from an online music recommendation service, HetRec@RecSys 2010",
+      "baglanti": "https://discovery-pp.ucl.ac.uk/10088957/1/Jawaheer%20-%20hetrec2010_paper_07%281%29bh.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "PDF 403; özetten"
+    },
+    {
+      "id": "K-109",
+      "sinif": "a",
+      "baslik": "Schellenberg, Peretz, Vieillard, Liking for happy- and sad-sounding music: Effects of exposure, Cognition and Emotion 22(2) 2008",
+      "baglanti": "https://sites.utm.utoronto.ca/sites/sites.utm.utoronto.ca.glenn_website/files/download/SP&V2008.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-110",
+      "sinif": "a",
+      "baslik": "Kapoor, Kumar, Terveen, Konstan, Schrater, 'I like to explore sometimes': Adapting to Dynamic User Novelty Preferences, RecSys 2015",
+      "baglanti": "https://doi.org/10.1145/2792838.2800172",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-111",
+      "sinif": "a",
+      "baslik": "Zhu, Chen, Session-based Sequential Skip Prediction via Recurrent Neural Networks, WSDM Cup 2019 (arXiv 1902.04743); DIKU-IR ikincilik raporu (arXiv 1903.08408)",
+      "baglanti": "https://arxiv.org/abs/1902.04743",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-112",
+      "sinif": "a",
+      "baslik": "Yang ve ark., Revisiting the problem of audio-based hit song prediction using convolutional neural networks, ICASSP 2017 (arXiv 1704.01280)",
+      "baglanti": "https://arxiv.org/abs/1704.01280",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-113",
+      "sinif": "e",
+      "baslik": "MusicBee Auto-DJ: üçüncü taraf anlatımlar (groovypost, ghacks, MusicBee wiki özeti) ve sürüm notları",
+      "baglanti": "https://www.ghacks.net/2015/04/21/musicbee-review-the-ultimate-music-player/",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "Resmî yardım sayfası 403/402 verdi"
+    },
+    {
+      "id": "K-114",
+      "sinif": "e",
+      "baslik": "Last.fm scrobble kuralı: üçüncü taraf uygulamaların belgeleri (jellyfin-plugin-lastfm sorunu, foo_scrobbler wiki, Plex forumu)",
+      "baglanti": "https://github.com/zfoxer/foo_scrobbler_mac/wiki/Home",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "Resmî last.fm/api/scrobbling sayfası açılmadı"
+    },
+    {
+      "id": "K-115",
+      "sinif": "a",
+      "baslik": "Lillie ve ark., The n-of-1 clinical trial: the ultimate strategy for individualizing medicine?, Personalized Medicine 8(2) 2011",
+      "baglanti": "https://pubmed.ncbi.nlm.nih.gov/21695041/",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-116",
+      "sinif": "a",
+      "baslik": "Alghoniemy, Tewfik, A network flow model for playlist generation, ICME 2001; Pachet, Roy, Cazaly kısıt tatminli seçim (ISMIR 2006 makalesi 000031'in aktarımıyla)",
+      "baglanti": "https://archives.ismir.net/ismir2006/paper/000031.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-117",
+      "sinif": "u",
+      "baslik": "rekordbox ver.7 SSS (Almanca): Track Suggestion (Era, Mood, Association, Collection Radar, Streaming Radar)",
+      "baglanti": "https://rekordbox.com/de/support/faq/operation-hints-7/",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-118",
+      "sinif": "u",
+      "baslik": "rekordbox 5.5.0 kılavuzu kopyası (Related Tracks: BPM, ton, renk, puan, My Tag)",
+      "baglanti": "https://www.scribd.com/document/477571145/rekordbox5-5-0-manual-EN-pdf",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "Eski sürüm; arama özetinden"
+    },
+    {
+      "id": "K-119",
+      "sinif": "u",
+      "baslik": "Lyraska kaynak kodu (main, 7 Kasım 2026): src-tauri/src/storage.rs (tracks, analyses, playlists tabloları), library/db.rs",
+      "baglanti": "https://github.com/lahmacunveayran/Lyraska",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "GPL-3.0-only"
+    },
+    {
+      "id": "K-120",
+      "sinif": "e",
+      "baslik": "DJ.Studio geri bildirim panosu: 'Auto-suggest tracks for specified set time based on rekordbox playlist'",
+      "baglanti": "https://feedback.dj.studio/p/auto-suggest-tracks-for-specified-set-time-based-on-rekordbox",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-121",
+      "sinif": "b",
+      "baslik": "日高拓朗 (Hidaka), 利用者の嗜好に合わせた楽曲再生時間の調整 (Japonca; 数理解析研究所講究録 1849, Kyoto 2013)",
+      "baglanti": "https://repository.kulib.kyoto-u.ac.jp/dspace/bitstream/2433/195098/1/1849-22.pdf",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "Hakemsiz ders notu dizisi"
     }
   ]
 }
