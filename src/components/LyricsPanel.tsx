@@ -5,9 +5,11 @@ import {
   installLyricsPackage,
   isLyricsPackageInstalled,
   pickLyricsPackageFile,
+  searchTrackLyricsOnline,
   type LyricsText,
 } from "../lib/backend";
 import { AUTO_TIMING_TEXT, LYRICS_SOURCE_TEXT, autoTiming, lyricsTextStats } from "../lib/lyrics";
+import { onlineLyricsNote } from "../lib/onlineLyrics";
 
 export interface LyricsPanelProps {
   lyrics: LyricsControls;
@@ -25,7 +27,11 @@ type Loaded = { path: string; text: LyricsText | null };
  * (yan `.lrc`, gömülü) burada düzeltilir. Kaydedilen metin Lyraska'nın klasöründe saklanır, müzik
  * dosyasına dokunulmaz ve şarkının kendi sözlerinden önce gelir. Zamanlı satırlar (`[01:23.45]`)
  * sahnede akar; zamanı olmayanlar şarkının sesine kendiliğinden oturtulur (söz paketi gerekir: kullanıcı
- * indirir ve burada ekler; program internete bağlanmaz). Otomatik zamanlamanın durumu burada yazar.
+ * indirir ve burada ekler). Otomatik zamanlamanın durumu burada yazar.
+ *
+ * "Sözü internette ara" çalan şarkının sözünü LRCLIB'de arar (programın ağa çıktığı tek yer, yalnızca bu
+ * düğmeyle; proje sahibinin kararı, 7 Kasım 2026). Bulunan söz kaydedilmez, taslağa konur: kullanıcı
+ * doğruysa Kaydet'e basar ve söz her zamanki yoldan saklanıp zamanlanır.
  */
 export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPanelProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -35,6 +41,11 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
   // Söz paketi kurulu mu (panel açılınca okunur; bilinmiyorsa `null`).
   const [packageInstalled, setPackageInstalled] = useState<boolean | null>(null);
   const adding = useRef(false);
+  // Çalan şarkı: arama sonucu geldiğinde şarkı değiştiyse sonuç başka şarkının taslağına yazılmaz.
+  const currentPath = useRef(trackPath);
+  useEffect(() => {
+    currentPath.current = trackPath;
+  }, [trackPath]);
   const { loadText } = lyrics;
 
   useEffect(() => {
@@ -103,6 +114,31 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
       setMessage(errorMessage(e));
     } finally {
       adding.current = false;
+      setBusy(false);
+    }
+  };
+
+  const searchOnline = async () => {
+    if (!trackPath) return;
+    if (
+      changed &&
+      draft.trim() &&
+      !window.confirm("Taslaktaki değişiklikler internette bulunacak sözle değiştirilsin mi?")
+    ) {
+      return;
+    }
+    const path = trackPath;
+    setBusy(true);
+    setMessage("LRCLIB'de aranıyor… (yalnızca sanatçı ve şarkı adı gönderilir)");
+    try {
+      const result = await searchTrackLyricsOnline(path);
+      if (currentPath.current !== path) return;
+      // Kaydedilmez: kullanıcı taslağa bakar, doğruysa Kaydet'e basar.
+      if (result.kind === "found") setDraft(result.text);
+      setMessage(onlineLyricsNote(result));
+    } catch (e) {
+      if (currentPath.current === path) setMessage(errorMessage(e));
+    } finally {
       setBusy(false);
     }
   };
@@ -204,6 +240,15 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
             onClick={() => setDraft(original)}
           >
             Vazgeç
+          </button>
+          <button
+            type="button"
+            className="chip chip--button"
+            disabled={!trackPath || busy}
+            title="LRCLIB söz arşivinde arar; yalnızca sanatçı ve şarkı adı gönderilir. Bulunan söz kaydedilmez, buraya konur."
+            onClick={() => void searchOnline()}
+          >
+            Sözü internette ara
           </button>
           {current?.source === "user" && (
             <button

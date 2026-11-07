@@ -33,6 +33,7 @@ use crate::audio::peq::{
 };
 use crate::audio::player::{PlaybackState, PlaybackStatus, Player, Transition};
 use crate::audio::PlaybackOptions;
+use crate::library::lyrics_online;
 use crate::library::{AlbumRow, ArtistRow, DropOutcome, LibraryService, LibraryStatus, TrackRow};
 use crate::milkdrop::{self, MilkdropFolder, MilkdropPreset};
 use crate::settings::SettingsStore;
@@ -264,7 +265,8 @@ pub async fn track_cover(path: PathBuf) -> Result<Option<String>, String> {
 }
 
 /// Şarkının sözleri: kullanıcının Lyraska'da düzenlediği, yoksa yanındaki `.lrc` dosyası ya da şarkıya
-/// gömülü sözler; yoksa `null`. Sözler yalnızca kullanıcının kendisinden gelir; program söz indirmez.
+/// gömülü sözler; yoksa `null`. Sözler yalnızca kullanıcıdan gelir: internette aramayı yalnızca kullanıcı
+/// başlatır (`track_lyrics_search_online`) ve bulunanı kendisi kaydeder.
 /// Zamansız söz sese oturtulduysa otomatik zamanlısı; oturtulmadıysa arka planda istenir.
 #[tauri::command]
 pub async fn track_lyrics(
@@ -361,6 +363,25 @@ pub async fn lyrics_package_install(
 pub async fn track_lyrics_clear(path: String, big: State<'_, BigDataDir>) -> Result<(), String> {
     let store = user_lyrics_store(&big)?;
     blocking(move || store.clear(&path).map_err(|e| reported(e.to_string()))).await
+}
+
+/// Şarkının sözünü internette (LRCLIB) arar; yalnızca kullanıcı "Sözü internette ara"ya basınca (proje
+/// sahibinin kararı, 7 Kasım 2026). Sonuç kaydedilmez: arayüz taslağa koyar, kullanıcı doğruysa kaydeder.
+/// Söz paketi kuruluysa düz metin istenir (bkz. `lyrics_online::choose_text`).
+#[tauri::command]
+pub async fn track_lyrics_search_online(
+    path: PathBuf,
+    big: State<'_, BigDataDir>,
+) -> Result<lyrics_online::OnlineLyrics, String> {
+    let dir = package_dir(&big)?;
+    blocking(move || {
+        let track = lyrics_online::TrackQuery::from_info(
+            Decoder::open(&path).map_err(|e| e.to_string())?.info(),
+        );
+        let installed = lyrics_package::installed(&dir, lyrics_package::PRODUCT);
+        lyrics_online::search(&track, installed).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Boşluksuz geçiş için sıradaki şarkıyı bildirir (`null`: sıra yok).

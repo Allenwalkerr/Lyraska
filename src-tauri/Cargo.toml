@@ -52,6 +52,15 @@ notify = { version = "8", default-features = false }
 tract-onnx = { version = "=0.23.9", default-features = false }
 # Söz paketindeki model dosyasının SHA-256 denetimi (MIT OR Apache-2.0; bağımlılık ağacında zaten var).
 sha2 = "0.10"
+# Sözü internette arama (yalnızca library/lyrics_online.rs; proje sahibinin kararı, 7 Kasım 2026): küçük,
+# eşzamanlı (blocking) HTTP istemcisi (MIT OR Apache-2.0). Varsayılan özellikler kapalı: webpki-roots ve gzip
+# gelmez; sertifikalar işletim sisteminin deposundan (rustls-platform-verifier; Windows'ta sistem deposu),
+# şifreleme ring'le (Apache-2.0 AND ISC; aws-lc-sys gelmez).
+ureq = { version = "3.5", default-features = false, features = [
+  "rustls-no-provider",
+  "platform-verifier",
+] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [profile.release]
 codegen-units = 1

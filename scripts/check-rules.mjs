@@ -5,8 +5,11 @@
 //   `#[ignore]` yok. Gerekçeli `#[ignore = "…"]` yalnızca elle çalıştırılan ölçüm ve tablo üreticileri
 //   içindir (ör. ffmpeg gerektiren deney).
 // - Test dosyaları `*.test.ts(x)` / `*.test.mjs` adını taşır: başka adla yazılan test hiç koşmaz.
-// - Program internete bağlanmaz: arayüz kodunda ve sayfada uzak adres (http/https) yoktur; içerik
-//   güvenliği politikası (CSP) uzak kaynağa, `eval`'e ve satır içi betiğe izin vermez.
+// - Program internete bağlanmak zorunda değildir: arayüz kodunda ve sayfada uzak adres (http/https) yoktur;
+//   içerik güvenliği politikası (CSP) uzak kaynağa, `eval`'e ve satır içi betiğe izin vermez. Çekirdekte ağ
+//   kodu yalnızca `src-tauri/src/library/lyrics_online.rs`'te olabilir (proje sahibinin kararı, 7 Kasım 2026;
+//   30 Ekim'deki "programa ağ kodu girmez" kararının yerine): kullanıcı "Sözü internette ara"ya basınca
+//   LRCLIB'e giden istek. Arayüz yine ağa çıkmaz; isteği çekirdek yapar.
 // - Tauri izinleri (capabilities) bilinen en dar listededir.
 // Kullanım: npm run check:rules
 
@@ -87,15 +90,18 @@ for (const file of [...walk(join(ROOT, "src")), join(ROOT, "index.html")]) {
     }
   });
 }
-// Çekirdekte ağ kodu yok: soket, HTTP istemcisi.
+// Çekirdekte ağ kodu (soket, HTTP istemcisi) yalnızca sözü internette arayan modülde. Proje sahibinin
+// kararı (7 Kasım 2026): program internete yalnızca kullanıcı "Sözü internette ara"ya basınca ve yalnızca
+// LRCLIB'e bağlanır; giden yalnızca sanatçı ve şarkı adıdır. Başka her dosya çevrimdışı kalır.
+const NETWORK_ALLOWED = new Set(["src-tauri/src/library/lyrics_online.rs"]);
 for (const file of walk(join(ROOT, "src-tauri/src"))) {
-  if (!file.endsWith(".rs")) continue;
+  if (!file.endsWith(".rs") || NETWORK_ALLOWED.has(rel(file))) continue;
   const text = readFileSync(file, "utf8");
   for (const m of text.matchAll(
     /\b(std::net|TcpStream|TcpListener|UdpSocket|reqwest|ureq|hyper::)/g,
   )) {
     problems.push(
-      `${rel(file)}:${lineOf(text, m.index)}: ağ kodu (${m[1]}); program internete bağlanmaz`,
+      `${rel(file)}:${lineOf(text, m.index)}: ağ kodu (${m[1]}); yalnızca library/lyrics_online.rs ağa çıkabilir`,
     );
   }
 }
@@ -188,5 +194,5 @@ if (problems.length > 0) {
 }
 console.log(
   "Kural denetimi tamam: unsafe yalnızca WASAPI'de, atlanan test yok, test adları doğru, " +
-    "uzak adres yok, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda.",
+    "arayüzde uzak adres yok, ağ kodu yalnızca söz aramasında, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda.",
 );

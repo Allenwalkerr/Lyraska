@@ -7,6 +7,8 @@
 //! tek bir şarkı dosyası. İkisi de aynı şekilde taranır, güncellenir ve çıkarılır.
 //! - [`covers`]: kullanıcının albümlere seçtiği kapaklar (veri klasöründe; müzik dosyalarına dokunulmaz).
 //! - [`user_lyrics`]: kullanıcının yapıştırıp düzenlediği şarkı sözleri (veri klasöründe `sozler/`).
+//! - [`lyrics_online`]: sözü internette (LRCLIB) arama; programın ağa çıkan tek yeri, yalnızca kullanıcı
+//!   isteyince.
 //! - [`service`]: veritabanı + arka plan taraması; Tauri komutlarının kullandığı katman.
 //! - [`watch`]: klasör izleme; sonradan eklenen, değişen ya da silinen şarkılar kendiliğinden taranır.
 //!
@@ -16,6 +18,7 @@
 
 pub mod covers;
 pub mod db;
+pub mod lyrics_online;
 pub mod playlist_file;
 pub mod playlists;
 pub mod scan;
