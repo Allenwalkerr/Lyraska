@@ -65,6 +65,17 @@ pub struct LyricsText {
     pub text: String,
 }
 
+/// Zamansız sözün otomatik zamanlamasının durumu (zamanlanmış sözde yok): sırada ya da başarısız.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub enum AutoState {
+    /// Sırada ya da sürüyor (önce çalan şarkının analizi biter).
+    Pending,
+    /// Bu oturumda yeniden denenmeyecek; neden kullanıcıya gösterilir.
+    Failed { reason: String },
+}
+
 /// Bir şarkının sözleri.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +88,10 @@ pub struct Lyrics {
     /// Zamanlar Lyraska'nın otomatik zamanlamasından mı (zamansız söz şarkının sesine oturtuldu);
     /// öyleyse şarkının hükmü. Dosyadan gelen zamanlarda `None`.
     pub auto: Option<AutoVerdict>,
+    /// Zamansız sözse otomatik zamanlamanın durumu (`analysis::lyrics_worker`); yoksa gönderilmez.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub auto_state: Option<AutoState>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -285,6 +300,7 @@ pub fn parse(text: &str, source: LyricsSource, duration_secs: Option<f64>) -> Ly
                 })
                 .collect(),
             auto: None,
+            auto_state: None,
         };
     }
     timed.sort_by(|a, b| a.time.total_cmp(&b.time).then(a.order.cmp(&b.order)));
@@ -342,6 +358,7 @@ pub fn parse(text: &str, source: LyricsSource, duration_secs: Option<f64>) -> Ly
         synced: true,
         lines,
         auto: None,
+        auto_state: None,
     }
 }
 

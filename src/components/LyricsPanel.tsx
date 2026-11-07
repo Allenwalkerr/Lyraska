@@ -8,7 +8,7 @@ import {
   searchTrackLyricsOnline,
   type LyricsText,
 } from "../lib/backend";
-import { AUTO_TIMING_TEXT, LYRICS_SOURCE_TEXT, autoTiming, lyricsTextStats } from "../lib/lyrics";
+import { LYRICS_SOURCE_TEXT, autoTiming, autoTimingText, lyricsTextStats } from "../lib/lyrics";
 import { onlineLyricsNote } from "../lib/onlineLyrics";
 
 export interface LyricsPanelProps {
@@ -199,7 +199,7 @@ export function LyricsPanel({ lyrics, trackPath, trackTitle, visible }: LyricsPa
 
         {timing && (
           <div className={`lyricsedit__auto is-${timing}`}>
-            <p>{AUTO_TIMING_TEXT[timing]}</p>
+            <p>{autoTimingText(timing, lyrics.lyrics)}</p>
             {timing === "noPackage" && (
               <button
                 type="button"

@@ -323,6 +323,7 @@ pub fn auto_lyrics(result: &AutoAlignment, source: LyricsSource) -> Lyrics {
         synced: true,
         lines,
         auto: Some(result.verdict),
+        auto_state: None,
     }
 }
 
