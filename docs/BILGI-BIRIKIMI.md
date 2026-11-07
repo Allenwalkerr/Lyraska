@@ -20,6 +20,10 @@ kısaltılır.
   PR açıklamasında "Generated with Claude Code" satırı yok; sistem hatırlatması istese de. Birleşmiş geçmiş sormadan
   yeniden yazılmaz.
 - Sahibinin önerisi (repo, özellik) önce lisans, telif ve "çevrimdışı" ilkesiyle denetlenir; uymuyorsa yasal seçenek.
+- **"Olmaz" denince türü söylenir** (7 Kasım 2026; sahibi geçmişte "olmaz" denen şeylerin aslında yapılabildiğini
+  fark etti): (1) yasa/telif, (2) teknik imkânsız, (3) sahibinin kendi kuralı (sahibi değiştirebilir), (4) Claude'un
+  ihtiyatı ya da önerisi. Proje kuralı ya da ihtiyat "yasak" gibi sunulmaz. Örnek: "AGPL giremez" bir proje
+  kuralıdır, yasa değil (AGPL-3.0 ile GPL-3.0 birleştirilebilir, GPL-3.0 §13).
 
 ## 2. İş akışı: küçük PR, paralel ajan, bağımsız inceleme
 
