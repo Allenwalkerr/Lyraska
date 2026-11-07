@@ -8,6 +8,7 @@ use std::sync::Arc;
 use rtrb::Consumer;
 
 use super::bass::BassProcessor;
+use super::crossfade::CrossfadeControl;
 use super::crossfeed::{CrossfeedControl, CrossfeedProcessor};
 use super::eq::{EqControl, EqProcessor};
 use super::limiter::Limiter;
@@ -30,6 +31,8 @@ pub struct RenderControls {
     pub levels: Arc<TrackLevels>,
     /// Bulunmuş albüm değerleri: oturum ilk şarkının değerini ses başlamadan yazar.
     pub album_gains: Arc<AlbumGains>,
+    /// Akıllı geçişin süresi. Ses iş parçacığı okumaz: karıştırma çözme tarafında yapılır.
+    pub crossfade: Arc<CrossfadeControl>,
     /// Bit-perfect oturum: ses hiç işlenmez (yalnızca duraklatma geçişi ve taşma koruması,
     /// o da tam ölçeğe kadar olan sese dokunmaz).
     pub bit_perfect: bool,
@@ -46,6 +49,7 @@ impl Default for RenderControls {
             loudness: Arc::new(LoudnessControl::new(false)),
             levels: Arc::new(TrackLevels::new()),
             album_gains: Arc::default(),
+            crossfade: Arc::default(),
             bit_perfect: false,
         }
     }
@@ -494,6 +498,7 @@ mod tests {
             loudness: loudness.clone(),
             levels: levels.clone(),
             album_gains: Arc::default(),
+            crossfade: Arc::default(),
             bit_perfect: false,
         };
         let mut renderer = Renderer::new(2, rate, controls.clone());
@@ -541,6 +546,12 @@ mod tests {
                         }),
                     ),
                     70 => levels.begin_track(70 * 480),
+                    // Akıllı geçiş: sınırda kazanç karışımın oranıyla değişir (ses iş parçacığı
+                    // oranı sınırı geçerken okur).
+                    150 => {
+                        levels.begin_blend(140 * 480);
+                        levels.set_blend_ratio(2, 2.0);
+                    }
                     75 => levels.set_bass_peaks(
                         1,
                         &crate::audio::bass::BassPeaks {
@@ -794,6 +805,7 @@ mod tests {
                 loudness: Arc::new(LoudnessControl::new(true)),
                 levels,
                 album_gains: Arc::default(),
+                crossfade: Arc::default(),
                 bit_perfect: false,
             },
         );

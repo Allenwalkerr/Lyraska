@@ -21,4 +21,11 @@ bitPerfect: boolean,
  * Eşitlemenin kapsamı: şarkı şarkı, albüm albüm ya da akıllı (proje sahibinin seçimi,
  * 7 Kasım 2026: varsayılan akıllı).
  */
-loudnessScope: LoudnessScope, };
+loudnessScope: LoudnessScope, 
+/**
+ * Geçiş (saniye; 0 = kapalı): şarkı kendiliğinden bitince son saniyeleri sıradakinin ilk
+ * saniyeleriyle üst üste çalar (eşit güçlü geçiş). Arayüz Kapalı / 2 / 5 / 10 sn sunar; en çok
+ * 10. Varsayılan kapalı: boşluksuz çalma aynen sürer. Bit-perfect'te ve albüm sırasında
+ * geçiş yapılmaz.
+ */
+crossfadeSecs: number, };

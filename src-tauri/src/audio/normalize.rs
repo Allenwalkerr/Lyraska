@@ -6,7 +6,9 @@
 //!   bitince oynatıcı ölçümü yazar. Hepsi atomiktir: ses iş parçacığı hiç beklemez.
 //! - [`Leveler`]: ses iş parçacığında kazancı uygular. Şarkı değişince yeni şarkı ilk
 //!   karesinden kendi seviyesinde çalar: kısılacaksa kazanç sınırdan önceki 10 ms'de iner,
-//!   yükselecekse sınırdan sonraki 10 ms'de çıkar (doğrusal; tık olmaz).
+//!   yükselecekse sınırdan sonraki 10 ms'de çıkar (doğrusal; tık olmaz). Akıllı geçişte
+//!   (iki şarkı üst üste) kazanç farkı çözme tarafında karışımın içine konur; ses iş parçacığı
+//!   sınırda kazancı tam o oranla değiştirir (bkz. `audio::crossfade`).
 //!
 //! Ekolayzer bir bandı yükseltince ses taşmasın diye kısılması gerekir. Eşitleme şarkıyı
 //! hedefe getirirken çoğu zaman yer açar (yüksek kaydedilmiş şarkılar kısılır): ön kazanç
@@ -171,6 +173,11 @@ struct Slot {
     album_known: AtomicBool,
     album_lufs: AtomicU64,
     album_peak: AtomicU64,
+    /// Akıllı geçiş: şarkı öncekiyle üst üste binerek başlar; sınırdaki kazanç farkı karışımın
+    /// içindedir ([`TrackLevels::begin_blend`]).
+    blended: AtomicBool,
+    /// Karışımda kullanılan kazanç oranı (bu şarkının kazancı / öncekinin; doğrusal, `f64` bitleri).
+    blend_ratio: AtomicU64,
 }
 
 impl Default for Slot {
@@ -185,6 +192,8 @@ impl Default for Slot {
             album_known: AtomicBool::new(false),
             album_lufs: AtomicU64::new(0),
             album_peak: AtomicU64::new(0),
+            blended: AtomicBool::new(false),
+            blend_ratio: AtomicU64::new(1f64.to_bits()),
         }
     }
 }
@@ -221,13 +230,53 @@ impl TrackLevels {
 
     /// Yeni şarkı ses akışında `first_frame` karesinde başlıyor (çözme iş parçacığı).
     pub fn begin_track(&self, first_frame: u64) {
+        self.begin(first_frame, false);
+    }
+
+    /// Akıllı geçiş (çözme iş parçacığı): yeni şarkı öncekiyle üst üste binmiş olarak ses akışında
+    /// `first_frame` karesinde "çalan şarkı" olur. Karışımda giden şarkının payı bu kareden önce
+    /// gelenin kazanç oranıyla çarpılmış, sonra bu oranın tersiyle bölünmüştür; ses iş parçacığı
+    /// sınırda kazancı tam bu oranla değiştirir ([`Self::set_blend_ratio`]), iniş yapmaz.
+    pub fn begin_blend(&self, first_frame: u64) {
+        self.begin(first_frame, true);
+    }
+
+    fn begin(&self, first_frame: u64, blended: bool) {
         let index = self.count.load(Ordering::Acquire);
         let slot = &self.slots[index % SLOTS];
         slot.first_frame.store(first_frame, Ordering::Relaxed);
         slot.state.store(UNKNOWN, Ordering::Relaxed);
         slot.bass_known.store(false, Ordering::Relaxed);
         slot.album_known.store(false, Ordering::Relaxed);
+        slot.blended.store(blended, Ordering::Relaxed);
+        slot.blend_ratio.store(1f64.to_bits(), Ordering::Relaxed);
         self.count.store(index + 1, Ordering::Release);
+    }
+
+    /// `index`. şarkı öncekiyle üst üste binerek mi başladı (akıllı geçiş)?
+    pub fn is_blended(&self, index: usize) -> bool {
+        self.slot(index)
+            .is_some_and(|s| s.blended.load(Ordering::Acquire))
+    }
+
+    /// Karışımda kullanılan kazanç oranı (çözme iş parçacığı yazar, sınırdaki kareler halka
+    /// tampona yazılmadan önce). Sıfır, eksi ya da geçersiz oran 1 sayılır.
+    pub fn set_blend_ratio(&self, index: usize, ratio: f64) {
+        if let Some(slot) = self.slot(index) {
+            let ratio = if ratio.is_finite() && ratio > 0.0 {
+                ratio
+            } else {
+                1.0
+            };
+            slot.blend_ratio.store(ratio.to_bits(), Ordering::Release);
+        }
+    }
+
+    /// `index`. şarkının karışımdaki kazanç oranı (geçiş yoksa 1).
+    pub fn blend_ratio(&self, index: usize) -> f64 {
+        self.slot(index).map_or(1.0, |s| {
+            f64::from_bits(s.blend_ratio.load(Ordering::Acquire))
+        })
     }
 
     /// Albüm modu açık mı (ses yüksekliğinin kapsamı ve albüm bağlamı; oynatıcı yazar). Değişince
@@ -434,6 +483,8 @@ pub struct Leveler {
     /// Sıradaki şarkının (varsa) eşitleme kazancı ve koruması: sınırda bunlara geçilir.
     next_target: f64,
     next_protect: f64,
+    /// Sıradaki şarkı akıllı geçişle başlıyor: sınırda kazanç karışımın oranıyla değişir.
+    next_blended: bool,
     update_coef: f64,
     attack_coef: f64,
     release_coef: f64,
@@ -486,6 +537,7 @@ impl Leveler {
             protect_target: 1.0,
             next_target: gain,
             next_protect: 1.0,
+            next_blended: false,
             update_coef: coefficient(UPDATE_SECONDS, rate),
             attack_coef: coefficient(PROTECT_ATTACK_SECONDS, rate),
             release_coef: coefficient(PROTECT_RELEASE_SECONDS, rate),
@@ -529,6 +581,7 @@ impl Leveler {
             self.protect = self.protect_target;
             self.fresh = false;
         }
+        self.next_blended = self.next_start.is_some() && levels.is_blended(self.track + 1);
         if self.next_start.is_some() {
             let next = levels.level(self.track + 1, normalize);
             self.next_target = db_to_linear(next.gain_db);
@@ -540,19 +593,29 @@ impl Leveler {
     #[inline]
     pub fn next_gain(&mut self, levels: &TrackLevels, normalize: bool) -> Sample {
         if self.next_start.is_some_and(|start| self.frame >= start) {
-            // Boşluksuz geçiş: yeni şarkının ilk karesi. Daha kısık çalacaksa kazanç sınırdan
-            // önce inmiştir (aşağıda); daha yüksek çalacaksa (ya da sınır inişe yetecek kadar
-            // önce bilinmediyse) şimdi kısa bir doğrusal geçişle yeni seviyeye gider.
             self.track += 1;
             self.ramping_down = false;
-            self.begin_block(levels, normalize, self.eq_db, self.bass);
-            let total = self.gain * self.protect;
-            let target = self.target * self.protect_target;
-            self.ramp_left = if (total - target).abs() > 1e-12 {
-                self.ramp_frames
+            if self.next_blended {
+                // Akıllı geçiş: karışımda giden şarkının payı bu kareden sonra yeni şarkının
+                // kazancına göre ölçeklidir. Kazanç tam karışımın oranıyla değişir: duyulan ses
+                // sürekli kalır (iniş ya da doğrusal geçiş yok). Ölçüm karışımdan sonra değiştiyse
+                // kazanç yeni hedefe her zamanki gibi yumuşakça yaklaşır; koruma da öyle.
+                self.gain *= levels.blend_ratio(self.track);
+                self.ramp_left = 0;
+                self.begin_block(levels, normalize, self.eq_db, self.bass);
             } else {
-                0
-            };
+                // Boşluksuz geçiş: yeni şarkının ilk karesi. Daha kısık çalacaksa kazanç sınırdan
+                // önce inmiştir (aşağıda); daha yüksek çalacaksa (ya da sınır inişe yetecek kadar
+                // önce bilinmediyse) şimdi kısa bir doğrusal geçişle yeni seviyeye gider.
+                self.begin_block(levels, normalize, self.eq_db, self.bass);
+                let total = self.gain * self.protect;
+                let target = self.target * self.protect_target;
+                self.ramp_left = if (total - target).abs() > 1e-12 {
+                    self.ramp_frames
+                } else {
+                    0
+                };
+            }
         }
         let frame = self.frame;
         self.frame += 1;
@@ -563,6 +626,7 @@ impl Leveler {
         if let Some(start) = self.next_start {
             let left = start.saturating_sub(frame);
             if left == self.ramp_frames
+                && !self.next_blended
                 && self.next_target * self.next_protect < self.gain * self.protect
             {
                 self.ramping_down = true;
@@ -1085,6 +1149,65 @@ mod tests {
         levels.set_loudness(19, Some(loud()));
         assert!(levels.is_known(19));
     }
+    /// Akıllı geçiş (Faz 6): karışımın içinde giden şarkının payı sınırdan önce gelenin kazanç
+    /// oranıyla, sonra bu oranın tersiyle çarpılmıştır. Ses iş parçacığı sınırda kazancı tam bu
+    /// oranla değiştirir: duyulan ses sürekli kalır, sınırdan önce kısılma (10 ms iniş) olmaz.
+    #[test]
+    fn gecis_sinirinda_kazanc_karisimin_oraniyla_atlamadan_degisir() {
+        let levels = TrackLevels::new();
+        levels.set_loudness(0, Some(loud())); // −6 dB
+        let mut leveler = Leveler::new(RATE, &levels, true);
+        levels.begin_blend(1000);
+        assert!(levels.is_blended(1));
+        assert!(!levels.is_blended(0));
+        levels.set_loudness(1, Some(quiet())); // +6 dB
+        let ratio = db_to_linear(12.0);
+        levels.set_blend_ratio(1, ratio);
+        leveler.begin_block(&levels, true, 0.0, BassBoost::default());
+        let gains: Vec<f64> = (0..1000 + RATE as usize)
+            .map(|_| to_db(leveler.next_gain(&levels, true)))
+            .collect();
+        assert!(
+            gains[..1000].iter().all(|&g| (g + 6.0).abs() < 1e-9),
+            "sınırdan önce iniş yok: karışım oranı zaten içinde"
+        );
+        assert!(
+            gains[1000..].iter().all(|&g| (g - 6.0).abs() < 1e-9),
+            "sınırda tam oranla (+12 dB), geçişsiz: {}",
+            gains[1000]
+        );
+        // Sıradan şarkı sınırı yine eskisi gibi: yeni şarkı başlayınca işaret kalkar.
+        levels.begin_track(5000);
+        assert!(!levels.is_blended(2));
+    }
+
+    #[test]
+    fn gecis_orani_sonradan_degisen_olcume_yumusakca_yaklasir() {
+        // Karıştırırken gelen şarkının ölçümü yoktu (varsayım, −4 dB); ölçüm sonradan geldi
+        // (+6 dB). Sınırda kazanç karışımın oranıyla değişir, sonra ölçüme yumuşakça yaklaşır.
+        let levels = TrackLevels::new();
+        levels.set_loudness(0, Some(loud())); // −6 dB
+        let mut leveler = Leveler::new(RATE, &levels, true);
+        levels.begin_blend(100);
+        levels.set_blend_ratio(1, db_to_linear(2.0)); // varsayımla −4 dB
+        levels.set_loudness(1, Some(quiet()));
+        leveler.begin_block(&levels, true, 0.0, BassBoost::default());
+        let mut gains = Vec::new();
+        for _ in 0..101 {
+            gains.push(to_db(leveler.next_gain(&levels, true)));
+        }
+        assert!((gains[99] + 6.0).abs() < 1e-9);
+        assert!((gains[100] + 4.0).abs() < 1e-3, "{}", gains[100]);
+        let settled = to_db(run(&mut leveler, &levels, RATE as usize * 15, 0.0));
+        assert!((settled - 6.0).abs() < 0.01, "{settled}");
+        // Geçersiz oran (sıfır, NaN) sesi susturmaz: 1 sayılır.
+        levels.begin_blend(RATE as u64 * 20);
+        levels.set_blend_ratio(2, f64::NAN);
+        assert_eq!(levels.blend_ratio(2), 1.0);
+        levels.set_blend_ratio(2, 0.0);
+        assert_eq!(levels.blend_ratio(2), 1.0);
+    }
+
     #[test]
     fn erken_tahmin_kesin_olcumun_ustune_yazmaz_ve_kesin_sayilmaz() {
         let levels = TrackLevels::new();

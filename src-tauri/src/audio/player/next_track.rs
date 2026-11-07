@@ -1,13 +1,15 @@
 //! Boşluksuz geçiş: sıradaki şarkının bildirilmesi (analizi şimdiden başlar), çözme iş
 //! parçacığının şarkı bitince onu açması ve aynı oturuma yeni bir şarkı ([`Segment`]) olarak
-//! eklemesi. Ses akışı kesilmez; eşitleme kazancı tam şarkı sınırında değişir.
+//! eklemesi. Ses akışı kesilmez; eşitleme kazancı tam şarkı sınırında değişir. Akıllı geçişte
+//! ([`attach_blend`]) gelen şarkı öncekiyle üst üste biner; çalan şarkı geçişin ortasında değişir.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use super::session::{Segment, SharedState};
+use super::session::{NextAnalysis, Segment, SharedState};
 use super::{Analysis, Player};
+use crate::analysis::spectrogram::Spectrogram;
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::output::{OutputMode, OutputSpec};
 use crate::audio::resample::Converter;
@@ -22,21 +24,34 @@ impl Player {
         if let Some(session) = &self.session {
             session.shared.set_next(path.clone());
         }
-        if self.next_path == path {
-            return;
+        if self.next_path != path {
+            self.next_path = path.clone();
+            self.next_analysis = match &path {
+                Some(p) if self.next_analysis.as_ref().is_some_and(|a| &a.path == p) => {
+                    self.next_analysis.take()
+                }
+                Some(p) if self.analysis.as_ref().is_none_or(|a| &a.path != p) => {
+                    // Sıradaki şarkı, çalanın analizi bitince analiz edilir.
+                    let current = self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram));
+                    Analysis::start(p, &self.analysis_context, current)
+                }
+                _ => None,
+            };
         }
-        self.next_path = path.clone();
-        self.next_analysis = match &path {
-            Some(p) if self.next_analysis.as_ref().is_some_and(|a| &a.path == p) => {
-                self.next_analysis.take()
-            }
-            Some(p) if self.analysis.as_ref().is_none_or(|a| &a.path != p) => {
-                // Sıradaki şarkı, çalanın analizi bitince analiz edilir.
-                let current = self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram));
-                Analysis::start(p, &self.analysis_context, current)
-            }
-            _ => None,
+        self.share_next_analysis();
+    }
+
+    /// Sıradaki şarkının analizini oturuma verir: akıllı geçişte çözme iş parçacığı gelen şarkının
+    /// ses yüksekliğini karışıma buradan katar (aynı şarkı art arda çalınıyorsa çalanınki).
+    pub(super) fn share_next_analysis(&self) {
+        let Some(session) = &self.session else {
+            return;
         };
+        let next = self.next_path.as_ref().and_then(|path| {
+            self.analysis_for(path)
+                .map(|a| (path.clone(), Arc::clone(&a.spectrogram)))
+        });
+        session.shared.set_next_analysis(next);
     }
 }
 
@@ -45,6 +60,21 @@ impl SharedState {
         if let Ok(mut next) = self.next_path.lock() {
             *next = path;
         }
+    }
+
+    pub(super) fn set_next_analysis(&self, analysis: Option<(PathBuf, Arc<Spectrogram>)>) {
+        if let Ok(mut next) = self.next_analysis.lock() {
+            *next = NextAnalysis(analysis);
+        }
+    }
+
+    /// `path`'in (sıradaki şarkının) analizi; oynatıcı başka bir şarkıyı bildirdiyse `None`.
+    pub(super) fn next_analysis_for(&self, path: &Path) -> Option<Arc<Spectrogram>> {
+        let next = self.next_analysis.lock().ok()?;
+        next.0
+            .as_ref()
+            .filter(|(p, _)| p == path)
+            .map(|(_, analysis)| Arc::clone(analysis))
     }
 
     pub(super) fn take_next(&self) -> Option<PathBuf> {
@@ -124,4 +154,28 @@ pub(super) fn attach_next(
     shared.next_attaching.store(false, Ordering::Release);
     // Eşitleme kazancı tam bu karede yeni şarkınınkine geçer (ölçümünü oynatıcı yazar).
     shared.controls.levels.begin_track(first_output_frame);
+}
+
+/// Akıllı geçiş: sıradaki şarkıyı oturuma üst üste binmiş olarak ekler. Gelen şarkı çıkış akışında
+/// `overlap_start` karesinde başlar ama "çalan şarkı" `switch_frame` karesinde (geçişin ortasında)
+/// olur: konum, durum ve görseller oradan itibaren gelen şarkıyı gösterir. Eşitleme kazancı da o
+/// karede, karışımın oranıyla değişir ([`crate::audio::normalize::TrackLevels::begin_blend`]).
+pub(super) fn attach_blend(
+    shared: &SharedState,
+    spec: OutputSpec,
+    info: TrackInfo,
+    overlap_start: u64,
+    switch_frame: u64,
+) {
+    let rate_ratio = f64::from(info.sample_rate) / f64::from(spec.sample_rate);
+    let start_frame =
+        (switch_frame.saturating_sub(overlap_start) as f64 * rate_ratio).round() as u64;
+    shared.push_segment(Segment {
+        rate_ratio,
+        info,
+        first_output_frame: switch_frame,
+        start_frame,
+    });
+    shared.next_attaching.store(false, Ordering::Release);
+    shared.controls.levels.begin_blend(switch_frame);
 }

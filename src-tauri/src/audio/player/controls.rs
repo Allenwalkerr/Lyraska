@@ -121,6 +121,7 @@ impl Player {
             loudness: Arc::clone(&self.loudness),
             levels: Arc::new(TrackLevels::new()),
             album_gains: Arc::clone(&self.album_gains),
+            crossfade: Arc::clone(&self.crossfade),
             // Oturum, aygıtı özel modda açabildiyse kendisi açar.
             bit_perfect: false,
         }

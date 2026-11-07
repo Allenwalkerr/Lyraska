@@ -1,6 +1,6 @@
 //! Bit-perfect: aygıtı özel modda, şarkının kendi hızında açma kararı (aygıtın biçimi şarkıdan
 //! dar olamaz), açılamazsa nedeni, ekrandaki sinyal yolu ve çalma seçeneklerinin
-//! (eşitleme, bit-perfect) uygulanması.
+//! (eşitleme, bit-perfect, geçiş) uygulanması.
 
 use super::{PlaybackState, Player, SignalPath};
 use crate::audio::decode::{Decoder, TrackInfo};
@@ -66,6 +66,7 @@ impl Player {
             normalize: self.loudness.enabled(),
             bit_perfect: self.bit_perfect,
             loudness_scope: self.loudness.scope(),
+            crossfade_secs: self.crossfade.seconds(),
         }
     }
 
@@ -75,6 +76,8 @@ impl Player {
     pub fn set_playback_options(&mut self, options: PlaybackOptions) -> Result<(), AudioError> {
         self.loudness.set(options.normalize);
         self.loudness.set_scope(options.loudness_scope);
+        // Geçiş çalan oturumda da hemen geçerli (bir sonraki şarkı sınırında).
+        self.crossfade.set(options.crossfade_secs);
         if options.bit_perfect == self.bit_perfect {
             return Ok(());
         }
