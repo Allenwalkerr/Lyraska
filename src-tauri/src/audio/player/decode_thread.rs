@@ -12,7 +12,7 @@ use rtrb::Producer;
 use super::next_track::{attach_blend, attach_next, open_next};
 use super::session::{SharedState, DECODE_IDLE, PREFILL_SECONDS};
 use crate::analysis::spectrogram::Spectrogram;
-use crate::audio::crossfade::{self, album_continues, TailHold};
+use crate::audio::crossfade::{album_order, overlap_for_incoming, TailHold};
 use crate::audio::decode::Decoder;
 use crate::audio::output::{OutputMode, OutputSpec};
 use crate::audio::resample::Converter;
@@ -33,8 +33,6 @@ pub(super) fn decode_loop(
 ) {
     let channels = spec.channels;
     let levels = &shared.controls.levels;
-    // Bit-perfect: örnekler değişmeden gitmeli; geçiş yapılmaz (boşluksuz çalınır).
-    let can_blend = matches!(spec.mode, OutputMode::Shared);
     let prefill_target = ((f64::from(spec.sample_rate) * PREFILL_SECONDS) as usize * channels)
         .min(producer.buffer().capacity() / 2);
     let mut pending: Vec<Sample> = Vec::new();
@@ -54,6 +52,9 @@ pub(super) fn decode_loop(
     let mut tail = TailHold::default();
     // Gelen şarkı geçişin içinde bitti (geçişten kısa): dönüştürücüsü boşaltıldı, şarkı bitmiş sayılır.
     let mut exhausted = false;
+    // Son karışımın bittiği kare: sonraki geçiş bundan önce başlamaz (kısa şarkının girişi ve
+    // çıkışı üst üste binmez).
+    let mut mixed_until = 0u64;
     // Görseller için dalga biçimi dokunuşu: halka tampona giden akışın 44,1 kHz kopyası.
     // Akış aygıt hızında ve tek parça olduğu için her örneğin yeri, ses çıkışının "duyulan"
     // sayacıyla aynı karedir (boşluksuz geçiş dahil).
@@ -111,11 +112,7 @@ pub(super) fn decode_loop(
                 continue;
             }
             // Geçiş açıksa şarkının son bu kadar örneği bekletilir.
-            let keep = if can_blend {
-                shared.controls.crossfade.frames(spec.sample_rate) * channels
-            } else {
-                0
-            };
+            let keep = hold_samples(shared, spec);
             let chunk = if exhausted {
                 Ok(None)
             } else {
@@ -127,19 +124,29 @@ pub(super) fn decode_loop(
                 Ok(Some(chunk)) => converter.process(chunk),
                 Ok(None) => match open_next(shared, spec) {
                     // Akıllı geçiş: şarkının bekletilen sonu sıradakinin başıyla üst üste biner.
-                    // Aynı albümün sıradaki şarkısında yapılmaz (kesintisiz albüm boşluksuz kalır).
+                    // Albüm sırasında yapılmaz (kesintisiz albüm boşluksuz kalır). Geçişten kısa
+                    // şarkının ardından da yapılır (dönüştürücüsü zaten boşaltıldı; yeniden
+                    // boşaltmak bir şey vermez).
                     Some(mut next)
                         if keep > 0
-                            && !exhausted
                             && !tail.is_empty()
-                            && !album_continues(decoder.info(), next.info()) =>
+                            && !album_order(
+                                shared.controls.loudness.album_in_order(),
+                                decoder.info(),
+                                next.info(),
+                            ) =>
                     {
                         let blended = converter
                             .finish()
                             .map(|rest| tail.push(rest, usize::MAX, &mut pending))
                             .and_then(|()| {
                                 let end = converter_origin + converter.input_end_frame();
-                                blend(shared, spec, end, keep, &mut tail, &mut next, &mut pending)
+                                let at = Overlap {
+                                    end,
+                                    floor: mixed_until,
+                                    keep,
+                                };
+                                blend(shared, spec, at, &mut tail, &mut next, &mut pending)
                             });
                         match blended {
                             Ok(blended) => {
@@ -147,6 +154,7 @@ pub(super) fn decode_loop(
                                 converter = blended.converter;
                                 converter_origin = blended.origin;
                                 exhausted = blended.exhausted;
+                                mixed_until = blended.mixed_until;
                                 continue;
                             }
                             Err(error) => {
@@ -217,6 +225,20 @@ pub(super) fn decode_loop(
     shared.decode_done.store(true, Ordering::Release);
 }
 
+/// Geçiş açıksa şarkının sonunda bekletilecek örnek sayısı: geçişin uzunluğu, bellek sınırıyla
+/// ([`crate::audio::crossfade::MAX_HOLD_SAMPLES`]). Bit-perfect'te 0: örnekler değişmeden gitmeli,
+/// geçiş yapılmaz (boşluksuz çalınır).
+pub(super) fn hold_samples(shared: &SharedState, spec: OutputSpec) -> usize {
+    if !matches!(spec.mode, OutputMode::Shared) {
+        return 0;
+    }
+    shared
+        .controls
+        .crossfade
+        .hold_frames(spec.sample_rate, spec.channels)
+        * spec.channels
+}
+
 /// Akıllı geçişten sonra çözmenin sürdüğü yer.
 struct Blended {
     /// Gelen şarkının dönüştürücüsü.
@@ -225,43 +247,51 @@ struct Blended {
     origin: u64,
     /// Gelen şarkı geçişin içinde bitti.
     exhausted: bool,
+    /// Karışımın bittiği kare.
+    mixed_until: u64,
 }
 
-/// Akıllı geçiş: giden şarkının bekletilen sonu (`tail`; şarkı akışta `end` karesinde biter) ile
-/// gelen şarkının başı eşit güçle karıştırılır; karışımdan önceki kısım `pending`'e, karışım ve
-/// gelenin devamı (sonraki geçiş için yine bekletilerek) kuyruğa yazılır.
+/// Geçişin yeri: giden şarkı akışta `end` karesinde biter; geçiş `floor` karesinden önce
+/// başlamaz (önceki karışımın sonu); en çok `keep` örnek (geçişin ayarı, bellek sınırıyla).
+struct Overlap {
+    end: u64,
+    floor: u64,
+    keep: usize,
+}
+
+/// Akıllı geçiş: giden şarkının bekletilen sonu (`tail`) ile gelen şarkının başı eşit güçle
+/// karıştırılır; karışımdan önceki kısım `pending`'e, karışım ve gelenin devamı (sonraki geçiş için
+/// yine bekletilerek) kuyruğa yazılır.
 ///
 /// - Uzunluk: geçiş ayarı; giden şarkıdan kalan daha kısaysa (sona yakın sarıldı, kısa şarkı) o
-///   kadar. Geçiş, giden şarkının "çalan şarkı" olduğu andan önce başlamaz.
+///   kadar. Geçiş, giden şarkının "çalan şarkı" olduğu andan ve önceki karışımın sonundan önce
+///   başlamaz. Gelen şarkı geçişten kısaysa geçiş onun yarısına kısalır
+///   ([`overlap_for_incoming`]): "çalan şarkı" gelen şarkının içinde değişir, sonraki geçiş onun
+///   kalanında yapılır.
 /// - Gelen şarkı kendi dönüştürücüsüyle aygıtın hızına ve kanal sayısına çevrilir.
 /// - "Çalan şarkı" geçişin ortasında değişir ([`attach_blend`]); eşitleme kazanç oranı karışımın
-///   içine o noktaya göre konur ([`crossfade::mix`]).
+///   içine o noktaya göre konur ([`crate::audio::crossfade::mix_in_place`]). Geçecek kare
+///   kalmadıysa sıradaki boşluksuz eklenir ([`attach_next`]).
 fn blend(
     shared: &SharedState,
     spec: OutputSpec,
-    end: u64,
-    keep: usize,
+    at: Overlap,
     tail: &mut TailHold,
     next: &mut Decoder,
     pending: &mut Vec<Sample>,
 ) -> Result<Blended, AudioError> {
     let channels = spec.channels;
-    let mut held = Vec::with_capacity(tail.len());
-    tail.take(&mut held);
-    let held_frames = (held.len() / channels) as u64;
+    let Overlap { end, floor, keep } = at;
+    let held_frames = (tail.len() / channels) as u64;
     let current_start = shared
         .segments
         .lock()
         .ok()
         .and_then(|segments| segments.last().map(|s| s.first_output_frame))
         .unwrap_or(0);
-    let len = ((keep / channels) as u64)
+    let wanted = ((keep / channels) as u64)
         .min(held_frames)
-        .min(end.saturating_sub(current_start));
-    let start = end.saturating_sub(len);
-    let switch = start + len / 2;
-    let (before, overlap) = held.split_at((held_frames - len) as usize * channels);
-    pending.extend_from_slice(before);
+        .min(end.saturating_sub(current_start.max(floor))) as usize;
 
     let info = next.info().clone();
     let mut converter = Converter::new(
@@ -270,13 +300,10 @@ fn blend(
         spec.sample_rate,
         spec.channels,
     )?;
-    attach_blend(shared, spec, info.clone(), start, switch);
-    let ratio = blend_ratio(shared, &info.path);
-
     // Gelen şarkının başı (geçiş kadar) aygıtın biçimine çevrilir.
-    let mut incoming = Vec::with_capacity(overlap.len());
+    let mut incoming = Vec::with_capacity(wanted * channels);
     let mut exhausted = false;
-    while incoming.len() < overlap.len() && !shared.stop.load(Ordering::Acquire) {
+    while incoming.len() < wanted * channels && !shared.stop.load(Ordering::Acquire) {
         match next.next_chunk()? {
             Some(chunk) => incoming.extend_from_slice(converter.process(chunk)?),
             None => {
@@ -286,33 +313,50 @@ fn blend(
             }
         }
     }
-    let split = incoming.len().min(overlap.len());
-    let mut mixed = Vec::with_capacity(overlap.len());
-    crossfade::mix(
-        overlap,
-        &incoming[..split],
-        channels,
-        (switch - start) as usize,
-        ratio,
-        &mut mixed,
-    );
-    tail.push(&mixed, keep, pending);
+    let len = overlap_for_incoming(wanted, incoming.len() / channels, exhausted);
+    if len == 0 {
+        // Karışacak kare yok: sıradaki tam giden şarkının bittiği karede, boşluksuz başlar.
+        tail.take(pending);
+        attach_next(shared, spec, info, end);
+        tail.push(&incoming, keep, pending);
+        return Ok(Blended {
+            converter,
+            origin: end,
+            exhausted,
+            mixed_until: end,
+        });
+    }
+    let start = end - len as u64;
+    let switch = start + (len / 2) as u64;
+    attach_blend(shared, spec, info.clone(), start, switch);
+    let ratio = blend_ratio(shared, &info.path);
+    let split = (len * channels).min(incoming.len());
+    tail.blend_last(len, channels, &incoming[..split], len / 2, ratio, pending);
     tail.push(&incoming[split..], keep, pending);
     Ok(Blended {
         converter,
         origin: start,
         exhausted,
+        mixed_until: end,
     })
 }
 
-/// Geçişte gelen şarkının eşitleme kazancının gidenin kazancına oranı (doğrusal). Gelen şarkının
+/// Geçişte gelen şarkının eşitleme kazancının gidenin kazancına oranı (doğrusal), iki şarkının da
+/// o an uygulanan kapsamındaki kazancıyla (şarkı ya da albüm; `TrackLevels::level`). Gelen şarkının
 /// ölçümü sıradakinin analizinden seviye tablosuna yazılır (analiz bitmediyse erken tahmin, o da
-/// yoksa tipik kayıt varsayımı; ölçüm sonradan gelince ses iş parçacığı yumuşakça düzeltir). Oran
-/// tabloya da yazılır: ses iş parçacığı "çalan şarkı" değişirken kazancı tam bununla çarpar.
+/// yoksa tipik kayıt varsayımı; ölçüm sonradan gelince ses iş parçacığı yumuşakça düzeltir);
+/// albüm kazancı uygulanıyorsa albüm değeri de (oynatıcı sıradakininkini önceden bulur,
+/// `AlbumGains`). Oran tabloya da yazılır: ses iş parçacığı "çalan şarkı" değişirken kazancı tam
+/// bununla çarpar.
 fn blend_ratio(shared: &SharedState, path: &Path) -> f64 {
     let levels = &shared.controls.levels;
     let incoming = levels.count().saturating_sub(1);
     let outgoing = incoming.saturating_sub(1);
+    if levels.album_mode() {
+        if let Some(album) = shared.controls.album_gains.get(path) {
+            levels.set_album_loudness(incoming, album);
+        }
+    }
     if let Some(analysis) = shared.next_analysis_for(path) {
         match analysis.measured_loudness() {
             Some(measured) => levels.set_loudness(incoming, measured),

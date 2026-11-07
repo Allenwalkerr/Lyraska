@@ -18,7 +18,10 @@
 //! seviyesinde, sınırda sürekli. Ayrıntılar: `docs/arastirma/akilli-gecis/TASARIM.md`.
 //!
 //! Geçiş yapılmayan durumlar (boşluksuz çalma aynen sürer): ayar kapalı, bit-perfect (örnekler
-//! değişmeden gitmeli), aynı albümün sıradaki şarkısı ([`album_continues`]) ve elle "sonraki".
+//! değişmeden gitmeli), albüm sırası ([`album_order`]) ve elle "sonraki".
+//!
+//! Bellek: bekletilen son ve gelen şarkının başı çözme iş parçacığında, ihtiyaç oldukça ayrılır
+//! (gerçek zamanlı yol değil); her biri en çok [`MAX_HOLD_SAMPLES`] örnektir.
 
 use std::collections::VecDeque;
 use std::f64::consts::FRAC_PI_2;
@@ -29,6 +32,11 @@ use super::Sample;
 
 /// En uzun geçiş (saniye). Arayüz Kapalı / 2 / 5 / 10 sn sunar.
 pub const MAX_SECONDS: u8 = 10;
+
+/// Bekletilen sonun (ve geçiş için çözülen gelen şarkı başının) en çok örnek sayısı: 32 MB
+/// (`f64`). 48 kHz 7.1'e ve 192 kHz stereoya 10 sn yeter; 192 kHz 7.1 gibi nadir aygıtlarda geçiş
+/// bu sınıra göre kısalır (≈ 2,6 sn).
+pub const MAX_HOLD_SAMPLES: usize = 4_000_000;
 
 /// Kullanıcının geçiş ayarı (saniye; 0 = kapalı). Oynatıcı boyunca aynı, kilitsiz okunur: çalan
 /// şarkıda değişince bir sonraki şarkı sınırında geçerli olur.
@@ -58,6 +66,14 @@ impl CrossfadeControl {
     pub fn frames(&self, sample_rate: u32) -> usize {
         usize::from(self.seconds()) * sample_rate as usize
     }
+
+    /// Bekletilecek kare sayısı: geçişin uzunluğu, bellek sınırıyla ([`MAX_HOLD_SAMPLES`]).
+    pub fn hold_frames(&self, sample_rate: u32, channels: usize) -> usize {
+        if channels == 0 {
+            return 0;
+        }
+        self.frames(sample_rate).min(MAX_HOLD_SAMPLES / channels)
+    }
 }
 
 /// Eşit güçlü eğri: `len` karelik geçişin `index`. karesinde giden ve gelen şarkının payı.
@@ -83,6 +99,19 @@ pub fn mix(
     ratio: f64,
     out: &mut Vec<Sample>,
 ) {
+    let start = out.len();
+    out.extend_from_slice(outgoing);
+    mix_in_place(&mut out[start..], incoming, channels, switch, ratio);
+}
+
+/// [`mix`] ile aynı, ama karışım giden şarkının örneklerinin yerine yazılır (kopya yok).
+pub fn mix_in_place(
+    outgoing: &mut [Sample],
+    incoming: &[Sample],
+    channels: usize,
+    switch: usize,
+    ratio: f64,
+) {
     let channels = channels.max(1);
     let len = outgoing.len() / channels;
     let ratio = if ratio.is_finite() && ratio > 0.0 {
@@ -90,22 +119,57 @@ pub fn mix(
     } else {
         1.0
     };
-    out.reserve(len * channels);
-    for (index, frame) in outgoing.chunks_exact(channels).enumerate() {
+    for (index, frame) in outgoing.chunks_exact_mut(channels).enumerate() {
         let (fade_out, fade_in) = gains(index, len);
         let (fade_out, fade_in) = if index < switch {
             (fade_out, fade_in * ratio)
         } else {
             (fade_out / ratio, fade_in)
         };
-        for (channel, &value) in frame.iter().enumerate() {
+        for (channel, value) in frame.iter_mut().enumerate() {
             let entering = incoming
                 .get(index * channels + channel)
                 .copied()
                 .unwrap_or(0.0);
-            out.push(value * fade_out + entering * fade_in);
+            *value = *value * fade_out + entering * fade_in;
         }
     }
+}
+
+/// Gelen şarkıya göre geçişin uzunluğu (kare). Gelen şarkı geçiş için çözülürken bittiyse
+/// (`exhausted`; `incoming_frames` bütün uzunluğu) geçiş onun yarısını geçmez: kısa şarkının
+/// girişi ve sıradakine çıkışı üst üste binmez, "çalan şarkı" şarkının içinde değişir.
+pub fn overlap_for_incoming(len: usize, incoming_frames: usize, exhausted: bool) -> usize {
+    if exhausted {
+        len.min(incoming_frames / 2)
+    } else {
+        len
+    }
+}
+
+/// Geçiş yapılmayacak albüm sırası mı? Kesintisiz albümler (canlı kayıtlar, konsept albümler)
+/// boşluksuz kalır. Önce çalma sırasının bilgisi: arayüz sıranın bir albümün sırası olduğunu
+/// bildirdiyse (`queue_in_album_order`, `LoudnessControl::album_in_order`; albüm eşitlemesiyle aynı
+/// bilgi) aynı albümden ardışık her şarkı albüm sırasıdır (tekrar açıkken sondan başa dönüş de).
+/// Bildirmediyse (karışık sıra, çalma listesi içinde bir albüm) şarkı çiftine bakılır
+/// ([`album_continues`]). İki durumda da şarkıların albüm adı aynı ve boş olmamalı: etiketsiz
+/// dosyalar hiçbir zaman aynı albüm sayılmaz.
+pub fn album_order(queue_in_album_order: bool, current: &TrackInfo, next: &TrackInfo) -> bool {
+    match (album_key(current), album_key(next)) {
+        (Some(a), Some(b)) if a == b => queue_in_album_order || album_continues(current, next),
+        _ => false,
+    }
+}
+
+/// Albüm adı (boş değilse) ve albüm sanatçısı (yoksa sanatçı): albüm sayfalarındaki gibi.
+fn album_key(track: &TrackInfo) -> Option<(&str, &str)> {
+    let album = track.album.as_deref().filter(|a| !a.trim().is_empty())?;
+    let artist = track
+        .album_artist
+        .as_deref()
+        .or(track.artist.as_deref())
+        .unwrap_or("");
+    Some((album, artist))
 }
 
 /// Sıradaki şarkı aynı albümün, albüm sırasıyla sonraki şarkısı mı? Öyleyse geçiş yapılmaz:
@@ -113,19 +177,15 @@ pub fn mix(
 /// sanatçısı (yoksa sanatçı) aynı, (disk, şarkı numarası) artıyor (disk etiketi yoksa 1). Albüm adı
 /// ya da şarkı numarası olmayan şarkıda hayır.
 pub fn album_continues(current: &TrackInfo, next: &TrackInfo) -> bool {
-    fn key(track: &TrackInfo) -> Option<(&str, &str)> {
-        let album = track.album.as_deref().filter(|a| !a.trim().is_empty())?;
-        let artist = track
-            .album_artist
-            .as_deref()
-            .or(track.artist.as_deref())
-            .unwrap_or("");
-        Some((album, artist))
-    }
     fn order(track: &TrackInfo) -> Option<(u32, u32)> {
         Some((track.disc_number.unwrap_or(1), track.track_number?))
     }
-    match (key(current), key(next), order(current), order(next)) {
+    match (
+        album_key(current),
+        album_key(next),
+        order(current),
+        order(next),
+    ) {
         (Some(a), Some(b), Some(x), Some(y)) => a == b && y > x,
         _ => false,
     }
@@ -150,6 +210,30 @@ impl TailHold {
         self.held.extend(samples.iter().copied());
         let excess = self.held.len().saturating_sub(keep);
         out.extend(self.held.drain(..excess));
+    }
+
+    /// Akıllı geçiş, kuyruğun yerinde: kuyruktaki son `frames` kare gelen şarkının başıyla
+    /// ([`mix_in_place`]; `switch`, `ratio` orada) karıştırılır ve kuyrukta kalır, öncesi `out`'a
+    /// geçer. Kopya yok: bellek kuyruğun kendisi ve gelen şarkının başı kadardır.
+    pub fn blend_last(
+        &mut self,
+        frames: usize,
+        channels: usize,
+        incoming: &[Sample],
+        switch: usize,
+        ratio: f64,
+        out: &mut Vec<Sample>,
+    ) {
+        let overlap = frames.saturating_mul(channels).min(self.held.len());
+        let before = self.held.len() - overlap;
+        out.extend(self.held.drain(..before));
+        mix_in_place(
+            self.held.make_contiguous(),
+            incoming,
+            channels,
+            switch,
+            ratio,
+        );
     }
 
     /// Kuyruktakilerin hepsini `out`'a geçirir.
@@ -337,5 +421,94 @@ mod tests {
         hold.take(&mut rest);
         assert_eq!(rest, [10.0, 11.0]);
         assert!(hold.is_empty());
+    }
+
+    #[test]
+    fn albumun_sirasi_once_siranin_bilgisinden_etiketsizde_hic_denmez() {
+        let one = track(Some("Albüm"), Some("Sanatçı"), None, Some(1));
+        let two = track(Some("Albüm"), Some("Sanatçı"), None, Some(2));
+        let other = track(Some("Başka"), Some("Sanatçı"), None, Some(1));
+        // Sıra albüm sırasıysa (arayüz bildirir; `LoudnessControl::album_in_order`) aynı albümün
+        // her ardışık şarkısı albüm sırasıdır: tekrar açıkken sondan başa dönüş de.
+        assert!(album_order(true, &one, &two));
+        assert!(album_order(true, &two, &one), "tekrar: son → ilk");
+        // Sıra bilgisi yoksa (karışık sıra, çalma listesi) şarkı çiftine bakılır.
+        assert!(album_order(false, &one, &two));
+        assert!(!album_order(false, &two, &one));
+        assert!(!album_order(true, &one, &other), "başka albüm hiçbir zaman");
+        // Etiketsiz dosyalar (albüm adı yok ya da boş) aynı albüm sayılmaz: sıra bilgisi
+        // yanlışlıkla açık olsa da geçiş yapılır.
+        for (a, b) in [(None, None), (Some(""), Some("")), (Some("  "), Some("  "))] {
+            let x = track(a, None, None, Some(1));
+            let y = track(b, None, None, Some(2));
+            assert!(!album_order(false, &x, &y), "{a:?}");
+            assert!(!album_order(true, &x, &y), "{a:?}");
+        }
+        let untagged = track(None, Some("Sanatçı"), None, None);
+        assert!(!album_order(true, &one, &untagged));
+        assert!(!album_order(true, &untagged, &one));
+    }
+
+    #[test]
+    fn bekletme_bellegi_sinirli_olagan_aygitta_tam_sure() {
+        let control = CrossfadeControl::new(MAX_SECONDS);
+        // Olağan aygıtlarda (48 kHz stereo, 192 kHz stereo, 48 kHz 7.1) tam 10 sn.
+        assert_eq!(control.hold_frames(48_000, 2), 480_000);
+        assert_eq!(control.hold_frames(192_000, 2), 1_920_000);
+        assert_eq!(control.hold_frames(48_000, 8), 480_000);
+        // 192 kHz 7.1: 10 sn 15,4 milyon örnek (123 MB) olurdu; sınır uygulanır.
+        let frames = control.hold_frames(192_000, 8);
+        assert!(frames * 8 <= MAX_HOLD_SAMPLES);
+        assert!(frames < 1_920_000 && frames > 192_000, "{frames}");
+        assert_eq!(MAX_HOLD_SAMPLES * std::mem::size_of::<Sample>(), 32_000_000);
+        assert_eq!(CrossfadeControl::default().hold_frames(192_000, 8), 0);
+        assert_eq!(control.hold_frames(48_000, 0), 0);
+    }
+
+    #[test]
+    fn kisa_gelen_sarkida_gecis_yarisina_kisalir() {
+        // Gelen şarkı geçişten kısaysa (çözülürken bitti) geçiş onun yarısını geçmez: şarkının
+        // girişi ve sıradakine çıkışı üst üste binmez.
+        assert_eq!(overlap_for_incoming(8_000, 4_000, true), 2_000);
+        assert_eq!(overlap_for_incoming(8_000, 8_001, true), 4_000);
+        assert_eq!(overlap_for_incoming(8_000, 0, true), 0);
+        // Bitmediyse (en az geçiş kadar uzun) geçiş aynen.
+        assert_eq!(overlap_for_incoming(8_000, 8_000, false), 8_000);
+        assert_eq!(overlap_for_incoming(8_000, 20_000, true), 8_000);
+    }
+
+    #[test]
+    fn kuyrugun_sonu_yerinde_karisir_oncesi_gecer() {
+        let mut hold = TailHold::default();
+        let mut out = Vec::new();
+        let samples: Vec<Sample> = (0..12).map(f64::from).collect();
+        hold.push(&samples, 12, &mut out);
+        assert!(out.is_empty());
+        let incoming = [0.5, -0.5, 0.25, -0.25, 1.0, -1.0];
+        hold.blend_last(3, 2, &incoming, 1, 2.0, &mut out);
+        assert_eq!(out, samples[..6], "geçişten önceki kareler aynen");
+        let mut expected = Vec::new();
+        mix(&samples[6..], &incoming, 2, 1, 2.0, &mut expected);
+        let mut rest = Vec::new();
+        hold.take(&mut rest);
+        assert_eq!(rest, expected);
+        // Kuyruktan uzun istenirse kuyruğun hepsi karışır.
+        let mut hold = TailHold::default();
+        hold.push(&samples[..4], 4, &mut out);
+        let mut before = Vec::new();
+        hold.blend_last(10, 2, &[], 0, 1.0, &mut before);
+        assert!(before.is_empty());
+        assert_eq!(hold.len(), 4);
+    }
+
+    #[test]
+    fn yerinde_karisim_kopyali_karisimla_ayni() {
+        let outgoing: Vec<Sample> = (0..10).map(|i| f64::from(i) * 0.1).collect();
+        let incoming = [0.3, -0.2, 0.1, 0.4];
+        let mut copied = Vec::new();
+        mix(&outgoing, &incoming, 2, 2, 1.7, &mut copied);
+        let mut in_place = outgoing.clone();
+        mix_in_place(&mut in_place, &incoming, 2, 2, 1.7);
+        assert_eq!(copied, in_place);
     }
 }

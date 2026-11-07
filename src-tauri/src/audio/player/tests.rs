@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use rtrb::RingBuffer;
 
-use super::decode_thread::decode_loop;
+use super::decode_thread::{decode_loop, hold_samples};
 use super::next_track::{attach_next, open_next};
 use super::session::{derive_state, unix_micros, Segment, RING_SECONDS};
 use super::transition::MAX_DEVICE_RECOVERIES;
@@ -3114,4 +3114,367 @@ fn bit_perfect_acikken_gecis_yapilmaz() {
     reset_device();
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn siranin_album_bilgisi_gecisi_kapatir_etiketsizde_kapatmaz() {
+    // Arayüz sıranın albüm sırası olduğunu bildirdiyse (albüm eşitlemesiyle aynı bilgi) aynı
+    // albümün ardışık şarkısında geçiş yapılmaz; tekrar açıkken sondan başa dönüşte de (şarkı
+    // çiftinin numarası azalsa da).
+    let a = tone_song("gecis-sira-a.wav", 440.0, 24_000);
+    let b = tone_song("gecis-sira-b.wav", 660.0, 20_000);
+    tag_wav(&a, "Konser", 1);
+    tag_wav(&b, "Konser", 2);
+    let mut expected = decoded(&b);
+    expected.extend(decoded(&a));
+    let controls = crossfading(1, false);
+    controls.loudness.set_album_in_order(true);
+    let (received, shared) = decode_with(&[&b, &a], 8_000, controls, None);
+    assert!(received == expected, "albüm sırası boşluksuz kalmalı");
+    assert!(!shared.controls.levels.is_blended(1));
+    // Etiketsiz dosyalar: sıra bilgisi açık olsa da aynı albüm sayılmaz, geçiş yapılır.
+    let x = tone_song("gecis-sira-x.wav", 440.0, 24_000);
+    let y = tone_song("gecis-sira-y.wav", 660.0, 20_000);
+    assert_eq!(Decoder::open(&x).unwrap().info().album, None);
+    let controls = crossfading(1, false);
+    controls.loudness.set_album_in_order(true);
+    let (received, shared) = decode_with(&[&x, &y], 8_000, controls, None);
+    assert_eq!(received.len(), (24_000 + 20_000 - 8_000) * 2);
+    assert!(shared.controls.levels.is_blended(1));
+    for path in [a, b, x, y] {
+        std::fs::remove_file(path).ok();
+    }
+}
+
+/// Ses iş parçacığı gibi: her 10 ms'de hedefler güncellenir, her karede kazanç uygulanır.
+fn through_leveler(
+    received: &[Sample],
+    levels: &crate::audio::normalize::TrackLevels,
+) -> Vec<Sample> {
+    let mut leveler = crate::audio::normalize::Leveler::new(8_000, levels, true);
+    let mut heard = Vec::with_capacity(received.len());
+    for (index, frame) in received.chunks_exact(2).enumerate() {
+        if index % 80 == 0 {
+            leveler.begin_block(levels, true, 0.0, Default::default());
+        }
+        let gain = leveler.next_gain(levels, true);
+        heard.extend(frame.iter().map(|v| v * gain));
+    }
+    heard
+}
+
+#[test]
+fn geciste_her_kapsamda_iki_sarki_da_kendi_kapsaminin_kazanciyla_duyulur() {
+    use crate::audio::loudness::Loudness;
+    use crate::audio::LoudnessScope;
+    // A: şarkı −8 LUFS (−6 dB), albümü −11 LUFS (−3 dB). B: şarkı −20 LUFS (+6 dB), albümü
+    // −17 LUFS (+3 dB). Albüm değerleri oynatıcının bulduğu yerde (`AlbumGains`); A'nınki oturum
+    // başında yazılmış (`Session::start` gibi), B'ninkini karıştırırken çözme tarafı yazar.
+    let a = tone_song("gecis-kapsam-a.wav", 440.0, 24_000);
+    let b = tone_song("gecis-kapsam-b.wav", 660.0, 20_000);
+    let (xa, xb) = (decoded(&a), decoded(&b));
+    let album_a = Loudness {
+        integrated_lufs: -11.0,
+        true_peak_dbtp: -1.0,
+    };
+    let album_b = Loudness {
+        integrated_lufs: -17.0,
+        true_peak_dbtp: -6.0,
+    };
+    for (scope, in_order, b_album, (ga_db, gb_db)) in [
+        (LoudnessScope::Track, false, Some(album_b), (-6.0, 6.0)),
+        (LoudnessScope::Album, false, Some(album_b), (-3.0, 3.0)),
+        // B'nin albümü henüz bütünüyle ölçülmedi: B kendi şarkı kazancıyla çalar.
+        (LoudnessScope::Album, false, None, (-3.0, 6.0)),
+        // Akıllı, sıra albüm sırası değil: şarkı kazancı.
+        (LoudnessScope::Smart, false, Some(album_b), (-6.0, 6.0)),
+        // Akıllı, sıra albüm sırası (arayüz bildirdi): albüm kazancı. Etiketsiz dosyalar aynı albüm
+        // sayılmadığı için geçiş yine yapılır (sıra bilgisi eskimiş olabilir).
+        (LoudnessScope::Smart, true, Some(album_b), (-3.0, 3.0)),
+    ] {
+        let controls = crossfading(1, true);
+        controls.loudness.set_scope(scope);
+        controls.loudness.set_album_in_order(in_order);
+        let now = Instant::now();
+        controls.album_gains.put(&a, Some(album_a), now);
+        controls.album_gains.put(&b, b_album, now);
+        let levels = Arc::clone(&controls.levels);
+        levels.set_album_mode(controls.loudness.album_active());
+        levels.set_album_loudness(0, album_a);
+        levels.set_loudness(
+            0,
+            Some(Loudness {
+                integrated_lufs: -8.0,
+                true_peak_dbtp: 0.0,
+            }),
+        );
+        let (received, _shared) =
+            decode_with(&[&a, &b], 8_000, controls, Some(measured(-20.0, -12.0)));
+        assert!(levels.is_blended(1), "{scope:?}/{in_order}: geçiş yapıldı");
+        let ratio_db = 20.0 * levels.blend_ratio(1).log10();
+        assert!(
+            (ratio_db - (gb_db - ga_db)).abs() < 1e-9,
+            "{scope:?}/{in_order}: oran {ratio_db} dB"
+        );
+        let heard = through_leveler(&received, &levels);
+        let (ga, gb) = (10f64.powf(ga_db / 20.0), 10f64.powf(gb_db / 20.0));
+        let len = 8_000;
+        let start = 24_000 - len;
+        for frame in 0..received.len() / 2 {
+            for channel in 0..2 {
+                let i = frame * 2 + channel;
+                let want = if frame < start {
+                    ga * xa[i]
+                } else if frame < start + len {
+                    let (fade_out, fade_in) = crate::audio::crossfade::gains(frame - start, len);
+                    ga * fade_out * xa[i] + gb * fade_in * xb[i - start * 2]
+                } else {
+                    gb * xb[i - start * 2]
+                };
+                assert!(
+                    (heard[i] - want).abs() < 1e-9,
+                    "{scope:?}/{in_order}, kare {frame}: {} != {want}",
+                    heard[i]
+                );
+            }
+        }
+        let bound = ga * largest_step(&xa, 2) + gb * largest_step(&xb, 2);
+        assert!(
+            largest_step(&heard, 2) <= bound + 1e-9,
+            "{scope:?}/{in_order}: tık"
+        );
+    }
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+/// Şarkıları sırayla (`songs[0]` çalan; her biri akışa eklenince sıradaki bildirilir) `rate`
+/// hızındaki stereo akışa çözer; halka tampona giden örnekleri ve ortak durumu döndürür.
+fn decode_queue(
+    songs: &[&Path],
+    rate: u32,
+    controls: RenderControls,
+) -> (Vec<Sample>, Arc<SharedState>) {
+    let decoder = Decoder::open(songs[0]).unwrap();
+    let info = decoder.info().clone();
+    let converter = Converter::new(info.sample_rate, info.channels, rate, 2).unwrap();
+    let spec = OutputSpec {
+        sample_rate: rate,
+        channels: 2,
+        mode: OutputMode::Shared,
+    };
+    let (producer, mut consumer) = RingBuffer::<Sample>::new(4_096);
+    let shared = Arc::new(SharedState::new(false, test_segment(), controls));
+    shared.set_next(songs.get(1).map(|p| p.to_path_buf()));
+    let mut announced = 1;
+    let thread_shared = Arc::clone(&shared);
+    let handle = std::thread::spawn(move || {
+        decode_loop(decoder, converter, spec, producer, &thread_shared, None)
+    });
+    let mut received = Vec::new();
+    while !(shared.decode_done.load(Ordering::Acquire) && consumer.is_empty()) {
+        let attached = shared.segments.lock().unwrap().len();
+        if attached > announced && announced + 1 < songs.len() {
+            announced += 1;
+            shared.set_next(Some(songs[announced].to_path_buf()));
+        }
+        match consumer.pop() {
+            Ok(sample) => received.push(sample),
+            Err(_) => std::thread::yield_now(),
+        }
+    }
+    handle.join().unwrap();
+    (received, shared)
+}
+
+#[test]
+fn gecisten_kisa_sarki_yarisinda_girer_yarisinda_sonrakine_gecer() {
+    // A 3 sn, B 0,5 sn, C 2 sn; geçiş 1 sn. B geçişten kısa: A→B geçişi B'nin yarısına kısalır,
+    // B→C geçişi de (A→B bitmeden başlamaz). Üç şarkı sırayla, hiç örnek kaybolmadan.
+    let a = tone_song("gecis-kisa-a.wav", 440.0, 24_000);
+    let b = tone_song("gecis-kisa-b.wav", 660.0, 4_000);
+    let c = tone_song("gecis-kisa-c.wav", 550.0, 16_000);
+    let (xa, xb, xc) = (decoded(&a), decoded(&b), decoded(&c));
+    let (received, shared) = decode_queue(&[&a, &b, &c], 8_000, crossfading(1, false));
+    assert_eq!(
+        received.len(),
+        (24_000 + 4_000 - 2_000 + 16_000 - 2_000) * 2
+    );
+    let mut expected = xa[..22_000 * 2].to_vec();
+    let mut ab = xa[22_000 * 2..].to_vec();
+    crate::audio::crossfade::mix_in_place(&mut ab, &xb[..2_000 * 2], 2, 1_000, 1.0);
+    expected.extend_from_slice(&ab);
+    crate::audio::crossfade::mix(
+        &xb[2_000 * 2..],
+        &xc[..2_000 * 2],
+        2,
+        1_000,
+        1.0,
+        &mut expected,
+    );
+    expected.extend_from_slice(&xc[2_000 * 2..]);
+    let worst = worst_difference(&received, &expected);
+    assert!(worst < 1e-12, "{worst}");
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments.len(), 3);
+    assert_eq!(
+        (segments[1].first_output_frame, segments[1].start_frame),
+        (23_000, 1_000)
+    );
+    assert_eq!(
+        (segments[2].first_output_frame, segments[2].start_frame),
+        (25_000, 1_000)
+    );
+    assert!(shared.controls.levels.is_blended(1) && shared.controls.levels.is_blended(2));
+    // Yeniden örneklenen akışta da (8 → 12 kHz) dönüştürücü iki kez boşaltılmaz: uzunluk tam.
+    let (received, shared) = decode_queue(&[&a, &b, &c], 12_000, crossfading(1, false));
+    assert_eq!(
+        received.len(),
+        (36_000 + 6_000 - 3_000 + 24_000 - 3_000) * 2
+    );
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments[1].first_output_frame, 34_500);
+    assert_eq!(segments[2].first_output_frame, 37_500);
+    for path in [a, b, c] {
+        std::fs::remove_file(path).ok();
+    }
+}
+
+#[test]
+fn geciste_durdurup_sarinca_siradaki_ve_sayac_tutarli() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = player_song("gecis-tutarli-a.wav", 440.0, 4);
+    let b = player_song("gecis-tutarli-b.wav", 660.0, 4);
+    let mut player = Player::new();
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    player.load(&a, true).unwrap();
+    player.set_next(Some(b.clone()));
+    // Karışımın ilk yarısında (A'nın 2–3. saniyesi; B duyulmaya başladı, çalan hâlâ A) durdurulur.
+    assert!(wait_until(|| {
+        let status = player.status();
+        status.track.is_some_and(|t| t.path == a) && status.position_secs > 2.2
+    }));
+    player.stop().unwrap();
+    let status = player.status();
+    assert_eq!(status.track.as_ref().unwrap().path, a);
+    assert_eq!(status.position_secs, 0.0);
+    assert_eq!(status.state, PlaybackState::Paused);
+    assert_eq!(status.gapless_count, 0, "B çalan şarkı olmadı");
+    assert_eq!(
+        player.next_path.as_deref(),
+        Some(b.as_path()),
+        "B sırada kalır"
+    );
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    assert_eq!(
+        shared.segments.lock().unwrap().len(),
+        1,
+        "yarım karışım yeni oturuma geçmez"
+    );
+    // Yeniden çalınca geçiş baştan, tam olarak yapılır.
+    player.play().unwrap();
+    assert!(wait_until(|| player
+        .status()
+        .track
+        .is_some_and(|t| t.path == b)));
+    assert_eq!(player.status().gapless_count, 1);
+    assert!(shared.controls.levels.is_blended(1));
+    // İkinci yarıda (çalan B) sarılır: sayaç geri gitmez, B yeniden "sıradaki" olmaz.
+    player.seek(1.5).unwrap();
+    let status = player.status();
+    assert_eq!(status.track.as_ref().unwrap().path, b);
+    assert_eq!(status.gapless_count, 1);
+    assert_eq!(player.next_path, None, "B çalındı, sıradan düştü");
+    assert!(wait_until(|| player.state() == PlaybackState::Ended));
+    let status = player.status();
+    assert_eq!(status.track.unwrap().path, b);
+    assert_eq!(status.gapless_count, 1);
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn album_kapsaminda_siradakinin_album_degeri_onceden_bulunur() {
+    // Geçişte çözme tarafı gelen şarkının albüm değerini `AlbumGains`'ten okur (önbelleğe
+    // erişimi yok): oynatıcı sıradaki şarkınınkini önceden bulur.
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    {
+        let conn = cache.lock_for_test();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        let v = crate::analysis::cache::VERSIONS;
+        for (path, lufs) in [("n1", -12.0), ("n2", -16.0)] {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, album, album_artist, artist,
+                     duration_secs, codec, sample_rate, channels, file_size, modified, sort_key,
+                     search)
+                 VALUES (1, ?1, ?1, 'Gece', NULL, 'Kuş', 60.0, 'flac', 48000, 2, 1, 1, '', '')",
+                rusqlite::params![path],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO analyses (path, file_size, modified, version, frames, levels,
+                     meters, onset, spectrum_version, rhythm_version, loudness_version,
+                     bass_version, key_version, loudness_lufs, true_peak_dbtp)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', ?2, ?3, ?4, ?5, ?6, ?7, -1.0)",
+                rusqlite::params![path, v.spectrum, v.rhythm, v.loudness, v.bass, v.key, lufs],
+            )
+            .unwrap();
+        }
+    }
+    let mut player = Player::new();
+    player.set_analysis_cache(Arc::clone(&cache));
+    let next = PathBuf::from("n1");
+    player.next_path = Some(next.clone());
+    player
+        .loudness
+        .set_scope(crate::audio::LoudnessScope::Track);
+    player.sync_levels();
+    assert_eq!(
+        player.album_gains.get(&next),
+        None,
+        "şarkı kapsamında gerekmez"
+    );
+    player
+        .loudness
+        .set_scope(crate::audio::LoudnessScope::Album);
+    player.sync_levels();
+    let album = player.album_gains.get(&next).expect("albüm değeri bulundu");
+    assert!((album.integrated_lufs + 14.0).abs() < 0.5, "{album:?}");
+}
+
+#[test]
+fn geciste_bekletilen_son_bellek_sinirini_asmaz() {
+    use crate::audio::crossfade::MAX_HOLD_SAMPLES;
+    let shared = SharedState::new(false, test_segment(), crossfading(10, false));
+    let spec = |sample_rate, channels| OutputSpec {
+        sample_rate,
+        channels,
+        mode: OutputMode::Shared,
+    };
+    // Olağan aygıtta tam 10 sn.
+    assert_eq!(hold_samples(&shared, spec(48_000, 2)), 960_000);
+    // 192 kHz 7.1'de 10 sn 15,4 milyon örnek (123 MB) olurdu: sınırda kalır, tam karelerle.
+    let samples = hold_samples(&shared, spec(192_000, 8));
+    assert!(
+        samples <= MAX_HOLD_SAMPLES && samples.is_multiple_of(8),
+        "{samples}"
+    );
+    assert!(samples > MAX_HOLD_SAMPLES - 8);
+    // Kuyruk her eklemeden sonra bekletilenden fazlasını tutmaz (en eskiler akışa geçer).
+    let mut hold = crate::audio::crossfade::TailHold::default();
+    let mut out = Vec::new();
+    let chunk = vec![0.0; 8 * 4_096];
+    for _ in 0..200 {
+        hold.push(&chunk, samples, &mut out);
+        assert!(hold.len() <= samples);
+        out.clear();
+    }
+    // Bit-perfect'te hiç bekletilmez.
+    let exclusive = OutputSpec {
+        mode: OutputMode::Exclusive(crate::audio::output::IntFormat::new(32, 32)),
+        ..spec(48_000, 2)
+    };
+    assert_eq!(hold_samples(&shared, exclusive), 0);
 }

@@ -129,6 +129,12 @@ impl LoudnessControl {
         self.album_in_order.store(on, Ordering::Relaxed);
     }
 
+    /// Arayüzün bildirdiği: çalma sırası bir albümün sırası mı? Akıllı geçiş de buna bakar
+    /// (albüm sırasında geçiş yapılmaz; `crossfade::album_order`).
+    pub fn album_in_order(&self) -> bool {
+        self.album_in_order.load(Ordering::Relaxed)
+    }
+
     /// Şu an albüm kazancı mı uygulanmalı: albüm kapsamında her zaman, akıllıda albüm sırasıyla
     /// çalınırken, şarkı kapsamında hiç.
     pub fn album_active(&self) -> bool {
