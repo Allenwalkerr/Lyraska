@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
 """Aşama B1: Raveform'un hazır sayılarıyla (ses yok) DJ geçiş ölçümleri ve "DJ imzası" sınaması.
 
-Girdi: Raveform zip'i (huggingface.co/datasets/taejunkim/raveform, CC BY 4.0). Depoya girmez; yolu argüman olarak
-verilir. Zip açılmadan içinden okunur. Çıktı: özet JSON (küçük, depoya girer) ve ekrana rapor.
+Girdi: Raveform zip'i (huggingface.co/datasets/taejunkim/raveform, CC BY 4.0, SHA-256 çıktıda). Depoya girmez; yolu
+argüman olarak verilir; zip açılmadan içinden okunur. Çıktı: küçük özet JSON (depoya girer) ve ekrana özet.
 
     nice -n 19 python3 -I docs/dj/hesap/b1_raveform.py <raveform.zip> docs/dj/veri/b1-ozet.json
 
-Tanımlar (B1-SONUCLAR.md §1'de denklemleriyle):
-  Bir mix'te ardışık iki hizalı parça p (önceki) ve n (sonraki) için, Kim ve ark. 2020'nin cue tanımıyla
-  (Raveform aynı yöntemle çıkarır): cue-out = p'nin temiz hizasının bittiği mix vuruşu (n girmeye başlar),
-  cue-in = n'nin temiz hizasının başladığı mix vuruşu (yalnız n çalar).
-  L = cue-in(n) − cue-out(p)                                  [mix vuruşu]  geçiş uzunluğu
-  d32 = min(L mod 32, 32 − L mod 32)                          [vuruş]       cümle (32 vuruş) katına uzaklık
-  r = matched_time_track / matched_time_mix                   [oran]        DJ'in hız değişimi (1,02 = %2 hızlı)
-  BPM_mix(t) = 60 / ortanca(mix vuruş aralığı, t çevresi)     [BPM]
-  kullanım = (mixout_time_track − mixin_time_track) / süre    [oran]        parçanın tek başına çalan payı
+Tanımlar (denklemler ve gerekçe: B1-SONUCLAR.md §1). Raveform'un hizalaması bir parçanın mix'te duyulduğu ilk ve son
+vuruşu verir (mixin, mixout). Tracklist'te art arda gelen ve ikisi de hizalanmış p (önceki), n (sonraki) için:
+  O = mixout_beat(p) − mixin_beat(n)              [mix vuruşu]  örtüşme: iki parçanın birlikte duyulduğu süre
+  d16 = min(O mod 16, 16 − O mod 16)              [vuruş]       4 ölçülük katlara uzaklık (d32 benzer)
+  r = matched_time_track / matched_time_mix       [oran]        DJ'in hız değişimi (1,02 = %2 hızlı)
+  BPM_mix = 60 / ortanca(mix vuruş aralığı)       [BPM]         parçanın mix'te çaldığı aralıkta
+  kullanım = (mixout_time_track − mixin_time_track) / parça süresi
 """
 
+import hashlib
 import io
 import json
 import math
@@ -29,11 +28,7 @@ import numpy as np
 
 RNG = np.random.default_rng(20261107)
 BAS = "raveform/"
-
-
-def oku_jsonl(z, ad):
-    with z.open(BAS + ad) as f:
-        return [json.loads(s) for s in io.TextIOWrapper(f, encoding="utf-8") if s.strip()]
+O_UST = 512  # vuruş; daha uzun örtüşme hizalama hatası sayılır
 
 
 def dj_adi(baslik):
@@ -48,15 +43,12 @@ def dj_adi(baslik):
 
 
 def mix_bpm(beats, t0, t1):
-    """Mix vuruşlarından [t0, t1] aralığında ortanca vuruş aralığına göre BPM."""
     b = beats[(beats >= t0) & (beats <= t1)]
-    if len(b) < 9:
-        return math.nan
-    return 60.0 / float(np.median(np.diff(b)))
+    return 60.0 / float(np.median(np.diff(b))) if len(b) >= 9 else math.nan
 
 
 def f_olcusu(tahmin, gercek, tol=0.07):
-    """mir_eval tarzı vuruş F-ölçüsü (±70 ms), açgözlü eşleme."""
+    """Vuruş F-ölçüsü (±70 ms, açgözlü bire bir eşleme) ve eşleşenlerin mutlak hataları (sn)."""
     if len(tahmin) == 0 or len(gercek) == 0:
         return 0.0, []
     j = np.searchsorted(gercek, tahmin)
@@ -76,46 +68,62 @@ def f_olcusu(tahmin, gercek, tol=0.07):
     return (0.0 if tp == 0 else 2 * p * r / (p + r)), hatalar
 
 
-def kume_bootstrap(degerler_mix, istatistik, n=1000):
-    """Mix'leri yeniden örnekleyen %95 güven aralığı (geçişler mix içinde bağımlı)."""
-    mixler = [v for v in degerler_mix if len(v)]
+def kume_bootstrap(gruplar, istatistik, n=1000):
+    """Mix'leri yeniden örnekleyen %95 güven aralığı (geçişler aynı mix içinde bağımsız değil)."""
+    gruplar = [g for g in gruplar if len(g)]
     sonuc = []
     for _ in range(n):
-        sec = RNG.integers(0, len(mixler), len(mixler))
-        sonuc.append(istatistik(np.concatenate([mixler[i] for i in sec])))
+        sec = RNG.integers(0, len(gruplar), len(gruplar))
+        sonuc.append(istatistik(np.concatenate([gruplar[i] for i in sec])))
     return [float(np.percentile(sonuc, 2.5)), float(np.percentile(sonuc, 97.5))]
+
+
+def rayleigh(x, periyot):
+    """Dairesel yığılma: R = |ortalama e^{2πi x/T}|, z = nR², p ≈ e^{−z} (büyük n)."""
+    if len(x) == 0:
+        return {"R": math.nan, "p": math.nan}
+    R = abs(np.mean(np.exp(2j * np.pi * np.asarray(x) / periyot)))
+    z = len(x) * R * R
+    return {"R": float(R), "z": float(z), "p": float(math.exp(-z))}
+
+
+def cumle_payi(o, periyot, tol=2):
+    o = np.asarray(o)
+    d = np.minimum(o % periyot, periyot - o % periyot)
+    return float(np.mean(d <= tol)) if len(o) else math.nan
 
 
 def main(zip_yolu, cikti):
     z = zipfile.ZipFile(zip_yolu)
     adlar = set(z.namelist())
-    mixes = oku_jsonl(z, "mixes.jsonl")
-    tracks = {t["id"]: t for t in oku_jsonl(z, "tracks.jsonl")}
+
+    def jsonl(ad):
+        with z.open(BAS + ad) as f:
+            return [json.loads(s) for s in io.TextIOWrapper(f, encoding="utf-8") if s.strip()]
+
+    mixes = jsonl("mixes.jsonl")
+    tracks = {t["id"]: t for t in jsonl("tracks.jsonl")}
     segs = json.loads(z.read(BAS + "structures/segments.json"))
     yapi = {s["id"]: s for s in segs}
+    elle_onbellek = {}
 
     def track_beats(tid):
         ad = f"{BAS}beats/tracks/{tid}.beat.json"
         return np.array(json.loads(z.read(ad))["beats"]) if ad in adlar else None
 
-    elle_onbellek = {}
-
     def elle_beats(key):
-        if key in elle_onbellek:
-            return elle_onbellek[key]
-        satirlar = z.read(f"{BAS}structures/beats/{key}.beat.csv").decode().splitlines()[1:]
-        t, d = [], []
-        for s in satirlar:
-            a = s.split(",")
-            t.append(float(a[0]))
-            d.append(int(a[1]))
-        elle_onbellek[key] = (np.array(t), np.array(d))
+        if key not in elle_onbellek:
+            t, d = [], []
+            for s in z.read(f"{BAS}structures/beats/{key}.beat.csv").decode().splitlines()[1:]:
+                a = s.split(",")
+                t.append(float(a[0]))
+                d.append(int(a[1]))
+            elle_onbellek[key] = (np.array(t), np.array(d))
         return elle_onbellek[key]
 
-    gecisler = []  # her geçiş bir sözlük
-    mix_ozet = {}
-    zaman_damgasi = []  # (mixin_time_mix − tracklist dakikası) saniye
-    hiz_tutarlilik = []  # r ile vuruş temposu oranının farkı (%)
+    G, mix_ozet = [], {}
+    zaman_damgasi, hiz_tutarlilik = [], []
+    cift_toplam = cift_bitisik = 0
     for m in mixes:
         ad = f"{BAS}alignments/{m['id']}.align.jsonl"
         if ad not in adlar:
@@ -125,276 +133,271 @@ def main(zip_yolu, cikti):
         hz = [h for h in hz if h["matched_beats"] >= 32 and h["matched_time_mix"] > 0]
         hz.sort(key=lambda h: h["mixin_time_mix"])
         mbeats = np.array(json.loads(z.read(f"{BAS}beats/mixes/{m['id']}.beat.json"))["beats"])
-        # Tracklist zaman damgaları: "[NN]" dakika ya da "[H:MM]"
-        dakikalar = {}
-        for t in m["tracklist"]:
+        sira, dakika = {}, {}
+        for i, t in enumerate(m["tracklist"]):
+            if t["id"] and t["id"] not in sira:
+                sira[t["id"]] = i
             d = re.match(r"^\[(?:(\d+):)?(\d+)\]", t["title"])
             if d and t["id"]:
-                dakikalar[t["id"]] = (int(d.group(1) or 0) * 60 + int(d.group(2))) * 60.0
-        bpm_noktalari = []
+                dakika[t["id"]] = (int(d.group(1) or 0) * 60 + int(d.group(2))) * 60.0
+        noktalar = []
         for h in hz:
-            r = h["matched_time_track"] / h["matched_time_mix"]
-            h["r"] = r
+            h["r"] = h["matched_time_track"] / h["matched_time_mix"]
             h["bpm_mix"] = mix_bpm(mbeats, h["mixin_time_mix"], h["mixout_time_mix"])
-            bpm_noktalari.append(((h["mixin_time_mix"] + h["mixout_time_mix"]) / 2, h["bpm_mix"]))
-            if h["track_id"] in dakikalar and m["num_timestamps"] > 0:
-                zaman_damgasi.append(h["mixin_time_mix"] - dakikalar[h["track_id"]])
+            noktalar.append(((h["mixin_time_mix"] + h["mixout_time_mix"]) / 2, h["bpm_mix"]))
+            if h["track_id"] in dakika:
+                zaman_damgasi.append(h["mixin_time_mix"] - dakika[h["track_id"]])
             tb = track_beats(h["track_id"])
             if tb is not None and not math.isnan(h["bpm_mix"]):
                 bt = tb[(tb >= h["mixin_time_track"]) & (tb <= h["mixout_time_track"])]
                 if len(bt) > 8:
-                    oran_vurus = h["bpm_mix"] / (60.0 / float(np.median(np.diff(bt))))
-                    hiz_tutarlilik.append(100 * (r - oran_vurus))
+                    hiz_tutarlilik.append(100 * (h["r"] - h["bpm_mix"] / (60.0 / float(np.median(np.diff(bt))))))
         for p, n in zip(hz, hz[1:]):
-            L = n["mixin_beat_mix"] - p["mixout_beat_mix"]
+            cift_toplam += 1
+            if sira.get(n["track_id"], -9) != sira.get(p["track_id"], -99) + 1:
+                continue  # arada tanınmamış parça olabilir: komşu değil
+            cift_bitisik += 1
             g = {
                 "mix": m["id"],
-                "L": L,
-                "L_sn": n["mixin_time_mix"] - p["mixout_time_mix"],
+                "O": p["mixout_beat_mix"] - n["mixin_beat_mix"],
+                "O_sn": p["mixout_time_mix"] - n["mixin_time_mix"],
                 "r_n": n["r"],
                 "dbpm": n["bpm_mix"] - p["bpm_mix"],
                 "p": p,
                 "n": n,
             }
-            # Orijinal tempo farkı (oktavdan bağımsız, yüzde): parçaların kendi vuruşlarından
             bp, bn = p["bpm_mix"] / p["r"], n["bpm_mix"] / n["r"]
             if bp > 0 and bn > 0:
                 k = math.log2(bn / bp)
                 g["orijinal_fark_yuzde"] = 100 * (2 ** abs(k - round(k)) - 1)
-            gecisler.append(g)
-        bn = [(t, b) for t, b in bpm_noktalari if not math.isnan(b)]
-        egim = math.nan
-        if len(bn) >= 5:
-            tt = np.array([t for t, _ in bn]) / 3600.0
-            bb = np.array([b for _, b in bn])
-            egim = float(np.polyfit(tt, bb, 1)[0])
-        sanatcilar = [t["title"].split("] ", 1)[-1].split(" - ")[0].strip().lower() for t in m["tracklist"]]
+            G.append(g)
+        bn_ = [(t, b) for t, b in noktalar if not math.isnan(b)]
+        egim = float(np.polyfit(np.array([t for t, _ in bn_]) / 3600.0, [b for _, b in bn_], 1)[0]) if len(bn_) >= 5 else math.nan
+        sanatci = [t["title"].split("] ", 1)[-1].split(" - ")[0].strip().lower() for t in m["tracklist"]]
         mix_ozet[m["id"]] = {
             "dj": dj_adi(m["title"]),
-            "baslik": m["title"],
-            "sure_sa": m["duration"] / 3600.0,
+            "kulup": " @ " in m["title"],
             "parca_saat": len(hz) / max(m["duration"] / 3600.0, 1e-6),
             "bpm_egim": egim,
-            "bpm_ort": float(np.nanmean([b for _, b in bn])) if bn else math.nan,
-            "sanatci_tekil": len(set(sanatcilar)) / max(len(sanatcilar), 1),
-            "turler": m.get("genres") or [],
+            "bpm_ort": float(np.mean([b for _, b in bn_])) if bn_ else math.nan,
+            "sanatci_tekil": len(set(sanatci)) / max(len(sanatci), 1),
         }
 
     # ---------- Genel dağılımlar ----------
-    L = np.array([g["L"] for g in gecisler])
-    gecerli = (L >= -64) & (L <= 512)
-    G = [g for g, v in zip(gecisler, gecerli) if v]
-    L = np.array([g["L"] for g in G])
-    uzun = L[L >= 16]
-    d32 = np.minimum(uzun % 32, 32 - uzun % 32)
-    d16 = np.minimum(uzun % 16, 16 - uzun % 16)
-    r_all = np.array([g["r_n"] for g in G])
-    sapma = np.abs(r_all - 1) * 100
-    dbpm = np.array([g["dbpm"] for g in G if not math.isnan(g["dbpm"])])
-    ofark = np.array([g["orijinal_fark_yuzde"] for g in G if "orijinal_fark_yuzde" in g])
-
-    mix_grup = defaultdict(list)
+    O = np.array([g["O"] for g in G])
+    harman = [g for g in G if 0 < g["O"] <= O_UST]
+    Oh = np.array([g["O"] for g in harman])
+    Oc = Oh[Oh >= 16]
+    mixe = defaultdict(list)
     for g in G:
-        mix_grup[g["mix"]].append(g)
+        mixe[g["mix"]].append(g)
 
-    def mixe_gore(fn):
-        return [np.array([fn(g) for g in v], dtype=float) for v in mix_grup.values()]
+    def gruplu(fn, kosul=lambda g: True):
+        return [np.array([fn(g) for g in v if kosul(g)], dtype=float) for v in mixe.values()]
 
+    sapma = np.array([abs(g["r_n"] - 1) * 100 for g in G])
+    dbpm = np.array([abs(g["dbpm"]) for g in G if not math.isnan(g["dbpm"])])
+    ofark = np.array([g["orijinal_fark_yuzde"] for g in G if "orijinal_fark_yuzde" in g])
+    kullan, giris = [], []
+    for g in G:
+        t = tracks.get(g["n"]["track_id"])
+        if t and t.get("duration"):
+            kullan.append((g["n"]["mixout_time_track"] - g["n"]["mixin_time_track"]) / t["duration"])
+            giris.append(g["n"]["mixin_time_track"] / t["duration"])
     genel = {
-        "gecis_toplam": len(gecisler),
-        "gecis_gecerli": len(G),
-        "gecis_disari": int(len(gecisler) - len(G)),
-        "mix_sayisi": len(mix_grup),
-        "L_ortanca_vurus": float(np.median(L)),
-        "L_ortanca_gu95": kume_bootstrap(mixe_gore(lambda g: g["L"]), np.median),
-        "L_ceyrekler": [float(np.percentile(L, q)) for q in (10, 25, 50, 75, 90)],
-        "L_negatif_pay": float(np.mean(L < 0)),
-        "L_kisa_pay_8den_az": float(np.mean(L < 8)),
-        "L_ortanca_sn": float(np.median([g["L_sn"] for g in G])),
-        "cumle32_pay": float(np.mean(d32 <= 2)),
-        "cumle32_sans": 5 / 32,
-        "cumle32_gu95": kume_bootstrap(
-            [np.array([1.0 if min(g["L"] % 32, 32 - g["L"] % 32) <= 2 else 0.0 for g in v if g["L"] >= 16]) for v in mix_grup.values()],
-            np.mean,
+        "mix_sayisi": len(mixe),
+        "cift_hizali_ardisik": cift_toplam,
+        "cift_tracklistte_bitisik": cift_bitisik,
+        "ortusme_pozitif_pay": float(np.mean(O > 0)),
+        "ortusme_ust_sinir_disi_pay": float(np.mean(O > O_UST)),
+        "O_harman_n": len(Oh),
+        "O_harman_ortanca_vurus": float(np.median(Oh)),
+        "O_harman_ortanca_gu95": kume_bootstrap(gruplu(lambda g: g["O"], lambda g: 0 < g["O"] <= O_UST), np.median),
+        "O_harman_ceyrekler_vurus": [float(np.percentile(Oh, q)) for q in (10, 25, 50, 75, 90)],
+        "O_harman_ortanca_sn": float(np.median([g["O_sn"] for g in harman])),
+        "cumle_n_O16ustu": len(Oc),
+        "kalan32_histogram": np.bincount((Oc % 32).astype(int), minlength=32).tolist(),
+        "cumle16_pay_tol2": cumle_payi(Oc, 16),
+        "cumle16_sans": 5 / 16,
+        "cumle16_gu95": kume_bootstrap(
+            gruplu(lambda g: cumle_payi([g["O"]], 16), lambda g: 16 <= g["O"] <= O_UST), np.mean
         ),
-        "cumle16_pay": float(np.mean(d16 <= 1)),
-        "cumle16_sans": 3 / 16,
-        "hiz_degisimi_yuzde_ortanca": float(np.median(sapma)),
+        "cumle32_pay_tol2": cumle_payi(Oc, 32),
+        "cumle32_sans": 5 / 32,
+        "rayleigh_16": rayleigh(Oc, 16),
+        "rayleigh_32": rayleigh(Oc, 32),
+        "rayleigh_8": rayleigh(Oc, 8),
+        "hiz_sapma_ortanca_yuzde": float(np.median(sapma)),
         "hiz_5ten_az_pay": float(np.mean(sapma < 5)),
         "hiz_10dan_az_pay": float(np.mean(sapma < 10)),
         "hiz_20den_az_pay": float(np.mean(sapma < 20)),
-        "ardisik_bpm_farki_ortanca": float(np.median(np.abs(dbpm))),
-        "ardisik_bpm_farki_p90": float(np.percentile(np.abs(dbpm), 90)),
+        "ardisik_mix_bpm_farki_ortanca": float(np.median(dbpm)),
+        "ardisik_mix_bpm_farki_p90": float(np.percentile(dbpm, 90)),
         "orijinal_tempo_farki_ortanca_yuzde": float(np.median(ofark)),
         "orijinal_tempo_farki_p90_yuzde": float(np.percentile(ofark, 90)),
         "orijinal_tempo_8den_az_pay": float(np.mean(ofark < 8)),
+        "kullanim_ortanca": float(np.median(kullan)),
+        "giris_konumu_ortanca": float(np.median(giris)),
     }
-    # Kullanım biçimi
-    kullan, basla = [], []
-    for g in G:
-        n = g["n"]
-        t = tracks.get(n["track_id"])
-        if t and t.get("duration"):
-            kullan.append((n["mixout_time_track"] - n["mixin_time_track"]) / t["duration"])
-            basla.append(n["mixin_time_track"] / t["duration"])
-    genel["kullanim_ortanca"] = float(np.median(kullan))
-    genel["giris_konumu_ortanca"] = float(np.median(basla))
 
     # ---------- Yöntem doğrulaması ----------
     dogrulama = {}
-    # V1: otomatik parça vuruşları ↔ elle vuruşlar
     fler, hatalar = [], []
-    for key in [s["key"] for s in segs]:
-        tid = key.split(".", 1)[1]
-        tb = track_beats(tid)
+    for s in segs:
+        tb = track_beats(s["id"])
         if tb is None:
             continue
-        et, _ = elle_beats(key)
-        f, h = f_olcusu(tb, et)
+        f, h = f_olcusu(tb, elle_beats(s["key"])[0])
         fler.append(f)
         hatalar.extend(h)
+    dogrulama["V1_parca"] = len(fler)
     dogrulama["V1_vurus_F_ortalama"] = float(np.mean(fler))
     dogrulama["V1_vurus_F_ortanca"] = float(np.median(fler))
-    dogrulama["V1_parca"] = len(fler)
+    dogrulama["V1_F_090_alti_pay"] = float(np.mean(np.array(fler) < 0.9))
     dogrulama["V1_eslesen_hata_ortanca_ms"] = 1000 * float(np.median(hatalar))
     dogrulama["V1_eslesen_hata_p95_ms"] = 1000 * float(np.percentile(hatalar, 95))
-    # V2: hizalamanın hız oranı ↔ vuruş temposu oranı
-    ht = np.array(hiz_tutarlilik)
+    ht = np.abs(np.array(hiz_tutarlilik))
     dogrulama["V2_n"] = len(ht)
-    dogrulama["V2_fark_mutlak_ortanca_yuzde"] = float(np.median(np.abs(ht)))
-    dogrulama["V2_1den_az_pay"] = float(np.mean(np.abs(ht) < 1))
-    # V3: cue-in ↔ tracklist zaman damgası (dakika çözünürlüğü)
+    dogrulama["V2_fark_mutlak_ortanca_yuzde"] = float(np.median(ht))
+    dogrulama["V2_1den_az_pay"] = float(np.mean(ht < 1))
     zd = np.array(zaman_damgasi)
     dogrulama["V3_n"] = len(zd)
+    dogrulama["V3_fark_ortanca_sn"] = float(np.median(zd))
     dogrulama["V3_fark_mutlak_ortanca_sn"] = float(np.median(np.abs(zd)))
     for w in (30, 60, 120):
         dogrulama[f"V3_{w}sn_icinde_pay"] = float(np.mean(np.abs(zd) <= w))
 
-    # ---------- Yapı etiketli parçalarda konum ----------
+    # ---------- Elle yapı etiketli parçalarda giriş ve çıkış konumu ----------
     def konum(tid, t_track):
         s = yapi.get(tid)
         if not s:
             return None
         et, db = elle_beats(s["key"])
         i = int(np.argmin(np.abs(et - t_track)))
-        sinirlar = np.array([x["start"] for x in s["sections"] if x["name"] not in ("start", "end")])
-        etiket = None
-        for x in s["sections"]:
-            if x["start"] <= t_track < x["end"]:
-                etiket = x["name"]
-        vurus_s = 60.0 / s["average_bpm"]
-        d_sinir = float(np.min(np.abs(sinirlar - t_track)) / vurus_s) if len(sinirlar) else math.nan
-        # Şans: aynı parçada rastgele vuruşlarda sınıra ±1 vuruş yakınlık
+        sinir = np.array([x["start"] for x in s["sections"] if x["name"] not in ("start", "end")])
+        etiket = next((x["name"] for x in s["sections"] if x["start"] <= t_track < x["end"]), None)
+        v = 60.0 / s["average_bpm"]
+        if not len(sinir):
+            return None
         rasgele = et[RNG.integers(0, len(et), 200)]
-        sans = float(np.mean([np.min(np.abs(sinirlar - x)) / vurus_s <= 1 for x in rasgele])) if len(sinirlar) else math.nan
-        return {"olcu_basi": bool(db[i] == 1), "sinira_vurus": d_sinir, "etiket": etiket, "sans": sans}
-
-    giris_k, cikis_k = [], []
-    for g in G:
-        k = konum(g["n"]["track_id"], g["n"]["mixin_time_track"])
-        if k:
-            giris_k.append(k)
-        k = konum(g["p"]["track_id"], g["p"]["mixout_time_track"])
-        if k:
-            cikis_k.append(k)
+        return {
+            "olcu_basi": bool(db[i] == 1),
+            "sinir_1": float(np.min(np.abs(sinir - t_track))) / v <= 1,
+            "sans": float(np.mean([np.min(np.abs(sinir - x)) / v <= 1 for x in rasgele])),
+            "etiket": etiket,
+        }
 
     def konum_ozet(ks):
+        ks = [k for k in ks if k]
+        say = defaultdict(int)
+        for k in ks:
+            say[k["etiket"]] += 1
         return {
             "n": len(ks),
             "olcu_basi_pay": float(np.mean([k["olcu_basi"] for k in ks])),
             "olcu_basi_sans": 0.25,
-            "sinira_1vurus_pay": float(np.mean([k["sinira_vurus"] <= 1 for k in ks])),
-            "sinira_1vurus_sans": float(np.nanmean([k["sans"] for k in ks])),
-            "etiketler": {e: round(c / len(ks), 4) for e, c in sorted(_say([k["etiket"] for k in ks]).items(), key=lambda x: -x[1])},
+            "sinira_1vurus_pay": float(np.mean([k["sinir_1"] for k in ks])),
+            "sinira_1vurus_sans": float(np.mean([k["sans"] for k in ks])),
+            "etiketler": {e: c / len(ks) for e, c in sorted(say.items(), key=lambda x: -x[1])},
         }
 
-    yapi_konum = {"cue_in_gelen": konum_ozet(giris_k), "cue_out_giden": konum_ozet(cikis_k)}
+    yapi_konum = {
+        "gelen_giris": konum_ozet([konum(g["n"]["track_id"], g["n"]["mixin_time_track"]) for g in G]),
+        "giden_cikis": konum_ozet([konum(g["p"]["track_id"], g["p"]["mixout_time_track"]) for g in G]),
+    }
 
-    # ---------- DJ başına özellikler ----------
-    OZ = [
-        ("L_ortanca_olcu", lambda gs, mo: float(np.median([g["L"] for g in gs])) / 4),
-        ("cumle32_pay", lambda gs, mo: _pay([min(g["L"] % 32, 32 - g["L"] % 32) <= 2 for g in gs if g["L"] >= 16])),
-        ("kisa_pay", lambda gs, mo: _pay([g["L"] < 8 for g in gs])),
-        ("hiz_sapma_ortanca", lambda gs, mo: float(np.median([abs(g["r_n"] - 1) * 100 for g in gs]))),
-        ("kullanim_ortanca", lambda gs, mo: _ortanca([(g["n"]["mixout_time_track"] - g["n"]["mixin_time_track"]) / tracks[g["n"]["track_id"]]["duration"] for g in gs if g["n"]["track_id"] in tracks and tracks[g["n"]["track_id"]].get("duration")])),
-        ("giris_konumu_ortanca", lambda gs, mo: _ortanca([g["n"]["mixin_time_track"] / tracks[g["n"]["track_id"]]["duration"] for g in gs if g["n"]["track_id"] in tracks and tracks[g["n"]["track_id"]].get("duration")])),
-        ("parca_saat", lambda gs, mo: mo["parca_saat"]),
-        ("bpm_egim", lambda gs, mo: mo["bpm_egim"]),
-        ("ardisik_bpm_farki", lambda gs, mo: _ortanca([abs(g["dbpm"]) for g in gs if not math.isnan(g["dbpm"])])),
-        ("sanatci_tekil", lambda gs, mo: mo["sanatci_tekil"]),
-        ("bpm_ort", lambda gs, mo: mo["bpm_ort"]),
-    ]
-    ZANAAT = [ad for ad, _ in OZ if ad != "bpm_ort"]
-    satirlar = []
-    for mid, gs in mix_grup.items():
+    # ---------- DJ imzası ----------
+    def sure(g):
+        t = tracks.get(g["n"]["track_id"])
+        return t["duration"] if t and t.get("duration") else None
+
+    OZ = {
+        "O_ortanca_olcu": lambda gs, mo: _ortanca([g["O"] / 4 for g in gs if 0 < g["O"] <= O_UST]),
+        "harman_pay": lambda gs, mo: float(np.mean([g["O"] > 0 for g in gs])),
+        "cumle16_pay": lambda gs, mo: cumle_payi([g["O"] for g in gs if 16 <= g["O"] <= O_UST], 16),
+        "hiz_sapma_ortanca": lambda gs, mo: float(np.median([abs(g["r_n"] - 1) * 100 for g in gs])),
+        "kullanim_ortanca": lambda gs, mo: _ortanca([(g["n"]["mixout_time_track"] - g["n"]["mixin_time_track"]) / sure(g) for g in gs if sure(g)]),
+        "giris_konumu_ortanca": lambda gs, mo: _ortanca([g["n"]["mixin_time_track"] / sure(g) for g in gs if sure(g)]),
+        "parca_saat": lambda gs, mo: mo["parca_saat"],
+        "bpm_egim": lambda gs, mo: mo["bpm_egim"],
+        "ardisik_bpm_farki": lambda gs, mo: _ortanca([abs(g["dbpm"]) for g in gs if not math.isnan(g["dbpm"])]),
+        "sanatci_tekil": lambda gs, mo: mo["sanatci_tekil"],
+        "bpm_ort": lambda gs, mo: mo["bpm_ort"],
+    }
+    GECIS = ["O_ortanca_olcu", "harman_pay", "cumle16_pay", "hiz_sapma_ortanca"]
+    ZANAAT = [o for o in OZ if o != "bpm_ort"]
+    satir = []
+    for mid, gs in mixe.items():
         mo = mix_ozet[mid]
-        if mo["dj"] is None or len(gs) < 5:
-            continue
-        satirlar.append({"mix": mid, "dj": mo["dj"], **{ad: fn(gs, mo) for ad, fn in OZ}})
-    say = _say([s["dj"] for s in satirlar])
-    secilen = sorted([d for d, c in say.items() if c >= 8])
-    satirlar = [s for s in satirlar if s["dj"] in secilen]
+        if mo["dj"] and len(gs) >= 5:
+            satir.append({"dj": mo["dj"], "kulup": mo["kulup"], **{o: fn(gs, mo) for o, fn in OZ.items()}})
+    say = defaultdict(int)
+    for s in satir:
+        say[s["dj"]] += 1
+    secilen = sorted(d for d, c in say.items() if c >= 8)
+    satir = [s for s in satir if s["dj"] in secilen]
 
-    def matris(ozellikler):
-        X = np.array([[s[o] for o in ozellikler] for s in satirlar], dtype=float)
-        y = np.array([secilen.index(s["dj"]) for s in satirlar])
+    def matris(oz, yalniz_kulup=False):
+        sat = [s for s in satir if s["kulup"] or not yalniz_kulup]
+        X = np.array([[s[o] for o in oz] for s in sat], dtype=float)
+        y = np.array([secilen.index(s["dj"]) for s in sat])
         tam = ~np.isnan(X).any(axis=1)
         return X[tam], y[tam]
 
-    imza = {"dj_sayisi": len(secilen), "mix_sayisi": len(satirlar), "esik_mix": 8, "esik_gecis": 5}
-    # Özellik başına: DJ-arası / DJ-içi varyans (F) ve permütasyon p, Benjamini–Hochberg
+    imza = {"dj_esik_mix": 8, "mix_esik_gecis": 5, "dj_sayisi": len(secilen), "mix_sayisi": len(satir)}
     tek = {}
-    for o in [ad for ad, _ in OZ]:
+    for o in OZ:
         X, y = matris([o])
-        x = X[:, 0]
-        F = _f_orani(x, y)
-        perm = np.array([_f_orani(x, RNG.permutation(y)) for _ in range(2000)])
-        p = (1 + np.sum(perm >= F)) / (1 + len(perm))
-        tek[o] = {"F": float(F), "p": float(p), "icc": float(_icc(x, y))}
-    ps = sorted(tek.items(), key=lambda kv: kv[1]["p"])
-    mm = len(ps)
-    for sira, (o, v) in enumerate(ps, 1):
-        v["q_bh"] = float(min(1.0, v["p"] * mm / sira))
+        F = _f_orani(X[:, 0], y)
+        nul = np.array([_f_orani(X[:, 0], RNG.permutation(y)) for _ in range(2000)])
+        tek[o] = {"F": float(F), "p": float((1 + np.sum(nul >= F)) / (1 + len(nul))), "icc": float(_icc(X[:, 0], y))}
+    for sira_no, (o, v) in enumerate(sorted(tek.items(), key=lambda kv: kv[1]["p"]), 1):
+        v["q_bh"] = float(min(1.0, v["p"] * len(tek) / sira_no))
     imza["ozellik_bazinda"] = tek
 
-    # Çapraz doğrulamalı sınıflandırma: her DJ'den eşit sayıda mix (8), birini dışarıda bırak, en yakın merkez
-    def siniflandir(ozellikler, tekrar=50, perm_say=200):
-        X, y = matris(ozellikler)
-        K = len(secilen)
-        dogrular, nul = [], []
+    def siniflandir(oz, yalniz_kulup=False, tekrar=50, perm_say=200, her_dj=8):
+        """Her DJ'den eşit sayıda mix; birini dışarıda bırakan en yakın merkez (kapalı biçim); permütasyon sıfırı."""
+        X, y = matris(oz, yalniz_kulup)
+        yeterli = [k for k in range(len(secilen)) if (y == k).sum() >= her_dj]
+        tut = np.isin(y, yeterli)
+        X, y = X[tut], np.array([yeterli.index(v) for v in y[tut]])
+        K = len(yeterli)
+        if K < 3:
+            return {"dj_sayisi": K, "not": "yetersiz"}
+        dogru, nul = [], []
         for t in range(tekrar + perm_say):
-            idx = np.concatenate([RNG.choice(np.where(y == k)[0], 8, replace=False) for k in range(K)])
+            idx = np.concatenate([RNG.choice(np.where(y == k)[0], her_dj, replace=False) for k in range(K)])
             Xs, ys = X[idx], y[idx].copy()
             if t >= tekrar:
                 ys = RNG.permutation(ys)
-            # Birini dışarıda bırakan en yakın merkez (kapalı biçim). z-ölçekleme dengeli örneklemin tamamından.
-            Z = (Xs - Xs.mean(0)) / (Xs.std(0) + 1e-9)
+            Zs = (Xs - Xs.mean(0)) / (Xs.std(0) + 1e-9)
             n_k = np.bincount(ys, minlength=K).astype(float)
-            C = np.array([Z[ys == k].mean(0) for k in range(K)])
-            D = ((Z[:, None, :] - C[None, :, :]) ** 2).sum(2)
-            kendi = (n_k[ys, None] * C[ys] - Z) / (n_k[ys, None] - 1)
-            D[np.arange(len(ys)), ys] = ((Z - kendi) ** 2).sum(1)
-            dogru = int((D.argmin(1) == ys).sum())
-            (dogrular if t < tekrar else nul).append(dogru / len(ys))
-        dogrular, nul = np.array(dogrular), np.array(nul)
+            C = np.array([Zs[ys == k].mean(0) for k in range(K)])
+            D = ((Zs[:, None, :] - C[None, :, :]) ** 2).sum(2)
+            kendi = (n_k[ys, None] * C[ys] - Zs) / (n_k[ys, None] - 1)
+            D[np.arange(len(ys)), ys] = ((Zs - kendi) ** 2).sum(1)
+            (dogru if t < tekrar else nul).append(float(np.mean(D.argmin(1) == ys)))
+        dogru, nul = np.array(dogru), np.array(nul)
         return {
-            "dogruluk_ort": float(dogrular.mean()),
-            "dogruluk_gu95": [float(np.percentile(dogrular, 2.5)), float(np.percentile(dogrular, 97.5))],
+            "dj_sayisi": K,
+            "dogruluk_ort": float(dogru.mean()),
+            "dogruluk_gu95": [float(np.percentile(dogru, 2.5)), float(np.percentile(dogru, 97.5))],
             "sans": 1 / K,
             "perm_nul_p95": float(np.percentile(nul, 95)),
-            "p": float((1 + np.sum(nul >= dogrular.mean())) / (1 + len(nul))),
+            "p": float((1 + np.sum(nul >= dogru.mean())) / (1 + len(nul))),
         }
 
-    imza["siniflandirma_zanaat"] = siniflandir(ZANAAT)
-    imza["siniflandirma_zanaat_tempo"] = siniflandir(ZANAAT + ["bpm_ort"])
-    imza["siniflandirma_yalniz_gecis"] = siniflandir(["L_ortanca_olcu", "cumle32_pay", "kisa_pay", "hiz_sapma_ortanca"])
-    imza["dj_listesi"] = {d: say[d] for d in secilen}
-    imza["dj_ortancalari"] = {
-        d: {o: _ortanca([s[o] for s in satirlar if s["dj"] == d]) for o in [ad for ad, _ in OZ]} for d in secilen
-    }
+    imza["sinif_zanaat"] = siniflandir(ZANAAT)
+    imza["sinif_zanaat_tempo"] = siniflandir(ZANAAT + ["bpm_ort"])
+    imza["sinif_yalniz_gecis"] = siniflandir(GECIS)
+    imza["kulup_kaydi_mix"] = int(sum(s["kulup"] for s in satir))
+    imza["sinif_kulup_zanaat"] = siniflandir(ZANAAT, yalniz_kulup=True)
+    imza["sinif_kulup_yalniz_gecis"] = siniflandir(GECIS, yalniz_kulup=True)
+    imza["dj_mix_sayisi"] = {d: say[d] for d in secilen}
+    imza["dj_ortancalari"] = {d: {o: _ortanca([s[o] for s in satir if s["dj"] == d]) for o in OZ} for d in secilen}
 
     sonuc = {
-        "veri": {"kaynak": "Raveform (CC BY 4.0)", "zip_sha256": _sha256(zip_yolu), "mix": len(mixes)},
+        "veri": {"kaynak": "Raveform, huggingface.co/datasets/taejunkim/raveform (CC BY 4.0)", "zip_sha256": _sha256(zip_yolu), "mix": len(mixes)},
         "genel": genel,
         "dogrulama": dogrulama,
         "yapi_konum": yapi_konum,
@@ -402,23 +405,13 @@ def main(zip_yolu, cikti):
     }
     with open(cikti, "w", encoding="utf-8") as f:
         json.dump(_yuvarla(sonuc), f, ensure_ascii=False, indent=1)
-    print(json.dumps(_yuvarla({k: v for k, v in sonuc.items() if k != "imza"}), ensure_ascii=False, indent=1))
-    print(json.dumps(_yuvarla({k: v for k, v in imza.items() if k not in ("dj_ortancalari",)}), ensure_ascii=False, indent=1))
-
-
-def _say(xs):
-    c = defaultdict(int)
-    for x in xs:
-        c[x] += 1
-    return dict(c)
-
-
-def _pay(xs):
-    return float(np.mean(xs)) if len(xs) else math.nan
+    kisa = {k: v for k, v in sonuc.items() if k != "imza"}
+    kisa["imza"] = {k: v for k, v in imza.items() if k not in ("dj_ortancalari", "dj_mix_sayisi")}
+    print(json.dumps(_yuvarla(kisa), ensure_ascii=False))
 
 
 def _ortanca(xs):
-    xs = [x for x in xs if not (isinstance(x, float) and math.isnan(x))]
+    xs = [x for x in xs if x is not None and not (isinstance(x, float) and math.isnan(x))]
     return float(np.median(xs)) if xs else math.nan
 
 
@@ -431,7 +424,7 @@ def _f_orani(x, y):
 
 
 def _icc(x, y):
-    """ICC(1): DJ-arası varyansın toplam içindeki payı (tek yönlü ANOVA)."""
+    """ICC(1): tek yönlü ANOVA; DJ-arası varyansın toplam varyanstaki payı."""
     gruplar = [x[y == k] for k in np.unique(y)]
     k = len(gruplar)
     n0 = (len(x) - sum(len(g) ** 2 for g in gruplar) / len(x)) / (k - 1)
@@ -442,8 +435,6 @@ def _icc(x, y):
 
 
 def _sha256(yol):
-    import hashlib
-
     h = hashlib.sha256()
     with open(yol, "rb") as f:
         for parca in iter(lambda: f.read(1 << 20), b""):
