@@ -446,3 +446,19 @@ pop ve Türk müziği geçişleri için ölçülmüş veri; 10 ms'nin aynı tın
 10. P5 bas takası.
 
 Yerel oturum bu arada Y1 (model sonrası kütüphane sayıları) ve Y2'nin ilk gecesini (5 set) yapar.
+
+## 10. Ek (7 Kasım 2026): müzik teorisi işleri yol haritasına bağlanır
+
+Sahibi hatırlattı: ROADMAP fikir havuzundaki, 6 Kasım'da beğendiği müzik teorisi işleri (makam ve usul, armonik
+gerilim, her özelliğe karne) bu planda yoktu. Yerleri (oturum yöneticisinin önerisi, sahibinin onayına sunuldu):
+
+- **Ton karnesi** (F1'den önce): Lyraska'nın ton tespiti standart bir sette ölçülür (ör. GiantSteps Key; en iyi
+  araçlar 74,6–79,6 puan, I-030). Otomatik DJ ton uyumuna ancak bu sayıyla güvenir; ton sert kural değil yumuşak puan
+  kalır (DJ'ler tonu parçaların yalnızca %2,5'inde kaydırıyor, I-042; Spotify ölçümünde ton çatışması kötü geçiş
+  nedeni olarak işaretlenmedi, I-019).
+- **Makam** (F1–F3 ile birlikte, araştırma önce): Batı majör/minör kalıbı Hicaz, Uşşak gibi makamlarda yanlış ton
+  verir; Türkçe şarkılarda ton uyumu puanı makam bilinmeden kullanılmaz ya da düşük güvenle kullanılır. CompMusic
+  (MTG-UPF) Türk makam veri setleriyle ölçülür; yalnızca yerelde.
+- **Armonik gerilim** (P4'ten sonra): akor ve gerilim eğrisi çıkarılır; iki yere bağlanır: (1) Görsel Yönetmen
+  gerilimde toplanır, çözülmede (kadans) açılır; (2) geçişin giriş/çıkış noktası seçiminde çözülme anları aday olur
+  (hipotez: çözülmede başlayan geçiş daha doğal duyulur; P2 aracı ve sahibinin kör testiyle sınanır).
