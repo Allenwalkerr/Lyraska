@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use rtrb::RingBuffer;
 
-use super::decode_thread::{decode_loop, hold_samples};
+use super::decode_thread::{decode_loop, hold_samples, recycle, PENDING_KEEP};
 use super::next_track::{attach_next, open_next};
 use super::session::{derive_state, unix_micros, Segment, RING_SECONDS};
 use super::transition::MAX_DEVICE_RECOVERIES;
@@ -3477,4 +3477,238 @@ fn geciste_bekletilen_son_bellek_sinirini_asmaz() {
         ..spec(48_000, 2)
     };
     assert_eq!(hold_samples(&shared, exclusive), 0);
+}
+
+/// Arayüz gibi çalar: sıradaki şarkı ancak bir önceki "çalan şarkı" olunca (sınır duyulunca)
+/// bildirilir (`usePlayback`: `upcoming` çalan şarkıdan hesaplanır). Duyulan şarkıları sırayla ve
+/// son durumu döndürür.
+fn play_announcing_when_heard(
+    player: &mut Player,
+    songs: &[&Path],
+) -> (Vec<PathBuf>, PlaybackStatus) {
+    player.load(songs[0], true).unwrap();
+    player.set_next(songs.get(1).map(|p| p.to_path_buf()));
+    let mut heard = vec![songs[0].to_path_buf()];
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let status = player.status();
+        if let Some(track) = &status.track {
+            if heard.last() != Some(&track.path) {
+                heard.push(track.path.clone());
+                // Şimdi çalan şarkının ardındaki bildirilir.
+                player.set_next(songs.get(heard.len()).map(|p| p.to_path_buf()));
+            }
+        }
+        if status.state == PlaybackState::Ended || Instant::now() > deadline {
+            return (heard, status);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn geciste_kisa_sarkidan_sonraki_sinir_duyulunca_bildirilse_de_zincir_kopmaz() {
+    // B (3 sn) geçişten (2 sn) sonra yalnızca 1 sn tek başına çalar; çözme iş parçacığı onun
+    // sonuna, arayüz C'yi bildirmeden çok önce varır. Bekletilen son C'yi bekler: zincir kopmaz.
+    output::simulated::set_device_rate(Some(48_000));
+    let a = player_song("gecis-zincir-a.wav", 440.0, 4);
+    let b = player_song("gecis-zincir-b.wav", 660.0, 3);
+    let c = player_song("gecis-zincir-c.wav", 550.0, 3);
+    let mut player = Player::new();
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    let (heard, status) = play_announcing_when_heard(&mut player, &[&a, &b, &c]);
+    assert_eq!(heard, [a.clone(), b.clone(), c.clone()]);
+    assert_eq!(status.state, PlaybackState::Ended);
+    assert_eq!(status.gapless_count, 2);
+    assert_eq!(status.underruns, 0);
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    assert!(shared.controls.levels.is_blended(1) && shared.controls.levels.is_blended(2));
+    output::simulated::set_device_rate(None);
+    for path in [a, b, c] {
+        std::fs::remove_file(path).ok();
+    }
+}
+
+#[test]
+fn gecis_acikken_albumun_kisa_sarkisi_sinir_duyulunca_bildirilse_de_bosluksuz_surer() {
+    // Albüm sırası (geçiş yapılmaz, boşluksuz): B 3 sn. Geçiş ayarı açıkken her şarkının sonu
+    // bekletilir; arayüz C'yi B duyulunca bildirse de albüm bölünmez.
+    output::simulated::set_device_rate(Some(48_000));
+    let a = player_song("gecis-album-zincir-a.wav", 440.0, 4);
+    let b = player_song("gecis-album-zincir-b.wav", 660.0, 3);
+    let c = player_song("gecis-album-zincir-c.wav", 550.0, 3);
+    for (path, track) in [(&a, 1), (&b, 2), (&c, 3)] {
+        tag_wav(path, "Konser", track);
+    }
+    let mut player = Player::new();
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    player.set_album_in_order(true);
+    let (heard, status) = play_announcing_when_heard(&mut player, &[&a, &b, &c]);
+    assert_eq!(heard, [a.clone(), b.clone(), c.clone()]);
+    assert_eq!(status.state, PlaybackState::Ended);
+    assert_eq!(status.gapless_count, 2);
+    assert_eq!(status.underruns, 0);
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    assert!(!shared.controls.levels.is_blended(1) && !shared.controls.levels.is_blended(2));
+    // Boşluksuz: toplam süre 4 + 3 + 3 sn.
+    assert_eq!(shared.output_heard.load(Ordering::Acquire), 10 * 48_000);
+    output::simulated::set_device_rate(None);
+    for path in [a, b, c] {
+        std::fs::remove_file(path).ok();
+    }
+}
+
+#[test]
+fn alinmis_ama_henuz_duyulmamis_siradaki_yeniden_bildirilince_iki_kez_calmaz() {
+    // Geçiş açıkken çözme sıradakini şarkı sınırından N + 2 sn önce alır. Arayüz bu arada aynı
+    // şarkıyı yeniden bildirirse (sıra düzenlendi, aynı şarkıya dönüldü) şarkı akışta zaten var:
+    // ikinci kez sıraya girmez.
+    output::simulated::set_device_rate(Some(48_000));
+    let a = player_song("gecis-cift-a.wav", 440.0, 6);
+    let b = player_song("gecis-cift-b.wav", 660.0, 3);
+    let mut player = Player::new();
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    player.load(&a, true).unwrap();
+    player.set_next(Some(b.clone()));
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    assert!(wait_until(|| shared.segments.lock().unwrap().len() == 2));
+    assert_eq!(player.status().track.unwrap().path, a, "B henüz duyulmadı");
+    player.set_next(Some(b.clone()));
+    assert!(wait_until(|| player.state() == PlaybackState::Ended));
+    let status = player.status();
+    assert_eq!(status.track.unwrap().path, b);
+    assert_eq!(status.gapless_count, 1);
+    assert_eq!(shared.segments.lock().unwrap().len(), 2, "B bir kez");
+    assert_eq!(
+        shared.output_heard.load(Ordering::Acquire),
+        (6 + 3 - 2) * 48_000
+    );
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn gecisten_sonra_dilim_tamponu_kuculur() {
+    // Geçişte dilim tamponu saniyelerce örnek tutar (karışımdan önceki kısım); halka tampona
+    // yazılınca fazlası bırakılır, olağan dilimlerde ayırma yinelenmez.
+    let mut pending: Vec<Sample> = vec![0.0; 960_000];
+    recycle(&mut pending);
+    assert!(pending.is_empty());
+    assert!(pending.capacity() <= PENDING_KEEP);
+    let mut small: Vec<Sample> = Vec::with_capacity(4_096);
+    small.extend_from_slice(&[0.0; 4_096]);
+    recycle(&mut small);
+    assert_eq!(small.capacity(), 4_096, "küçük tampon olduğu gibi kalır");
+}
+
+#[test]
+fn gecis_sarkinin_ortasinda_kapatilinca_kuyruk_bosalir_bosluksuz_surer() {
+    // Geçiş 1 sn iken A çalmaya başlar (sonu bekletilir); A'nın ortasında kapatılır: bekletilen
+    // son sırasıyla akışa geçer, B boşluksuz gelir, akış iki şarkının art arda örnekleriyle aynı.
+    let a = tone_song("gecis-kapanir-a.wav", 440.0, 24_000);
+    let b = tone_song("gecis-kapanir-b.wav", 660.0, 20_000);
+    let mut expected = decoded(&a);
+    expected.extend(decoded(&b));
+    let controls = crossfading(1, false);
+    let crossfade = Arc::clone(&controls.crossfade);
+    let decoder = Decoder::open(&a).unwrap();
+    let converter = Converter::new(8_000, 2, 8_000, 2).unwrap();
+    let spec = OutputSpec {
+        sample_rate: 8_000,
+        channels: 2,
+        mode: OutputMode::Shared,
+    };
+    let (producer, mut consumer) = RingBuffer::<Sample>::new(4_096);
+    let shared = Arc::new(SharedState::new(false, test_segment(), controls));
+    shared.set_next(Some(b.clone()));
+    let thread_shared = Arc::clone(&shared);
+    let handle = std::thread::spawn(move || {
+        decode_loop(decoder, converter, spec, producer, &thread_shared, None)
+    });
+    let mut received = Vec::new();
+    while !(shared.decode_done.load(Ordering::Acquire) && consumer.is_empty()) {
+        if received.len() == 1_000 {
+            // Çözme en çok halka + kuyruk + bir dilim öndedir: A'nın sonuna daha çok var.
+            crossfade.set(0);
+        }
+        match consumer.pop() {
+            Ok(sample) => received.push(sample),
+            Err(_) => std::thread::yield_now(),
+        }
+    }
+    handle.join().unwrap();
+    assert!(received == expected, "kuyruk sırasıyla boşalmalı");
+    assert!(!shared.controls.levels.is_blended(1));
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn tekrar_birde_sarki_kendisiyle_gecis_yapar() {
+    // Aynı şarkı art arda (tekrar-bir): sonu kendi başıyla eşit güçle karışır.
+    let a = tone_song("gecis-tekrar-a.wav", 440.0, 24_000);
+    let xa = decoded(&a);
+    let (received, shared) = decode_with(&[&a, &a], 8_000, crossfading(1, false), None);
+    let mut expected = xa[..16_000 * 2].to_vec();
+    crate::audio::crossfade::mix(
+        &xa[16_000 * 2..],
+        &xa[..8_000 * 2],
+        2,
+        4_000,
+        1.0,
+        &mut expected,
+    );
+    expected.extend_from_slice(&xa[8_000 * 2..]);
+    let worst = worst_difference(&received, &expected);
+    assert!(worst < 1e-12, "{worst}");
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments.len(), 2);
+    assert_eq!(segments[1].info.path, a);
+    assert_eq!(
+        (segments[1].first_output_frame, segments[1].start_frame),
+        (20_000, 4_000)
+    );
+    std::fs::remove_file(a).ok();
+}
+
+#[test]
+fn gecisin_ilk_yarisinda_aygit_degisince_gecis_yeni_aygitta_tam_yapilir() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = player_song("gecis-aygit-a.wav", 440.0, 4);
+    let b = player_song("gecis-aygit-b.wav", 660.0, 4);
+    let mut player = Player::new();
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    player.load(&a, true).unwrap();
+    player.set_next(Some(b.clone()));
+    // Karışımın ilk yarısı (A'nın 2–3. saniyesi): B duyulmaya başladı, çalan hâlâ A.
+    assert!(wait_until(|| {
+        let status = player.status();
+        status.track.is_some_and(|t| t.path == a) && status.position_secs > 2.2
+    }));
+    let old = Arc::clone(&player.session.as_ref().unwrap().shared);
+    old.device_changed.store(true, Ordering::Release);
+    player.recover_device();
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    assert!(!Arc::ptr_eq(&shared, &old), "yeni oturum");
+    assert!(old.stop.load(Ordering::Acquire));
+    let status = player.status();
+    assert_eq!(status.track.as_ref().unwrap().path, a, "A kaldığı yerden");
+    assert!(status.position_secs > 2.2 && status.position_secs < 3.0);
+    assert_eq!(status.gapless_count, 0);
+    assert_eq!(player.next_path.as_deref(), Some(b.as_path()), "B sırada");
+    // Yeni aygıtta geçiş A'nın kalanı kadar yapılır; B duyulur, sonuna kadar çalar.
+    assert!(wait_until(|| player
+        .status()
+        .track
+        .is_some_and(|t| t.path == b)));
+    assert!(shared.controls.levels.is_blended(1));
+    assert!(wait_until(|| player.state() == PlaybackState::Ended));
+    let status = player.status();
+    assert_eq!(status.track.unwrap().path, b);
+    assert_eq!(status.gapless_count, 1);
+    assert!((status.position_secs - 4.0).abs() < 1e-9);
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
 }

@@ -63,6 +63,9 @@ pub struct SharedState {
     pub(super) segments: Mutex<Vec<Segment>>,
     /// Boşluksuz geçiş için sıradaki şarkı; çözme iş parçacığı şarkı bitince alır.
     pub(super) next_path: Mutex<Option<PathBuf>>,
+    /// Çözme iş parçacığının en son aldığı sıradaki şarkı: akışta duyulmadan yeniden bildirilirse
+    /// ikinci kez sıraya girmez ([`super::Player::set_next`]).
+    pub(super) last_taken: Mutex<Option<PathBuf>>,
     /// Sıradaki şarkının analizi (yolu ile): akıllı geçişte çözme iş parçacığı gelen şarkının ses
     /// yüksekliğini karışıma buradan katar. Oynatıcı yazar.
     pub(super) next_analysis: Mutex<NextAnalysis>,

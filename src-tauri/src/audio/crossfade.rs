@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use super::decode::TrackInfo;
 use super::Sample;
 
-/// En uzun geçiş (saniye). Arayüz Kapalı / 2 / 5 / 10 sn sunar.
+/// En uzun geçiş (saniye). Çekirdek 0 / 2 / 5 / 10 sn kabul eder; arayüzde henüz yok.
 pub const MAX_SECONDS: u8 = 10;
 
 /// Bekletilen sonun (ve geçiş için çözülen gelen şarkı başının) en çok örnek sayısı: 32 MB
@@ -236,9 +236,29 @@ impl TailHold {
         );
     }
 
+    /// Kuyruğun başından en çok `samples` örneği `out`'a geçirir (sıradaki şarkı beklenirken
+    /// bekletilen son azar azar çalınır). `samples` kanal sayısının katı olmalıdır.
+    pub fn release(&mut self, samples: usize, out: &mut Vec<Sample>) {
+        let samples = samples.min(self.held.len());
+        out.extend(self.held.drain(..samples));
+    }
+
     /// Kuyruktakilerin hepsini `out`'a geçirir.
     pub fn take(&mut self, out: &mut Vec<Sample>) {
         out.extend(self.held.drain(..));
+    }
+
+    /// Kuyruk boşken ayrılmış belleği `keep` örneğe kadar bırakır (geçiş kapatılınca; açıkken
+    /// her şarkının sonu için yine gerektiğinden tutulur).
+    pub fn trim(&mut self, keep: usize) {
+        if self.held.is_empty() {
+            self.held.shrink_to(keep);
+        }
+    }
+
+    /// Kuyruğun ayırdığı bellek (örnek).
+    pub fn capacity(&self) -> usize {
+        self.held.capacity()
     }
 
     /// Kuyruktaki örnek sayısı.
@@ -499,6 +519,31 @@ mod tests {
         hold.blend_last(10, 2, &[], 0, 1.0, &mut before);
         assert!(before.is_empty());
         assert_eq!(hold.len(), 4);
+    }
+
+    #[test]
+    fn gecis_kapatilinca_kuyrugun_bellegi_birakilir() {
+        let mut hold = TailHold::default();
+        let mut out = Vec::new();
+        hold.push(&vec![0.0; 100_000], 80_000, &mut out);
+        assert!(hold.capacity() >= 80_000);
+        hold.trim(0);
+        assert!(hold.capacity() >= 80_000, "doluyken dokunulmaz");
+        hold.take(&mut out);
+        hold.trim(0);
+        assert_eq!(hold.capacity(), 0);
+    }
+
+    #[test]
+    fn kuyruk_bastan_azar_azar_birakilir() {
+        let mut hold = TailHold::default();
+        let mut out = Vec::new();
+        hold.push(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 6, &mut out);
+        hold.release(2, &mut out);
+        assert_eq!(out, [1.0, 2.0]);
+        hold.release(10, &mut out);
+        assert_eq!(out, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+        assert!(hold.is_empty());
     }
 
     #[test]

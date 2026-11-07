@@ -21,8 +21,13 @@ impl Player {
     pub fn set_next(&mut self, path: Option<PathBuf>) {
         // Oturuma her zaman yazılır: boşluksuz geçişte çözme iş parçacığı sıradakini aldı
         // (`take_next`); aynı şarkı yeniden bildirilince yine sıraya girmeli (hata avı A4).
+        // Ancak çözme onu aldıysa ve henüz duyulmadıysa (geçiş açıkken bu pencere N + 2 sn) şarkı
+        // akışta zaten var: yeniden bildirmek onu iki kez çaldırırdı. Sıradakini arayüz o şarkı
+        // duyulunca (`gaplessCount`) yeniden bildirir.
         if let Some(session) = &self.session {
-            session.shared.set_next(path.clone());
+            let shared = &session.shared;
+            let in_stream = path.as_deref().is_some_and(|p| shared.taken_unheard(p));
+            shared.set_next(if in_stream { None } else { path.clone() });
         }
         if self.next_path != path {
             self.next_path = path.clone();
@@ -78,7 +83,13 @@ impl SharedState {
     }
 
     pub(super) fn take_next(&self) -> Option<PathBuf> {
-        self.next_path.lock().ok().and_then(|mut n| n.take())
+        let taken = self.next_path.lock().ok().and_then(|mut n| n.take());
+        if taken.is_some() {
+            if let Ok(mut last) = self.last_taken.lock() {
+                last.clone_from(&taken);
+            }
+        }
+        taken
     }
 
     /// Sıradaki şarkı çözme iş parçacığınca alındı ve o an duyuluyor (ya da açılamadı): oynatıcının
@@ -91,6 +102,23 @@ impl SharedState {
             && self
                 .now_playing_index()
                 .is_some_and(|index| index + 1 >= segments)
+    }
+
+    /// `path` çözme iş parçacığının en son aldığı şarkı mı ve henüz duyulmadı mı (açılıyor ya da
+    /// akışa eklendi ama "çalan şarkı" olmadı)?
+    pub(super) fn taken_unheard(&self, path: &Path) -> bool {
+        if !self
+            .last_taken
+            .lock()
+            .is_ok_and(|taken| taken.as_deref() == Some(path))
+        {
+            return false;
+        }
+        let segments = self.segments.lock().map_or(0, |segments| segments.len());
+        self.next_attaching.load(Ordering::Acquire)
+            || self
+                .now_playing_index()
+                .is_some_and(|index| index + 1 < segments)
     }
 
     pub(super) fn push_segment(&self, segment: Segment) {

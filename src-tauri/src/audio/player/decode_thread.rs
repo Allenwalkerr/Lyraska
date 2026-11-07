@@ -55,6 +55,11 @@ pub(super) fn decode_loop(
     // Son karışımın bittiği kare: sonraki geçiş bundan önce başlamaz (kısa şarkının girişi ve
     // çıkışı üst üste binmez).
     let mut mixed_until = 0u64;
+    // Çözücü dosyanın sonuna vardı (sıradaki beklenirken yeniden okunmaz).
+    let mut ended = false;
+    // Sıradaki beklenirken halka tamponda en az bu kadar örnek tutulur (bekletilen son azar azar
+    // çalınır; ses kesilmez).
+    let low_water = (f64::from(spec.sample_rate) * HOLD_LOW_WATER_SECONDS) as usize * channels;
     // Görseller için dalga biçimi dokunuşu: halka tampona giden akışın 44,1 kHz kopyası.
     // Akış aygıt hızında ve tek parça olduğu için her örneğin yeri, ses çıkışının "duyulan"
     // sayacıyla aynı karedir (boşluksuz geçiş dahil).
@@ -82,7 +87,7 @@ pub(super) fn decode_loop(
             }
         }
         if pos == pending.len() {
-            pending.clear();
+            recycle(&mut pending);
             pos = 0;
             if finished {
                 // Bekletilen son da tampona yazılır.
@@ -109,15 +114,23 @@ pub(super) fn decode_loop(
                 converter_origin = first;
                 finished = false;
                 exhausted = false;
+                ended = false;
                 continue;
             }
             // Geçiş açıksa şarkının son bu kadar örneği bekletilir.
             let keep = hold_samples(shared, spec);
-            let chunk = if exhausted {
+            if keep == 0 {
+                // Geçiş kapatıldı: kuyruk boşalınca belleği bırakılır.
+                tail.trim(0);
+            }
+            let chunk = if exhausted || ended {
                 Ok(None)
             } else {
                 decoder.next_chunk()
             };
+            if matches!(chunk, Ok(None)) {
+                ended = true;
+            }
             // Çözülen dilim aygıt biçimine çevrilir; şarkı bitince dönüştürücünün
             // içinde kalanlar da alınır.
             let converted = match chunk {
@@ -155,6 +168,7 @@ pub(super) fn decode_loop(
                                 converter_origin = blended.origin;
                                 exhausted = blended.exhausted;
                                 mixed_until = blended.mixed_until;
+                                ended = false;
                                 continue;
                             }
                             Err(error) => {
@@ -175,6 +189,26 @@ pub(super) fn decode_loop(
                         let first = converter_origin + converter.input_end_frame();
                         attach_next(shared, spec, next.info().clone(), first);
                         decoder = next;
+                        ended = false;
+                        continue;
+                    }
+                    // Sıradaki henüz bildirilmedi ama şarkının sonu bekletiliyor (geçiş açık):
+                    // şarkı hemen bitirilmez. Arayüz sıradakini ancak önceki sınır duyulunca
+                    // bildirir; çözme o an duyulanın N + 2 sn önündedir, kısa şarkıda bildirim
+                    // gelmeden dosyanın sonuna varır (albüm sırasında da). Bekletilen son, halka
+                    // tampon boşalmasın diye azar azar çalınır; sıradaki bu arada gelirse kalan
+                    // kuyrukla geçiş (ya da boşluksuz geçiş) yapılır. Kuyruk biterse şarkı biter.
+                    // Geçiş kapalıyken kuyruk boştur: akış bugünküyle aynı.
+                    None if keep > 0 && !tail.is_empty() => {
+                        // Bekletilen dışında çözülecek bir şey yok: ön dolum beklenmesin.
+                        shared.prefilled.store(true, Ordering::Release);
+                        let used = producer.buffer().capacity() - producer.slots();
+                        let room = low_water.saturating_sub(used) / channels * channels;
+                        if room == 0 {
+                            std::thread::sleep(DECODE_IDLE);
+                        } else {
+                            tail.release(room, &mut pending);
+                        }
                         continue;
                     }
                     next => {
@@ -223,6 +257,23 @@ pub(super) fn decode_loop(
     shared.waveform.write(&tap);
     shared.prefilled.store(true, Ordering::Release);
     shared.decode_done.store(true, Ordering::Release);
+}
+
+/// Sıradaki şarkı beklenirken halka tamponda tutulan ses (saniye): çözme iş parçacığının
+/// uyanma aralığından ([`DECODE_IDLE`]) ve aygıt arabelleğinden (~100 ms) çok uzun.
+const HOLD_LOW_WATER_SECONDS: f64 = 0.5;
+
+/// Çözülen dilimlerin tamponu bundan büyük kalmaz (örnek; 512 KB): geçişte bir kez saniyelerce
+/// büyür, sonra oturum boyunca tutulmaz.
+pub(super) const PENDING_KEEP: usize = 1 << 16;
+
+/// Halka tampona yazılmış dilimlerin tamponunu yeniden kullanıma hazırlar; geçişte büyüdüyse
+/// fazlasını bırakır (çözme iş parçacığında; ses yolunda değil).
+pub(super) fn recycle(pending: &mut Vec<Sample>) {
+    pending.clear();
+    if pending.capacity() > PENDING_KEEP {
+        pending.shrink_to(PENDING_KEEP);
+    }
 }
 
 /// Geçiş açıksa şarkının sonunda bekletilecek örnek sayısı: geçişin uzunluğu, bellek sınırıyla
