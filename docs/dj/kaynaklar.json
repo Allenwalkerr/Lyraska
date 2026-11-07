@@ -513,6 +513,42 @@
       "erisim": "2026-11-07",
       "okuma": "ozet",
       "lisans_notu": "—"
+    },
+    {
+      "id": "K-58",
+      "sinif": "u",
+      "baslik": "MixesDB sanatçı kategori sayfaları (20 B0 adayı; 'Mixes (200 out of N)' sayısı)",
+      "baglanti": "https://www.mixesdb.com/w/Category:Carl_Cox",
+      "erisim": "2026-11-07",
+      "okuma": "kismi",
+      "lisans_notu": "WebFetch ile okundu; site 'indirme için değildir' diyor (bilgi)"
+    },
+    {
+      "id": "K-59",
+      "sinif": "d",
+      "baslik": "CTM Festival sanatçı sayfası: Bariş K [TR]; The Attic röportajı; ISTANBUL70 Bandcamp",
+      "baglanti": "https://archive2013-2020.ctm-festival.de/archive/all-artists/a-e/baris-k",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-60",
+      "sinif": "u",
+      "baslik": "Resident Advisor sanatçı biyografisi: Ferhat Albayrak (tanıtım metni)",
+      "baglanti": "https://ra.co/dj/ferhatalbayrak/biography",
+      "erisim": "2026-11-07",
+      "okuma": "ozet",
+      "lisans_notu": "—"
+    },
+    {
+      "id": "K-61",
+      "sinif": "u",
+      "baslik": "Görev kitabı Bölüm II §8 (DJ Mag Top 100 DJs 2026 satırı; kaynak djmag.com, 7 Ekim 2026)",
+      "baglanti": "../gorev/20-BOLUM-II-DJ.md",
+      "erisim": "2026-11-07",
+      "okuma": "tam",
+      "lisans_notu": "—"
     }
   ]
 }

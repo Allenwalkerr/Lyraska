@@ -4,7 +4,9 @@
 Denetlenenler:
   1. iddialar.jsonl: her satır geçerli JSON; kimlik I-NNN ve tekil; etiket beş etiketten biri; güven yüksek/orta/düşük.
   2. KAYNAKLI: en az bir kaynak; her kaynak kaynaklar.json'da var.
-  3. ÖLÇÜLDÜ ve HESAPLANDI: `betik` alanı var, dosya var ve hatasız çalışıyor; HESAPLANDI'da `denklem` de var.
+  3. ÖLÇÜLDÜ ve HESAPLANDI: `betik` alanı var ve dosya var. HESAPLANDI'da `denklem` de var ve betik burada
+     hatasız çalışır. ÖLÇÜLDÜ'de `veri` (veri seti sürümü / SHA-256) zorunludur; ham veri depoda olmadığı için betik
+     burada çalıştırılmaz.
   4. ÇIKARIM: `gerekce` ve dayanak (iddia ya da kaynak) var. HİPOTEZ: `sinama` (nasıl sınanacağı) var.
   5. Dayanak iddiaları var; bir iddia kendine dayanmaz.
   6. Kaynak sınıfı kuralı (§7.3): yalnız (e) sınıfı kaynağa dayanan KAYNAKLI iddianın güveni "düşük" olmalı;
@@ -106,10 +108,12 @@ for iid, i in iddialar.items():
             sorun(f"{iid}: {etiket} ama betik yok")
         elif not (ROOT / betik).is_file():
             sorun(f"{iid}: betik bulunamadı: {betik}")
-        else:
+        elif etiket == "HESAPLANDI":
             calisan_betikler.setdefault(betik, False)
         if etiket == "HESAPLANDI" and not i.get("denklem"):
             sorun(f"{iid}: HESAPLANDI ama denklem yok")
+        if etiket == "ÖLÇÜLDÜ" and not i.get("veri"):
+            sorun(f"{iid}: ÖLÇÜLDÜ ama veri sürümü yok")
     if etiket == "ÇIKARIM":
         if not i.get("gerekce"):
             sorun(f"{iid}: ÇIKARIM ama gerekçe yok")
