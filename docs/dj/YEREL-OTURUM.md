@@ -43,12 +43,16 @@ ondan sonra girdi. Aynı araçla (`src-tauri/examples/koy_isi.rs`, başlatıcı
 `docs/arastirma/koy-isi/betikler/koy-isi.ps1`; ayrıntı `docs/arastirma/koy-isi/README.md`) kütüphane modelle yeniden
 ölçülür; sonuç yeni bir `sonuclar-*.jsonl` ve kısa bir karşılaştırma (önce / sonra: ölçü güveni dağılımı, tempo,
 drop) olarak `docs/arastirma/koy-isi/`'ne yazılır; `docs/dj/iddialar.jsonl`'deki I-070'e güncel sayı eklenir.
-Akıllı geçişin "ızgara 2.0" işi bu sayıya göre planlanır.
+Akıllı geçişin "ızgara 2.0" işi bu sayıya göre planlanır. Aynı ölçümde iki eksik kapanır (plan taraması
+7 Kasım, A3): (1) ritim modelinin **hızı sahibinin işlemcisinde** (şarkı başına sn, gerçek zaman katı; BILGI "hız
+bulutta değil kullanıcının işlemcisinde ölçülür"; tarama-2 Ö-U3 tavanı: 1000 şarkıda bütün analiz ≤ 2 saat);
+(2) **Türk müziği**: kütüphanedeki Türkçe/aksak şarkılarda model öncesi/sonrası ölçü ve tempo, şarkı şarkı
+"düzelen / bozulan" dökümüyle.
 
-### Y2 — 20 DJ: mixleri indirip ses düzeyinde ölçmek (Aşama B2)
+### Y2 — 36 DJ: mixleri indirip ses düzeyinde ölçmek (Aşama B2)
 
-Sahibinin kararı: önce Raveform sayılarıyla B1 (bulutta), **sonra 20 DJ**. Başlamadan önce `main`'de
-`docs/dj/B0-VERI.md` (20 DJ'lik liste ve erişim yolları) ve `docs/dj/B1-SONUCLAR.md` olmalı; yoksa bulut oturumunun
+Sahibinin kararı: önce Raveform sayılarıyla B1 (bulutta), **sonra DJ'ler** (sahibinin eklemeleriyle liste 36 DJ). Başlamadan önce `main`'de
+`docs/dj/B0-VERI.md` (36 DJ'lik liste, veri sayıları, erişim yolları; "az veri" işaretliler dahil) ve `docs/dj/B1-SONUCLAR.md` olmalı; yoksa bulut oturumunun
 işi bitmemiştir, Y1'le devam edilir. Ölçümler görev kitabı B2 ve `YOL-HARITASI-TASLAK.md` §3.6'ya göre; her DJ için
 mümkünse ≥ 10 uzun kayıt; indirmeler `D:`'de. Sonuçlar `docs/dj/B2-SONUCLAR.md` ve iddia defterine.
 

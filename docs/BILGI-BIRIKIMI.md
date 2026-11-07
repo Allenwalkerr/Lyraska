@@ -348,7 +348,9 @@ kısaltılır.
   önizlenip sahibine gösterilir, onayı alınır.
 - ~~Genel yetki~~ (24 Ekim 2026) **geri alındı** (sahibi: "Sen benim dediğim gibi yap. Genel yetkiyi geri alıyorum."):
   ürün ve görsel kararlar sahibine sorulur (seçenek + öneri); görsel işler önizleme videosuyla gösterilir.
-- Sahibinin kullanım limiti az: aynı anda **tek ajan**; küçük işler ajansız; gereksiz bekleme/denetim döngüsü yok.
+- ~~Sahibinin kullanım limiti az: aynı anda tek ajan~~ (7 Kasım 2026'da kalktı; sahibi: "limit mesele değil, en iyi
+  sonucu istiyorum"): bağımsız işler paralel ajanlara verilir (CLAUDE.md). Sürer: **ağır işler (cargo, PyTorch, ses
+  ölçümü) aynı anda çalışmaz**, disk izlenir; küçük işler ajansız; gereksiz bekleme/denetim döngüsü yok.
 - **Mevcut testler** silinmez, atlanmaz, gevşetilmez; yeni test yanlışsa düzeltilip nedeni söylenir; mevcut test
   bozulursa hangisi ve neden önce sahibine söylenir (sahibinin kuralı).
 - İşe yarayan GitHub repoları kullanılabilir; lisans kuralıyla birlikte.
