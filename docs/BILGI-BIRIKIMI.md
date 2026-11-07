@@ -488,3 +488,6 @@ kısaltılır.
   vuruş ve cümle hizalı, bas takası, tempo eşitleme/germe, yankı ve süzgeç, şarkıya uygun giriş/çıkış noktası, otomatik
   DJ'in sıra seçimi. Düz eşit güçlü karışım (parça 1) yalnızca motorun zeminidir, ürün değildir; tek başına "bitti"
   sayılmaz ve son kullanıcıya ana özellik olarak sunulmaz. Plan: `docs/dj/YOL-HARITASI-TASLAK.md`.
+- **Hedef: kütüphaneden kendi kendine profesyonel DJ** (7 Kasım 2026, sahibi): Lyraska her şarkıyı DJ gözüyle derin
+  analiz eder (cümle yapısı, giriş/çıkış pencereleri, bas/davul/vokal katmanları, ton/makam/gerilim, enerji, tını) ve
+  kütüphaneden seti kendisi kurar. Ayrıntı ve "bugün var / yapılacak" tablosu: `docs/dj/YOL-HARITASI-TASLAK.md` §11.

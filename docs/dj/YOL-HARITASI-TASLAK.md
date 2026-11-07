@@ -462,3 +462,27 @@ gerilim, her özelliğe karne) bu planda yoktu. Yerleri (oturum yöneticisinin �
 - **Armonik gerilim** (P4'ten sonra): akor ve gerilim eğrisi çıkarılır; iki yere bağlanır: (1) Görsel Yönetmen
   gerilimde toplanır, çözülmede (kadans) açılır; (2) geçişin giriş/çıkış noktası seçiminde çözülme anları aday olur
   (hipotez: çözülmede başlayan geçiş daha doğal duyulur; P2 aracı ve sahibinin kör testiyle sınanır).
+
+## 11. Ek (7 Kasım 2026): derin DJ analizi — sahibinin hedefi
+
+Sahibi: "Lyraska şarkıları öylesine analiz etsin ki kütüphaneden kendi kendine bu işi profesyonel seviyede yapabilsin."
+F1'deki kart, bugünkü analizden okunan sığ bir özet; hedef için her şarkıya kütüphane taranırken arka planda bir
+**DJ kartı** çıkarılır. Her alan analizin ayrı bir parçasıdır (kendi önbellek sürümü; CLAUDE.md analiz kuralı) ve
+kendi karnesiyle gelir: sayı yoksa ürüne girmez.
+
+| Alan                                                 | Bugün                                                           | Yapılacak                                                                                                                      |
+| ---------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Vuruş ızgarası + "DJ'e hazır" güveni                 | Var (ritim modeli; güven ölçümü model öncesi, Y1 yeniden ölçer) | Izgara 2.0 (P3)                                                                                                                |
+| Cümle yapısı (8/16/32 ölçü), giriş/çıkış pencereleri | Bölümler ve drop var; cümle fazı yok                            | Cümle fazı; şarkı başına aday giriş ve çıkış noktaları (B1: gelen intro/buildup'tan girer, giden drop/outro/cooldown'da çıkar) |
+| Katman enerjisi (bas, davul, vokal)                  | Bas tepeleri var; HPSS (`hpss.rs`) yazılı ama bağlı değil       | Bas takası ve vokal çakışmasını önlemek için katman zarfları; HPSS önce, gerekirse ayrıştırma modeli (yerel paket, ölçülerek)  |
+| Vokal var/yok zaman çizgisi                          | Söz zamanı olan şarkılarda dolaylı                              | Vokal etkinliği (ayrıştırmadan ya da söz zamanından); iki vokal üst üste binmez                                                |
+| Ton, makam, akor ve armonik gerilim                  | Ton (Batı kalıbı) var; karnesi yok                              | §10: ton karnesi, makam, akor/gerilim                                                                                          |
+| Enerji eğrisi ve "ruh hâli"                          | Enerji eğrisi var                                               | Set kurgusu için şarkı başına enerji imzası (giriş, zirve, çıkış)                                                              |
+| Tını/stil benzerliği                                 | Yok                                                             | F2; ölçülerek (GTZAN k-NN); gerekirse açık bir ses gömme modeli (lisansına göre programda ya da yerel pakette)                 |
+| Tür                                                  | Kütüphanede yok                                                 | Etiketten okuma (F1) + tını sınıflaması                                                                                        |
+
+**DJ bilgisi:** geçiş stilinin seçimi (uzunluk, bas takası, yankı, tempo esnekliği) B1/B2'de ölçülen gerçek DJ
+davranışından türe göre öncül olarak alınır; kurallar elle uydurulmaz, veriyle ayarlanır ve kaynağı iddia defterinde
+durur. **Kendini sınama:** her planlanan geçiş çalmadan önce arka planda ölçülür (F5); kötüyse plan değişir.
+**Hız:** ağır analiz (ayrıştırma modeli gibi) düşük öncelikle, bilgisayar boştayken ve bir kez yapılır, sonucu
+önbellekte kalır; süresi sahibinin bilgisayarında ölçülmeden söz verilmez.
