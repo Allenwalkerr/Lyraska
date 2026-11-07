@@ -41,8 +41,8 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
   (Linux'a özgü GTK bağımlılığı), Fuzzing, CII-Best-Practices sonra.
 - Sahne denetiminin ara sıra düşmeleri (yavaş Windows CI): `ERR_CONNECTION_REFUSED` (iki kez; #220'den beri adres
   yazıyor). "Resim seç…" düşmesinin kökü bulundu ve düzeltildi (#236: fare gelince cam denetimler beliriyor).
-- Test kalitesi: tam mutasyon taraması bitti (%81,0; 1 656 kaçan, `claude/mutasyon-*` dalları); ayıklama sürüyor
-  (sırada `structure.rs`, `biquad.rs` `matched`, `bass.rs` `process_frame`); eskimiş 4 yedek dal sahibine soruluyor.
+- Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; bitti: biquad, bass, structure, abx, lyrics_text,
+  gapless, lyrics_align; sırada decode, tempo, beats); eskimiş 4 yedek dal sahibine soruluyor.
 - Genel tarama (#228): ritim standart setlerde ölçülü (`ritim-olcum/`); kalan ton, bölüm, sözler (`SENTEZ.md` §5).
   Ritimde açık: parça parça ölçü, incelemenin küçük bulguları (`devlog/2026-11-07.md`).
 - Kütüphane taslakları: Gökyüzü onaylandı ("fena olmuş"); kapak ve sanatçı levhalarının renk düzeyi soruldu, cevap

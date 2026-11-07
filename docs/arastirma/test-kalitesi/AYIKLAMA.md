@@ -639,3 +639,89 @@ Her yeni testin hedefindeki bozma tek tek uygulanıp test çalıştırıldı
 (biquad 9, bass 5, structure 5, abx 3, lyrics_text 7, gapless 5, ritim paketi 2). Bozmasız hâlde bütün takım geçer
 (Rust 938, arayüz 864). Bir yeni test ilk denemede bozmasız kodda düştü (`esitlemeden_sonra_tasan_tepe…`): kod değil
 testin varsayımı yanlıştı (tık ses yüksekliğine +0,15 dB katıyor); sınır gevşetilmeden düzeltildi.
+
+## Tam taramanın ayıklaması, 3. bölüm: lyrics_align.rs
+
+7 Kasım 2026. Tam taramanın `analysis/lyrics_align.rs` için bıraktığı **77 kaçan** (sözleri sese oturtma: satır
+atlamalı CTC Viterbi, ileri-geri satır güveni, şarkı hükmü). Dosya taramadan beri değişmedi: satır numaraları geçerli.
+Sonuç: **(a) 58**, **(b) 17**, **(c) 2**; (a)'ların 58'i de yeni testlerle yakalandı (aşağıda "Doğrulama").
+
+### log_add, states, median (5 kaçan)
+
+- **(a)** `log_add` 193 `a > b` → `a == b`: sonuç matematikte aynı (b + ln(1 + e^(a−b))), ama fark büyükse e^(a−b)
+  taşar (∞). Testlerdeki harfler 4 kare olduğu için komşu durumların farkı ~40 nat'ı geçmiyordu; gerçek modelde uzun
+  tutulan hece ve ardından sessizlik 709'u aşabilir. `log_toplami_el_hesabiyla`. **(b)** `>=`: eşitlikte iki kol aynı.
+- **(a)** `states` 186 `skip_ok[2i + 1]` → `[2i − 1]` (aynı harf art arda gelince aradaki blank atlanamaz):
+  `ctc_durumlari_el_hesabiyla` ("saat").
+- **(a)** `median` 438 (çift sayıda ortadaki ikisinin ortalaması): `ortanca_el_hesabiyla`.
+
+### skip_arcs (23 kaçan)
+
+- **(a) 21 kaçan:** satır cezası (219), ortadaki atlamanın kaynağı, hedefi ve cezası (228, 230, 232), baştaki ve
+  sondaki atlama (234, 237, 238, 241, 244, 245). Satır atlama yalnızca uçtan uca sınanıyordu
+  (`soylenmeyen_satir_atlanir` vb.); sonuç cezaların tam değerine duyarsızdı. `atlama_yaylari_ve_cezalari_el_hesabiyla`:
+  ayırıcısız iki küçük söz ("a | bc | d | e" ve "a | b"), bütün yaylar ve cezalar elle. Sözler
+  [`betikler/ayiklama/atlama_yaylari.py`](betikler/ayiklama/atlama_yaylari.py) ile seçildi (`skip_arcs`'ın saf Python
+  çevirisi; 1–6 satırlık bütün küçük sözler tarandı): `min`'in sağ tarafındaki bozmalar ancak daha önce yazılmış bir
+  girişe denk gelince görünür, bu da ayırıcısız tek harfli satırlarla olur.
+- **(b)** 237:64 `start_penalty[2a * 1]` ve 244:56 `end_penalty[2b * 1]` (`min`'in sağ tarafı). Başlangıçta: sağdaki
+  `2a` girişini bu satırın kendisi bir satır sonra (238) yazar; önceki satırların yazdığı girişler (2a′, 2a′ + 1,
+  a′ < a) ve baştaki 0, 1 ona denk gelmez (a ≥ 1): okunan ∞, sonuç `p`. Sonda: `2b` ancak b − 1'de biten önceki
+  satırın `2b′ + 2`'si olabilir; onun cezası (arkasında bir satır daha atlanır) `p`'den büyük, `min` yine `p`; son
+  iki durumun 0'ı (2L − 1, 2L) sondan bir önceki satırın `2b ≤ 2L − 4`'üne erişilemez. Betiğin taraması da ayıramadı.
+
+### viterbi (9 kaçan)
+
+- **(a)** 264 ve 308 başlangıç ve bitiş cezasının işareti (`−` → `+`: baştan ya da sondan satır atlamak ödül olur):
+  testlerde baştaki ve sondaki satır ya net söyleniyordu (atlamak pahalı) ya da hiç yoktu (zaten atlanır).
+  `sesin_karsi_cikmadigi_ilk_ve_son_satir_atlanmaz`: yeri belirsiz (modelin bir şey seçemediği) ilk ve son satır.
+- **(a)** 326 geri izlemede yayın sırası `code − 3` → `code / 3`: tek satır atlanınca kod 3 ya da 4 (4 / 3 = 1, aynı
+  kaynak) olduğu için kaçıyordu; iki satır atlanınca kod 5 ya da 6 başka kaynağa döner. `iki_satir_birden_atlanir`.
+- **(b)** 282, 292, 311 `>` → `>=`: eşit puanlı yollar arasında seçim (ikisi de en olası yerleşim; gerçek modelin
+  emisyonlarında tam eşitlik yok). 310 `fold`'un başlangıç durumu (`s_count − 1` → `+ 1`, `/ 1`): hiçbir durum
+  `NEG`'i geçmezse `best` `NEG` kalır ve 313 hata döndürür; başlangıç durumu hiç kullanılmaz.
+- **(c)** 313 `best <= NEG / 2` → `NEG * 2` ("yol yok" koruması): uzunluk denetimi (466) tam yolun sığdığını garanti
+  eder; koruma yalnızca karesi −10²⁵'ten küçük log-olasılıklarla tetiklenir. Model böyle değer vermez, önbellek
+  (f16) en çok −65 504 saklar.
+
+### entry_mass (22 kaçan)
+
+- **(a) 18 kaçan:** ilk kare (353 `alpha[1]`, 420–423 ilk karede girilen ilk etiket), son kare (365 `z`, 375 `beta`'nın
+  başı) ve art arda aynı harf (398). Var olan karşılaştırma testi (`saklama_noktali_hesap_tam_hesapla_ayni`) şarkıyı
+  sessizlikle (30 kare) başlatıp sessizlikle bitiriyordu: bu kollar ya hiç çalışmıyor ya da 1e−18 düzeyinde katkı
+  veriyordu.
+  `kenar_karelerde_saklama_noktali_hesap_tam_hesapla_ayni`: ilk karede başlayıp son harfte biten "saat kal | ışık"
+  ve başı belirsiz, penceresi ilk kareyi içermeyen "gel" (420 `||`, `>= 0`); tam matrisli hesapla 1e−9 içinde.
+- **(b)** 353 `>` → `>=` (durum sayısı en az 3), 382 `<` → `<=` (aynı blok aynı değerlerle yeniden hesaplanır: yalnızca
+  hız), 402 ve 422 `p > −700` → `>=` (kayan nokta sınırı).
+
+### align ve LineTiming (18 kaçan)
+
+- **(a)** girdi denetimi 451–453 (kare süresi 0, eksi, NaN, ∞; blank ve ayırıcı sütunu matrisin dışında):
+  `hatali_kare_suresi_ve_sozluk_sutunlari_reddedilir`.
+- **(a)** en kısa ses 465–466 (harf sayısı + art arda aynı harf sayısı; satır atlanarak sığabilecek söz de reddedilir):
+  `en_kisa_ses_harf_ve_tekrar_sayisi_kadar`.
+- **(a)** bellek bütçesindeki durum sayısı 469 (`2L + 1`): `bellek_butcesi_durum_sayisiyla_hesaplanir` (asıl kod hemen
+  reddeder; bozuk kod sınırın altına düşüp hizalamaya girer).
+- **(a)** 519 kelimenin sonu `last + 1` (son harfin bittiği kare): `kelimenin_ve_satirin_sonu_son_harfin_bittigi_kare`
+  (kare kare, 1e−9; eski testler bir kare toleransla bakıyordu).
+- **(a)** 585 hüküm `> 0,5` → `>=` (şüpheli satırlar tam yarıdaysa "oturmadı" değil):
+  `satirlarin_tam_yarisi_supheliyse_sozler_oturmadi_sayilmaz`.
+- **(b)** 496 `following.min(frames − 1)` → `+ 1`, `/ 1`: yalnızca yerleşmemiş etiketleri etkiler; bunlar ya atlanan
+  satırdadır (zamanı 553–569'da yeniden yazılır, güveni 0) ya da satırlar arasındaki ayırıcıdır (hiçbir satıra
+  girmez); `entry_mass`'a giden dizi sıralı kalır. 557 `out[j + 1..]` → `out[j * 1..]`: `out[j]` atlanmış olduğundan
+  `find(!skipped)` onu zaten geçer. 583 ve 95 güven eşikleri `<` → `<=`: güven sürekli bir ortanca (kayan nokta
+  sınırı).
+- **(c)** 470 `> MAX_CELLS` → `>=`: tam sınırda asıl kodun 300 milyon hücreyi (300 MB geri izleme) gerçekten ayırıp
+  hizalaması gerekir; birim testine değmez. Bütçenin hesabı (469) testle sınandı.
+
+### Doğrulama (7 Kasım 2026, 3. bölüm)
+
+Her (a) bozması tek tek uygulanıp hedef testi çalıştırıldı
+([`hedef_bozmalar.py`](betikler/ayiklama/hedef_bozmalar.py) `36`, sonuç
+[`hedef-bozmalar-2026-11-07-soz.txt`](betikler/ayiklama/hedef-bozmalar-2026-11-07-soz.txt)): **58 bozmanın 58'i
+yakalandı**, hepsi testin düşmesiyle (derlenmeyen yok). Betik artık derlenmeyen bozmayı ayrıca işaretliyor ve
+bozulmuş satırı da yazıyor. Ayrıca 77 kaçanın hepsi küçük kopya projede `lyrics_align`'ın bütün testleriyle yeniden
+sınandı ([`kopya_mutasyon.py`](betikler/ayiklama/kopya_mutasyon.py), sonuç
+[`kopya-mutasyon-2026-11-07-soz.txt`](betikler/ayiklama/kopya-mutasyon-2026-11-07-soz.txt)): 58 yakalandı, kaçan 19
+tam olarak yukarıdaki (b) ve (c) listesi. Bozmasız hâlde `lyrics_align`'ın 27 testi ve bütün takım geçer.

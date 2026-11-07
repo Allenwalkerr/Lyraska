@@ -1054,4 +1054,282 @@ mod tests {
         let line = vec!["a".repeat(4000)];
         assert_eq!(align(&em, &v, &[line]), Err(AlignError::TooLong));
     }
+
+    // Tam taramanın ayıklaması, 3. bölüm (`docs/arastirma/test-kalitesi/AYIKLAMA.md`): kaçan
+    // mutantların gösterdiği açıklar, el hesabıyla.
+
+    /// Kelime ayırıcısı olmayan sözlük (kelimeler yalnızca blank ile ayrılır).
+    fn vocab_without_space() -> Vocabulary {
+        Vocabulary {
+            space: None,
+            ..vocab()
+        }
+    }
+
+    #[test]
+    fn log_toplami_el_hesabiyla() {
+        // ln(0,25 + 0,75) = 0; argümanların sırası sonucu değiştirmez.
+        assert!(log_add(0.25f64.ln(), 0.75f64.ln()).abs() < 1e-12);
+        assert!(log_add(0.75f64.ln(), 0.25f64.ln()).abs() < 1e-12);
+        // Büyük fark taşmaz: büyüğün yanında e^−1000 sıfırdır (küçükten başlanırsa e^1000 = ∞ olurdu).
+        assert_eq!(log_add(0.0, -1000.0), 0.0);
+        assert_eq!(log_add(-1000.0, 0.0), 0.0);
+        // NEG "olasılık sıfır" demektir.
+        assert_eq!(log_add(-3.0, NEG), -3.0);
+        assert_eq!(log_add(NEG, -3.0), -3.0);
+    }
+
+    #[test]
+    fn ctc_durumlari_el_hesabiyla() {
+        // "saat": s a a t → 9 durum; tek durumlar harf. s − 2'den gelmek (araya blank koymadan) yalnızca
+        // önceki harf farklıysa serbest: s→a (durum 3) ve a→t (durum 7); a→a (durum 5) değil.
+        let v = vocab();
+        let labels: Vec<usize> = "saat".chars().map(|c| v.letters[&c]).collect();
+        let st = states(&labels, v.blank);
+        let (s, a, t) = (labels[0], labels[1], labels[3]);
+        assert_eq!(st.emit, vec![0, s, 0, a, 0, a, 0, t, 0]);
+        assert_eq!(
+            st.skip_ok,
+            vec![false, false, false, true, false, false, false, true, false]
+        );
+    }
+
+    #[test]
+    fn atlama_yaylari_ve_cezalari_el_hesabiyla() {
+        const INF: f64 = f64::INFINITY;
+        // Ayırıcısız dört satır: "a" | "bc" | "d" | "e" → etiketler 0 | 1–2 | 3 | 4, 11 durum.
+        // Satır cezası 6 × etiket + 40: 46, 52, 46, 46.
+        let labels = build_labels(&words(&["a", "bc", "d", "e"]), &vocab_without_space());
+        assert_eq!(
+            labels.lines,
+            vec![Some((0, 0)), Some((1, 2)), Some((3, 3)), Some((4, 4))]
+        );
+        let arcs = skip_arcs(&labels, 11);
+        // Başta atlanan satırlar: 1. satıra 46, 2.'ye 46 + 52, 3.'ye 46 + 52 + 46 (ilk harfi ya da
+        // önündeki blank).
+        assert_eq!(
+            arcs.start_penalty,
+            vec![0.0, 0.0, 46.0, 46.0, INF, INF, 98.0, 98.0, 144.0, 144.0, INF]
+        );
+        // Sonda atlananlar: 0. satırdan sonra 52 + 46 + 46, 1.'den sonra 46 + 46, 2.'den sonra 46
+        // (son harfi ya da arkasındaki blank).
+        assert_eq!(
+            arcs.end_penalty,
+            vec![INF, 144.0, 144.0, INF, INF, 92.0, 92.0, 46.0, 46.0, 0.0, 0.0]
+        );
+        // Ortada atlanan: 2. satıra 0.'nın sonundan (1. atlanır, 52); 3. satıra 1.'nin sonundan
+        // (2. atlanır, 46) ve 0.'nın sonundan (1. ve 2. atlanır, 98). Kaynak: son harf, arkasındaki blank.
+        let expected: HashMap<usize, Vec<(usize, f64)>> = [
+            (7, vec![(1, 52.0), (2, 52.0)]),
+            (9, vec![(5, 46.0), (6, 46.0), (1, 98.0), (2, 98.0)]),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(arcs.incoming, expected);
+
+        // İki tek harfli satır: "a" | "b", 5 durum. Son satırın son iki durumunun cezası 0 kalır.
+        let labels = build_labels(&words(&["a", "b"]), &vocab_without_space());
+        let arcs = skip_arcs(&labels, 5);
+        assert_eq!(arcs.start_penalty, vec![0.0, 0.0, 46.0, 46.0, INF]);
+        assert_eq!(arcs.end_penalty, vec![INF, 46.0, 46.0, 0.0, 0.0]);
+        assert!(arcs.incoming.is_empty());
+    }
+
+    #[test]
+    fn ortanca_el_hesabiyla() {
+        assert_eq!(median(&mut []), 0.0);
+        assert_eq!(median(&mut [3.0, 1.0, 2.0]), 2.0);
+        // Çift sayıda: ortadaki ikisinin ortalaması.
+        assert_eq!(median(&mut [4.0, 1.0, 3.0, 2.0]), 2.5);
+    }
+
+    #[test]
+    fn iki_satir_birden_atlanir() {
+        // Yapıştırılan sözde art arda iki satır şarkıda yok: atlama yayı iki satır geriden gelir.
+        let (frames, starts) = song(
+            700,
+            &[(50, "gel bana"), (250, "kal burada"), (450, "ışık söndü")],
+        );
+        let lyrics = words(&[
+            "gel bana",
+            "come to me",
+            "now please",
+            "kal burada",
+            "ışık söndü",
+        ]);
+        let a = align(&emissions(&frames), &vocab(), &lyrics).expect("hizalanır");
+        assert!(a.lines[1].skipped && a.lines[2].skipped);
+        for (i, start) in [(0, starts[0]), (3, starts[1]), (4, starts[2])] {
+            assert!(!a.lines[i].skipped, "satır {i} atlandı");
+            assert!(
+                close(a.lines[i].start, start as f64 * DT),
+                "satır {i}: {}",
+                a.lines[i].start
+            );
+        }
+        // "gel bana": 3 + 4 harf × 5 kare + 2 kare ayırıcı = 37 kare; son harfin son karesi 85.
+        assert!(close(a.lines[0].end, 86.0 * DT), "{}", a.lines[0].end);
+    }
+
+    #[test]
+    fn sesin_karsi_cikmadigi_ilk_ve_son_satir_atlanmaz() {
+        // İlk ve son satırın yeri belirsiz (model bir şey seçemiyor): oraya oturmak sessizlikten
+        // pahalı değil, atlamanın cezası var. Satır atlanmaz (güveni ayrı konu).
+        let (mut frames, starts) = song(600, &[(80, "kal burada"), (250, "ışık söndü")]);
+        for f in frames.iter_mut().take(60) {
+            *f = None;
+        }
+        for f in frames.iter_mut().take(540).skip(460) {
+            *f = None;
+        }
+        let lyrics = words(&["gel", "kal burada", "ışık söndü", "su"]);
+        let a = align(&emissions(&frames), &vocab(), &lyrics).expect("hizalanır");
+        assert!(!a.lines[0].skipped, "ilk satır atlandı");
+        assert!(!a.lines[3].skipped, "son satır atlandı");
+        assert!(a.lines[0].end <= 60.0 * DT + 1e-9 && a.lines[3].start >= 460.0 * DT - 1e-9);
+        assert!(close(a.lines[1].start, starts[0] as f64 * DT));
+        assert!(close(a.lines[2].start, starts[1] as f64 * DT));
+    }
+
+    #[test]
+    fn kenar_karelerde_saklama_noktali_hesap_tam_hesapla_ayni() {
+        let v = vocab();
+        let check = |frames: &[Option<usize>], lyrics: &[&str], first: Option<Vec<usize>>| {
+            let em = emissions(frames);
+            let labels = build_labels(&words(lyrics), &v);
+            let st = states(&labels.columns, v.blank);
+            let first = first.unwrap_or_else(|| {
+                let arcs = skip_arcs(&labels, st.emit.len());
+                let path = viterbi(&em, &st, &arcs).expect("yol");
+                let mut first = vec![usize::MAX; labels.columns.len()];
+                for (t, &s) in path.iter().enumerate() {
+                    if s % 2 == 1 && first[s / 2] == usize::MAX {
+                        first[s / 2] = t;
+                    }
+                }
+                first
+            });
+            let fast = entry_mass(&em, &st, &first, 5);
+            let full = entry_mass_full(&em, &st, &first, 5);
+            for (i, (a, b)) in fast.iter().zip(&full).enumerate() {
+                assert!((a - b).abs() < 1e-9, "{lyrics:?} etiket {i}: {a} != {b}");
+            }
+            fast
+        };
+        // Şarkı ilk karede başlar, son harfin son karesinde biter (önünde ve arkasında sessizlik yok);
+        // "saat"te aynı harf art arda (aradaki blank atlanamaz).
+        let (frames, _) = song(200, &[(0, "saat kal"), (100, "ışık")]);
+        let n = frames.iter().rposition(|f| *f != Some(0)).expect("harf") + 1;
+        let mass = check(&frames[..n], &["saat kal", "ışık"], None);
+        assert!(mass[0] > 0.9, "ilk karede girilen harf: {}", mass[0]);
+        assert!(mass[mass.len() - 1] > 0.9, "son karede biten harf");
+        // Baştaki 30 kare belirsiz: ilk harfe ilk karede de girilebilir, ama penceresi (25–35) ilk
+        // kareyi içermez; o olasılık sayılmaz.
+        let (mut frames, _) = song(80, &[(30, "gel")]);
+        for f in frames.iter_mut().take(30) {
+            *f = None;
+        }
+        check(&frames, &["gel"], Some(vec![30, 35, 40]));
+    }
+
+    #[test]
+    fn kelimenin_ve_satirin_sonu_son_harfin_bittigi_kare() {
+        let (frames, _) = song(300, &[(50, "gel bana")]);
+        let a = align(&emissions(&frames), &vocab(), &words(&["gel bana"])).expect("hizalanır");
+        let line = &a.lines[0];
+        // "gel" 50–64 (l'nin son karesi 63), ayırıcı 65–66, "bana" 67–86 (a'nın son karesi 85).
+        let exact = |x: f64, frame: usize| (x - frame as f64 * DT).abs() < 1e-9;
+        assert!(exact(line.words[0].start, 50) && exact(line.words[0].end, 64));
+        assert!(exact(line.words[1].start, 67) && exact(line.words[1].end, 86));
+        assert!(exact(line.start, 50) && exact(line.end, 86));
+    }
+
+    #[test]
+    fn satirlarin_tam_yarisi_supheliyse_sozler_oturmadi_sayilmaz() {
+        // İki satırın biri atlanıyor: şüpheli satırlar yarıda, çoğunlukta değil.
+        let (frames, _) = song(300, &[(50, "gel bana")]);
+        let a = align(
+            &emissions(&frames),
+            &vocab(),
+            &words(&["gel bana", "outro end"]),
+        )
+        .expect("hizalanır");
+        assert!(!a.lines[0].skipped && a.lines[1].skipped);
+        assert_eq!(a.verdict, Verdict::PartlyEstimated);
+    }
+
+    #[test]
+    fn hatali_kare_suresi_ve_sozluk_sutunlari_reddedilir() {
+        let (frames, _) = song(100, &[(10, "ab")]);
+        let em = emissions(&frames);
+        let ab = words(&["ab"]);
+        for secs in [0.0, -DT, f64::NAN, f64::INFINITY] {
+            let bad = Emissions {
+                frame_secs: secs,
+                ..em.clone()
+            };
+            assert_eq!(
+                align(&bad, &vocab(), &ab),
+                Err(AlignError::BadEmissions),
+                "kare süresi {secs}"
+            );
+        }
+        let bad_blank = Vocabulary {
+            blank: columns(),
+            ..vocab()
+        };
+        assert_eq!(align(&em, &bad_blank, &ab), Err(AlignError::BadEmissions));
+        let bad_space = Vocabulary {
+            space: Some(columns()),
+            ..vocab()
+        };
+        assert_eq!(align(&em, &bad_space, &ab), Err(AlignError::BadEmissions));
+    }
+
+    #[test]
+    fn en_kisa_ses_harf_ve_tekrar_sayisi_kadar() {
+        let v = vocab();
+        let (a, b) = (Some(v.letters[&'a']), Some(v.letters[&'b']));
+        // Farklı iki harf: iki kare yeter (aralarında blank gerekmez).
+        let r = align(&emissions(&[a, b]), &v, &words(&["ab"])).expect("iki kare yeter");
+        assert!((r.lines[0].end - 2.0 * DT).abs() < 1e-9);
+        // Aynı harf art arda: arada bir blank kare gerekir.
+        assert_eq!(
+            align(&emissions(&[a, a]), &v, &words(&["aa"])),
+            Err(AlignError::TooShort)
+        );
+        assert!(align(&emissions(&[a, Some(0), a]), &v, &words(&["aa"])).is_ok());
+        // Sınır bütün sözü sayar: "aa" + ayırıcı + "b" 5 kare ister; ikinci satır atlanarak 4 kareye
+        // sığabilirdi, yine de reddedilir.
+        assert_eq!(
+            align(
+                &emissions(&[a, Some(0), a, Some(0)]),
+                &v,
+                &words(&["aa", "b"])
+            ),
+            Err(AlignError::TooShort)
+        );
+    }
+
+    #[test]
+    fn bellek_butcesi_durum_sayisiyla_hesaplanir() {
+        // 1000 harf → 2001 durum; 150 000 kare × 2001 = 300 150 000 > MAX_CELLS (300 000 000). Durum
+        // sayısı 2 × harf (2000) sayılsaydı tam sınıra (300 000 000) düşer, geçerdi.
+        let frames = 150_000;
+        let em = Emissions {
+            frames,
+            columns: 3,
+            log_probs: vec![-1.0; frames * 3],
+            frame_secs: DT,
+        };
+        let v = Vocabulary {
+            blank: 0,
+            space: Some(1),
+            letters: [('a', 2)].into_iter().collect(),
+        };
+        assert_eq!(
+            align(&em, &v, &[vec!["a".repeat(1000)]]),
+            Err(AlignError::TooLong)
+        );
+    }
 }
