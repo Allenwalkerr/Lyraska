@@ -28,6 +28,12 @@ Eski protokolün A/B/C kanıt düzeyleri şuna eşlendi: A → `okuma: tam/kismi
 **Veri çıkarma.** Sistem başına: seçim, geçiş, tempo, ızgara/güven, ses yüksekliği, arayüz, zayıflık, ölçülen,
 lisans. Sonuç tablosu `ZANAAT-MODELI.md` §3.
 
+## 1a. Kararlar
+
+- **K0 (proje sahibi, 7 Kasım 2026):** "B ile başlayalım, sonra 20 DJ'i yapalım." Önce Raveform'un hazır sayılarıyla
+  (ses indirmeden) B1, ardından 20 DJ'lik ses düzeyi analizi (B2, koordinatör başlatır). B0 listesi için ayrı onay
+  beklenmez (sahibi yönü onayladı).
+
 ## 2. Hipotez ağacı (güven: yüksek / orta / düşük)
 
 - **H0.** Lyraska'nın otomatik setleri kör testte insan DJ setlerinden ayırt edilemez ya da yeğlenir. _Düşük_ (kimse
@@ -56,7 +62,8 @@ lisans. Sonuç tablosu `ZANAAT-MODELI.md` §3.
   MusicMixer'ı (Waseda) ayrı ayrı alındı.
 - **S5 (19:20 UTC).** Proje sahibinin 7 Kasım kararı (koordinatör iletti): hukuk/lisans sınırı kaldırıldı. Veri lisansı
   sorgusu bırakıldı (kaynaklar.json'daki lisans notu yalnız bilgi); K0 veri bolluğuna göre yeniden kuruldu. Ürüne
-  girecek **kod** için CLAUDE.md lisans kuralı (AGPL ve ticari olmayan yok) aynen geçerli.
+  girecek **kod** için CLAUDE.md lisans kuralı geçerli; aynı gün o kural da değişti: AGPL serbest, yalnız ticari
+  olmayan lisanslı kod programa girmez.
 - **S6.** Ağır ses işleme (indirme + ölçüm) yapılmadı: başka bir ajan cargo çalıştırıyor; Aşama B başlatılmadı.
 
 ## 4. Öz eleştiri

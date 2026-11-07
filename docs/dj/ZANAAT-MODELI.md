@@ -159,7 +159,7 @@ yapar [HESAPLANDI · I-071].
 
 | Kod                     | Lisans                        | Ürüne girer mi                                                  | Kaynak                    |
 | ----------------------- | ----------------------------- | --------------------------------------------------------------- | ------------------------- |
-| Vande Veire otomatik DJ | AGPLv3                        | Hayır (proje kuralı); fikir kaynağı                             | [KAYNAKLI · I-033]        |
+| Vande Veire otomatik DJ | AGPLv3                        | Evet (7 Kasım 2026'dan beri AGPL serbest, CLAUDE.md); fikir kaynağı | [KAYNAKLI · I-033]        |
 | Mixxx                   | GPL-2.0-or-later              | Kod kopyalanmaz; fikir                                          | [KAYNAKLI · I-001]        |
 | Signalsmith Stretch     | MIT; Rust sarmalayıcısı MIT   | Evet                                                            | [KAYNAKLI · I-064, I-065] |
 | Rubber Band             | GPL-2.0-or-later ya da ticari | Teknik olarak uyumlu; `deny.toml`'a eklemek sahibin onayı ister | [KAYNAKLI · I-066, I-067] |
@@ -222,3 +222,6 @@ depoya yalnız sayı girer. [ÇIKARIM · I-085] Asıl soru maliyet ve "her DJ'in
 
 **Önerim: B.** İlk adım hiç ses dosyası indirmeden yapılabilir ve "her DJ'in imzası var mı" sorusunu ucuzca cevaplar; imza
 yoksa 20 DJ'lik pahalı analize gerek kalmaz. Ağır ses işleme başka iş bitince başlar.
+
+**Karar (proje sahibi, 7 Kasım 2026): B → sonra 20 DJ.** "B ile başlayalım, sonra 20 DJ'i yapalım." Aşama B'nin
+veri keşfi [`B0-VERI.md`](B0-VERI.md), Raveform sayılarıyla ilk ölçüm [`B1-SONUCLAR.md`](B1-SONUCLAR.md).
