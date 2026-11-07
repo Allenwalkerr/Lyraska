@@ -1,0 +1,58 @@
+# Sahibinin bilgisayarındaki Claude oturumu için iş tanımı (7 Kasım 2026)
+
+Bu dosya, proje sahibinin kendi bilgisayarında açılan Claude Code oturumuna verilen işi anlatır. Bulut oturumu kod,
+inceleme ve PR işlerini yürütür; bu oturum yalnızca **o bilgisayarda yapılabilen ağır ölçümleri** yapar. Plan:
+[YOL-HARITASI-TASLAK.md](YOL-HARITASI-TASLAK.md) §4 "Makine iş bölümü".
+
+## Önce
+
+1. `CLAUDE.md`, `docs/BILGI-BIRIKIMI.md`, `docs/ACIK-KONULAR.md` okunur (her oturumun kuralı). Proje sahibiyle
+   Türkçe, sade konuşulur; hiçbir teknik iş sahibine bırakılmaz.
+2. `git pull` ile `main` güncellenir; iş `main`'den açılan ayrı bir dalda yapılır, küçük PR'larla gönderilir
+   (CLAUDE.md "Git ve yayın akışı"). Bulut oturumu aynı anda başka dallarda çalışıyor olabilir: PR açmadan önce `main`
+   yeniden çekilir.
+
+## Makine ve disk (sahibinin bildirdiği, 7 Kasım 2026)
+
+- AMD Ryzen 7 7435HS (8 çekirdek / 16 iş parçacığı), 32 GB bellek, NVIDIA RTX 4050 (dizüstü), Windows.
+- **Disk: yalnızca `D:` kullanılır (194 GB boş). `C:` kullanılmaz** (sahibinin kararı). İndirmeler, ara veriler,
+  Python ortamı ve Rust derleme klasörü `D:` üstünde olur: örneğin `D:\Lyraska-calisma\` altında; derlemede
+  `CARGO_TARGET_DIR=D:\Lyraska-calisma\target`. Depo `C:`'deyse yerinde bırakılır, yalnızca büyük çıktılar `D:`'ye
+  yönlendirilir; araç kurulumu `C:`'ye yazmak zorundaysa önce sahibine söylenir.
+- İlk iş: `D:`'deki boş alanı, `nvidia-smi`'yi ve kurulu araçları (git, Rust, Python, ffmpeg, yt-dlp) denetle; eksik
+  olanı kur (yönetici onayı gerekirse sahibine hangi pencerede neye basacağı tam olarak söylenir).
+
+## Kurallar
+
+- **Ağır işler aynı anda çalışmaz** (cargo, PyTorch, ses ölçümü sırayla). Bilgisayar sahibinin günlük bilgisayarı:
+  uzun işler `nice`/düşük öncelikle ve mümkünse sahibi kullanmıyorken.
+- **Ses dosyaları ve indirilen mixler depoya asla girmez** (depo GitHub'da herkese açık); depoya yalnızca betikler
+  ve çıkarılmış sayılar/özet tablolar girer.
+- DJ araştırması görev kitabı Bölüm II §7 yöntemine uyar: her iddia etiketli (`docs/dj/iddialar.jsonl`), kaynaklar
+  `docs/dj/kaynaklar.json`'da, `python -I docs/dj/hesap/iddia_denetimi.py` temiz geçer; her aşama sonunda
+  "Bilmediklerim" ve çürütme turu. Lisans/hukuk sınırı yok (sahibinin kararı), ama ödeme duvarı, DRM ve hesap
+  girişi aşılmaz.
+- Uydurma yok: ölçülmeyen sayı yazılmaz; varsayım "varsayım" diye yazılır.
+
+## İşler (sırasıyla)
+
+### Y1 — Ritim modeliyle kütüphanenin yeniden ölçümü
+
+1 Kasım "köy işi" ölçümünde 656 şarkının 339'unda ölçü güveni 0,5'in altındaydı; ritim modeli (Beat This) programa
+ondan sonra girdi. Aynı araçla (`src-tauri/examples/koy_isi.rs`, başlatıcı
+`docs/arastirma/koy-isi/betikler/koy-isi.ps1`; ayrıntı `docs/arastirma/koy-isi/README.md`) kütüphane modelle yeniden
+ölçülür; sonuç yeni bir `sonuclar-*.jsonl` ve kısa bir karşılaştırma (önce / sonra: ölçü güveni dağılımı, tempo,
+drop) olarak `docs/arastirma/koy-isi/`'ne yazılır; `docs/dj/iddialar.jsonl`'deki I-070'e güncel sayı eklenir.
+Akıllı geçişin "ızgara 2.0" işi bu sayıya göre planlanır.
+
+### Y2 — 20 DJ: mixleri indirip ses düzeyinde ölçmek (Aşama B2)
+
+Sahibinin kararı: önce Raveform sayılarıyla B1 (bulutta), **sonra 20 DJ**. Başlamadan önce `main`'de
+`docs/dj/B0-VERI.md` (20 DJ'lik liste ve erişim yolları) ve `docs/dj/B1-SONUCLAR.md` olmalı; yoksa bulut oturumunun
+işi bitmemiştir, Y1'le devam edilir. Ölçümler görev kitabı B2 ve `YOL-HARITASI-TASLAK.md` §3.6'ya göre; her DJ için
+mümkünse ≥ 10 uzun kayıt; indirmeler `D:`'de. Sonuçlar `docs/dj/B2-SONUCLAR.md` ve iddia defterine.
+
+### Y3 ve sonrası
+
+Gerçek şarkı çiftlerinde geçiş ölçümü, dinleme testleri, zaman germe karşılaştırması: araçları bulut oturumunda
+yazıldıkça bu dosyaya eklenir.

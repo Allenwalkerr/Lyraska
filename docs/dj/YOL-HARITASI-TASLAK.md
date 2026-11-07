@@ -361,9 +361,9 @@ Yerel oturuma verilen her iş için koordinatör önce depoya **tam komutu ve be
 
 | #   | Karar                                                    | Önerim                                              | Ne zaman            |
 | --- | -------------------------------------------------------- | --------------------------------------------------- | ------------------- |
-| K1  | Küçük varispeed (≤ %2, perde ≤ 34 sent) serbest mi       | Evet, ayarla kapatılabilir                          | P4 başlamadan       |
+| K1  | Küçük varispeed (≤ %2, perde ≤ 34 sent) serbest mi       | **Karar (7 Kasım): evet**; büyükte zaman germe de   | P4 başlamadan       |
 | K2  | 8 DJ'den sonra imza yoksa 20'de ısrar mı                 | Ara raporla sor; veri bolluğuna göre                | Y2 ara raporu       |
-| K3  | D: sürücüsünde boş alan ve indirme için gece saatleri    | Bilgi                                               | Y2'den önce         |
+| K3  | D: sürücüsünde boş alan ve indirme için gece saatleri    | **D: 194 GB boş; C: kullanılmaz** (7 Kasım)         | Y2'den önce         |
 | K4  | İlk sürümde geçiş stilleri                               | Düz + Cümle hizalı + Bas takası; yankı/süzgeç sonra | P5'ten önce         |
 | K5  | Rubber Band lisansı (`deny.toml` GPL-2.0-or-later)       | Yalnızca Signalsmith ölçülebilir kötüyse            | P6 ölçümünden sonra |
 | K6  | Çıkış modu: özel modda karışım yok                       | Evet                                                | Faz 7 başında (E)   |

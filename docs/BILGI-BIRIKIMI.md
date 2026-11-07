@@ -479,3 +479,8 @@ kısaltılır.
   `licenses.mjs`). NonCommercial vb. programa derlenmez (GPL'le gerçek çelişki): mantığından kendi kod yazılır ya da
   sahibinin bilgisayarındaki yerel pakette kullanılır. Depo GitHub'da herkese açık olduğu için ses, indirilen kayıt ve
   "tüm hakları saklı" eser depoya girmez (telif; GitHub kaldırabilir).
+- **Akıllı geçişte küçük tempo eşitleme serbest** (7 Kasım 2026; sahibi: "evet, hatta olabilirse daha iyi yapacağız"):
+  tempo farkı ≤ %2 olan çiftlerde gelen şarkı hafifçe hızlandırılıp yavaşlatılır (perde ≤ 34 sent), ayarla
+  kapatılabilir; daha büyük farklar için perdeyi bozmayan zaman germe (yol haritası P6) de yapılacak.
+- **Sahibinin bilgisayarında yalnızca `D:` kullanılır** (194 GB boş; `C:` kullanılmaz). Orada açılan yerel oturumun
+  işi `docs/dj/YEREL-OTURUM.md`'de.
