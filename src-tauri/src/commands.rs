@@ -338,7 +338,7 @@ pub async fn lyrics_package_installed(big: State<'_, BigDataDir>) -> Result<bool
 
 /// Kullanıcının indirip seçtiği dosyayı söz paketi olarak kurar: boyutu ve SHA-256'sı denetlenir,
 /// Lyraska'nın klasörüne kopyalanır (seçilen dosyaya dokunulmaz); zamanlanmayı bekleyen sözler
-/// yeniden denenir. Program internete bağlanmaz.
+/// yeniden denenir. Kurulum internete bağlanmaz (paketi kullanıcı kendisi indirir).
 #[tauri::command]
 pub async fn lyrics_package_install(
     path: PathBuf,

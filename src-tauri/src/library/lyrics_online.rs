@@ -2,18 +2,21 @@
 //!
 //! **Programın ağ kodu taşıyan tek dosyası** (proje sahibinin kararı, 7 Kasım 2026; 30 Ekim'deki "program söz
 //! indirmez, programa ağ kodu girmez" kararının yerine). Program internete yalnızca kullanıcı Sözler panelinde
-//! "Sözü internette ara"ya basınca ve yalnızca LRCLIB'e bağlanır; giden tek şey sanatçı ve şarkı adıdır (etiket
-//! yoksa dosya adından temizlenmiş arama metni). Şarkının süresi gönderilmez, burada eşleşmeyi doğrulamakta
-//! kullanılır. Bulunan söz kendiliğinden kaydedilmez: Sözler panelinin taslağına konur, kullanıcı doğruysa
-//! "Kaydet"e basar ve söz her zamanki yoldan geçer (`user_lyrics`, sese oturtma). Geri kalan her şey çevrimdışıdır.
-//! `check:rules` ağ kodunu yalnızca bu dosyada kabul eder.
+//! "Sözü internette ara"ya basınca ve yalnızca LRCLIB'e bağlanır. Giden: sanatçı ve şarkı adı (etiket yoksa
+//! dosya adından temizlenmiş arama metni) ve her bağlantının taşıdığı bilgiler (IP adresi, programın sürümünü
+//! söyleyen User-Agent). Windows sertifikayı doğrularken sertifikanın iptal edilip edilmediğini sertifika
+//! yetkilisine sorabilir. Şarkının süresi gönderilmez, burada eşleşmeyi doğrulamakta kullanılır. Bulunan söz
+//! kendiliğinden kaydedilmez: Sözler panelinin taslağına konur, kullanıcı doğruysa "Kaydet"e basar ve söz her
+//! zamanki yoldan geçer (`user_lyrics`, sese oturtma). Geri kalan her şey çevrimdışıdır. `check:rules` ağ kodunu
+//! yalnızca bu dosyada, bu modülün kullanımını yalnızca `commands.rs`'te (düğmenin komutu) kabul eder.
 //!
 //! Eşleşme (ölçüm: `docs/arastirma/sozler/lrclib/`): LRCLIB kaydının süresi şarkınınkinden en çok ±5 sn farklı
 //! olmalı; süresi en yakın kayıt seçilir, aynı saniyede zamanlı (LRC) kayıt öne alınır. "Enstrümantal"
-//! işaretli kayıt seçilmez, ama başka kayıt yoksa kullanıcıya söylenir.
+//! işaretli kayıt seçilmez, ama başka kayıt yoksa kullanıcıya söylenir. Bozuk bir kayıt ötekileri düşürmez.
 //!
-//! İstek sınırları: yalnızca HTTPS, 10 sn'lik toplam süre, yanıt en çok 2 MB, kendini tanıtan User-Agent.
-//! Sertifikalar işletim sisteminin deposundan doğrulanır (Windows'ta sistem deposu).
+//! İstek sınırları: yalnızca HTTPS, yönlendirme izlenmez (istek lrclib.net'ten başka yere gidemez), 10 sn'lik
+//! toplam süre, yanıt en çok 2 MB, kendini tanıtan User-Agent. Sertifikalar işletim sisteminin deposundan
+//! doğrulanır (Windows'ta sistem deposu).
 //!
 //! Ağ isteği [`search_with`]'e fonksiyon olarak verilir: eşleştirme ve sorgu kurma testlerde hazır JSON'la sınanır,
 //! testler ağa çıkmaz.
@@ -21,7 +24,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use thiserror::Error;
 
 use crate::audio::decode::TrackInfo;
@@ -49,7 +52,7 @@ pub const USER_AGENT: &str = concat!(
 pub enum OnlineLyricsError {
     #[error("İnternete bağlanılamadı: {0}")]
     Network(String),
-    #[error("LRCLIB'in yanıtı okunamadı: {0}")]
+    #[error("LRCLIB'den gelen yanıt okunamadı: {0}")]
     Response(String),
     #[error("Şarkının süresi okunamadı; doğru sözü seçmek için süre gerekir.")]
     NoDuration,
@@ -127,8 +130,10 @@ impl TrackQuery {
 
 /// Dosya adından (uzantısız) arama metni; ölçüm betiğinin (`docs/arastirma/sozler/lrclib/lrclib_olc.py`)
 /// temizliği: baştaki sıra numarası ("01 - "), parantez içleri ("(Official Video)", "[HD]", "【MV】"),
-/// "official / lyrics / video …" sözcükleri ve `_ | ⧸ /` atılır. Betikten tek fark: `_` sözcüklerden önce
-/// boşluğa çevrilir ("Official_Video" de atılsın).
+/// "official / lyrics / video …" sözcükleri ve `_ | ⧸ /` atılır. Betikten farklar: `_` sözcüklerden önce
+/// boşluğa çevrilir ("Official_Video" de atılsın); "music" ve "video" yalnızca etiket gibi geçince atılır
+/// (parantez içinde ya da "Official Music Video" gibi başka bir gürültü sözcüğünün yanında): "Madonna - Music",
+/// "Video Killed the Radio Star" adları kalır; sıra numarası "01. " ve "01 " biçiminde de atılır.
 pub fn clean_file_name(stem: &str) -> String {
     let without_number = strip_track_number(stem);
     let without_brackets = strip_brackets(without_number);
@@ -142,43 +147,72 @@ pub fn clean_file_name(stem: &str) -> String {
             }
         })
         .collect();
-    const NOISE: [&str; 9] = [
-        "official", "lyric", "lyrics", "video", "audio", "music", "hd", "hq", "4k",
-    ];
-    let mut out = String::with_capacity(spaced.len());
-    let mut word = String::new();
-    let flush = |word: &mut String, out: &mut String| {
-        if !NOISE.contains(&word.to_lowercase().as_str()) {
-            out.push_str(word);
-        } else {
-            out.push(' ');
+    let words: Vec<&str> = spaced.split_whitespace().collect();
+    let mut kept = Vec::with_capacity(words.len());
+    let mut i = 0;
+    while i < words.len() {
+        if noise(words[i]) == Noise::None {
+            kept.push(words[i]);
+            i += 1;
+            continue;
         }
-        word.clear();
-    };
-    for c in spaced.chars() {
-        if c.is_alphanumeric() {
-            word.push(c);
-        } else {
-            flush(&mut word, &mut out);
-            out.push(c);
+        // Yan yana gürültü sözcükleri: içlerinde güçlü olan varsa ("Official Music Video") hepsi atılır,
+        // yalnızca "music"/"video" ise şarkı adının parçasıdır.
+        let end = (i..words.len())
+            .find(|&j| noise(words[j]) == Noise::None)
+            .unwrap_or(words.len());
+        if !words[i..end].iter().any(|w| noise(w) == Noise::Strong) {
+            kept.extend_from_slice(&words[i..end]);
         }
+        i = end;
     }
-    flush(&mut word, &mut out);
-    let collapsed = out.split_whitespace().collect::<Vec<_>>().join(" ");
-    collapsed.trim_matches(|c| c == ' ' || c == '-').to_owned()
+    kept.join(" ")
+        .trim_matches(|c| c == ' ' || c == '-')
+        .to_owned()
 }
 
-/// Baştaki "12 - " (rakamlar, isteğe bağlı boşluk, tire, boşluk); tire yoksa ad olduğu gibi kalır
-/// ("1999" bir şarkı adı olabilir).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Noise {
+    None,
+    /// Tek başına da atılan ("official", "lyrics", "hd" …).
+    Strong,
+    /// Yalnızca güçlü bir gürültü sözcüğünün yanında atılan ("music", "video").
+    Weak,
+}
+
+fn noise(word: &str) -> Noise {
+    let core = word
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase();
+    match core.as_str() {
+        "official" | "lyric" | "lyrics" | "audio" | "hd" | "hq" | "4k" => Noise::Strong,
+        "music" | "video" => Noise::Weak,
+        _ => Noise::None,
+    }
+}
+
+/// Baştaki sıra numarası: "12 - ", "12-", "01. ", "1. ", sıfırla başlayan "01 " / "003 ". Sıfırsız sayı ve
+/// boşluk ("7 Rings", "99 Luftballons"), tek başına sayı ("1999") ve "2.0" adın parçası sayılıp kalır.
 fn strip_track_number(name: &str) -> &str {
     let rest = name.trim_start_matches(|c: char| c.is_ascii_digit());
-    if rest.len() == name.len() {
+    let digits = name.len() - rest.len();
+    if digits == 0 {
         return name;
     }
-    match rest.trim_start().strip_prefix('-') {
-        Some(after) => after.trim_start(),
-        None => name,
+    if let Some(after) = rest.trim_start().strip_prefix('-') {
+        return after.trim_start();
     }
+    if digits <= 3 {
+        if let Some(after) = rest.strip_prefix('.') {
+            if after.starts_with(char::is_whitespace) {
+                return after.trim_start();
+            }
+        }
+    }
+    if (2..=3).contains(&digits) && name.starts_with('0') && rest.starts_with(char::is_whitespace) {
+        return rest.trim_start();
+    }
+    name
 }
 
 /// `(…)`, `[…]`, `【…】` parçalarını boşlukla değiştirir (iç içe olmayan; kapanmayan açılış kalır).
@@ -203,9 +237,8 @@ fn strip_brackets(name: &str) -> String {
     out
 }
 
-/// LRCLIB'in bir kaydı (yalnızca kullanılan alanlar; eksik alan boş sayılır).
-#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+/// LRCLIB'in bir kaydı (yalnızca kullanılan alanlar; eksik, `null` ya da türü yanlış alan boş sayılır).
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Record {
     pub track_name: String,
     pub artist_name: String,
@@ -216,6 +249,28 @@ pub struct Record {
 }
 
 impl Record {
+    /// JSON nesnesinden alan alan okur; nesne değilse `None`.
+    fn from_json(value: &serde_json::Value) -> Option<Self> {
+        let object = value.as_object()?;
+        let text = |key: &str| {
+            object
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        };
+        Some(Self {
+            track_name: text("trackName").unwrap_or_default(),
+            artist_name: text("artistName").unwrap_or_default(),
+            duration: object.get("duration").and_then(serde_json::Value::as_f64),
+            instrumental: object
+                .get("instrumental")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+            plain_lyrics: text("plainLyrics"),
+            synced_lyrics: text("syncedLyrics"),
+        })
+    }
+
     fn plain(&self) -> Option<&str> {
         non_empty(self.plain_lyrics.as_deref())
     }
@@ -228,9 +283,12 @@ fn non_empty(text: Option<&str>) -> Option<&str> {
     text.filter(|t| !t.trim().is_empty())
 }
 
-/// Aramanın yanıtını (kayıt dizisi) okur.
+/// Aramanın yanıtını (kayıt dizisi) okur. Kayıtlar tek tek okunur: bozuk bir kayıt (nesne olmayan, alanı
+/// `null` ya da türü yanlış) ötekileri düşürmez.
 pub fn parse_records(body: &str) -> Result<Vec<Record>, OnlineLyricsError> {
-    serde_json::from_str(body).map_err(|e| OnlineLyricsError::Response(e.to_string()))
+    let values: Vec<serde_json::Value> = serde_json::from_str(body)
+        .map_err(|_| OnlineLyricsError::Response("kayıt listesi bekleniyordu".into()))?;
+    Ok(values.iter().filter_map(Record::from_json).collect())
 }
 
 /// Adaylardan seçilen.
@@ -291,23 +349,55 @@ pub fn choose_text(record: &Record, duration_secs: f64, package_installed: bool)
     }
 }
 
-/// LRC metninden zaman etiketlerini (`[01:23.45]`) ve bilgi satırlarını (`[ar: …]`) atar.
+/// LRC metninden satır zamanlarını (`[01:23.45]`), kelime zamanlarını (`<01:23.45>`), satır başındaki bölüm
+/// etiketlerini (`[Nakarat]`; arkasındaki söz kalır) ve künye satırlarını (`[ar: …]`, tek başına satır) atar.
 fn strip_timestamps(lrc: &str) -> String {
     let mut lines = Vec::new();
     'lines: for line in lrc.lines() {
         let mut rest = line.trim_start();
         while let Some(inner) = rest.strip_prefix('[') {
             let Some(end) = inner.find(']') else { break };
-            if !inner.starts_with(|c: char| c.is_ascii_digit()) {
-                // Bilgi satırı (sanatçı, albüm …): metnin parçası değil.
+            let tag = &inner[..end];
+            let after = inner[end + 1..].trim_start();
+            if !tag.starts_with(|c: char| c.is_ascii_digit())
+                && tag.contains(':')
+                && after.is_empty()
+            {
+                // Künye satırı (sanatçı, albüm, süre …): metnin parçası değil.
                 continue 'lines;
             }
-            rest = inner[end + 1..].trim_start();
+            rest = after;
         }
         // Zamanı olan boş satır kıta arası olarak kalır.
-        lines.push(rest.trim_end());
+        lines.push(strip_word_times(rest));
     }
     lines.join("\n").trim().to_owned()
+}
+
+/// Satırdan kelime zamanlarını (`<01:23.45>`) atar; kalan boşlukları teke indirir.
+fn strip_word_times(line: &str) -> String {
+    let is_time = |tag: &str| {
+        tag.starts_with(|c: char| c.is_ascii_digit())
+            && tag.contains(':')
+            && tag
+                .chars()
+                .all(|c| c.is_ascii_digit() || c == ':' || c == '.')
+    };
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start + 1..];
+        match tail.find('>') {
+            Some(end) if is_time(&tail[..end]) => rest = &tail[end + 1..],
+            _ => {
+                out.push('<');
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Şarkının sözünü arar: sorguyu kurar, `fetch` ile ister (parametreleri alır, yanıtın gövdesini döndürür),
@@ -352,6 +442,24 @@ pub fn search(
 
 /// LRCLIB'e tek GET isteği (bkz. modül belgesi: HTTPS, süre ve boyut sınırı, User-Agent).
 fn fetch_lrclib(params: &[(&'static str, String)]) -> Result<String, OnlineLyricsError> {
+    let mut request = agent().get(SEARCH_URL);
+    for (key, value) in params {
+        request = request.query(*key, value);
+    }
+    let mut response = request.call().map_err(network_error)?;
+    check_status(response.status().as_u16())?;
+    let body = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_RESPONSE_BYTES)
+        .read_to_vec()
+        .map_err(network_error)?;
+    decode_body(body)
+}
+
+/// İsteği yapan istemci: yalnızca HTTPS, yönlendirme izlenmez (3xx yanıtı [`check_status`] reddeder; istek
+/// lrclib.net'ten başka bir adrese gidemez), 10 sn toplam süre, 4xx/5xx hata sayılır.
+fn agent() -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
     let tls = TlsConfig::builder()
@@ -359,44 +467,65 @@ fn fetch_lrclib(params: &[(&'static str, String)]) -> Result<String, OnlineLyric
         .root_certs(RootCerts::PlatformVerifier)
         .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
         .build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    ureq::Agent::config_builder()
         .https_only(true)
         .timeout_global(Some(TIMEOUT))
         .user_agent(USER_AGENT)
-        .max_redirects(3)
+        .http_status_as_error(true)
+        .max_redirects(0)
         .tls_config(tls)
         .build()
-        .into();
-    let mut request = agent.get(SEARCH_URL);
-    for (key, value) in params {
-        request = request.query(*key, value);
-    }
-    let mut response = request.call().map_err(network_error)?;
-    response
-        .body_mut()
-        .with_config()
-        .limit(MAX_RESPONSE_BYTES)
-        .read_to_string()
-        .map_err(network_error)
+        .into()
 }
 
-/// ureq'in hatasını kullanıcıya gösterilecek Türkçe metne çevirir.
+/// Yalnızca başarılı (2xx) yanıt kabul edilir; yönlendirme (3xx) izlenmez, hata sayılır.
+fn check_status(status: u16) -> Result<(), OnlineLyricsError> {
+    match status {
+        200..=299 => Ok(()),
+        300..=399 => Err(OnlineLyricsError::Network(REDIRECTED.into())),
+        _ => Err(OnlineLyricsError::Network(format!(
+            "LRCLIB {status} hatası verdi"
+        ))),
+    }
+}
+
+const REDIRECTED: &str = "LRCLIB başka bir adrese yönlendirdi; güvenlik için izlenmedi";
+
+/// Yanıtın gövdesini metne çevirir (UTF-8 değilse yanıt bozuktur, bağlantı sorunu değil).
+fn decode_body(body: Vec<u8>) -> Result<String, OnlineLyricsError> {
+    String::from_utf8(body).map_err(|_| OnlineLyricsError::Response("metin (UTF-8) değil".into()))
+}
+
+/// ureq'in hatasını kullanıcıya gösterilecek Türkçe metne çevirir. ureq'in İngilizce iletisi hiçbir
+/// durumda kullanıcıya aktarılmaz (ayrıntı günlüğe de yazılmaz: ağ hatası programın hatası değildir).
 fn network_error(error: ureq::Error) -> OnlineLyricsError {
     use ureq::Error as E;
+    let network = |text: &str| OnlineLyricsError::Network(text.to_owned());
+    let response = |text: &str| OnlineLyricsError::Response(text.to_owned());
     match error {
+        E::StatusCode(code) => OnlineLyricsError::Network(format!("LRCLIB {code} hatası verdi")),
+        E::Timeout(_) => {
+            OnlineLyricsError::Network(format!("{} saniyede yanıt gelmedi", TIMEOUT.as_secs()))
+        }
+        E::HostNotFound => network("lrclib.net bulunamadı (internet bağlantısı var mı?)"),
+        E::ConnectionFailed => network("bağlantı kurulamadı"),
+        E::Io(_) => network("bağlantı koptu"),
+        E::BodyStalled => network("yanıt yarıda kaldı"),
+        E::TooManyRedirects | E::RedirectFailed => network(REDIRECTED),
+        E::RequireHttpsOnly(_) | E::TlsRequired => network("güvenli (HTTPS) bağlantı kurulamadı"),
+        E::Tls(_) | E::Pem(_) | E::Rustls(_) => network(
+            "güvenli bağlantı doğrulanamadı (sertifika sorunu; bilgisayarın saati doğru mu?)",
+        ),
+        E::InvalidProxyUrl | E::ConnectProxyFailed(_) => {
+            network("vekil sunucu (proxy) üzerinden bağlanılamadı")
+        }
+        E::BadUri(_) | E::Http(_) => network("istek kurulamadı"),
         E::BodyExceedsLimit(_) => OnlineLyricsError::Response(format!(
             "yanıt {} MB'tan büyük",
             MAX_RESPONSE_BYTES / (1024 * 1024)
         )),
-        E::Timeout(_) => {
-            OnlineLyricsError::Network(format!("{} saniyede yanıt gelmedi", TIMEOUT.as_secs()))
-        }
-        E::HostNotFound => {
-            OnlineLyricsError::Network("lrclib.net bulunamadı (internet bağlantısı var mı?)".into())
-        }
-        E::ConnectionFailed => OnlineLyricsError::Network("bağlantı kurulamadı".into()),
-        E::StatusCode(code) => OnlineLyricsError::Network(format!("LRCLIB {code} hatası verdi")),
-        other => OnlineLyricsError::Network(other.to_string()),
+        E::LargeResponseHeader(..) | E::Protocol(_) => response("yanıt HTTP kurallarına uymuyor"),
+        _ => network("beklenmedik bir ağ sorunu"),
     }
 }
 
@@ -690,6 +819,181 @@ mod tests {
             network_error(ureq::Error::BodyExceedsLimit(MAX_RESPONSE_BYTES)),
             OnlineLyricsError::Response(_)
         ));
+    }
+
+    #[test]
+    fn istemci_yonlendirme_izlemez_yalnizca_https_ve_10_sn() {
+        let agent = agent();
+        let config = agent.config();
+        // Yönlendirme izlenmez: istek lrclib.net'ten başka bir adrese gidemez.
+        assert_eq!(config.max_redirects(), 0);
+        assert!(config.https_only());
+        assert_eq!(config.timeouts().global, Some(TIMEOUT));
+        assert!(config.http_status_as_error());
+    }
+
+    #[test]
+    fn yalnizca_basarili_yanit_kabul_edilir() {
+        assert!(check_status(200).is_ok());
+        for (status, text) in [
+            (301, "yönlendirdi"),
+            (302, "yönlendirdi"),
+            (308, "yönlendirdi"),
+            (404, "404"),
+            (500, "500"),
+            (100, "100"),
+        ] {
+            let error = check_status(status).unwrap_err();
+            assert!(
+                matches!(error, OnlineLyricsError::Network(_)),
+                "{status}: {error:?}"
+            );
+            assert!(error.to_string().contains(text), "{status}: {error}");
+        }
+    }
+
+    #[test]
+    fn bozuk_kayit_obur_kayitlari_dusurmez() {
+        let body = r#"[
+          {"trackName": null, "artistName": "Gülben Ergen", "duration": 219, "instrumental": null,
+           "plainLyrics": "Adı boş kayıt", "syncedLyrics": null},
+          "kayıt değil",
+          {"trackName": "Bozuk süre", "duration": "uzun", "plainLyrics": "x"},
+          {"trackName": "Şıkır Şıkır", "artistName": "Gülben Ergen", "duration": 225,
+           "instrumental": false, "plainLyrics": "Doğru", "syncedLyrics": null}
+        ]"#;
+        let records = parse_records(body).unwrap();
+        assert_eq!(records.len(), 3);
+        assert_eq!(records[0].track_name, "");
+        assert!(!records[0].instrumental);
+        assert_eq!(records[1].duration, None);
+        assert_eq!(records[2].plain_lyrics.as_deref(), Some("Doğru"));
+        let found = search_with(&track(Some("A"), Some("B"), "x"), true, |_| {
+            Ok(body.to_owned())
+        })
+        .unwrap();
+        assert!(matches!(found, OnlineLyrics::Found { ref text, .. } if text == "Adı boş kayıt"));
+    }
+
+    #[test]
+    fn gecersiz_govde_yanit_hatasidir_baglanti_degil() {
+        let not_utf8 = decode_body(vec![b'[', 0xff, 0xfe, b']']).unwrap_err();
+        assert!(matches!(not_utf8, OnlineLyricsError::Response(_)));
+        assert!(not_utf8
+            .to_string()
+            .starts_with("LRCLIB'den gelen yanıt okunamadı"));
+        assert_eq!(decode_body(b"[]".to_vec()).unwrap(), "[]");
+        for body in ["<html>", "{\"kayit\": 1}", ""] {
+            let error = parse_records(body).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .starts_with("LRCLIB'den gelen yanıt okunamadı"),
+                "{body}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn butun_ag_hatalari_turkce_ingilizce_aktarilmaz() {
+        use std::io;
+        let errors = vec![
+            ureq::Error::StatusCode(503),
+            ureq::Error::BadUri("bad uri".into()),
+            ureq::Error::Io(io::Error::new(
+                io::ErrorKind::ConnectionReset,
+                "reset by peer",
+            )),
+            ureq::Error::Timeout(ureq::Timeout::Connect),
+            ureq::Error::HostNotFound,
+            ureq::Error::RedirectFailed,
+            ureq::Error::InvalidProxyUrl,
+            ureq::Error::ConnectionFailed,
+            ureq::Error::BodyExceedsLimit(MAX_RESPONSE_BYTES),
+            ureq::Error::TooManyRedirects,
+            ureq::Error::Tls("certificate expired"),
+            ureq::Error::Rustls(rustls::Error::General("bad certificate".into())),
+            ureq::Error::RequireHttpsOnly("http://lrclib.net".into()),
+            ureq::Error::LargeResponseHeader(100_000, 64_000),
+            ureq::Error::ConnectProxyFailed("proxy said no".into()),
+            ureq::Error::TlsRequired,
+            ureq::Error::Other("something else".into()),
+            ureq::Error::BodyStalled,
+        ];
+        for error in errors {
+            let english = error.to_string();
+            let turkish = network_error(error).to_string();
+            assert!(
+                turkish.starts_with("İnternete bağlanılamadı: ")
+                    || turkish.starts_with("LRCLIB'den gelen yanıt okunamadı: "),
+                "{turkish}"
+            );
+            assert!(
+                !turkish.contains(&english),
+                "İngilizce aktarıldı: {turkish}"
+            );
+            for word in [
+                "error",
+                "failed",
+                "timeout",
+                "certificate",
+                "proxy said",
+                "else",
+            ] {
+                assert!(!turkish.to_lowercase().contains(word), "{turkish}");
+            }
+        }
+    }
+
+    #[test]
+    fn muzik_ve_video_yalnizca_etiket_gibi_gecince_atilir() {
+        assert_eq!(clean_file_name("Madonna - Music"), "Madonna - Music");
+        assert_eq!(
+            clean_file_name("The Buggles - Video Killed the Radio Star"),
+            "The Buggles - Video Killed the Radio Star"
+        );
+        assert_eq!(
+            clean_file_name("Tarkan - Şımarık Official Music Video"),
+            "Tarkan - Şımarık"
+        );
+        assert_eq!(
+            clean_file_name("Tarkan - Şımarık Lyric Video"),
+            "Tarkan - Şımarık"
+        );
+        assert_eq!(
+            clean_file_name("Daft Punk - Music Sounds Better (Official Audio)"),
+            "Daft Punk - Music Sounds Better"
+        );
+    }
+
+    #[test]
+    fn noktali_ve_bosluklu_sira_numarasi_atilir() {
+        assert_eq!(
+            clean_file_name("01. Sezen Aksu - Gidiyorum"),
+            "Sezen Aksu - Gidiyorum"
+        );
+        assert_eq!(clean_file_name("1. Gidiyorum"), "Gidiyorum");
+        assert_eq!(
+            clean_file_name("01 Sezen Aksu - Gidiyorum"),
+            "Sezen Aksu - Gidiyorum"
+        );
+        assert_eq!(clean_file_name("003 Gidiyorum"), "Gidiyorum");
+        // Sıfırsız sayı ve boşluk şarkı adının parçası olabilir.
+        assert_eq!(clean_file_name("7 Rings"), "7 Rings");
+        assert_eq!(clean_file_name("99 Luftballons"), "99 Luftballons");
+        assert_eq!(clean_file_name("1999"), "1999");
+        assert_eq!(clean_file_name("2.0"), "2.0");
+    }
+
+    #[test]
+    fn zaman_etiketleri_atilir_bolum_etiketinden_sonraki_soz_kalir() {
+        let lrc = "[ar: Biri]\n[Nakarat] Gel gel\n[00:01.00][Chorus] Bir\n\
+                   [00:02.00]<00:02.00>Kelime <00:02.40>kelime <00:02.90> zaman\n[length: 3:40]";
+        let record = record(Some(220.0), None, Some(lrc));
+        assert_eq!(
+            choose_text(&record, 230.0, false),
+            ("Gel gel\nBir\nKelime kelime zaman".to_owned(), false)
+        );
     }
 
     #[test]
