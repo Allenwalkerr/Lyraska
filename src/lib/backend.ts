@@ -722,9 +722,10 @@ export async function setVisualSafe(enabled: boolean): Promise<boolean> {
   return invoke<boolean>("visual_safe_set", { enabled });
 }
 
-/** Çalma seçenekleri (ses yüksekliği eşitlemesi, bit-perfect). Tarayıcı önizlemesinde varsayılanlar. */
+/** Çalma seçenekleri (ses yüksekliği eşitlemesi, bit-perfect, geçiş). Tarayıcı önizlemesinde varsayılanlar. */
 export async function getPlaybackOptions(): Promise<PlaybackOptions> {
-  if (!isTauri()) return { normalize: true, bitPerfect: false, loudnessScope: "smart" };
+  if (!isTauri())
+    return { normalize: true, bitPerfect: false, loudnessScope: "smart", crossfadeSecs: 0 };
   return invoke<PlaybackOptions>("playback_options_get");
 }
 

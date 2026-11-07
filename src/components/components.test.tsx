@@ -4138,6 +4138,37 @@ describe("işaretleme", () => {
   });
 });
 
+describe("geçiş", () => {
+  it("varsayılan kapalı; ayarlardan 2, 5 ya da 10 sn seçilir", async () => {
+    render(<App />);
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Ayarlar" })));
+    const group = await screen.findByRole("group", { name: "Şarkılar arası geçiş" });
+    const off = within(group).getByRole("button", { name: "Geçiş: Kapalı" });
+    expect(off).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Geçiş: Kapalı", "Geçiş: 2 sn", "Geçiş: 5 sn", "Geçiş: 10 sn"]);
+    await act(async () =>
+      fireEvent.click(within(group).getByRole("button", { name: "Geçiş: 5 sn" })),
+    );
+    expect(within(group).getByRole("button", { name: "Geçiş: 5 sn" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(off).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/Aynı albümün şarkıları sırayla çalarken/)).toBeInTheDocument();
+    // Diğer ses ayarları yerinde kalır.
+    expect(
+      screen.getByRole("button", { name: "Ses yüksekliği eşitleme: Açık" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Bit-perfect (özel mod): Kapalı" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("bit-perfect", () => {
   const bitPerfectOutput = {
     deviceName: "Kulaklık (USB DAC)",
