@@ -61,3 +61,45 @@ Knuckles, Calvin Harris, Martin Garrix. Eksik kalan rol: "global bass" (Gilles P
 - **Yük:** B2'nin yükü büyük; disk sınırı yüzünden mix başına indir–ölç–sil düzeniyle planlanmalı
   [ÇIKARIM · I-117].
 - **1001Tracklists:** sayılmadı (B1 için gerekmedi). B2'de tracklist'i eksik DJ'ler için ikinci kaynak olur.
+
+## 4. Sahibinin eklediği DJ'ler (7 Kasım 2026)
+
+Proje sahibi iki ekleme yaptı. İlkini "bunlar bu işi hakikaten yapıyor" diye gerekçelendirdi. İkincisi Dimitri Vegas
+& Like Mike, KSHMR ve "acid ile trance'ten en iyilerden birkaç DJ" oldu. Mevcut 20 isimden kimse çıkmadı; liste 35
+oldu. Acid ve trance adaylarını ben seçtim; seçim tek bir oylamaya dayanmıyor [ÇIKARIM · I-141].
+
+Sayılar: MixesDB [KAYNAKLI · I-125, I-132], Raveform [ÖLÇÜLDÜ · I-127, I-133]. Programlar ve kayıt türleri MixesDB
+başlıklarında görünenlerden [KAYNAKLI · I-126]; doğrulayamadığım program adını yazmadım.
+
+| #   | DJ                                     | Tür; yapımcı mı, set mi                                                             | Uzun format / program (görülen)                                              | MixesDB        | Raveform mix (geçiş) |
+| --- | -------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------- | -------------------- |
+| 21  | Mahmut Orhan                           | Deep house, nu disco; Türkiye; daha çok yapımcı olarak tanınıyor [KAYNAKLI · I-130] | 5 konuk mix/podcast; az veri                                                 | 5              | 0                    |
+| 22  | Tiësto                                 | Trance → EDM; uzun DJ setleri ve haftalık program                                   | Club Life (2007–, 978 bölüm) [KAYNAKLI · I-128]; In Search Of Sunrise, Magik | 1.775          | 26 (425)             |
+| 23  | Kygo                                   | Tropical house; daha çok yapımcı/sahne                                              | Konuk mix'ler, birkaç festival seti; az veri                                 | 12             | 0                    |
+| 24  | Avicii                                 | Progressive house; yapımcı + DJ                                                     | Le7els (001–059), Essential Mix                                              | 156            | 1 (13)               |
+| 25  | Sick Individuals                       | Big room/progressive house                                                          | Çoğu konuk mix; az veri                                                      | 20             | 0                    |
+| 26  | Da Tweekaz (sahibin yazımı "tweeakaz") | Hardstyle; Norveçli ikili [KAYNAKLI · I-129]                                        | Reverze, Defqon.1, Tomorrowland setleri; az veri                             | 7              | 0                    |
+| 27  | Blasterjaxx                            | Big room, electro house                                                             | Maxximize On Air (230–485)                                                   | 101            | 6 (76)               |
+| 28  | Alan Walker                            | Elektronik pop; daha çok yapımcı                                                    | Konuk mix'ler, festival; az veri                                             | 16             | 0                    |
+| 29  | Dimitri Vegas & Like Mike              | Big room, festival; DJ Mag 2026 grup birincisi [KAYNAKLI · I-124]                   | MixesDB sayfası aramaya yönleniyor; program adı doğrulanmadı                 | sayı alınamadı | 3 (42)               |
+| 30  | KSHMR                                  | Big room, Hint ezgili EDM; yapımcı ve canlı performans [KAYNAKLI · I-138]           | Çoğu konuk mix (Club Life, UMF Radio vb.)                                    | 23             | 0                    |
+| 31  | DJ Pierre                              | Acid house (kök) [KAYNAKLI · I-135]                                                 | Essential Mix (1994, 2007, 2017), çok sayıda kulüp seti                      | 80             | 0                    |
+| 32  | Josh Wink                              | Acid house/techno [KAYNAKLI · I-136]                                                | Essential Mix, Global, kulüp ve festival setleri                             | 511            | 10 (108)             |
+| 33  | Chris Liberator                        | Acid techno (Londra) [KAYNAKLI · I-137]                                             | Kulüp ve parti setleri (Stay Up Forever)                                     | 86             | 0                    |
+| 34  | Paul Oakenfold                         | Trance (öncü) [KAYNAKLI · I-139]                                                    | Essential Mix, Planet Perfecto, Global Underground                           | 872            | 119 (1.560)          |
+| 35  | Markus Schulz                          | Trance; haftalık program [KAYNAKLI · I-139]                                         | Global DJ Broadcast                                                          | 1.121          | 30 (528)             |
+| 36  | Ferry Corsten                          | Trance [KAYNAKLI · I-139]                                                           | Corsten's Countdown                                                          | 1.411          | 14 (176)             |
+
+(Numara 36'ya çıktı çünkü trance ve acid için üçer isim seçtim; sahibin "2–3" sınırı içinde.)
+
+**B1'deki konumları** (en az 8 uygun mix'i olanlar; 76 DJ arasında yüzdelik, betik `hesap/b1_konum.py`):
+
+- Tiësto: kısa ve az harmanlı geçiş, parçanın küçük kısmı, saatte çok parça [ÖLÇÜLDÜ · I-131].
+- Paul Oakenfold: az harmanlı ve saatte az parça. Markus Schulz: esnek tempo, parçanın küçük kısmı. Ferry Corsten:
+  kısa örtüşme, parçanın büyük kısmı, sabit tempo. Josh Wink: uzun ama seyrek harman, çok esnek tempo
+  [ÖLÇÜLDÜ · I-134].
+- Öteki eklenenlerin Raveform'da 8+ uygun mix'i yok.
+
+**Veri durumu ve B2:** Tiësto, Avicii, Blasterjaxx, Oakenfold, Schulz, Corsten ve Josh Wink için veri bol. Kygo, Alan
+Walker, Sick Individuals, KSHMR, Mahmut Orhan ve Da Tweekaz için kamuya açık uzun set az; çoğu konuk mix. Radyo
+programı kayıtlarında stüdyoda kurulmuş mix olasılığı ayrıca işaretlenmeli [ÇIKARIM · I-140].
