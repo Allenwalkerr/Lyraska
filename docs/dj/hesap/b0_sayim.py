@@ -16,6 +16,10 @@ ADAYLAR = [
     "Jazzy Jeff", "A-Trak", "Larry Levan", "David Guetta", "Barış K", "Ferhat Albayrak",
     # Proje sahibinin eklediği DJ'ler (7 Kasım 2026)
     "Mahmut Orhan", "Tiësto", "Kygo", "Avicii", "Sick Individuals", "Da Tweekaz", "Blasterjaxx", "Alan Walker",
+    # İkinci ekleme (7 Kasım 2026) ve acid/trance adayları
+    "Dimitri Vegas & Like Mike", "KSHMR", "Paul Oakenfold", "Ferry Corsten", "Markus Schulz", "Aly & Fila",
+    "Above & Beyond", "Paul van Dyk", "DJ Pierre", "Josh Wink", "Chris Liberator", "D.A.V.E. The Drummer", "Tanith",
+    "Hardfloor", "Lawrence Lee",
 ]
 
 z = zipfile.ZipFile(sys.argv[1])
