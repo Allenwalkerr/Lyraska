@@ -423,10 +423,11 @@ kısaltılır.
   varsayılan 1,4), yer (başlığın altında ya da üstte + yükseklik), renk (hazır ya da özel), zemin (otomatik/kapalı).
   Otomatik zemin satırın arkasında, koyuluğu resmin o bölgesinin parlaklığından: yazıyla en az 7:1 (WCAG AAA).
 - **Söz düzenleme (30 Ekim 2026):** bulunan düz metin Lyraska'da yapıştırılıp düzenlenir; Lyraska'nın klasöründe
-  saklanır (kapaklardaki gibi; müzik dosyalarına dokunulmaz). Program söz indirmez, dağıtmaz. Zamanlama **dokunarak
+  saklanır (kapaklardaki gibi; müzik dosyalarına dokunulmaz). Program söz dağıtmaz; ~~söz indirmez~~ (7 Kasım
+  kararıyla değişti, aşağıda). Zamanlama **dokunarak
   değil, otomatik** (sahibi: "onu ben yapamam, çözüm bul"; iki kez irdelensin, ikincisi bağımsız ve üst düzey):
   `docs/arastirma/soz-hizalama/`. Sahibinin kararları (30 Ekim): model ayrı "Söz paketi" dosyası (aynı sürüm
-  sayfasında; Lyraska'da "Dosyadan ekle"; programa ağ kodu girmez), emin olunmayan satır soluk + "tahmini" (şarkının
+  sayfasında; Lyraska'da "Dosyadan ekle"; ~~programa ağ kodu girmez~~, 7 Kasım'da değişti), emin olunmayan satır soluk + "tahmini" (şarkının
   çoğu oturmadıysa uyarı), zamanlama söz kaydedilince kendiliğinden (arka planda, düşük öncelik); ilk sürümde sahibi
   5–10 Türk pop/arabesk/rap şarkısında kayan satırları bildirir (yalnızca doğru/yanlış).
 - **Çıkış (v1.0) Faz 7'den sonra** (30 Ekim 2026, sahibinin kararı): eski hedef Faz 4'ün sonu (Mart 2027 başı)
@@ -448,3 +449,11 @@ kısaltılır.
   yardım istenmez (Türk müziğinin doğru cevabı başka kaynaktan).
 - **Ritim modeli kurulum dosyasına gömülü** (7 Kasım 2026): Beat This small0 (MIT, 8 MB) CI'da indirilir, SHA-256 ile
   denetlenir ve programla gelir; depoya girmez, sahibine iş düşmez. Büyük model (final0) gerekirse sonra.
+- **Sözü internette arama: yalnızca LRCLIB, yalnızca düğmeyle** (7 Kasım 2026; 30 Ekim'deki "program söz indirmez,
+  programa ağ kodu girmez" kararının yerine; sahibinin sorusu "her şarkıya tek tek mi yazacağım?", ölçüm
+  `docs/arastirma/sozler/lrclib/`: 80 şarkının 35'inde doğru söz). Program internete yalnızca kullanıcı Sözler
+  panelinde "Sözü internette ara"ya basınca ve yalnızca lrclib.net'e bağlanır (ücretsiz, hesapsız); giden yalnızca
+  sanatçı ve şarkı adı (süre eşleşmeyi doğrulamak için programda kalır). Geri kalan her şey çevrimdışı; telemetri yok.
+  Bulunan kendiliğinden kaydedilmez: taslağa konur, kullanıcı Kaydet'e basar. Ağ kodu yalnızca
+  `library/lyrics_online.rs`'te (`check:rules`; `deny.toml`'da `ureq` yalnızca programın kendisine açık); arayüz ve CSP
+  yine ağa çıkmaz. İstemci `ureq` 3 (rustls + ring, sertifikalar işletim sisteminden; webpki-roots ve aws-lc yok).

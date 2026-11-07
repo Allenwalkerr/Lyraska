@@ -1,7 +1,7 @@
 # Güvenlik politikası
 
-Lyraska tamamen çevrimdışı çalışan bir müzik çalardır; internete bağlanmaz, hesap ve telemetri
-yoktur. Yine de bir güvenlik açığı bulduysanız (ör. bozuk bir ses dosyasının programı çökertmesi ya
+Lyraska çevrimdışı çalışan bir müzik çalardır: internete yalnızca kullanıcı sözü internette aratınca
+bağlanır (LRCLIB söz arşivine; sanatçı ve şarkı adı gider); hesap ve telemetri yoktur. Yine de bir güvenlik açığı bulduysanız (ör. bozuk bir ses dosyasının programı çökertmesi ya
 da başka bir şey yaptırması, kurulum dosyasının ya da yayın hattının kötüye kullanılabilmesi)
 lütfen **herkese açık bir hata kaydı açmadan** bildirin.
 

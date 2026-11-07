@@ -42,7 +42,8 @@ Görselleri şarkıyı **önceden bilen**, tamamen **çevrimdışı** çalışan
   kör test (ABX).
 - Nostalji modları (eski araba teybi, VU ibreleri vb.) **özgün tasarımdır**.
   **Pioneer adı, logosu, yazı tipi veya herhangi bir varlığı asla kullanılmaz**; başka markaların da.
-- Program hiçbir zaman internete bağlanmak zorunda değildir. Telemetri yoktur.
+- Program hiçbir zaman internete bağlanmak zorunda değildir. Telemetri yoktur. Tek ağ isteği: kullanıcı Sözler
+  panelinde "Sözü internette ara"ya basınca LRCLIB'e sanatçı ve şarkı adı (proje sahibinin kararı, 7 Kasım 2026).
 
 Yol haritası ve kalite hedefleri: [docs/ROADMAP.md](docs/ROADMAP.md). Mimari, iş parçacıkları ve hangi kuralı
 neyin denetlediği: [docs/MIMARI.md](docs/MIMARI.md).
@@ -72,7 +73,7 @@ lyraska/
 │   │                         # ayarlar; her panel ve sahne bir ErrorBoundary içinde: hata yalnızca o bölümü kapatır).
 │   │                         # Klasik sahneler SkyScene, HighwayScene, DriveScene, VuScene (VuMeter), SpectrumView
 │   │                         # (DotMatrix, SpectrumDemo karşılama gösterisi); paneller LibraryPanel (AlbumGrid albüm ızgarası, AlbumPage albüm sayfası: kapak, Çal, albüm sırasıyla şarkılar, ArtistGrid sanatçı levhaları, ArtistPage sanatçı sayfası: levha, albümler, şarkılar, TrackTable sayfaların şarkı listesi, SkyView gökyüzü: ton ve tempoya göre yıldızlar, PlaylistGrid ve PlaylistPage çalma listeleri, PlaylistCover kapak ya da kolaj, AddToPlaylist "Listeye ekle" menüsü, RevealButton şarkı satırında "dosya konumunu aç", SongCoverMenu şarkı satırında kapak seçme, songCoverContext onun işlemleri), EqualizerPanel
-│   │                         # (CrossfeedStrip, ParametricEq), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma ve düzenleme), AbxPanel, SettingsPanel;
+│   │                         # (CrossfeedStrip, ParametricEq), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AbxPanel, SettingsPanel;
 │   │                         # Dock alttaki cam (şerit, süre, çalma düğmeleri), DropOverlay sürükle-bırak, FlashWarning ilk açılışta ışığa duyarlılık uyarısı, Marquee kayan
 │   │                         # yazı, icons simgeler
 │   ├── hooks/                # usePlayer (oynatıcı: aç, çal, sar), usePlayback (oynatıcı + çalma sırası), useLibrary,
@@ -89,7 +90,7 @@ lyraska/
 │   ├── lib/                  # Saf yardımcılar (format, meter, dotFont, vu, sky, highway, queue, sync, songMap,
 │   │                         # analysis: BPM sütunu, drop: bırakma bildirimi, eq: ekolayzer bantları,
 │   │                         # timeline, cover, abx, stageLight, musicalKey, parametric, crossfeed, mapFile, lyrics, lyricMotion: sözlerin hareketi (yay, ışık cephesi, lir teli, meteor, takımyıldız),
-│   │                         # clock: akıcı oynatma saati, marks: işaret hesapları, scene: sahne listesi,
+│   │                         # clock: akıcı oynatma saati, onlineLyrics: internette arama sonucunun notu, marks: işaret hesapları, scene: sahne listesi,
 │   │                         # sceneClock: sahne iç saatleri, virtual: uzun listede görünen satırlar, menuSide: açılır menünün panele sığdığı yan, librarySort: kütüphane sıralaması ve ton adı, printCover: kapağı olmayan albümün baskı kapağı, albumCovers: kapak sırası ve önbelleği, artistPlate: sanatçı adından yıldız atlası levhası, skyMap: gökyüzünde şarkının yeri, photoScene: "Kendi resmin" sahnesinin çubukları ve parlama sınırı (parlaklık ve kırmızı; hareketli arka planın zarfı ve payları), photoMeasure: onun ölçümü ayrı iş parçacığında (photoMeasure.worker.ts, işi photoMeasureJob.ts), photoLyricLook: "Kendi resmin" sözlerinin görünümü ve yazıyla 7:1 karşıtlık için zemin, photoParticles: çizgiden doğan parçacıklar (Kıvılcım yukarı, Kar aşağı; tohumlu, sabit havuz), animatedImage: hareketli arka planı tanıma, WebView'da çözme, kare zamanı, spectrumBars: ham dalgadan ince spektrum),
 │   │                         # usePrefersReducedMotion ("animasyonları azalt"), browserGuard (sürümde F5, sağ tık
 │   │                         # menüsü, geri gibi tarayıcı davranışlarını kapatır), Rust köprüsü (backend.ts; veri tipleri
@@ -145,6 +146,7 @@ lyraska/
 │   │   │   ├── playlists.rs  #   çalma listeleri: ad, sıra (yolla; aynı şarkı iki kez olabilir), kolaj için albümler
 │   │   │   ├── covers.rs     #   kullanıcının albüme ve çalma listesine seçtiği kapaklar, "Kendi resmin" arka planı (hareketli resim en çok 600 kare / 50 milyon piksel; veri klasöründe `kapaklar/`; müzik dosyalarına dokunulmaz)
 │   │   │   ├── user_lyrics.rs #  kullanıcının yapıştırıp düzenlediği sözler (veri klasöründe `sozler/`; müzik dosyasına dokunulmaz; her zaman önce)
+│   │   │   ├── lyrics_online.rs # sözü internette arama: programın ağa çıkan tek dosyası; yalnızca "Sözü internette ara"yla, yalnızca LRCLIB (sanatçı + ad gider), süre ±5 sn eşleşme, bulunan taslağa (kaydı kullanıcı yapar)
 │   │   │   ├── service.rs    #   arka plan taraması; komutların kullandığı katman
 │   │   │   └── watch.rs      #   klasör izleme (notify): eklenen/silinen şarkıda yalnızca o alt klasör taranır (2 sn
 │   │   │                     #   sessizlik; yazılan dosya bitene kadar beklenir); kaybolan kök 2 dk'da bir aranır, 30 dk'da bir izleme yenileme + tam tarama

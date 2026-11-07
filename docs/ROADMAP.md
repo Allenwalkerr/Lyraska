@@ -224,7 +224,9 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
   - [ ] İsteğe bağlı: lisansı tek tek doğrulanmış birkaç preset programla gelsin (ör. MIT lisanslı küçük setler;
         her biri parlama testinden geçerek) — proje sahibinin kararı
 - [x] Kinetik şarkı sözleri (0.0.56): sözler yalnızca kullanıcının kendi dosyalarından (şarkının yanındaki `.lrc` ya
-      da şarkıya gömülü sözler: ID3 USLT, Vorbis `LYRICS`, MP4 `©lyr`); program söz indirmez, saklamaz, dağıtmaz.
+      da şarkıya gömülü sözler: ID3 USLT, Vorbis `LYRICS`, MP4 `©lyr`); program söz dağıtmaz. ~~Program söz
+      indirmez~~: 7 Kasım 2026 kararıyla kullanıcı Sözler panelinde "Sözü internette ara"ya basınca söz LRCLIB'de
+      aranır (yalnızca sanatçı ve ad gider); bulunan taslağa konur, kullanıcı kaydeder (`library/lyrics_online.rs`).
       LRC: satır ve kelime zamanları ("enhanced LRC"), `[offset:]`, aynı zamandaki satır çeviri olarak; UTF-8, UTF-16 ve
       Windows-1254 (eski Türkçe `.lrc` dosyaları). Kelime zamanı yoksa hece sayısıyla tahmin. Sahnede söylenen satır
       kelime kelime belirir (parlaklık değişmez, "animasyonları azalt"ta hareket yok), sıradaki satır soluk; ses
@@ -362,7 +364,7 @@ bilgisayarında yerel paket olarak kullanılır (6 Kasım 2026, `CLAUDE.md` "Yer
 - ~~**Yapay zekâ ile beat tespiti**~~: sahibi seçti (7 Kasım 2026). Beat This (JKU Linz, ISMIR 2024; kod ve
   ağırlıklar MIT) GTZAN'da Lyraska'dan belirgin iyi (vuruş F 0,748 → 0,883, ölçü başı 0,445 → 0,767;
   `docs/arastirma/ritim-olcum/`). Küçük model (small0, 8 MB) **kurulum dosyasına gömülü** gelir: CI derlerken
-  indirir, SHA-256 ile denetler, programa koyar; depoya girmez, program internete bağlanmaz. Giriş/çıkış Rust'ta
+  indirir, SHA-256 ile denetler, programa koyar; depoya girmez, program onu indirmez. Giriş/çıkış Rust'ta
   (#238); sırada tract ile çalıştırma ve analize bağlama.
 - **Her özelliğe bir karne** (6 Kasım 2026, sahibi beğendi): ritim için Ballroom ve GTZAN, ayrıştırma için
   MUSDB18-HQ başladı; ton, bölüm ve sözler için de standart set ya da işaretli küçük set. Sayı yoksa "iyileşti"
