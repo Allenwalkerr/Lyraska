@@ -43,13 +43,16 @@ allow = [
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
-# Program internete bağlanmaz (CLAUDE.md): HTTP/WebSocket istemcileri ve Tauri'nin ağ eklentileri hiçbir
-# yoldan (dolaylı bağımlılık dahil) gelemez. Tauri reqwest'i yalnızca mobil hedeflerde kullanır.
+# Program internete bağlanmak zorunda değildir (CLAUDE.md): HTTP/WebSocket istemcileri ve Tauri'nin ağ
+# eklentileri hiçbir yoldan (dolaylı bağımlılık dahil) gelemez. Tauri reqwest'i yalnızca mobil hedeflerde kullanır.
+# Tek istisna (proje sahibinin kararı, 7 Kasım 2026; 30 Ekim'deki "programa ağ kodu girmez" kararının yerine):
+# kullanıcı "Sözü internette ara"ya basınca LRCLIB'e giden istek. `ureq`'i yalnızca programın kendisi doğrudan
+# kullanabilir (`wrappers`); onu kullanan tek dosya src/library/lyrics_online.rs (check:rules denetler).
 deny = [
   { crate = "reqwest" },
   { crate = "hyper" },
   { crate = "hyper-util" },
-  { crate = "ureq" },
+  { crate = "ureq", wrappers = ["lyraska"] },
   { crate = "attohttpc" },
   { crate = "curl" },
   { crate = "isahc" },

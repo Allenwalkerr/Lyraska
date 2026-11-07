@@ -16,7 +16,8 @@ dışa ve içe aktarılır. Biçim açıktır: başka programlar da okuyup yazab
 - **İçe aktarılan harita analizin önüne geçer:** görseller (Görsel Yönetmen), bilgi kartı (BPM, ölçü, ton, drop sayacı)
   ve şarkı haritası şeridi onu kullanır. Analiz önbelleğine yazılmaz; harita kaldırılınca programın kendi analizi geri
   gelir. Şarkı dosyası değişirse (yeniden kodlama, etiket düzenleme) harita artık uygulanmaz.
-- Program **hiçbir zaman internete bağlanmaz**; paylaşım dosya iledir.
+- Harita paylaşımı **internete bağlanmaz**; paylaşım dosya iledir. (Programın tek ağ isteği, kullanıcı Sözler
+  panelinde "Sözü internette ara"ya basınca LRCLIB'e giden söz aramasıdır; haritayla ilgisi yoktur.)
 
 ## Dosya
 

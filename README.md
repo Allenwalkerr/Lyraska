@@ -84,7 +84,10 @@ gh attestation verify Lyraska-Kurulum.exe --repo lahmacunveayran/Lyraska \
 ```
 
 Program, Windows 10/11'de zaten bulunan Microsoft Edge WebView2'ye ihtiyaç duyar. Yoksa kurulum dosyası onu bir
-kez indirir; oynatıcının kendisi hiçbir zaman internete bağlanmaz.
+kez indirir. Oynatıcının kendisi internete yalnızca siz Sözler panelinde "Sözü internette ara"ya basınca bağlanır:
+yalnızca [LRCLIB](https://lrclib.net) söz arşivine, sanatçı ve şarkı adını (etiket yoksa temizlenmiş dosya adını)
+göndererek. Her bağlantıda olduğu gibi IP adresiniz ve program sürümü (User-Agent) de görünür; Windows sertifikayı
+doğrularken iptal durumunu sertifika yetkilisine sorabilir. Bulunan söz kendiliğinden kaydedilmez.
 
 Veriler, program kimliğiyle adlandırılmış iki klasörde durur (var olan veriler kaybolmasın diye kimlik projenin
 eski hesap adını korur):

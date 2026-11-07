@@ -50,6 +50,7 @@ import type { MilkdropEntry } from "./bindings/MilkdropEntry";
 import type { MilkdropFolder } from "./bindings/MilkdropFolder";
 import type { MilkdropPreset } from "./bindings/MilkdropPreset";
 import type { MusicalKey } from "./bindings/MusicalKey";
+import type { OnlineLyrics } from "./bindings/OnlineLyrics";
 import type { PlaybackOptions } from "./bindings/PlaybackOptions";
 import type { PlaybackState } from "./bindings/PlaybackState";
 import type { PlaybackStatus } from "./bindings/PlaybackStatus";
@@ -111,6 +112,7 @@ export type {
   MilkdropFolder,
   MilkdropPreset,
   MusicalKey,
+  OnlineLyrics,
   PlaybackOptions,
   PlaybackState,
   PlaybackStatus,
@@ -153,6 +155,17 @@ export function saveTrackLyrics(path: string, text: string): Promise<void> {
 /** Düzenlenmiş sözleri siler: şarkının kendi sözlerine dönülür. */
 export function clearTrackLyrics(path: string): Promise<void> {
   return invoke<void>("track_lyrics_clear", { path });
+}
+
+/**
+ * Şarkının sözünü internette (LRCLIB) arar: programın ağa çıktığı tek yer, yalnızca kullanıcı düğmeye
+ * basınca (proje sahibinin kararı, 7 Kasım 2026). Giden: sanatçı ve şarkı adı (etiket yoksa temizlenmiş
+ * dosya adı) ve bağlantının kendi bilgileri (IP adresi, program sürümünü söyleyen User-Agent); ayrıntı
+ * `library/lyrics_online.rs`. Arama çekirdekte yapılır (arayüz ağa çıkmaz). Bulunan kaydedilmez: taslağa
+ * konur, kullanıcı doğruysa kaydeder.
+ */
+export function searchTrackLyricsOnline(path: string): Promise<OnlineLyrics> {
+  return invoke<OnlineLyrics>("track_lyrics_search_online", { path });
 }
 
 /** Söz paketi (sözleri şarkının sesine oturtan model) kurulu mu? */

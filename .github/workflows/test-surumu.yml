@@ -247,11 +247,17 @@ jobs:
           3. Kurulum yönetici izni istemez; program Başlat menüsüne "Lyraska" adıyla eklenir.
 
           ### Söz paketi (isteğe bağlı, 349 MB)
-          Zamansız sözleri şarkının sesine kendiliğinden oturtur. Bir kez eklenir; program internete bağlanmaz.
+          Zamansız sözleri şarkının sesine kendiliğinden oturtur. Bir kez eklenir; eklerken internete bağlanılmaz.
           1. **$PACKAGE_NAME** dosyasını indirin.
           2. Lyraska'da **Sözler** panelinde **Söz paketini ekle…** düğmesine basıp bu dosyayı seçin.
           - SHA-256: \`$PACKAGE_SHA256\` (program eklerken denetler)
           - Model: Omnilingual ASR (Meta), Apache-2.0; lisans metni programın içinde.
+
+          ### İnternet
+          Program internete yalnızca **Sözler** panelinde **Sözü internette ara**'ya bastığınızda bağlanır: LRCLIB
+          söz arşivine (lrclib.net) sanatçı ve şarkı adı (etiket yoksa temizlenmiş dosya adı) gider; her bağlantıda
+          olduğu gibi IP adresiniz ve program sürümü de görünür. Windows sertifikayı doğrularken iptal durumunu
+          sertifika yetkilisine sorabilir. Bulunan söz kendiliğinden kaydedilmez. Telemetri yoktur.
           NOTES
       - name: Dosyayı yükle, sonra etiketi ve notları yenile
         if: steps.guncel.outputs.yayinla == 'true'

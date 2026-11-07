@@ -5,13 +5,17 @@
 //   `#[ignore]` yok. Gerekçeli `#[ignore = "…"]` yalnızca elle çalıştırılan ölçüm ve tablo üreticileri
 //   içindir (ör. ffmpeg gerektiren deney).
 // - Test dosyaları `*.test.ts(x)` / `*.test.mjs` adını taşır: başka adla yazılan test hiç koşmaz.
-// - Program internete bağlanmaz: arayüz kodunda ve sayfada uzak adres (http/https) yoktur; içerik
-//   güvenliği politikası (CSP) uzak kaynağa, `eval`'e ve satır içi betiğe izin vermez.
+// - Program internete bağlanmak zorunda değildir: arayüz kodunda ve sayfada uzak adres (http/https) yoktur;
+//   içerik güvenliği politikası (CSP) uzak kaynağa, `eval`'e ve satır içi betiğe izin vermez. Çekirdekte ağ
+//   kodu yalnızca `src-tauri/src/library/lyrics_online.rs`'te olabilir (proje sahibinin kararı, 7 Kasım 2026;
+//   30 Ekim'deki "programa ağ kodu girmez" kararının yerine): kullanıcı "Sözü internette ara"ya basınca
+//   LRCLIB'e giden istek. Arayüz yine ağa çıkmaz; isteği çekirdek yapar.
 // - Tauri izinleri (capabilities) bilinen en dar listededir.
 // Kullanım: npm run check:rules
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { networkProblems } from "./lib/network.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 // Depo içi yol her zaman "/" ile (Windows'ta da kurallar aynı adlarla eşleşsin).
@@ -87,18 +91,18 @@ for (const file of [...walk(join(ROOT, "src")), join(ROOT, "index.html")]) {
     }
   });
 }
-// Çekirdekte ağ kodu yok: soket, HTTP istemcisi.
-for (const file of walk(join(ROOT, "src-tauri/src"))) {
-  if (!file.endsWith(".rs")) continue;
-  const text = readFileSync(file, "utf8");
-  for (const m of text.matchAll(
-    /\b(std::net|TcpStream|TcpListener|UdpSocket|reqwest|ureq|hyper::)/g,
-  )) {
-    problems.push(
-      `${rel(file)}:${lineOf(text, m.index)}: ağ kodu (${m[1]}); program internete bağlanmaz`,
-    );
-  }
-}
+// Çekirdekte ağ kodu (soket, HTTP istemcisi) yalnızca sözü internette arayan modülde; modül istemciyi dışarı
+// açmaz ve onu yalnızca kullanıcının düğmesinin komutu çağırır. Proje sahibinin kararı (7 Kasım 2026):
+// program internete yalnızca kullanıcı "Sözü internette ara"ya basınca ve yalnızca LRCLIB'e bağlanır.
+// Kuralın kendisi scripts/lib/network.mjs (testleri network.test.mjs). Bütün src-tauri taranır: src,
+// examples, tests, build.rs.
+problems.push(
+  ...networkProblems(
+    [...walk(join(ROOT, "src-tauri"))]
+      .filter((file) => file.endsWith(".rs"))
+      .map((file) => ({ path: rel(file), text: readFileSync(file, "utf8") })),
+  ),
+);
 const csp = JSON.parse(readFileSync(join(ROOT, "src-tauri/tauri.conf.json"), "utf8")).app.security
   .csp;
 const remote =
@@ -188,5 +192,5 @@ if (problems.length > 0) {
 }
 console.log(
   "Kural denetimi tamam: unsafe yalnızca WASAPI'de, atlanan test yok, test adları doğru, " +
-    "uzak adres yok, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda.",
+    "arayüzde uzak adres yok, ağ kodu yalnızca söz aramasında, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda.",
 );
