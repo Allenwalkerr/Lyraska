@@ -1,5 +1,6 @@
 # cargo-deny ayarları: bağımlılıkların lisanslarını ve kaynaklarını denetler.
-# Kural: AGPL lisanslı ya da ticari kullanımı yasaklayan bağımlılık eklenmez.
+# Kural: ticari kullanımı yasaklayan bağımlılık eklenmez (GPL-3.0 ile çelişir). AGPL-3.0 serbest
+# (proje sahibinin kararı, 7 Kasım 2026; GPL-3.0 §13 birleştirmeye izin verir).
 # Yalnızca aşağıda izin verilen, GPL-3.0 ile uyumlu lisanslar kabul edilir.
 
 [graph]
@@ -34,6 +35,8 @@ allow = [
   "LGPL-3.0-or-later",
   "GPL-3.0-only",
   "GPL-3.0-or-later",
+  "AGPL-3.0-only",
+  "AGPL-3.0-or-later",
   "CDLA-Permissive-2.0",
   # Yazı tipleri (Inter, arayüzde; bkz. docs/LISANSLAR.md). Proje sahibi 8 Ekim 2026'da onayladı.
   "OFL-1.1",

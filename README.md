@@ -155,7 +155,7 @@ Hata bildirimlerini hata kaydı formuyla gönderebilirsiniz. Güvenlik sorunlar�
 
 ## Lisans
 
-[GPL-3.0-only](LICENSE). AGPL lisanslı ya da ticari kullanımı yasaklayan bağımlılıklar kabul edilmez: hem Rust
+[GPL-3.0-only](LICENSE). Ticari kullanımı yasaklayan bağımlılıklar kabul edilmez (GPL ile çelişir): hem Rust
 crate'leri hem npm paketleri için yalnızca `src-tauri/deny.toml` içinde izin verilen lisanslar geçerlidir ve bu CI'da
 denetlenir. Kurulum dosyasına giren her şeyin üçüncü taraf bildirimleri `public/lisanslar/UCUNCU-TARAF.txt`
 dosyasına üretilir; bunlar ve GPL'nin tam metni programda **Ayarlar → Lisanslar** altında görünür.

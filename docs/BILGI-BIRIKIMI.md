@@ -387,7 +387,7 @@ kısaltılır.
 - **Geri bildirim (23 Ekim 2026):** drop gösterimi tam olmamış; kütüphane paneli "aşırı kötü", beğenilmedi
   (yeniden tasarım gerekli). `.opus` ve `.webm` açılmalı (Faz 3b).
 - Sahibi "çok yıldızlı GitHub repolarını kullan" dedi (23 Ekim 2026): yıldız sayısı ölçüt değildir; her repo
-  lisans (AGPL/NC yok), çevrimdışı ilkesi ve gerçek bir ihtiyaca uygunlukla seçilir.
+  lisans (NC yok; AGPL 7 Kasım'dan beri serbest), çevrimdışı ilkesi ve gerçek bir ihtiyaca uygunlukla seçilir.
 - MilkDrop: programla hazır görsel dağıtılmaz; kullanıcı kendi `.milk` dosyalarını açar.
 - **Varsayılanda epilepsi sınırı yok** (24 Ekim 2026; "o ışık şovunu istiyorum"): koruma yalnızca Epilepsi güvenli
   modunda (aynen korunur ve test edilir); ilk açılışta uyarı. Claude riskleri iki kez açıkladı, karar sahibinin.
@@ -472,4 +472,10 @@ kısaltılır.
   sorun yok, onu iptal ediyorum"): görev kitabı Bölüm II §7 madde 5'teki "yalnızca açık lisanslı kayıt, kazımadan önce
   şart doğrula" kuralı kaldırıldı; kamuya açık her mix, tracklist ve sayfa dinlenip ölçülebilir. Kalan: depo GitHub'da
   herkese açık olduğundan ses ve indirilen kayıt **depoya girmez** (yalnızca sayılar), ödeme duvarı/DRM/hesap
-  girişi aşılmaz. Bu karar araştırma içindir; programa giren lisans kuralları (AGPL, NonCommercial yok) aynen sürer.
+  girişi aşılmaz. Programa giren kod için ayrıntı aşağıda ("En iyi sonuç" ilkesi).
+- **"En iyi sonuç" ilkesi, AGPL serbest** (7 Kasım 2026; sahibi: "en iyi sonucu istiyorum, bütün kaynaklardan her
+  şeyiyle yararlanalım, hiç değilse çalışma mantığına bakalım; kimseye satılmayacak, kimseyle paylaşılmayacak"):
+  lisansı ne olursa olsun her kaynak okunur ve mantığı öğrenilir. AGPL-3.0 depoya ve programa girebilir (`deny.toml`,
+  `licenses.mjs`). NonCommercial vb. programa derlenmez (GPL'le gerçek çelişki): mantığından kendi kod yazılır ya da
+  sahibinin bilgisayarındaki yerel pakette kullanılır. Depo GitHub'da herkese açık olduğu için ses, indirilen kayıt ve
+  "tüm hakları saklı" eser depoya girmez (telif; GitHub kaldırabilir).

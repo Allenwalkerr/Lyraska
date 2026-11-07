@@ -116,12 +116,12 @@ export function checkLicense(field, allowed) {
 }
 
 /**
- * CLAUDE.md'deki kesin yasak: AGPL ve ticari kullanımı yasaklayan lisanslar hiçbir izin listesine
- * giremez (deny.toml'a eklemek yeterli olmasın). `BSL-1.0` (Boost) izinlidir; `BUSL` (Business
- * Source) değildir.
+ * CLAUDE.md'deki kesin yasak: ticari kullanımı yasaklayan lisanslar hiçbir izin listesine giremez
+ * (deny.toml'a eklemek yeterli olmasın; GPL-3.0 ile çelişirler). AGPL-3.0 izinlidir (proje sahibinin
+ * kararı, 7 Kasım 2026; GPL-3.0 §13). `BSL-1.0` (Boost) izinlidir; `BUSL` (Business Source) değildir.
  */
 const FORBIDDEN =
-  /AGPL|SSPL|BUSL|Business-Source|Commons-Clause|Elastic|PolyForm|NonCommercial|(^|[-.])NC([-.]|$)|CC-BY-NC|Parity|Prosperity|Confluent|Server-Side-Public/i;
+  /SSPL|BUSL|Business-Source|Commons-Clause|Elastic|PolyForm|NonCommercial|(^|[-.])NC([-.]|$)|CC-BY-NC|Parity|Prosperity|Confluent|Server-Side-Public/i;
 
 /** İzin listesindeki yasaklı lisanslar. */
 export function forbiddenLicenses(ids) {
