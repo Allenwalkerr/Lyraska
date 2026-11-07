@@ -157,14 +157,14 @@ yapar [HESAPLANDI · I-071].
 
 ## 6. Lisanslar (ürüne kod olarak girme açısından)
 
-| Kod                     | Lisans                        | Ürüne girer mi                                                  | Kaynak                    |
-| ----------------------- | ----------------------------- | --------------------------------------------------------------- | ------------------------- |
+| Kod                     | Lisans                        | Ürüne girer mi                                                      | Kaynak                    |
+| ----------------------- | ----------------------------- | ------------------------------------------------------------------- | ------------------------- |
 | Vande Veire otomatik DJ | AGPLv3                        | Evet (7 Kasım 2026'dan beri AGPL serbest, CLAUDE.md); fikir kaynağı | [KAYNAKLI · I-033]        |
-| Mixxx                   | GPL-2.0-or-later              | Kod kopyalanmaz; fikir                                          | [KAYNAKLI · I-001]        |
-| Signalsmith Stretch     | MIT; Rust sarmalayıcısı MIT   | Evet                                                            | [KAYNAKLI · I-064, I-065] |
-| Rubber Band             | GPL-2.0-or-later ya da ticari | Teknik olarak uyumlu; `deny.toml`'a eklemek sahibin onayı ister | [KAYNAKLI · I-066, I-067] |
-| DJtransGAN              | MIT kod; eğitim verisi yok    | Gerek yok                                                       | [KAYNAKLI · I-037]        |
-| Raveform                | Kod MIT, veri CC BY 4.0       | Veri ölçüm için (depoya yalnız sayı)                            | [KAYNAKLI · I-048]        |
+| Mixxx                   | GPL-2.0-or-later              | Kod kopyalanmaz; fikir                                              | [KAYNAKLI · I-001]        |
+| Signalsmith Stretch     | MIT; Rust sarmalayıcısı MIT   | Evet                                                                | [KAYNAKLI · I-064, I-065] |
+| Rubber Band             | GPL-2.0-or-later ya da ticari | Teknik olarak uyumlu; `deny.toml`'a eklemek sahibin onayı ister     | [KAYNAKLI · I-066, I-067] |
+| DJtransGAN              | MIT kod; eğitim verisi yok    | Gerek yok                                                           | [KAYNAKLI · I-037]        |
+| Raveform                | Kod MIT, veri CC BY 4.0       | Veri ölçüm için (depoya yalnız sayı)                                | [KAYNAKLI · I-048]        |
 
 ## 7. Lyraska için doğrudan dersler (Faz 6 parça 2–4, Faz 7)
 
