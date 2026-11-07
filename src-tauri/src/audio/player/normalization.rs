@@ -12,6 +12,13 @@ impl Player {
     /// (boşluksuz geçişle eklenen şarkılar dahil). Durum sorgusunda ve her görsel
     /// karede çağrılır; ses iş parçacığı yeni kazancı şarkının sınırından itibaren uygular.
     pub(super) fn sync_levels(&self) {
+        // Sıradaki şarkının albüm değeri önceden bulunur: akıllı geçişte çözme iş parçacığı gelen
+        // şarkının kazancını karışıma katarken onu `AlbumGains`'ten okur (önbelleğe erişimi yok).
+        if self.loudness.album_active() {
+            if let Some(next) = &self.next_path {
+                self.find_album(next);
+            }
+        }
         let Some(session) = &self.session else {
             return;
         };
@@ -65,35 +72,35 @@ impl Player {
         }
     }
 
-    /// `index`. şarkının albüm değerini bulur (`apply`: yazar da): bulunmuşsa depodan, değilse önbelleğe sorarak
-    /// (bulunamayan [`crate::audio::normalize::ALBUM_RETRY`] sonra yeniden sorulur). Bulunan değer
-    /// depoda kalır: sonraki oturumlar (sarma, yeniden açma) onu ilk örnekten kullanır.
+    /// `index`. şarkının albüm değerini bulur ([`Self::find_album`]; `apply`: yazar da). Bulunan
+    /// değer depoda kalır: sonraki oturumlar (sarma, yeniden açma) onu ilk örnekten kullanır.
     fn sync_album(&self, index: usize, path: &std::path::Path, apply: bool) {
         let Some(session) = &self.session else {
             return;
         };
-        let album = match self.album_gains.get(path) {
-            Some(album) => Some(album),
-            None => {
-                let now = Instant::now();
-                let Some(cache) = &self.analysis_context.cache else {
-                    return;
-                };
-                if !self.album_gains.due(path, now) {
-                    return;
-                }
-                let found = cache.album_loudness(path).ok().flatten();
-                self.album_gains.put(path, found, now);
-                found
-            }
-        };
-        if let (true, Some(album)) = (apply, album) {
+        if let (true, Some(album)) = (apply, self.find_album(path)) {
             session
                 .shared
                 .controls
                 .levels
                 .set_album_loudness(index, album);
         }
+    }
+
+    /// Şarkının albüm değeri: bulunmuşsa depodan, değilse önbelleğe sorarak (bulunamayan
+    /// [`crate::audio::normalize::ALBUM_RETRY`] sonra yeniden sorulur). Bulunan değer depoda kalır.
+    fn find_album(&self, path: &std::path::Path) -> Option<crate::audio::loudness::Loudness> {
+        if let Some(album) = self.album_gains.get(path) {
+            return Some(album);
+        }
+        let now = Instant::now();
+        let cache = self.analysis_context.cache.as_ref()?;
+        if !self.album_gains.due(path, now) {
+            return None;
+        }
+        let found = cache.album_loudness(path).ok().flatten();
+        self.album_gains.put(path, found, now);
+        found
     }
 
     /// Çalma sırası bir albümün sırası mı (akıllı kapsam için; arayüz bildirir). Kazanç çalan

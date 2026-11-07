@@ -26,17 +26,17 @@ PlayerScreen ── usePlayback ── invoke ──▶ commands.rs (ince) ─�
 
 ## İş parçacıkları
 
-| İş parçacığı                      | Ne yapar                                                   | Kural                                       |
-| --------------------------------- | ---------------------------------------------------------- | ------------------------------------------- |
-| Tauri komutları                   | Arayüzün isteklerini karşılar                              | Kısa sürer; ağır işi arka plana verir       |
-| Çözme (`player/decode_thread.rs`) | Dosyayı çözer, boşluksuz geçiş, hız dönüştürme             | Halka tampona (rtrb) yazar                  |
-| ↳ dalga dokunuşu                  | Halkaya gidenin 44,1 kHz kopyası (`audio/waveform.rs`)     | Önceden ayrılmış halka; kısa kilit          |
-| **Ses çıkışı**                    | Halka tampondan okur, EQ, eşitleme, aygıta yazar           | **Gerçek zamanlı:** ayırma/kilit/panik yok  |
-| Analiz (şarkı açılınca)           | Spektrum, seviye, vuruş, şarkı haritası, LUFS, ton         | Sonuç önbelleğe yazılır                     |
-| Hızlı ölçüm                       | Yalnızca ses yüksekliği (EBU R128), FFT'siz                | İlk sesten önce bitsin diye ayrı ve hızlı   |
-| Arka plan analizi                 | Kütüphaneyi düşük öncelikle analiz eder                    | Çalan → sıradaki → geri kalan               |
-| Kütüphane taraması                | Klasörleri tarar, etiketleri okur                          | Değişmeyeni atlar                           |
-| Kör test besleme (`abx.rs`)       | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar | Gerçek zamanlı değil; çıkış işlemsiz yoldan |
+| İş parçacığı                      | Ne yapar                                                     | Kural                                       |
+| --------------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
+| Tauri komutları                   | Arayüzün isteklerini karşılar                                | Kısa sürer; ağır işi arka plana verir       |
+| Çözme (`player/decode_thread.rs`) | Dosyayı çözer, boşluksuz geçiş, akıllı geçiş, hız dönüştürme | Halka tampona (rtrb) yazar                  |
+| ↳ dalga dokunuşu                  | Halkaya gidenin 44,1 kHz kopyası (`audio/waveform.rs`)       | Önceden ayrılmış halka; kısa kilit          |
+| **Ses çıkışı**                    | Halka tampondan okur, EQ, eşitleme, aygıta yazar             | **Gerçek zamanlı:** ayırma/kilit/panik yok  |
+| Analiz (şarkı açılınca)           | Spektrum, seviye, vuruş, şarkı haritası, LUFS, ton           | Sonuç önbelleğe yazılır                     |
+| Hızlı ölçüm                       | Yalnızca ses yüksekliği (EBU R128), FFT'siz                  | İlk sesten önce bitsin diye ayrı ve hızlı   |
+| Arka plan analizi                 | Kütüphaneyi düşük öncelikle analiz eder                      | Çalan → sıradaki → geri kalan               |
+| Kütüphane taraması                | Klasörleri tarar, etiketleri okur                            | Değişmeyeni atlar                           |
+| Kör test besleme (`abx.rs`)       | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar   | Gerçek zamanlı değil; çıkış işlemsiz yoldan |
 
 ## Ses yolu
 
@@ -105,6 +105,14 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     boşluk yetiyorsa hiç kısılmaz, yetmezse yalnızca eksik kadar kısılır (hızlı iner, yavaş kalkar).
   - Oturumdaki her şarkının akıştaki başlangıç karesi `TrackLevels`'ta tutulur: boşluksuz geçişte kazanç tam
     şarkı sınırında değişir.
+- **Akıllı geçiş** (Faz 6, 1. bölüm; `audio/crossfade.rs`, `player/decode_thread.rs`; arayüzde henüz yok, düz geçiş
+  kullanıcıya sunulmaz): çekirdek ayarı açıksa (2/5/10 sn) şarkı kendiliğinden bitince son N saniyesi sıradakinin ilk N saniyesiyle eşit güçle (cos/sin) üst üste çalar.
+  Karıştırma çözme iş parçacığındadır: şarkının son N saniyesi halka tampona yazılmadan bekletilir, gelen şarkı
+  kendi dönüştürücüsüyle aygıtın hızına çevrilip karıştırılır; halka tampona karışmış örnekler gider. "Çalan şarkı"
+  (konum, durum, görseller, eşitleme kazancı) geçişin ortasında değişir; karışımda kazanç oranı o noktaya göre
+  dağıtılır, ses iş parçacığı orada kazancı tam bu oranla çarpar (`TrackLevels::begin_blend`), ses sürekli kalır.
+  Kapalıyken, bit-perfect'te ve albüm sırasında (`crossfade::album_order`) akış boşluksuz çalmayla bit bit aynıdır.
+  Tasarım: `docs/arastirma/akilli-gecis/TASARIM.md`.
   - İlk ses, ölçüm (ya da ilk 5 saniyeden erken tahmin) için en fazla 0,15 sn bekler (sessizlik yazılır, şarkı
     yerinde durur); önbellekteki şarkıda ve sarmada beklenmez. Ölçüm yetişmezse tipik bir kayıt (−10 LUFS)
     varsayılır, ölçüm gelince 1,5 sn'de yavaşça düzelir.
@@ -514,6 +522,8 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | Ölçülen bas tepeleri gerçek artışı karşılar, gereksiz kısmaz                                         | `audio::bass` testi `olculen_bas_tepeleri_…`                                                                     |
 | Vuruş ilk anı güçlendirir; sürekli basa ve ortaya dokunmaz                                           | `audio::punch` testleri, `audio::bass` testi `vurus_…`                                                           |
 | Boşluksuz geçişte yeniden örneklenen dalga sınırda kopmaz                                            | `audio::player` testi `bosluksuz_geciste_yeniden_…`                                                              |
+| Geçiş kapalıyken (ve albüm sırasında, bit-perfect'te) akış boşluksuz çalmayla bit bit aynı           | `audio::player` testleri `gecis_kapaliyken_…`, `albumun_sirasiyla_…`, `bit_perfect_acikken_gecis_yapilmaz`       |
+| Geçiş eşit güçlü, tıksız; iki şarkı da kendi eşitleme kazancıyla duyulur                             | `audio::player` testleri `gecis_acikken_…`, `geciste_iki_sarki_da_…`; `audio::crossfade`, `audio::normalize`     |
 | Görsel dalga biçimi duyulan anla biter, sarmada eski veri yok                                        | `audio::player` testleri `dalga_bicimi_…`, `audio::waveform` testleri                                            |
 | Şarkı sınırında yeni şarkı ilk karesinden kendi seviyesinde                                          | `audio::normalize` testi `sessizden_yuksege_…`                                                                   |
 | Ekolayzer koruması kazançtan önce kalkmaz, ilk kare korumalı                                         | `audio::normalize` testi `esitleme_acilinca_…`                                                                   |

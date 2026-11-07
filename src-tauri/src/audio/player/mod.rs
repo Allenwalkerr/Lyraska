@@ -34,6 +34,7 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use super::abx::AbxTest;
+use super::crossfade::CrossfadeControl;
 use super::crossfeed::{CrossfeedControl, CrossfeedSettings};
 use super::decode::{Decoder, TrackInfo};
 use super::eq::EqControl;
@@ -167,6 +168,8 @@ pub struct Player {
     crossfeed: CrossfeedSettings,
     /// Ses yüksekliği eşitlemesi açık mı (ses çıkışı okur).
     loudness: Arc<LoudnessControl>,
+    /// Akıllı geçişin süresi (çözme iş parçacığı okur).
+    crossfade: Arc<CrossfadeControl>,
     /// Bit-perfect (özel mod) isteniyor mu? Yeni oturumlarda uygulanır.
     bit_perfect: bool,
     headphone: HeadphoneSettings,

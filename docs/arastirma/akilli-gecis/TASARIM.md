@@ -1,0 +1,189 @@
+# Akıllı Geçiş — tasarım notu (Faz 6, 1. bölüm)
+
+7 Kasım 2026. Bu bölüm iki şarkıyı üst üste çalabilen motoru ve düz, eşit güçlü geçişi getirir.
+Vuruş/cümle hizalaması, tempo eşitleme ve otomatik sıralama sonraki bölümlerdir (aşağıda).
+
+**Parça 1 kullanıcıya sunulmaz** (proje sahibi, 7 Kasım 2026: "düz geçiş istemiyorum"). Düz eşit güçlü karışım
+yalnızca motorun zeminidir; geçiş ancak vuruş/cümle hizalı geçişle (yol haritası P4) birlikte arayüze çıkar. Bu
+yüzden Ayarlar'da geçiş seçimi yoktur; çekirdekteki ayar (`PlaybackOptions.crossfade_secs`, komut, motor) kalır,
+varsayılanı 0 (kapalı) ve testleri çekirdekte durur.
+
+## Ne yapar
+
+- Çekirdek ayarı: 0 / 2 / 5 / 10 sn (`PlaybackOptions.crossfade_secs`, kalıcı; eski ayar dosyasında alan yoksa
+  0; arayüzde düğmesi yok, yukarıya bakın). **Varsayılan kapalı**: akış bugünkü boşluksuz çalmayla bit bit aynıdır.
+- Açıkken, şarkı **kendiliğinden** bitip sıradaki şarkı biliniyorsa (boşluksuz geçişin "sıradaki" düzeneği),
+  giden şarkının son N saniyesi gelenin ilk N saniyesiyle üst üste çalar: giden `cos`, gelen `sin`
+  (`crossfade::gains`, kare ortasından örneklenir; her karede `giden² + gelen² = 1`).
+- Geçiş yapılmayan durumlar (boşluksuz çalınır):
+  - **bit-perfect** (örnekler değişmeden gitmeli; çözme tarafı yalnızca paylaşımlı modda bekletir). **Karar
+    verildi** (proje sahibi, 7 Kasım 2026; `docs/gorev/20-BOLUM-II-DJ.md` §9 Aşama E, "çıkış modu"): bit-perfect'te
+    geçiş yok; Otomatik DJ orada da sıralar ama karıştırmaz, şarkılar boşluksuz art arda çalar. Gerekçe: kullanıcı
+    bu modu sese dokunulmasın diye seçer; modu geçiş için geçici kapatmak aygıt değişimi demektir.
+  - **albüm sırası** (`crossfade::album_order`). Kesintisiz albümler (canlı kayıt, konsept albüm) bölünmez.
+    Karar tek yerde, albüm eşitlemesiyle aynı bilgiyle verilir:
+    1. Önce çalma sırasının bilgisi: arayüz sıranın bir albümün sırası olduğunu bildirdiyse (`playback_album_order`
+       → `LoudnessControl::album_in_order`; akıllı eşitleme kapsamı da buna bakar) aynı albümden ardışık iki şarkı
+       arasında geçiş yapılmaz; tekrar açıkken sondan başa dönüşte de (şarkı numarası azalsa da).
+    2. Bildirmediyse (karışık sıra, içinde bir albümün ardışık şarkıları olan çalma listesi) yedek olarak şarkı
+       çiftine bakılır (`crossfade::album_continues`: (disk, şarkı no) artıyor). Arayüzün bayrağı yalnızca bütün
+       sıra tek albümken açıktır; çalma listesindeki canlı albüm parçası bu yedek olmadan bölünürdü.
+    3. Her iki durumda da iki şarkının albüm adı (boş ya da yalnızca boşluk değil) ve albüm sanatçısı (yoksa
+       sanatçı) aynı olmalı: **etiketsiz dosyalar hiçbir zaman aynı albüm sayılmaz** (bayrak açık olsa da; bayrak
+       sıra değişirken bir an eskimiş olabilir). Kütüphanenin çoğu albümsüz olduğu için bu önemlidir.
+
+    Seçimin nedeni: bayrak arayüzün kütüphane bilgisinden gelir ve albüm eşitlemesiyle aynı anlamı taşır (iki
+    kural birbirinden ayrılmaz); şarkı çifti kuralı ise bayrağın göremediği durumu (karışık sıradaki albüm
+    parçası) kapatır. Testler: `crossfade::albumun_sirasi_once_…`, `player::siranin_album_bilgisi_…`.
+
+  - elle **"Sonraki"** (yeni oturum açar; 1. bölümde geçiş yok).
+
+## Karıştırma çözme tarafında
+
+ROADMAP: "tempo eşitleme ses iş parçacığında değil çözme tarafında". Gerçek zamanlı ses iş parçacığına yeni iş
+eklenmedi; halka tampona **karışmış** örnekler gider.
+
+1. Geçiş açıkken çözme iş parçacığı şarkının son N saniyesini halka tampona yazmadan bekletir
+   (`crossfade::TailHold`). Bu yalnızca bir gecikmedir: akıştaki kare hesabı (`converter_origin +
+input_end_frame`) değişmez, boşluksuz geçiş (albüm sırası) bekletme sürerken de aynen çalışır.
+2. Şarkının dosyası bitince sıradaki açılır. Geçiş yapılacaksa giden şarkının dönüştürücüsü boşaltılır,
+   kuyruktaki son `L = min(N, kalan)` kare ayrılır (gelen şarkı kısaysa daha az, aşağıda).
+3. Gelen şarkı **kendi dönüştürücüsüyle** aygıtın hızına ve kanal sayısına çevrilir (ör. 44,1 kHz ve 32 kHz mono,
+   48 kHz stereo aygıt); ilk `L` karesi giden kuyrukla, kuyruğun yerinde karıştırılır
+   (`TailHold::blend_last` → `crossfade::mix_in_place`).
+4. Karışım ve gelenin devamı yine kuyruktan geçer (sonraki geçiş için gelenin sonu da bekletilir).
+
+Maliyet: açılışta ve sarmada ilk ses için N + 0,25 sn çözülmesi gerekir. Süresi **ölçülmedi**; 192 kHz çok kanallı
+şarkıda ya da yavaş diskte ön dolumun 3 sn sınırını (`PREFILL_TIMEOUT`) zorlayabilir (sınır aşılırsa çalma yine
+başlar, ilk anda takılma olabilir). Arayüze çıkmadan önce gerçek bilgisayarda ölçülmeli. Geçiş kapalıyken kuyruk
+boş kalır, ek iş ve bellek yoktur.
+
+**Bellek** (çözme iş parçacığında, gerçek zamanlı yolda değil): kuyruk ve gelen şarkının başı önceden ayrılmaz,
+ihtiyaç oldukça büyür; her biri en çok `crossfade::MAX_HOLD_SAMPLES` = 4 milyon örnek (32 MB, `f64`). 10 sn stereo
+48 kHz ~7,7 MB; 192 kHz stereo ve 48 kHz 7.1'de 10 sn sınırın içinde; 192 kHz 7.1'de (10 sn 123 MB olurdu) geçiş
+sınıra göre ~2,6 sn'ye kısalır. Karışım kuyruğun yerinde yapılır (`TailHold::blend_last`, kopya yok): en çok iki
+tampon (~64 MB). Geçişten sonra dilim tamponu halka tampona yazılınca 512 KB'a küçülür (`decode_thread::recycle`);
+kuyruğun belleği geçiş açıkken tutulur (her şarkının sonu için yine gerekir), geçiş kapatılınca bırakılır
+(`TailHold::trim`). Testler: `player::geciste_bekletilen_son_bellek_sinirini_asmaz`,
+`player::gecisten_sonra_dilim_tamponu_kuculur`, `crossfade::gecis_kapatilinca_kuyrugun_bellegi_birakilir`.
+
+**Kısa gelen şarkı:** gelen şarkı geçişten kısaysa (geçiş için çözülürken bitti) geçiş onun yarısına kısalır
+(`crossfade::overlap_for_incoming`): "çalan şarkı" onun içinde değişir, sonraki şarkıya geçiş de kalanında yapılır.
+Bir geçiş, önceki karışımın sonundan önce başlamaz; üç şarkı üst üste binmez. Test:
+`player::gecisten_kisa_sarki_yarisinda_girer_yarisinda_sonrakine_gecer`.
+
+**Geç bildirilen sıradaki (bağımsız inceleme, 7 Kasım 2026):** arayüz sıradakini ancak önceki sınır duyulunca
+bildirir (`usePlayback`). Kuyruk her şarkının son N sn'sini beklettiği için çözme iş parçacığı dosyanın sonuna
+duyulanın N + 2 sn önünde varır; eskiden o an sıradaki yoksa şarkı biterdi: albüm sırasında N + 2 sn'den, geçişten
+sonra 1,5·N + 2 sn'den kısa şarkı zinciri koparırdı (N = 10'da 12/17 sn; kısa ara parçalar albümü bölerdi). Şimdi
+dosya sonunda sıradaki yoksa ve son bekletiliyorsa şarkı bitirilmez: bekletilen son, halka tamponda 0,5 sn kalacak
+biçimde azar azar çalınır (`TailHold::release`) ve her turda sıradaki yeniden sorulur; gelirse kalan kuyrukla geçiş
+(ya da albüm sırasında boşluksuz geçiş) yapılır, kuyruk biterse şarkı biter. Geçiş kapalıyken kuyruk boştur, akış
+bit bit aynı. Testler: `player::geciste_kisa_sarkidan_sonraki_sinir_duyulunca_…`,
+`player::gecis_acikken_albumun_kisa_sarkisi_sinir_duyulunca_…` (sıradaki yalnızca sınır duyulunca bildirilir).
+
+**Aynı şarkının yeniden bildirilmesi:** çözme sıradakini aldıktan sonra o duyulana kadar (artık N + 2 sn) arayüz aynı
+yolu yeniden bildirirse şarkı ikinci kez sıraya girmez (`SharedState::taken_unheard`; oturumun sıradakisi
+boşaltılır, arayüz o şarkı duyulunca sırayı yeniden bildirir). Duyulduktan sonra aynı yol (tekrar-bir) yine sıraya
+girer. Test: `player::alinmis_ama_henuz_duyulmamis_siradaki_…`, `player::tekrar_birde_sarki_kendisiyle_…`.
+
+### Yol haritasından sapmalar (bilerek)
+
+- ROADMAP Faz 6 "iki şarkı ayrı çözülür, **çıkışta karıştırılır**": karışım çıkışta (ses iş parçacığında) değil,
+  **çözme tarafında**. Neden: gerçek zamanlı iş parçacığına ikinci bir halka tampon, ikinci süzgeç zinciri ve
+  zamanlama işi eklemek "bellek ayırma / kilit / panik yok" kuralının riskini artırır; tempo eşitleme de zaten
+  çözme tarafında olacak (aynı maddede). İki şarkı yine ayrı çözülür ve ayrı dönüştürücüden geçer; ses
+  iş parçacığına yalnızca orta noktadaki kazanç oranı eklendi.
+- ROADMAP "geçiş uzunluğu **ölçü cinsinden**": uzunluk şimdilik **saniye**. Neden: 1. bölümde hizalama yok; ölçü
+  cinsinden uzunluk ancak vuruş/cümle planlayıcısıyla (2. bölüm) anlam kazanır, şarkı haritası olmayan ya da beat
+  güveni düşük şarkıda da saniyeye düşülmesi gerekir. Planlayıcı gelince uzunluk ölçüden hesaplanıp motora kare
+  olarak verilir; motor değişmez.
+
+## Eşitleme kazancı (karar)
+
+Kazançlar her kapsamda (Parça, Albüm, Akıllı) **o an uygulanan** kazançlardır: `TrackLevels::level` albüm modunda
+albümü ölçülmüş şarkıya albüm kazancını, ötekine şarkı kazancını verir. Gelen şarkının albüm değerini çözme
+tarafı karışımdan önce `AlbumGains`'ten yazar (önbelleğe erişimi yok); oynatıcı albüm kazancı uygulanırken
+sıradaki şarkının değerini önceden bulur (`Player::sync_levels`). Test: `player::geciste_her_kapsamda_…` (Parça,
+Albüm, gelenin albümü ölçülmemiş Albüm, Akıllı karışık sıra, Akıllı albüm sırası; her karede beklenen ses, tık
+sınırı) ve `player::album_kapsaminda_siradakinin_album_degeri_onceden_bulunur`.
+
+Ses iş parçacığı her karede **tek** bir "çalan şarkının" eşitleme kazancını uygular (`Leveler`). Geçişte iki
+şarkı aynı karede çalar; kazançlar şöyle dağıtılır:
+
+- "Çalan şarkı" geçişin **ortasında** (`M = S + L/2`) değişir.
+- `r = G_gelen / G_giden` (doğrusal; eşitleme kapalıysa 1). Karışımda `M`'den önce gelenin payı `r` ile çarpılır,
+  `M`'den sonra gidenin payı `r`'ye bölünür.
+- Ses iş parçacığı `M`'de kazancını tam `r` ile çarpar (`TrackLevels::begin_blend` işaretli sınır,
+  `set_blend_ratio`); bu sınırda bugünkü 10 ms iniş/çıkış yapılmaz. Böylece duyulan ses her karede
+  `G_giden·cos·giden + G_gelen·sin·gelen` olur, sınırda sürekli (test: `geciste_iki_sarki_da_kendi_esitleme_…`).
+- `r` gelen şarkının ölçümünden hesaplanır: oynatıcı sıradakinin analizini oturuma verir
+  (`SharedState::next_analysis`), çözme tarafı ölçümü seviye tablosuna yazar. Analiz bitmemişse erken tahmin, o
+  da yoksa tipik kayıt varsayımı (−10 LUFS) kullanılır; ölçüm sonradan gelince ses iş parçacığının kazancı
+  `M`'den sonra her zamanki gibi 1,5 sn'de yumuşakça hedefe gider (tık yok; geçişin ikinci yarısında giden
+  şarkının payı da aynı oranda kayar — bilinen, küçük ve yumuşak bir sapma).
+- Oranı ses iş parçacığı sınırı geçerken okur; çözme tarafı oranı, sınırdaki kareleri halka tampona yazmadan önce
+  yazar. İşaret (`blended`) sayaçla birlikte görünür: yanlışlıkla 10 ms iniş başlamaz.
+- Ekolayzer koruması (`protect`) şarkıya özgüdür; `M`'de hedefi değişir ve her zamanki gibi üstel yaklaşır
+  (10 ms / 0,5 sn): ses sürekli, tık yok. Taşmayı sınırlayıcı yine yakalar.
+- `ses_yolu_bellek_ayirmaz` testi bu sınırı da geçer.
+
+## Konum, durum, görseller (karar: orta nokta)
+
+- Gelen şarkının `Segment`'i `first_output_frame = M`, `start_frame = (M − S) · (şarkı hızı / aygıt hızı)`
+  ile eklenir: `M`'den önce durum, konum ve "şimdi çalan" giden şarkıdır; `M`'de gelen şarkı, konumu `L/2`
+  süresinden başlar. `gapless_count` `M`'de artar; arayüz sırayı orada ilerletir ve sonraki şarkıyı bildirir.
+- Görseller (`visual_bridge`, `playing_at`) aynı `Segment`'lerden okur: ilk yarıda giden şarkının analizi,
+  ikinci yarıda gelenin (konumu `L/2`'den). Görsel Yönetmen'in geçişi koreografe etmesi sonraki bölüm.
+- Görsellerin ham dalgası (`waveform`, MilkDrop ve "Kendi resmin" çubukları) halka tampona giden karışımı, eşitleme
+  kazancından **önce** okur: geçişte `M`'den önce gelen şarkı `r` kat, sonra giden `1/r` kat görünür (duyulan doğru).
+  Dalga her zaman eşitlemesiz okunur; geçişte buna oran da eklenir. Görsel Yönetmen geçişi koreografe ederken bunu
+  dikkate almalı.
+- Geçiş, giden şarkının "çalan şarkı" olduğu kareden önce başlamaz (kısa şarkılar, art arda geçişler): sınırlar
+  hep artan sırada kalır.
+
+## Sarma ve durdurma (karar)
+
+- Sarma ve durdurma bugünkü gibi **çalan şarkıda** yeni oturum açar.
+- İlk yarıda (çalan: giden) sarılırsa giden şarkı sarılan yerden açılır, sıradaki yerinde kalır; geçiş giden
+  şarkının kalanı kadar kısalır (`L = kalan`; ör. 2 sn geçişte son 1,5 sn'ye sarınca 1,5 sn geçiş).
+- İkinci yarıda (çalan: gelen) sarılırsa gelen şarkı tek başına, sarılan yerden çalar.
+- Durdurma çalan şarkının başına, duraklatılmış döner. Karışımın ilk yarısında durdurulursa yarım karışım yeni
+  oturuma geçmez (tek şarkı), gelen şarkı sırada kalır, `gaplessCount` artmaz; yeniden çalınca geçiş baştan, tam
+  yapılır. İkinci yarıda sarılınca gelen şarkı sıradan düşmüş sayılır (`next_consumed`), sayaç geri gitmez.
+- Aygıt değişimi sarma gibidir (çalan şarkı kaldığı yerden yeni oturumda): ilk yarıda değişirse geçiş yeni aygıtta
+  giden şarkının kalanı kadar yapılır.
+- Geçiş süresi şarkının ortasında değişebilir: kapatılınca bekletilen son sırasıyla akışa geçer, sıradaki boşluksuz
+  gelir.
+- Testler: `geciste_sarinca_gecis_sarilan_yerden_kisalarak_ya_da_hic_olmadan_surer`,
+  `geciste_durdurup_sarinca_siradaki_ve_sayac_tutarli`, `gecisin_ilk_yarisinda_aygit_degisince_…`,
+  `gecis_sarkinin_ortasinda_kapatilinca_kuyruk_bosalir_…`.
+
+## Testler
+
+- `audio::crossfade`: eğri (eşit güç, uçlar, tekdüzelik), karışımın oranı, kısa gelen şarkı, albüm kuralı,
+  kuyruk.
+- `audio::normalize`: işaretli sınırda kazanç oranla, inişsiz; ölçüm sonradan gelince yumuşak yaklaşma.
+- `audio::player` (sanal çıkış ve çözme döngüsü): kapalıyken bit bit aynı; albüm sırasında bit bit aynı;
+  uzunluk, eşit güç (50 ms pencerelerde ±0,5 dB), tık sınırı; yeniden örneklenen şarkılar; eşitleme kazançları;
+  konum ve şarkı değişimi; sarma ve durdurma; bit-perfect'te geçiş yok.
+- `settings`: eski dosyada kapalı, seçim kalıcı. Arayüzde geçiş seçimi yok (yukarıya bakın).
+
+## Sonraki bölümler bunun üstüne
+
+- **2. bölüm — vuruş/cümle hizalı geçiş (zaman germe yok):** bugün geçiş noktası "giden şarkının son N
+  saniyesi"dir. Planlayıcı bunu şarkı haritasından seçilen iki noktaya çevirir: gidenin son cümlesinin başı
+  (`S`, şarkı zamanında) ve gelenin ilk cümlesi; uzunluk ölçü cinsinden (8/16/32). Motorda değişecek yer:
+  bekletilen kuyruk "son N sn" yerine "S'den sonrası" olur (S şarkı içindeyse giden şarkı S'den sonra kısılır,
+  sonu atılabilir), gelen şarkı `next.seek()` ile kendi giriş noktasından açılır, `Segment.start_frame` buna
+  göre. Güvenlik kuralı (tempo farkı > %8, değişken tempo, düşük beat güveni) bu eşit güçlü düz geçişe düşer.
+  Sarmada geçiş şarkı zamanına bağlı olacağı için "sarılan yerden aynı geçiş" doğal olarak gelir.
+- **3. bölüm — tempo eşitleme (zaman germe):** gelen şarkının dönüştürücüsünün yerine (ya da önüne) perdeyi
+  koruyan germe (Signalsmith Stretch / Rubber Band, ölçülerek) çözme tarafına girer; karışım yeri aynı
+  (`blend`). Konum hesabı için `Segment.rate_ratio` geçiş boyunca değişken olur: geçiş için ayrı bir
+  "gerilmiş bölüm" kaydı (başlangıç, oran eğrisi) eklenir. Ses iş parçacığına yine iş eklenmez.
+- **4. bölüm — Otomatik DJ sıralaması:** motor yalnızca "sıradaki"yi ister; sırayı seçen katman arayüzde ya da
+  çekirdekte ayrı durur ve `set_next` ile bildirir. Geçiş türü ve uzunluğu şarkı çifti başına `set_next`'e
+  eklenecek bir "geçiş planı" ile gelir (bugün tek global ayar).
+- Açık: geçiş stilleri (bas takası, yankılı çıkış) `crossfade::mix_in_place`'in yerine geçen süzgeçli karıştırıcılar;
+  "geçişi dinle" önizlemesi aynı `blend`'i ayrı bir oturumda çalar.

@@ -305,6 +305,27 @@ mod tests {
     }
 
     #[test]
+    fn gecis_ayari_kalici_eski_dosyada_kapali() {
+        // Eski sürümün dosyasında geçiş yok: kapalı (boşluksuz çalma aynen), diğerleri korunur.
+        let path = temp_path("gecis-ayarlar.json");
+        std::fs::write(
+            &path,
+            r#"{"playback":{"normalize":false,"bitPerfect":true}}"#,
+        )
+        .unwrap();
+        let playback = SettingsStore::open(&path).get().playback;
+        assert!(!playback.normalize && playback.bit_perfect);
+        assert_eq!(playback.crossfade_secs, 0);
+        assert_eq!(PlaybackOptions::default().crossfade_secs, 0);
+        // Seçilen süre kaydedilir.
+        let store = SettingsStore::open(&path);
+        store.update(|s| s.playback.crossfade_secs = 5).unwrap();
+        assert_eq!(SettingsStore::open(&path).get().playback.crossfade_secs, 5);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"crossfadeSecs\": 5"), "{text}");
+    }
+
+    #[test]
     fn json_olmayan_dosya_kenara_alinir() {
         let path = temp_path("cop-ayarlar.json");
         std::fs::write(&path, "\u{0}\u{0}bozuk").unwrap();

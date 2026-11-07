@@ -63,6 +63,12 @@ pub struct SharedState {
     pub(super) segments: Mutex<Vec<Segment>>,
     /// Boşluksuz geçiş için sıradaki şarkı; çözme iş parçacığı şarkı bitince alır.
     pub(super) next_path: Mutex<Option<PathBuf>>,
+    /// Çözme iş parçacığının en son aldığı sıradaki şarkı: akışta duyulmadan yeniden bildirilirse
+    /// ikinci kez sıraya girmez ([`super::Player::set_next`]).
+    pub(super) last_taken: Mutex<Option<PathBuf>>,
+    /// Sıradaki şarkının analizi (yolu ile): akıllı geçişte çözme iş parçacığı gelen şarkının ses
+    /// yüksekliğini karışıma buradan katar. Oynatıcı yazar.
+    pub(super) next_analysis: Mutex<NextAnalysis>,
     /// Çözme iş parçacığı sıradakini aldı, henüz akışa eklemedi (açılıyor ya da önceki şarkının
     /// kuyruğunu bekliyor).
     pub(super) next_attaching: AtomicBool,
@@ -211,6 +217,18 @@ impl SharedState {
 
     pub fn error(&self) -> Option<String> {
         self.error.lock().ok().and_then(|e| e.clone())
+    }
+}
+
+/// Sıradaki şarkının analizi ve yolu ([`SharedState::next_analysis`]).
+#[derive(Default)]
+pub(super) struct NextAnalysis(pub(super) Option<(PathBuf, Arc<Spectrogram>)>);
+
+impl std::fmt::Debug for NextAnalysis {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("NextAnalysis")
+            .field(&self.0.as_ref().map(|(path, _)| path))
+            .finish()
     }
 }
 

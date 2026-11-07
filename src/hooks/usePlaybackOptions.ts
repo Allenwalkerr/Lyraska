@@ -20,12 +20,15 @@ export interface PlaybackOptionsControls {
  * - Ses yüksekliği eşitlemesi: bütün şarkılar aynı yükseklikte çalar, ekolayzer sesi
  *   kısmadan yükseltebilir.
  * - Bit-perfect: ses aygıta hiç değişmeden gider (özel mod); çalan şarkı kaldığı yerden sürer.
+ * - Geçiş (`crossfadeSecs`) arayüzde yok, kapalı kalır: düz geçiş kullanıcıya sunulmaz, vuruş/cümle
+ *   hizalı geçişle birlikte gelir (docs/arastirma/akilli-gecis/TASARIM.md).
  */
 export function usePlaybackOptions(): PlaybackOptionsControls {
   const [options, setOptions] = useState<PlaybackOptions>({
     normalize: true,
     bitPerfect: false,
     loudnessScope: "smart",
+    crossfadeSecs: 0,
   });
   const [error, setError] = useState<string | null>(null);
 

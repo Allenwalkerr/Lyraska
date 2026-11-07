@@ -12,6 +12,8 @@
 //! - [`biquad`]: ortak ikinci dereceden süzgeçler (RBJ ve analog eğriye eşlenmiş).
 //! - [`crossfeed`]: kulaklıkta hoparlörden dinler gibi (orta ses bit bit aynı, yan ses hiçbir
 //!   frekansta yükselmez; ses yolunda bastan sonra).
+//! - [`crossfade`]: akıllı geçiş (Faz 6, 1. bölüm): şarkı sonunda sıradakiyle eşit güçlü
+//!   üst üste binme; karıştırma çözme iş parçacığında.
 //! - [`loudness`]: ses yüksekliği (EBU R128) ve gerçek tepe ölçümü (analizde).
 //! - [`normalize`]: çalarken ses yüksekliği eşitlemesi ve ekolayzer için boşluk yönetimi.
 //! - [`render`]: halka tampondan aygıt arabelleğini doldurur; ekolayzeri uygular,
@@ -32,6 +34,7 @@
 pub mod abx;
 pub mod bass;
 pub mod biquad;
+pub mod crossfade;
 pub mod crossfeed;
 pub mod decode;
 pub mod eq;
@@ -171,6 +174,12 @@ pub struct PlaybackOptions {
     /// Eşitlemenin kapsamı: şarkı şarkı, albüm albüm ya da akıllı (proje sahibinin seçimi,
     /// 7 Kasım 2026: varsayılan akıllı).
     pub loudness_scope: LoudnessScope,
+    /// Geçiş (saniye; 0 = kapalı): şarkı kendiliğinden bitince son saniyeleri sıradakinin ilk
+    /// saniyeleriyle üst üste çalar (eşit güçlü geçiş). Çekirdek 0 / 2 / 5 / 10 sn kabul eder (en
+    /// çok 10); arayüzde henüz yok (düz geçiş kullanıcıya sunulmaz, vuruş/cümle hizalı geçişle
+    /// gelir). Varsayılan kapalı: boşluksuz çalma aynen sürer. Bit-perfect'te ve albüm sırasında
+    /// geçiş yapılmaz.
+    pub crossfade_secs: u8,
 }
 
 impl Default for PlaybackOptions {
@@ -179,6 +188,7 @@ impl Default for PlaybackOptions {
             normalize: true,
             bit_perfect: false,
             loudness_scope: LoudnessScope::Smart,
+            crossfade_secs: 0,
         }
     }
 }
