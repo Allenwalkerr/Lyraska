@@ -484,3 +484,7 @@ kısaltılır.
   kapatılabilir; daha büyük farklar için perdeyi bozmayan zaman germe (yol haritası P6) de yapılacak.
 - **Sahibinin bilgisayarında yalnızca `D:` kullanılır** (194 GB boş; `C:` kullanılmaz). Orada açılan yerel oturumun
   işi `docs/dj/YEREL-OTURUM.md`'de.
+- **"Düz geçiş istemiyorum"** (7 Kasım 2026, sahibi; açıkça vurguladı): akıllı geçişin hedefi DJ gibi geçiştir —
+  vuruş ve cümle hizalı, bas takası, tempo eşitleme/germe, yankı ve süzgeç, şarkıya uygun giriş/çıkış noktası, otomatik
+  DJ'in sıra seçimi. Düz eşit güçlü karışım (parça 1) yalnızca motorun zeminidir, ürün değildir; tek başına "bitti"
+  sayılmaz ve son kullanıcıya ana özellik olarak sunulmaz. Plan: `docs/dj/YOL-HARITASI-TASLAK.md`.
