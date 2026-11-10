@@ -264,6 +264,8 @@ pub enum ProfileError {
     UnsupportedFilter { line: usize, kind: String },
     #[error("Profilde en fazla {MAX_FILTERS} filtre olabilir.")]
     TooManyFilters,
+    #[error("{line}. satırdaki ayar yalnızca bazı kanallar için (\"Channel:\" bölümü). Lyraska aynı düzeltmeyi iki kanala uygular; kanal kanal ayrı düzeltme desteklenmiyor. Dosyayı kanal ayrımı olmadan (sol ve sağ aynı) kaydedin.")]
+    PerChannel { line: usize },
 }
 
 impl HeadphoneProfile {
@@ -287,6 +289,10 @@ impl HeadphoneProfile {
     pub fn parse(text: &str, name: &str) -> Result<Self, ProfileError> {
         let mut preamp_db = 0.0;
         let mut filters = Vec::new();
+        // Equalizer APO'nun "Channel:" bölümü: sonraki satırlar yalnızca seçilen kanallara uygulanır.
+        // Lyraska bir düzeltmeyi bütün kanallara uygular; sol ve sağı birlikte kapsamayan bölümdeki
+        // filtre ya da ön kazanç anlaşılır hatayla reddedilir (toplanırsa iki kat uygulanırdı).
+        let mut both_channels = true;
         for (index, raw) in text.lines().enumerate() {
             let line = index + 1;
             let trimmed = raw.trim().trim_start_matches('\u{feff}');
@@ -294,8 +300,17 @@ impl HeadphoneProfile {
                 continue;
             }
             let lower = trimmed.to_ascii_lowercase();
+            if let Some(rest) = lower.strip_prefix("channel:") {
+                both_channels = covers_left_and_right(rest);
+                continue;
+            }
+            let is_filter = lower.starts_with("filter") && lower.contains(':');
+            if (is_filter || lower.starts_with("preamp:")) && !both_channels {
+                return Err(ProfileError::PerChannel { line });
+            }
             if let Some(rest) = lower.strip_prefix("preamp:") {
-                preamp_db = parse_number(rest.trim().trim_end_matches("db").trim())
+                // Her "Preamp:" zincire bir kazanç daha ekler: satırlar toplanır.
+                preamp_db += parse_number(rest.trim().trim_end_matches("db").trim())
                     .ok_or_else(|| bad(line, trimmed))?;
                 continue;
             }
@@ -384,6 +399,14 @@ impl HeadphoneProfile {
             })
             .collect()
     }
+}
+
+/// "Channel:" satırının seçimi sol ve sağı birlikte kapsıyor mu ("all", "L R", "1 2"; büyük/küçük harf
+/// fark etmez). Başka kanallar (C, SUB…) eklenebilir: Lyraska onları da aynı düzeltmeyle çalar.
+fn covers_left_and_right(selection: &str) -> bool {
+    let words: Vec<&str> = selection.split_whitespace().collect();
+    let has = |names: &[&str]| words.iter().any(|w| names.contains(w));
+    has(&["all"]) || (has(&["l", "1"]) && has(&["r", "2"]))
 }
 
 fn bad(line: usize, text: &str) -> ProfileError {
@@ -1299,6 +1322,58 @@ Filter 5: ON HSC Fc 10000 Hz Gain 2.0 dB Q 0.70
             HeadphoneProfile::parse(&many, "x"),
             Err(ProfileError::TooManyFilters)
         );
+    }
+
+    /// DENETIM-3 D1-05: Equalizer APO'da her "Preamp:" satırı zincire bir kazanç daha ekler; iki satır
+    /// toplanır (Lyraska yalnızca sonuncusunu alıyordu).
+    #[test]
+    fn birden_cok_preamp_satiri_toplanir() {
+        let text = "Preamp: -2 dB\nFilter 1: ON PK Fc 1000 Hz Gain -3 dB Q 1\nPreamp: -1,5 dB\n";
+        let profile = HeadphoneProfile::parse(text, "x").unwrap();
+        assert!(
+            (profile.preamp_db + 3.5).abs() < 1e-9,
+            "{}",
+            profile.preamp_db
+        );
+    }
+
+    /// DENETIM-3 D1-05: "Channel:" bölümleri kanal kanal ayrı düzeltmedir. Lyraska bir düzeltmeyi
+    /// bütün kanallara uygular; sol ve sağın ayrı filtreleri toplanarak iki kanala birden (+12 dB)
+    /// uygulanıyordu. Artık anlaşılır hata verir; iki kanalı birden seçen bölüm ("all", "L R") olduğu gibi okunur.
+    #[test]
+    fn kanal_kanal_ayri_duzeltme_anlasilir_hata_verir() {
+        let split = "Preamp: -6 dB\nChannel: L\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1\n\
+                     Channel: R\nFilter 2: ON PK Fc 1000 Hz Gain 6 dB Q 1\n";
+        assert_eq!(
+            HeadphoneProfile::parse(split, "x"),
+            Err(ProfileError::PerChannel { line: 3 })
+        );
+        // Yalnızca bir kanala ön kazanç da aynı şekilde.
+        assert_eq!(
+            HeadphoneProfile::parse(
+                "Filter 1: ON PK Fc 1000 Hz Gain -3 dB Q 1\nChannel: R\nPreamp: -2 dB\n",
+                "x"
+            ),
+            Err(ProfileError::PerChannel { line: 3 })
+        );
+        // Sayıyla kanal (1 = sol) da tek kanaldır.
+        assert_eq!(
+            HeadphoneProfile::parse("Channel: 1\nFilter: ON PK Fc 1000 Hz Gain -3 dB Q 1\n", "x"),
+            Err(ProfileError::PerChannel { line: 2 })
+        );
+        for both in [
+            "Channel: all",
+            "Channel: L R",
+            "channel: r l c",
+            "Channel: 1 2",
+        ] {
+            let text = format!("{both}\nFilter: ON PK Fc 1000 Hz Gain -3 dB Q 1\n");
+            let profile = HeadphoneProfile::parse(&text, "x").unwrap();
+            assert_eq!(profile.filters.len(), 1, "{both}");
+        }
+        // Tek kanallı bölümden sonra "all" ile dönülürse ve tek kanala hiçbir şey yazılmadıysa sorun yok.
+        let back = "Channel: L\nChannel: all\nFilter: ON PK Fc 1000 Hz Gain -3 dB Q 1\n";
+        assert_eq!(HeadphoneProfile::parse(back, "x").unwrap().filters.len(), 1);
     }
 
     #[test]
