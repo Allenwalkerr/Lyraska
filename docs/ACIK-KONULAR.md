@@ -9,8 +9,8 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 
 1. Sözleri sese otomatik hizalama: hepsi birleşti (`docs/arastirma/soz-hizalama/`), paket test sürümü sayfasında
    → sahibinin 5–10 Türkçe şarkı denemesi.
-2. **Önce plan taramasının öncelik listesi** (`docs/arastirma/plan-taramasi/README.md`, 7 Kasım): EQ dosyası okuma hatası
-   (D1-05, DENETIM-3 `main`'e), yedek dallar silinmez, ölçülmeyen kalite hedefleri, U2, belgeler, sahibine sorular.
+2. **DENETIM-3 §5.2** (`docs/DENETIM-3.md`, 10 Kasım'da `main`'e alındı: D1-05/ARY-05, D1-02, D1-03, ARY-04/07/08/18,
+   DSP-06/07, Düşükler), sonra `docs/arastirma/plan-taramasi/README.md` öncelik listesi (yedek dallar silinmez).
 3. Kaynak ayrıştırma (6 Kasım kararı: bütün modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): ölçü aleti
    #226; MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve harman karşılaştırması sürüyor (SDR + başlangıç F1 +
    zarf), sonra kazananın yolu (tract ya da RTX 4050 için GPU: sahibine sorulur). HRPS (#222) klasik yedek.
