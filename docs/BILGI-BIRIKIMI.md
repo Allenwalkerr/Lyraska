@@ -502,3 +502,6 @@ kısaltılır.
   denetler); `check:scenes` uzun satır (sabit 16 px yerine söz yerinin kendi boyunun %90'ı: boy kullanıcıya göre
   değiştiği için doğru değişmez "en az %10 küçülür"dür) ve `lit` (söylenmemiş kelime 0,5 → 0,75 olunca eşik yine iki
   saydamlığın ortası). Hiçbiri gevşetme değil; ilke aynen: mevcut test değişecekse önce sahibine söylenir.
+- **Kalan DENETIM-3 bulguları sona** (10 Kasım 2026; sahibi: "sonradan bizi uğraştırmayacaksa proje ilerlemeye devam
+  etsin, en son yaparız"): sesi bozan D1-05 ve EQ grafiği D1-02/D1-03 düzeltildi; ARY-04/07/08/18, DSP-06/07 ve Düşükler
+  birbirinden ve geçiş/DJ işinden bağımsız, sona bırakıldı.
