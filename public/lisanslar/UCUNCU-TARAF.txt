@@ -596,7 +596,7 @@ libm 0.2.16
   Copyright © 2017-2018 Arm Limited
   LICENSE.txt → metin 5f5535fee8ec
 
-libsqlite3-sys 0.38.2
+libsqlite3-sys 0.39.1
   Lisans: MIT
   Kaynak: https://github.com/rusqlite/rusqlite
   Copyright (c) 2014 The rusqlite developers
@@ -974,7 +974,7 @@ rubato 5.0.1
   LICENSE-MIT → metin 36dbd32f27ad
   LICENSE.txt → metin 8d0fc6ceb85d
 
-rusqlite 0.40.2
+rusqlite 0.41.1
   Lisans: MIT
   Kaynak: https://github.com/rusqlite/rusqlite
   Copyright (c) 2014 The rusqlite developers
@@ -6971,7 +6971,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-metin 6061b8ea5b16 — kullananlar: libsqlite3-sys 0.38.2, rusqlite 0.40.2
+metin 6061b8ea5b16 — kullananlar: libsqlite3-sys 0.39.1, rusqlite 0.41.1
 ------------------------------------------------------------------------------
 Copyright (c) 2014 The rusqlite developers
 
