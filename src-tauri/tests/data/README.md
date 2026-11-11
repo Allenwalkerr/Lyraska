@@ -103,6 +103,55 @@ PY
 rm k61.caf
 ```
 
+`kanal-4-lfe.flac`, `kanal-5-1-yan.flac`: 8 kHz, 0,05 sn, 16 bit FLAC; k. kanal sabit k/16. İlki 4 kanal sol, sağ, orta,
+LFE (`WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0xf`; symphonia etiketi okumaz, düzeni kanal sayısından uydurup dörtlü sanardı).
+İkincisi 5.1 yan (`0x60f`: sol, sağ, orta, LFE, yan sol, yan sağ); ffmpeg'in FLAC kodlayıcısı bu maskeyi yazamaz, bu yüzden
+5.1'in (`0x3f`) etiketi betikle `0x60f` yapıldı (etiket bloğunun uzunlukları yeniden yazılır). Maske etiketinin okunduğunu
+denetler (`decode::tests::flac_kanal_maskesi_etiketten_okunur`):
+
+```sh
+ffmpeg -f lavfi -i "aevalsrc=0.0625|0.125|0.1875|0.25:s=8000:d=0.05:c=FL+FR+FC+LFE" -c:a flac -sample_fmt s16 kanal-4-lfe.flac
+ffmpeg -f lavfi -i "aevalsrc=0.0625|0.125|0.1875|0.25|0.3125|0.375:s=8000:d=0.05:c=5.1" -c:a flac -sample_fmt s16 k51.flac
+python3 - k51.flac kanal-5-1-yan.flac <<'PY'
+import struct, sys
+d = bytearray(open(sys.argv[1], "rb").read()); i = 4
+while True:
+    h = d[i]; n = int.from_bytes(d[i+1:i+4], "big")
+    if h & 0x7f == 4:  # VORBIS_COMMENT
+        body = bytes(d[i+4:i+4+n])
+        old = b"WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x3f"
+        j = body.index(old) - 4
+        new = b"WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x60f"
+        body = body[:j] + struct.pack("<I", len(new)) + new + body[j+4+len(old):]
+        d[i:i+4+n] = bytes([h]) + len(body).to_bytes(3, "big") + body
+        break
+    i += 4 + n
+open(sys.argv[2], "wb").write(d)
+PY
+rm k51.flac
+```
+
+`kanal-4-tanimli.caf`: 8 kHz, 0,05 sn, 16 bit (küçük endian) PCM CAF, 4 kanal; `chan` öbeği kanalları tek tek tanımlar
+(`UseChannelDescriptions`) ve dosyadaki sıra LFE, orta, sağ, sol (k. kanal sabit k/16, yani sol = 4/16). ffmpeg bu öbeği
+yazamadığı için dosya betikle yazıldı. Kanalların aygıt sırasına (sol, sağ, orta, LFE) konduğunu denetler
+(`decode::tests::caf_kanal_tanimlari_yerine_konur`):
+
+```sh
+python3 - kanal-4-tanimli.caf <<'PY'
+import struct, sys
+ch, frames = 4, 400
+desc = struct.pack(">d4sIIIII", 8000.0, b"lpcm", 2, ch * 2, 1, ch, 16)  # küçük endian
+labels = [4, 3, 2, 1]  # LFE, orta, sağ, sol (kCAFChannelLabel_*)
+chan = struct.pack(">III", 0, 0, len(labels)) + b"".join(struct.pack(">IIfff", l, 0, 0, 0, 0) for l in labels)
+frame = b"".join(struct.pack("<h", (k + 1) * 2048) for k in range(ch))
+data = struct.pack(">I", 0) + frame * frames
+out = b"caff" + struct.pack(">HH", 1, 0)
+for tag, body in ((b"desc", desc), (b"chan", chan), (b"data", data)):
+    out += tag + struct.pack(">q", len(body)) + body
+open(sys.argv[1], "wb").write(out)
+PY
+```
+
 `milkdrop/lyraska-parlama.milk`: bu proje için yazılmış (GPL-3.0) küçük bir MilkDrop 2 görseli (preset); ses değil.
 Bir dalga, bir beşgen ve denklemler içerir; ölçümün parlamayı gördüğünü kanıtlamak için **bilerek parlar** (saniyede
 dört kez tersine döner). Yalnızca testlerde ve sahne denetiminde kullanılır, programla dağıtılmaz.
