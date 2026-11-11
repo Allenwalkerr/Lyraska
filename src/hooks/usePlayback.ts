@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { setNextTrack, type OpenIntent, type PlaybackStatus } from "../lib/backend";
+import {
+  onMediaButton,
+  sessionLoad,
+  sessionRestoreTrack,
+  sessionSave,
+  setNextTrack,
+  type OpenIntent,
+  type PlaybackStatus,
+} from "../lib/backend";
+import { mediaAction } from "../lib/mediaKeys";
+import {
+  SESSION_SAVE_INTERVAL_MS,
+  queueFromSaved,
+  removedNote,
+  savedFrom,
+} from "../lib/sessionResume";
 import {
   EMPTY_QUEUE,
   RESTART_THRESHOLD_SECONDS,
@@ -66,6 +81,11 @@ export interface PlaybackControls {
   upcoming: string | null;
   /** Çalan sıra (akıllı ses yüksekliği: albüm sırası mı). */
   queue: Queue;
+  /**
+   * Kaldığı yerden sürdürmenin tek satırlık bilgisi (ör. silinen şarkılar sıradan çıkarıldı); yeni
+   * bir şarkı seçilince kalkar. Hata değildir.
+   */
+  notice: string | null;
 }
 
 /**
@@ -78,6 +98,10 @@ export function usePlayback(
   { random = Math.random }: PlaybackSetup = {},
 ): PlaybackControls {
   const [queue, setQueue] = useState<Queue>(EMPTY_QUEUE);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Kaldığı yerden sürdürme: açılışta bir kez denenir; bitene kadar oturum kaydı yazılmaz (eski kaydı
+  // boş sıra ezmesin).
+  const resume = useRef({ started: false, ready: false });
   const [shuffle, setShuffleState] = useState(loadShuffle);
   const setShuffle = useCallback((on: boolean) => {
     setShuffleState(on);
@@ -115,6 +139,7 @@ export function usePlayback(
     ) {
       const path = currentPath(next);
       if (!path) return;
+      setNotice(null);
       setQueue(next);
       setRequested(path);
       setStalled(null);
@@ -258,6 +283,100 @@ export function usePlayback(
     else playQueue(target, false, "previous");
   };
 
+  // Kaldığı yerden sürdürme: kayıtlı sıra geri gelir, çalan şarkı duraklatılmış olarak kaldığı
+  // konumda yüklenir (kendiliğinden çalmaz). Dosyası olmayanlar çekirdekte sıradan çıkarılır.
+  const { available, refresh } = player;
+  useEffect(() => {
+    if (!available || resume.current.started) return;
+    resume.current.started = true;
+    void (async () => {
+      try {
+        const restored = await sessionLoad();
+        if (restored) {
+          const saved = queueFromSaved(restored.session);
+          const path = currentPath(saved);
+          if (path && (await sessionRestoreTrack(path, restored.session.positionSecs))) {
+            setQueue(saved);
+            setRequested(path);
+            setNotice(removedNote(restored.removed));
+            await refresh();
+          }
+        }
+      } catch {
+        setNotice("Önceki oturumun şarkısı açılamadı.");
+      } finally {
+        resume.current.ready = true;
+      }
+    })();
+  }, [available, refresh]);
+
+  // Oturum kaydı: şarkı ya da sıra değişince, duraklatınca/sürdürünce, çalarken aralıklarla ve
+  // pencere kapanırken. Kapanışta çekirdek konumu bir kez daha tazeler.
+  const saveSession = useRef(() => {});
+  useEffect(() => {
+    saveSession.current = () => {
+      if (!available || !resume.current.ready || !queueActive) return;
+      if (status.track?.path !== currentPath(activeQueue)) return;
+      const saved = savedFrom(activeQueue, player.positionNow());
+      if (saved) {
+        sessionSave(saved).catch(() => {
+          /* Yazılamazsa bir sonraki değişimde yeniden denenir. */
+        });
+      }
+    };
+  });
+  useEffect(() => {
+    saveSession.current();
+  }, [activeQueue, statusPath, status.state]);
+  useEffect(() => {
+    if (!available || status.state !== "playing") return;
+    const timer = window.setInterval(() => saveSession.current(), SESSION_SAVE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [available, status.state]);
+  useEffect(() => {
+    if (!available) return;
+    const onHide = () => saveSession.current();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") saveSession.current();
+    };
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [available]);
+
+  // Medya tuşları ve Windows medya kontrolleri (ses düzeyi paneli): program arka plandayken de
+  // gelir. Sonraki/Önceki çalma sırasına bağlıdır, bu yüzden burada işlenir.
+  const mediaHandlers = useRef({ next, previous, toggle: player.toggle, stop: player.stop });
+  const playing = status.state === "playing";
+  const playingRef = useRef(playing);
+  useEffect(() => {
+    mediaHandlers.current = { next, previous, toggle: player.toggle, stop: player.stop };
+    playingRef.current = playing;
+  });
+  useEffect(() => {
+    if (!available) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    onMediaButton((button) => {
+      const action = mediaAction(button, playingRef.current);
+      if (action) void mediaHandlers.current[action]();
+    })
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {
+        /* Olay yoksa medya tuşları çalışmaz; program yine kullanılır. */
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [available]);
+
   return {
     player,
     playList,
@@ -272,6 +391,7 @@ export function usePlayback(
         : null,
     upcoming,
     queue: activeQueue,
+    notice,
   };
 }
 

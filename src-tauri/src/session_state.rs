@@ -1,0 +1,417 @@
+//! Kaldığı yerden sürdürme: program kapanırken çalma sırası, çalan şarkı ve konumu `oturum.json`'a
+//! yazılır; açılışta aynı şarkı duraklatılmış olarak o konumda yüklenir (kendiliğinden çalmaz).
+//!
+//! Sıra arayüzde yaşar (karışık sıra, asıl sıra dahil); çekirdek yalnızca bölünmez yazar (bkz.
+//! `atomic_file`), doğrular ve silinmiş dosyaları ayıklar. Dosya yoksa ya da bozuksa sessizce boş
+//! başlanır: program her durumda açılır. Kapanışta konum çekirdekten tazelenir (`finish`), böylece
+//! arayüz son anı yazamasa da (çökme dışında) kayıp olmaz.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+
+use crate::atomic_file;
+
+/// Kaydedilen sıranın üst sınırı (bozuk ya da şişkin dosya belleği doldurmasın).
+const MAX_PATHS: usize = 100_000;
+/// Dosya biçimi sürümü; tanınmayan sürüm yok sayılır.
+const VERSION: u32 = 1;
+
+/// Kaydedilen oturum: arayüzdeki çalma sırası ve çalan şarkının konumu.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct SavedSession {
+    /// Sıradaki şarkıların yolları (karışık sıradaysa karışık sırayla).
+    pub paths: Vec<String>,
+    /// Çalan şarkının `paths` içindeki yeri.
+    pub index: u32,
+    /// Karışık sırada listenin asıl sırası; düz sırada yok.
+    pub original: Option<Vec<String>>,
+    /// Karışık sırada her yerin asıl listedeki yeri; `original` ile birlikte vardır.
+    pub positions: Option<Vec<u32>>,
+    /// Çalan şarkının konumu (saniye).
+    pub position_secs: f64,
+}
+
+/// Açılışta döndürülen sonuç: sürdürülecek oturum ve silinmiş olduğu için sıradan çıkarılan şarkı sayısı.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct RestoredSession {
+    pub session: SavedSession,
+    /// Dosyası bulunamayıp sıradan çıkarılan şarkılar.
+    pub removed: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FileForm {
+    version: u32,
+    #[serde(flatten)]
+    session: SavedSession,
+}
+
+impl SavedSession {
+    /// Biçim tutarlı mı? Tutarsız oturum (dışarıdan bozulmuş dosya) kullanılmaz.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let len = self.paths.len();
+        if len == 0 || len > MAX_PATHS {
+            return Err("sıra boş ya da çok büyük");
+        }
+        if self.index as usize >= len {
+            return Err("çalan şarkı sıranın dışında");
+        }
+        match (&self.original, &self.positions) {
+            (None, None) => {}
+            (Some(original), Some(positions)) => {
+                if positions.len() != len || original.len() != len {
+                    return Err("karışık sıranın uzunlukları tutmuyor");
+                }
+                if positions.iter().any(|&p| p as usize >= len) {
+                    return Err("karışık sıranın yerleri sıranın dışında");
+                }
+            }
+            _ => return Err("karışık sıra eksik"),
+        }
+        Ok(())
+    }
+
+    /// Konum geçerli bir sayıya çekilir (eksi, sonsuz ya da NaN → 0).
+    fn sanitized(mut self) -> Self {
+        if !self.position_secs.is_finite() || self.position_secs < 0.0 {
+            self.position_secs = 0.0;
+        }
+        self
+    }
+
+    /// Çalan şarkının yolu (oturum doğrulanmışsa var; değilse boş).
+    pub fn current(&self) -> &str {
+        self.paths
+            .get(self.index as usize)
+            .map_or("", String::as_str)
+    }
+}
+
+/// Dosya metninden oturum; bozuk, tanınmayan sürüm ya da tutarsızsa `None`.
+pub fn parse(text: &str) -> Option<SavedSession> {
+    let form: FileForm = serde_json::from_str(text).ok()?;
+    if form.version != VERSION {
+        return None;
+    }
+    let session = form.session.sanitized();
+    session.validate().ok()?;
+    Some(session)
+}
+
+/// Dosyası bulunamayan şarkıları sıradan çıkarır. Çalan şarkı yoksa sıra bir sonraki var olan şarkıdan
+/// (yoksa sondakinden) sürer ve konum başa döner. Hiç şarkı kalmazsa `None`. İkinci değer: çıkarılan
+/// sıra yeri sayısı (aynı şarkı iki kez varsa iki).
+pub fn drop_missing(
+    session: SavedSession,
+    exists: impl Fn(&str) -> bool,
+) -> (Option<SavedSession>, u32) {
+    let mut memo: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+    let mut check = |path: &str| -> bool {
+        if let Some(&known) = memo.get(path) {
+            return known;
+        }
+        let found = exists(path);
+        memo.insert(path.to_owned(), found);
+        found
+    };
+    let keep: Vec<bool> = session.paths.iter().map(|p| check(p)).collect();
+    let removed = keep.iter().filter(|k| !**k).count();
+    if removed == 0 {
+        return (Some(session), 0);
+    }
+    let kept_total = keep.len() - removed;
+    if kept_total == 0 {
+        return (None, removed as u32);
+    }
+    let current = (session.index as usize).min(keep.len() - 1);
+    let current_kept = keep[current];
+    // Çalan şarkıdan önce kalan şarkı sayısı = yeni yeri (kaybolduysa bir sonraki var olan).
+    let before = keep[..current].iter().filter(|k| **k).count();
+    let index = before.min(kept_total - 1);
+    let paths: Vec<String> = session
+        .paths
+        .iter()
+        .zip(&keep)
+        .filter(|(_, k)| **k)
+        .map(|(p, _)| p.clone())
+        .collect();
+    let (original, positions) = match (&session.original, &session.positions) {
+        (Some(original), Some(positions)) => {
+            // Asıl listede kalanlar ve yeni yerleri.
+            let mut renumber: Vec<Option<u32>> = vec![None; original.len()];
+            let mut kept_original = Vec::new();
+            for (j, path) in original.iter().enumerate() {
+                if check(path) {
+                    renumber[j] = Some(kept_original.len() as u32);
+                    kept_original.push(path.clone());
+                }
+            }
+            let positions: Vec<u32> = positions
+                .iter()
+                .zip(&keep)
+                .filter(|(_, k)| **k)
+                .filter_map(|(&p, _)| renumber.get(p as usize).copied().flatten())
+                .collect();
+            (Some(kept_original), Some(positions))
+        }
+        _ => (None, None),
+    };
+    let restored = SavedSession {
+        paths,
+        index: index as u32,
+        original,
+        positions,
+        position_secs: if current_kept {
+            session.position_secs
+        } else {
+            0.0
+        },
+    };
+    // Asıl liste ile karışık sıra tutmazsa (bozuk dosya) düz sıraya düşülür.
+    let restored = if restored.validate().is_ok() {
+        restored
+    } else {
+        SavedSession {
+            original: None,
+            positions: None,
+            ..restored
+        }
+    };
+    (Some(restored), removed as u32)
+}
+
+/// Oturum dosyası ve son yazılan oturum.
+pub struct SessionStore {
+    /// `None`: yalnızca bellekte (veri klasörü bulunamadı).
+    path: Option<PathBuf>,
+    last: Mutex<Option<SavedSession>>,
+}
+
+impl SessionStore {
+    pub fn open(path: &Path) -> Self {
+        Self {
+            path: Some(path.to_path_buf()),
+            last: Mutex::new(None),
+        }
+    }
+
+    pub fn in_memory() -> Self {
+        Self {
+            path: None,
+            last: Mutex::new(None),
+        }
+    }
+
+    /// Kayıtlı oturum; dosya yok ya da bozuksa `None`.
+    pub fn read(&self) -> Option<SavedSession> {
+        let text = std::fs::read_to_string(self.path.as_ref()?).ok()?;
+        parse(&text)
+    }
+
+    /// Oturumu doğrular ve bölünmez yazar.
+    pub fn save(&self, session: SavedSession) -> io::Result<()> {
+        let session = session.sanitized();
+        session
+            .validate()
+            .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))?;
+        if let Some(path) = &self.path {
+            let form = FileForm {
+                version: VERSION,
+                session: session.clone(),
+            };
+            let bytes = serde_json::to_vec(&form).map_err(io::Error::other)?;
+            atomic_file::write(path, &bytes)?;
+        }
+        if let Ok(mut last) = self.last.lock() {
+            *last = Some(session);
+        }
+        Ok(())
+    }
+
+    /// Kapanışta: çalan şarkı kayıttaki şarkıysa konumu çekirdeğin bildiği son konumla tazeler.
+    pub fn finish(&self, playing: Option<(&str, f64)>) {
+        let Some((path, secs)) = playing else {
+            return;
+        };
+        let updated = {
+            let Ok(last) = self.last.lock() else { return };
+            match last.as_ref() {
+                Some(saved) if saved.current() == path => Some(SavedSession {
+                    position_secs: secs,
+                    ..saved.clone()
+                }),
+                _ => None,
+            }
+        };
+        if let Some(session) = updated {
+            let _ = self.save(session);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flat(paths: &[&str], index: u32, secs: f64) -> SavedSession {
+        SavedSession {
+            paths: paths.iter().map(|p| p.to_string()).collect(),
+            index,
+            original: None,
+            positions: None,
+            position_secs: secs,
+        }
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("lyraska-oturum-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("oturum.json")
+    }
+
+    #[test]
+    fn kaydedilen_oturum_aynen_okunur() {
+        let file = temp("gidis-donus");
+        let store = SessionStore::open(&file);
+        let session = SavedSession {
+            paths: vec!["c".into(), "a".into(), "b".into()],
+            index: 1,
+            original: Some(vec!["a".into(), "b".into(), "c".into()]),
+            positions: Some(vec![2, 0, 1]),
+            position_secs: 83.5,
+        };
+        store.save(session.clone()).unwrap();
+        assert_eq!(SessionStore::open(&file).read(), Some(session));
+    }
+
+    #[test]
+    fn dosya_yoksa_ya_da_bozuksa_bos_baslar() {
+        let file = temp("bozuk");
+        let store = SessionStore::open(&file);
+        assert_eq!(store.read(), None);
+        std::fs::write(&file, "{ bozuk").unwrap();
+        assert_eq!(store.read(), None);
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(store.read(), None);
+    }
+
+    #[test]
+    fn tutarsiz_ya_da_yabanci_surumlu_dosya_kullanilmaz() {
+        let ok = r#"{"version":1,"paths":["a"],"index":0,"original":null,"positions":null,"positionSecs":1.0}"#;
+        assert!(parse(ok).is_some());
+        assert_eq!(parse(&ok.replace("\"version\":1", "\"version\":2")), None);
+        assert_eq!(parse(&ok.replace("\"index\":0", "\"index\":3")), None);
+        assert_eq!(parse(&ok.replace("[\"a\"]", "[]")), None);
+        let half = ok.replace("\"original\":null", "\"original\":[\"a\"]");
+        assert_eq!(parse(&half), None);
+        let bad_pos = ok
+            .replace("\"original\":null", "\"original\":[\"a\"]")
+            .replace("\"positions\":null", "\"positions\":[5]");
+        assert_eq!(parse(&bad_pos), None);
+    }
+
+    #[test]
+    fn gecersiz_konum_basa_cekilir() {
+        let text = r#"{"version":1,"paths":["a"],"index":0,"original":null,"positions":null,"positionSecs":-4.0}"#;
+        assert_eq!(parse(text).unwrap().position_secs, 0.0);
+    }
+
+    #[test]
+    fn tutarsiz_oturum_yazilmaz() {
+        let file = temp("yazilmaz");
+        let store = SessionStore::open(&file);
+        assert!(store.save(flat(&[], 0, 0.0)).is_err());
+        assert!(store.save(flat(&["a"], 1, 0.0)).is_err());
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn eksik_dosya_siradan_cikar_calan_korunur() {
+        let (kept, removed) = drop_missing(flat(&["a", "b", "c", "d"], 2, 40.0), |p| p != "a");
+        let kept = kept.unwrap();
+        assert_eq!(removed, 1);
+        assert_eq!(kept.paths, ["b", "c", "d"]);
+        assert_eq!(kept.current(), "c");
+        assert_eq!(kept.position_secs, 40.0);
+    }
+
+    #[test]
+    fn calan_sarki_yoksa_siradaki_var_olan_baslar_konum_sifirlanir() {
+        let (kept, removed) = drop_missing(flat(&["a", "b", "c", "d"], 1, 40.0), |p| {
+            p != "b" && p != "a"
+        });
+        let kept = kept.unwrap();
+        assert_eq!(removed, 2);
+        assert_eq!(kept.current(), "c");
+        assert_eq!(kept.position_secs, 0.0);
+        // Çalan sondaysa ve kaybolduysa sondaki var olan.
+        let (kept, _) = drop_missing(flat(&["a", "b", "c"], 2, 9.0), |p| p != "c");
+        assert_eq!(kept.unwrap().current(), "b");
+    }
+
+    #[test]
+    fn hepsi_eksikse_oturum_olmaz() {
+        let (kept, removed) = drop_missing(flat(&["a", "b"], 0, 5.0), |_| false);
+        assert_eq!(kept, None);
+        assert_eq!(removed, 2);
+    }
+
+    #[test]
+    fn hicbiri_eksik_degilse_oturum_degismez() {
+        let session = flat(&["a", "b"], 1, 5.0);
+        let (kept, removed) = drop_missing(session.clone(), |_| true);
+        assert_eq!(kept, Some(session));
+        assert_eq!(removed, 0);
+    }
+
+    #[test]
+    fn karisik_siranin_yerleri_eksik_dosyadan_sonra_tutar() {
+        let session = SavedSession {
+            paths: vec!["c".into(), "a".into(), "d".into(), "b".into()],
+            index: 2,
+            original: Some(vec!["a".into(), "b".into(), "c".into(), "d".into()]),
+            positions: Some(vec![2, 0, 3, 1]),
+            position_secs: 12.0,
+        };
+        let (kept, removed) = drop_missing(session, |p| p != "b");
+        let kept = kept.unwrap();
+        assert_eq!(removed, 1);
+        assert_eq!(kept.paths, ["c", "a", "d"]);
+        assert_eq!(kept.current(), "d");
+        assert_eq!(kept.original.as_deref().unwrap(), ["a", "c", "d"]);
+        let original = kept.original.as_ref().unwrap();
+        let positions = kept.positions.as_ref().unwrap();
+        for (i, &p) in positions.iter().enumerate() {
+            assert_eq!(kept.paths[i], original[p as usize]);
+        }
+    }
+
+    #[test]
+    fn ayni_sarki_iki_kez_varsa_ikisi_de_sayilir() {
+        let (kept, removed) = drop_missing(flat(&["a", "x", "a", "x"], 2, 1.0), |p| p == "a");
+        assert_eq!(removed, 2);
+        assert_eq!(kept.unwrap().paths, ["a", "a"]);
+    }
+
+    #[test]
+    fn kapanista_konum_tazelenir_baska_sarki_dokunmaz() {
+        let file = temp("kapanis");
+        let store = SessionStore::open(&file);
+        store.save(flat(&["a", "b"], 0, 10.0)).unwrap();
+        store.finish(Some(("b", 99.0)));
+        assert_eq!(store.read().unwrap().position_secs, 10.0);
+        store.finish(None);
+        assert_eq!(store.read().unwrap().position_secs, 10.0);
+        store.finish(Some(("a", 99.0)));
+        assert_eq!(store.read().unwrap().position_secs, 99.0);
+    }
+}
