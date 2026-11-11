@@ -19,6 +19,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::beats::BeatGrid;
+use super::grid_fit::GridFit;
 use super::meter::Aksak;
 
 /// Bas sayılan spektrum bantları (32 bandın ilk 8'i: ~30–150 Hz).
@@ -100,6 +101,10 @@ pub struct SongMap {
     pub drop_confidence: Vec<f32>,
     /// Saniyede bir enerji değeri (0..1).
     pub energy: Vec<f32>,
+    /// Vuruş ızgarasının uydurulmuş hâli: yuvarlanmamış tempo, artık, "DJ'e hazır" bayrağı
+    /// ([`super::grid_fit`]). `map_song` boş bırakır; ritim hesabı ([`super::spectrogram`]) doldurur.
+    #[serde(default)]
+    pub grid_fit: GridFit,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -467,6 +472,7 @@ fn map_song_given(
         drops,
         drop_confidence,
         energy,
+        grid_fit: GridFit::default(),
     })
 }
 
@@ -1175,6 +1181,7 @@ mod tests {
             drops: vec![],
             drop_confidence: vec![],
             energy: vec![0.1, 0.9],
+            grid_fit: Default::default(),
         };
         assert_eq!(
             (0..7).map(|i| map.bar_beat(i)).collect::<Vec<_>>(),
@@ -1536,6 +1543,7 @@ mod tests {
             // Güveni eksik olan son drop da sayılmaz (eski kayıt).
             drop_confidence: vec![0.2, 0.6, 0.95],
             energy: vec![],
+            grid_fit: Default::default(),
         };
         assert_eq!(map.confident_drops().collect::<Vec<_>>(), [60.0, 90.0]);
     }
@@ -1685,6 +1693,7 @@ mod tests {
             drops: Vec::new(),
             drop_confidence: Vec::new(),
             energy: vec![0.1, 0.4, 0.9],
+            grid_fit: Default::default(),
         }
     }
 
@@ -1743,5 +1752,18 @@ mod tests {
             [3.0, 30.0]
         );
         assert!(average(&[]).is_empty());
+    }
+
+    #[test]
+    fn eski_kayitta_izgara_uydurmasi_yoksa_varsayilan_okunur() {
+        let mut map = plain_map(4, 0);
+        map.grid_fit.bpm_exact = 128.37;
+        map.grid_fit.dj_ready = true;
+        let mut json: serde_json::Value = serde_json::to_value(&map).unwrap();
+        // Ritim sürümü 10'dan önceki kayıt: gridFit alanı yok.
+        assert!(json.as_object_mut().unwrap().remove("gridFit").is_some());
+        let old: SongMap = serde_json::from_value(json).unwrap();
+        assert_eq!(old.grid_fit, GridFit::default());
+        assert!(!old.grid_fit.dj_ready);
     }
 }

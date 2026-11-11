@@ -143,11 +143,18 @@ Parçalar:
 - **P3a Uydurma ve güven.** Vuruş listesine parça parça (sabit tempolu bölümler) en küçük kareler ızgarası; `bpm`
   dahili olarak yuvarlanmaz (gösterim 0,1 kalır); artık (ms, ortanca ve %95) ve "DJ'e hazır" bayrağı şarkı
   haritasına girer (`SongMap` yeni alanlar; `serde(default)`); yalnızca ritim sürümü artar (kareler ve `net_beats`
-  önbellekten, şarkı çözülmez **(D, cache VERSIONS)**). Kabul: M1 (sentetik kayma ≤ 2 ms/60 sn), M1b (AUC ≥ 0,8).
+  önbellekten, şarkı çözülmez **(D, cache VERSIONS)**). Kabul: M1 (sentetik kayma ≤ 2 ms/60 sn), M1b (AUC ≥ 0,8). **M1b GTZAN ölçümüyle doğrulanacak, P3a PR'ı doğrulamaz** (birim testindeki sentetik AUC totolojiktir).
   Öldürme: artık tabanlı bayrak GTZAN'da iyi/kötüyü ayıramazsa (AUC < 0,7) güven modelin kendi aktivasyon
   tepesinden alınır (model çıkışı saklanıyor mu? **(V)** yalnızca zamanlar saklanıyor görünüyor; gerekirse `net_beats`'e
   tepe değeri eklenir, net sürümü artar — kütüphane çapında model yeniden çalışır: sahibinin bilgisayarında ~2–3 saat
   arka planda **(H:** 656 × ~15 sn)).
+- **P3a durumu (11 Kasım 2026): kodu yapıldı; GTZAN AUC ölçümü bekliyor.** `analysis/grid_fit.rs`: sabit tempolu
+  bölümlere (değişken tempoda 20 sn'lik pencerelere) en küçük kareler uydurması, `SongMap.grid_fit` (`bpm_exact`,
+  `residual_median_ms`, `residual_p95_ms`, `dj_ready`, `segments`); ritim sürümü 10. Sentetik M1: ±10 ms tekdüze gürültü
+  ve 20 ms / 16,7 ms adımına yuvarlanmış vuruşlarda, %6 kaçan ve %9 fazla vuruşla 60. saniyede kayma ≤ 0,55 ms (bütün
+  vuruşlarda ≤ 1,3 ms). Bayrak eşikleri (ortanca ≤ 8 ms, %95 ≤ 20 ms) kare adımından türetilmiş ilk tahmin; `ritim_olcum`
+  artık ms vuruş hatası (ortanca, %95, işaretli: modelin sistematik kayması) ve bayrağın / −artık %95'in AUC'sini yazıyor
+  (vuruş F ≥ 0,9 olumlu). Bekleyen: GTZAN/Ballroom'da çalıştırmak (bulut), AUC < 0,7 ise öldürme koşulu.
 - **P3b Parça parça ölçü.** Modelin ölçü başlarını düzenli ölçüye zorlamadan bölüm bölüm faz; GTZAN ölçü başı F'si
   programda ≥ 0,767 (modelin kendi değeri) hedef **(D)**; aksak yolu dokunulmaz.
 - **P3c Cümle (8 ölçü) fazı.** Ölçü başlarından 8 ölçülük cümle fazı: bölüm sınırları (`structure.rs` Foote
@@ -238,6 +245,11 @@ D, I-047/48)**.
   kaçınılmaz **(H:** 0,3 BPM/128 × 30 sn ≈ 70 ms; 10 ms için 10/30 000 ≈ %0,033; düzeltme: taslakta "%0,3" yazıyordu,
   on kat hatalıydı)) hizalı geçiş uzunluğu tempo farkına göre otomatik kısalır (uzunluk ≤
   10 ms / (|Δtempo|/tempo)).
+- **P4a yapıldı (11 Kasım 2026):** saf planlayıcı `audio/transition_plan.rs` (ses yok, motor bağlı değil); kurallar ve
+  eşik gerekçeleri `docs/arastirma/akilli-gecis/TASARIM.md` "2. bölüm: planlayıcı". Motor bağlantısı P4b.
+- **P4a-2 yapıldı (11 Kasım 2026):** planlayıcı P3a'ya bağlandı: tempo `grid_fit.bpm_exact`, `dj_ready == false` ya da
+  eski kayıt (`grid_fit` varsayılan) ⇒ `Safe`; varispeed sonrası kalan fark için tempo ölçüm hatası payı (artık %95 ve
+  vuruş sayısından, tabanı 1e-5): örtüşme ≤ 10 ms / (Δ + e_giden + e_gelen); formül TASARIM "2. bölüm".
 - **Makine:** bulut (kod, sentetik); sahibinin bilgisayarı (gerçek çiftler, kulak).
 - **PR:** 4–5: (1) planlayıcı + testler (ses yok); (2) motor: S'ten kuyruk + giriş noktasından açma; (3) varispeed
   (onay sonrası); (4) şarkı çifti başına elle düzeltme + "geçişi dinle" önizlemesi (ayrı oturumda aynı `blend`);

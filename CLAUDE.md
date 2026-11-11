@@ -121,6 +121,7 @@ lyraska/
 │   │   │   ├── biquad.rs     #   ikinci dereceden süzgeçler: sekiz tür; RBJ ve analog eğriye eşlenmiş tasarım
 │   │   │   ├── crossfade.rs  #   akıllı geçiş (Faz 6, 1. bölüm): eşit güçlü üst üste binme, albüm sırası kuralı, şarkı sonunu bekleten kuyruk (karıştırma çözme iş parçacığında)
 │   │   │   │                 #   crossfade/: geçişin ölçümü (P2): measure.rs vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık; bench.rs ölçüm tezgâhı; synthetic.rs vuruşları bilinen sentetik şarkılar
+│   │   │   ├── transition_plan.rs # akıllı geçiş planlayıcısı (P4a, saf hesap; motor bağlantısı P4b): iki şarkının özetinden (`PlanInput`) geçiş türü (güvenli / hizalı), giden şarkıda cümle başı, gelende giriş, ölçü, varispeed oranı ve Türkçe gerekçe
 │   │   │   ├── crossfeed.rs  #   crossfeed: orta/yan biçimi, orta ses bit bit aynı, yan ses hiçbir frekansta yükselmez
 │   │   │   ├── loudness.rs   #   EBU R128 ses yüksekliği (LUFS) ve gerçek tepe (dBTP) ölçümü
 │   │   │   ├── normalize.rs  #   çalarken eşitleme (−14 LUFS) ve ekolayzerin boşluğa göre taşma koruması
@@ -178,7 +179,8 @@ lyraska/
 │   │   │   ├── map_file.rs   #   açık şarkı haritası biçimi (dışa/içe aktarma, doğrulama, kayma, içe aktarılanların deposu)
 │   │   │   ├── fingerprint.rs #  ses parmak izi (analiz karelerinden bant bitleri + kroma): aynı kaydı tanır
 │   │   │   ├── hpss.rs       #   vurmalı/ezgisel/kalan ayrıştırma (ortanca süzgeç, β = 2 paylı ikili maske, modelsiz): bas, kick, snare, zil zarfı; henüz bağlı değil
-│   │   │   ├── evaluate.rs   #   analizi işaretlere göre ölçme (F-ölçüsü, parmak gecikmesi)
+│   │   │   ├── evaluate.rs   #   analizi işaretlere göre ölçme (F-ölçüsü, parmak gecikmesi, vuruş zaman hatası, AUC)
+│   │   │   ├── grid_fit.rs   #   vuruş ızgarası uydurma (akıllı geçiş P3a): sabit tempolu bölümlere en küçük kareler, yuvarlanmamış tempo, artık (ms), "DJ'e hazır" bayrağı; yalnızca ritim parçası
 │   │   │   ├── separation_eval.rs # kaynak ayrıştırmanın ölçümü: SI-SDR ve BSS Eval v4 (SDR, ISR, SIR, SAR; museval ile aynı)
 │   │   │   ├── beats.rs      #   başlangıç gücü, tempo ve vuruşlar (dinamik programlama)
 │   │   │   ├── structure.rs  #   ölçü başları ve ölçü güveni, bölümler (Foote yeniliği), droplar, enerji eğrisi

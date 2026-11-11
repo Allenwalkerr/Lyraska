@@ -3003,6 +3003,7 @@ describe("şarkı haritası ve bilgi kartları", () => {
       drops: [60, 100],
       dropConfidence: [0.9, 0.85],
       energy: [],
+      gridFit: { bpmExact: 0, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] },
     };
     // Şarkı La minör; ikinci bölümde ton Re majöre değişiyor.
     backend.songKey = {
@@ -3046,6 +3047,7 @@ describe("şarkı haritası ve bilgi kartları", () => {
       drops: [],
       dropConfidence: [],
       energy: [],
+      gridFit: { bpmExact: 0, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] },
     };
     backend.songMap = map;
     const { unmount } = render(<App />);
@@ -3073,6 +3075,7 @@ describe("şarkı haritası ve bilgi kartları", () => {
       drops: [100],
       dropConfidence: [0.2],
       energy: [],
+      gridFit: { bpmExact: 0, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] },
     };
     const { container } = render(<App />);
     await act(async () => fireEvent.keyDown(window, { code: "Space", key: " " }));
@@ -4135,6 +4138,7 @@ describe("işaretleme", () => {
       drops: [61.5, 150],
       dropConfidence: [0.9, 0.3],
       energy: [],
+      gridFit: { bpmExact: 0, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] },
     };
     render(<App />);
     // Oynatıcı çalan şarkıyı ilk komutla öğrenir (diğer testlerdeki gibi).

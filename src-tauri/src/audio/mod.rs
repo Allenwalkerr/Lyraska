@@ -14,6 +14,8 @@
 //!   frekansta yükselmez; ses yolunda bastan sonra).
 //! - [`crossfade`]: akıllı geçiş (Faz 6, 1. bölüm): şarkı sonunda sıradakiyle eşit güçlü
 //!   üst üste binme; karıştırma çözme iş parçacığında.
+//! - [`transition_plan`]: akıllı geçiş planlayıcısı (P4a): iki şarkının analizinden geçiş noktaları,
+//!   uzunluk ve hız oranı; saf hesap, ses yoluna dokunmaz.
 //! - [`loudness`]: ses yüksekliği (EBU R128) ve gerçek tepe ölçümü (analizde).
 //! - [`normalize`]: çalarken ses yüksekliği eşitlemesi ve ekolayzer için boşluk yönetimi.
 //! - [`render`]: halka tampondan aygıt arabelleğini doldurur; ekolayzeri uygular,
@@ -50,6 +52,7 @@ pub mod punch;
 pub mod render;
 pub mod resample;
 pub mod spectrum;
+pub mod transition_plan;
 pub mod waveform;
 
 use thiserror::Error;

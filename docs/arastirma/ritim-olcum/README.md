@@ -189,6 +189,33 @@ programın kendisi: `ritim_olcum` modelle tam analizi çalıştırır (`LYRASKA_
 
 ACC'de tempo bulunamayan parça yanlış sayılır (bu yüzden eski ACC1 yukarıdaki ilk tablodan biraz düşük).
 
+## Vuruş zaman hatası ve ızgara güveni (M1, M1b; akıllı geçiş P3a)
+
+`ritim_olcum` (aynı komut, `LYRASKA_RITIM_MODELI` ile modelli) artık her şarkı için şunları da yazar (`sonuclar.jsonl`) ve
+`rapor.md`'ye ikinci bir tablo ekler (tür başına ve HEPSİ):
+
+- **Vuruş zaman hatası (M1):** eşleşen vuruşlarda (±70 ms, F-ölçüsüyle aynı eşleştirme) `tahmin − gerçek`, ms:
+  `vurus_ms_ortanca` (ortanca |hata|), `vurus_ms_p95` (%95 |hata|), `vurus_ms_isaretli_ortanca` ve
+  `vurus_ms_isaretli_ortalama`. İşaretli değerler modelin **sistematik kaymasını** gösterir (sıfırdan belirgin farklıysa
+  model hep geç/erken işaretliyor; P3a'dan sonra ızgaraya sabit bir telafi eklenir). Tablo sütunları şarkı
+  ortancalarının ortancasıdır.
+- **Izgara güveni (M1b):** `izgara_artik_ortanca_ms`, `izgara_artik_p95_ms` (uydurma artığı, `analysis::grid_fit`),
+  `izgara_bpm_tam` (yuvarlanmamış tempo) ve `dj_hazir` bayrağı. Rapordaki iki AUC'de olumlu sınıf **vuruş F ≥ 0,9**
+  şarkılardır: "AUC bayrak" ikili bayrağın (0/1), "AUC −artık %95" sürekli puanın (artığı küçük olan daha güvenilir).
+  Kabul (yol haritası M1b): AUC ≥ 0,8; < 0,7 ise güven modelin kendi aktivasyon tepesinden alınır (P3a öldürme koşulu).
+  Izgarası kurulamayan şarkı en kötü puanı alır. **M1b (AUC ≥ 0,8) GTZAN ölçümüyle doğrulanacak; P3a PR'ı
+  doğrulamaz** (birim testindeki sentetik AUC totolojiktir, yalnızca yönü sınar). Bayrak ayrıca en az 32 vuruş,
+  girişin ≥ %80'i uydurmada ve %99 artık ≤ 40 ms ister (vuruşların %1'inden azı kayıksa bilinçli görmez).
+
+Çalıştırma (bulutta; sesler ve işaretler depoya girmez), GTZAN için örnek:
+
+```
+LYRASKA_RITIM_MODELI=<model.onnx> cargo run --release --example ritim_olcum -- <gtzan sesleri> <gtzan işaretleri> <sonuç klasörü>
+```
+
+Ballroom için aynı komut. **11 Kasım 2026: kod yazıldı ve sentetik olarak sınandı (`grid_fit`, `evaluate`, örneğin
+birim testleri); GTZAN/Ballroom ölçümü henüz çalıştırılmadı.** Sonuçlar gelince bu bölüme tablo ve `.jsonl` eklenir.
+
 ## Sırada
 
 1. Sahibinin bilgisayarında: kütüphanenin yeniden analizi (model ilk açılışta arka planda bütün şarkılarda bir kez

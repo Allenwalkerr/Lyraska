@@ -23,6 +23,7 @@ function map(meter: number): SongMap {
     drops: [],
     dropConfidence: [],
     energy: [],
+    gridFit: { bpmExact: 0, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] },
   };
 }
 

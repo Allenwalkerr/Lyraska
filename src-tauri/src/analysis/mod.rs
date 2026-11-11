@@ -3,6 +3,7 @@
 //! - [`spectrogram`]: şarkının her anı için frekans bantları ve kanal seviyeleri (Faz 1).
 //! - [`levels`]: VU ibreleri için sol/sağ seviyeler ve şarkıya göre 0 VU referansı.
 //! - [`beats`]: vuruşlar ve tempo (BPM), spektrogramla aynı geçişte.
+//! - [`grid_fit`]: vuruşlara sabit tempolu bölümler halinde ızgara uydurma, artık ve "DJ'e hazır" bayrağı.
 //! - [`annotation`]: kullanıcının işaretlediği beat ve drop anları (ses içermez).
 //! - [`structure`]: ölçü başları, bölümler, droplar ve enerji eğrisi.
 //! - [`meter`]: aksak ölçüler (5/8, 7/8, 9/8): sekizlik ızgarası ve gruplama.
@@ -27,6 +28,7 @@ pub mod beats;
 pub mod cache;
 pub mod evaluate;
 pub mod fingerprint;
+pub mod grid_fit;
 pub mod hpss;
 pub mod key;
 pub mod levels;

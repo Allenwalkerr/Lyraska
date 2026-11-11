@@ -72,10 +72,12 @@ pub const VERSIONS: PartVersions = PartVersions {
     // 7: tempo oktavı (drum and bass 87 → 174, yarım tempolu trap 70 → 140, balad 132 → 66).
     // 8: eşit nabız (her vuruşta kick, iki katının araları dolu): hardstyle 80 → 160.
     // 9: üç vuruşta iki (80–100 bulunmuş, gerçek vuruşlar üçte birlerde): KUTE 87 → 130.
+    // 10: şarkı haritasına ızgara uydurması (yuvarlanmamış tempo, artık, "DJ'e hazır" bayrağı;
+    // `grid_fit`). Yalnızca ritim: kareler ve modelin vuruşları saklıdır, şarkı çözülmez.
     // Ritim modelinin gelişi sürümü artırmadı: model yokken hesap aynı; model varken `net` parçası
     // eskiyse ritim de eski sayılır. Artırılsaydı güncellemeden sonra bütün kütüphanenin BPM'i model
     // her şarkıda çalışana kadar (saatler) boş kalırdı (bağımsız inceleme).
-    rhythm: 9,
+    rhythm: 10,
     // Çok kanallı seste kanal ağırlıkları kanalın yerine göre (BS.1770-5; 4.0, 5.0, 6.1, 7.1):
     // tek ve iki kanallıda sonuç aynı, sürüm artırılmadı; çok kanallılar göçle (storage V11)
     // yeniden ölçülür.
@@ -612,6 +614,7 @@ mod tests {
                 drops: vec![],
                 drop_confidence: vec![],
                 energy: vec![0.1, 0.9, 0.4],
+                grid_fit: Default::default(),
             }),
             loudness: Some(Loudness {
                 integrated_lufs: -9.25,
@@ -689,6 +692,35 @@ mod tests {
         // Kareleri eski sürümle hesaplanmış kayıt da geçersiz: şarkı baştan analiz edilir.
         age(&cache, "spectrum_version");
         assert_eq!(cache.load(path, STAMP).unwrap(), None);
+    }
+
+    #[test]
+    fn ritim_surumu_bir_geriden_gelince_yalniz_ritim_eskir_sarki_cozulmez() {
+        // Izgara uydurması (ritim sürümü 10): önceki sürümle yazılmış kayıtta yalnızca ritim eskir;
+        // kareler, ses yüksekliği, bas tepeleri ve ton olduğu gibi kalır, şarkı çözülmez.
+        let cache = AnalysisCache::open_in_memory().unwrap();
+        let path = Path::new("/muzik/a.mp3");
+        let saved = sample(60);
+        cache.store(path, STAMP, &saved).unwrap();
+        cache
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE analyses SET rhythm_version = ?1",
+                [VERSIONS.rhythm - 1],
+            )
+            .unwrap();
+        let cached = cache.load(path, STAMP).unwrap().unwrap();
+        assert_eq!(
+            cached.stale,
+            StaleParts {
+                rhythm: true,
+                ..StaleParts::default()
+            }
+        );
+        assert!(!cached.stale.needs_decoding());
+        assert_eq!(cached.saved.levels, saved.levels);
+        assert_eq!(cached.saved.loudness, saved.loudness);
     }
 
     #[test]

@@ -10,12 +10,20 @@
 //! - **Tempo**: ACC1 (±%4), ACC2 (±%4, ×2, ×½, ×3, ×⅓ oktav hataları dahil); gerçek tempo işaretli
 //!   vuruş aralıklarının ortancasından.
 //!
+//! - **Vuruş zaman hatası (M1)**: eşleşen vuruşlarda `tahmin − gerçek` (ms): şarkı başına ortanca |hata|,
+//!   %95 |hata| ve işaretli ortanca/ortalama (modelin sistematik kayması: hep geç ya da hep erken mi).
+//! - **Izgara güveni (M1b)**: uydurma artığı (ortanca, %95; `analysis::grid_fit`), yuvarlanmamış tempo ve
+//!   "DJ'e hazır" bayrağı; raporda bayrağın ve −%95 artık puanının AUC'si (olumlu: vuruş F ≥ 0,9).
+//!
 //! Sonuçlar `sonuclar.jsonl`'a satır satır yazılır; `rapor.md` tür (üst klasör) başına ortalamaları verir.
 //!
 //! `LYRASKA_RITIM_MODELI` bir model dosyasını gösterirse analiz ritim modeliyle (Beat This,
 //! `analysis::rhythm_net`) yapılır (programdaki gibi); ayrıca modelin kendi ölçü başları
 //! (`olcu_basi_f_model`, düzenli ölçüye oturtulmadan) ölçülür.
-use lyraska_lib::analysis::evaluate::{f_measure, interval_bpm, BEAT_TOLERANCE};
+use lyraska_lib::analysis::evaluate::{
+    f_measure, interval_bpm, matched_errors, roc_auc, BEAT_TOLERANCE,
+};
+use lyraska_lib::analysis::grid_fit::GridFit;
 use lyraska_lib::analysis::rhythm_net::{RhythmNet, MODEL_SHA256};
 use lyraska_lib::analysis::spectrogram::{analyze_source_with, NetRun, Spectrogram};
 use lyraska_lib::audio::decode::Decoder;
@@ -30,6 +38,8 @@ const AUDIO: [&str; 6] = ["wav", "flac", "mp3", "ogg", "m4a", "au"];
 const TRIM_SECONDS: f64 = 5.0;
 /// Tempo doğruluğu penceresi (ACC1 / ACC2).
 const TEMPO_TOLERANCE: f64 = 0.04;
+/// Izgara güveninin "iyi" saydığı vuruş F-ölçüsü (M1b).
+const GOOD_BEAT_F: f64 = 0.9;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -148,15 +158,16 @@ fn tempo_accuracy(estimated: f64, truth: f64) -> (bool, bool) {
     (acc1, acc2)
 }
 
-/// Bulunan vuruşlar, ölçü başları, tempo, ölçü, ölçü güveni ve modelin kendi ölçü başları.
-type Found = (
-    Vec<f64>,
-    Vec<f64>,
-    Option<f64>,
-    Option<usize>,
-    Option<f32>,
-    Option<Vec<f64>>,
-);
+/// Bulunan vuruşlar, ölçü başları, tempo, ölçü, ölçü güveni, modelin kendi ölçü başları ve ızgara uydurması.
+struct Found {
+    beats: Vec<f64>,
+    downbeats: Vec<f64>,
+    bpm: Option<f64>,
+    meter: Option<usize>,
+    meter_confidence: Option<f32>,
+    net_downbeats: Option<Vec<f64>>,
+    grid_fit: Option<GridFit>,
+}
 
 /// Lyraska'nın analizi (programdaki gibi; model verilmişse onunla): şarkı haritasıyla.
 fn run_analysis(song: &Path, net: Option<&RhythmNet>) -> Result<Found, String> {
@@ -167,15 +178,53 @@ fn run_analysis(song: &Path, net: Option<&RhythmNet>) -> Result<Found, String> {
     analyze_source_with(&mut decoder, &spectrogram, &mut || {}, run);
     let grid = spectrogram.beat_grid();
     let map = spectrogram.song_map();
-    Ok((
-        grid.as_ref().map(|g| g.beats.clone()).unwrap_or_default(),
-        map.as_ref()
+    Ok(Found {
+        beats: grid.as_ref().map(|g| g.beats.clone()).unwrap_or_default(),
+        downbeats: map
+            .as_ref()
             .map(|m| m.downbeats.clone())
             .unwrap_or_default(),
-        grid.as_ref().map(|g| g.bpm),
-        map.as_ref().map(|m| m.meter),
-        map.as_ref().map(|m| m.meter_confidence),
-        spectrogram.net_rhythm().map(|n| n.downbeats),
+        bpm: grid.as_ref().map(|g| g.bpm),
+        meter: map.as_ref().map(|m| m.meter),
+        meter_confidence: map.as_ref().map(|m| m.meter_confidence),
+        net_downbeats: spectrogram.net_rhythm().map(|n| n.downbeats),
+        grid_fit: map.as_ref().map(|m| m.grid_fit.clone()),
+    })
+}
+
+/// Ortanca (sıralamayı değiştirmeden kopya üzerinde).
+fn median_of(values: &[f64]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    let mut v = values.to_vec();
+    v.sort_by(f64::total_cmp);
+    let n = v.len();
+    Some(if n % 2 == 1 {
+        v[n / 2]
+    } else {
+        0.5 * (v[n / 2 - 1] + v[n / 2])
+    })
+}
+
+/// Eşleşen vuruşların zaman hatası (ms): (ortanca |hata|, %95 |hata|, işaretli ortanca, işaretli ortalama).
+/// İsabet yoksa `None`.
+fn timing_error_ms(detected: &[f64], truth: &[f64]) -> Option<(f64, f64, f64, f64)> {
+    let signed: Vec<f64> = matched_errors(detected, truth, BEAT_TOLERANCE)
+        .into_iter()
+        .map(|e| e * 1000.0)
+        .collect();
+    if signed.is_empty() {
+        return None;
+    }
+    let mut abs: Vec<f64> = signed.iter().map(|e| e.abs()).collect();
+    abs.sort_by(f64::total_cmp);
+    let p95 = abs[((abs.len() - 1) as f64 * 0.95).round() as usize];
+    Some((
+        median_of(&abs)?,
+        p95,
+        median_of(&signed)?,
+        signed.iter().sum::<f64>() / signed.len() as f64,
     ))
 }
 
@@ -186,10 +235,20 @@ fn measure(song: &Path, mark_path: &Path, genre: &str, net: Option<&RhythmNet>) 
     };
     let started = Instant::now();
     let found = run_analysis(song, net);
-    let (detected, detected_down, bpm, meter, meter_confidence, net_down) = match found {
+    let Found {
+        beats: detected,
+        downbeats: detected_down,
+        bpm,
+        meter,
+        meter_confidence,
+        net_downbeats: net_down,
+        grid_fit,
+    } = match found {
         Ok(found) => found,
         Err(e) => return json!({ "sarki": name, "tur": genre, "hata": e }),
     };
+    let timing = timing_error_ms(&detected, &beats);
+    let fit = grid_fit.filter(|f| f.bpm_exact > 0.0);
     let seconds = started.elapsed().as_secs_f64();
     let truth_bpm = interval_bpm(&beats);
     let (acc1, acc2) = match (bpm, truth_bpm) {
@@ -217,6 +276,14 @@ fn measure(song: &Path, mark_path: &Path, genre: &str, net: Option<&RhythmNet>) 
             (Some(d), false) => json!(f_measure(d, &downbeats, BEAT_TOLERANCE)),
             _ => Value::Null,
         },
+        "vurus_ms_ortanca": timing.map(|t| t.0),
+        "vurus_ms_p95": timing.map(|t| t.1),
+        "vurus_ms_isaretli_ortanca": timing.map(|t| t.2),
+        "vurus_ms_isaretli_ortalama": timing.map(|t| t.3),
+        "izgara_bpm_tam": fit.as_ref().map(|f| f.bpm_exact),
+        "izgara_artik_ortanca_ms": fit.as_ref().map(|f| f.residual_median_ms),
+        "izgara_artik_p95_ms": fit.as_ref().map(|f| f.residual_p95_ms),
+        "dj_hazir": fit.as_ref().is_some_and(|f| f.dj_ready),
         "olcu": meter,
         "olcu_guveni": meter_confidence,
         "analiz_sn": seconds,
@@ -261,9 +328,68 @@ fn report(all: &[Value]) -> String {
             show(rate(rows, "acc2")),
         ));
     }
+    out.push_str(&timing_report(all));
     out.push_str(&format!(
         "\nHata (açılamayan ya da işareti okunamayan): {errors}\n"
     ));
+    out
+}
+
+/// Vuruş zaman hatası (M1) ve ızgara güveninin AUC'si (M1b): tür başına ve toplam.
+fn timing_report(all: &[Value]) -> String {
+    let rows: Vec<&Value> = all.iter().filter(|v| v.get("hata").is_none()).collect();
+    let mut groups: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
+    for v in &rows {
+        groups
+            .entry(v["tur"].as_str().unwrap_or("-").to_owned())
+            .or_default()
+            .push(v);
+    }
+    groups.insert("HEPSİ".to_owned(), rows.clone());
+    let show =
+        |x: Option<f64>, digits: usize| x.map_or("-".to_owned(), |x| format!("{x:.digits$}"));
+    let med = |rows: &[&Value], key: &str| {
+        median_of(
+            &rows
+                .iter()
+                .filter_map(|v| v[key].as_f64())
+                .collect::<Vec<_>>(),
+        )
+    };
+    let mut out = String::from(
+        "\n| Tür | Ortanca \\|hata\\| ms | %95 \\|hata\\| ms (şarkı ortancası) | İşaretli ortanca ms | İşaretli ortalama ms | Artık ortanca ms | Artık %95 ms | DJ'e hazır | AUC bayrak | AUC −artık %95 |\n\
+         |---|---|---|---|---|---|---|---|---|---|\n",
+    );
+    for (genre, rows) in &groups {
+        let ready = rows.iter().filter(|v| v["dj_hazir"] == true).count();
+        // Olumlu: vuruş F ≥ 0,9. Izgarası olmayan şarkı en kötü puanı alır (bayrak 0, artık sonsuz).
+        let scored = |score: &dyn Fn(&Value) -> f64| -> Vec<(f64, bool)> {
+            rows.iter()
+                .filter_map(|v| Some((score(v), v["vurus_f"].as_f64()? >= GOOD_BEAT_F)))
+                .collect()
+        };
+        let flag = scored(&|v| if v["dj_hazir"] == true { 1.0 } else { 0.0 });
+        let residual = scored(&|v| -v["izgara_artik_p95_ms"].as_f64().unwrap_or(f64::MAX));
+        out.push_str(&format!(
+            "| {genre} | {} | {} | {} | {} | {} | {} | {}/{} | {} | {} |\n",
+            show(med(rows, "vurus_ms_ortanca"), 1),
+            show(med(rows, "vurus_ms_p95"), 1),
+            show(med(rows, "vurus_ms_isaretli_ortanca"), 1),
+            show(
+                mean(
+                    rows.iter()
+                        .filter_map(|v| v["vurus_ms_isaretli_ortalama"].as_f64())
+                ),
+                1
+            ),
+            show(med(rows, "izgara_artik_ortanca_ms"), 1),
+            show(med(rows, "izgara_artik_p95_ms"), 1),
+            ready,
+            rows.len(),
+            show(roc_auc(&flag), 3),
+            show(roc_auc(&residual), 3),
+        ));
+    }
     out
 }
 
@@ -280,6 +406,31 @@ mod tests {
         assert_eq!(tempo_accuracy(60.0, 120.0), (false, true));
         assert_eq!(tempo_accuracy(40.0, 120.0), (false, true));
         assert_eq!(tempo_accuracy(180.0, 120.0), (false, false));
+    }
+
+    #[test]
+    fn vurus_zaman_hatasi_ve_rapor() {
+        // 12 ms geç, düzgün: ortanca |hata| = %95 = ortalama = 12.
+        let truth: Vec<f64> = (0..40).map(|i| 1.0 + f64::from(i) * 0.5).collect();
+        let late: Vec<f64> = truth.iter().map(|t| t + 0.012).collect();
+        let (median, p95, signed_median, signed_mean) = timing_error_ms(&late, &truth).unwrap();
+        for v in [median, p95, signed_median, signed_mean] {
+            assert!((v - 12.0).abs() < 1e-9, "{v}");
+        }
+        assert!(timing_error_ms(&[], &truth).is_none());
+        // Rapor: iki şarkı (biri iyi ve hazır, biri kötü ve hazır değil) AUC 1.
+        let row = |f: f64, ready: bool, p95: f64| {
+            json!({
+                "tur": "x", "vurus_f": f, "dj_hazir": ready, "izgara_artik_p95_ms": p95,
+                "izgara_artik_ortanca_ms": 4.0, "vurus_ms_ortanca": 5.0, "vurus_ms_p95": 9.0,
+                "vurus_ms_isaretli_ortanca": 1.0, "vurus_ms_isaretli_ortalama": 1.0,
+            })
+        };
+        let table = timing_report(&[row(0.95, true, 9.0), row(0.4, false, 60.0)]);
+        assert!(
+            table.contains("| x | 5.0 | 9.0 | 1.0 | 1.0 | 4.0 | 34.5 | 1/2 | 1.000 | 1.000 |"),
+            "{table}"
+        );
     }
 
     #[test]
