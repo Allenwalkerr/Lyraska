@@ -27,6 +27,10 @@ pub enum MediaButton {
     Next,
     Previous,
     Stop,
+    /// Panelin hızlı ileri düğmesi (adımı arayüz bilir).
+    SeekForward,
+    /// Panelin hızlı geri düğmesi.
+    SeekBackward,
 }
 
 impl MediaButton {
@@ -39,9 +43,69 @@ impl MediaButton {
             MediaButton::Next => "next",
             MediaButton::Previous => "previous",
             MediaButton::Stop => "stop",
+            MediaButton::SeekForward => "seekForward",
+            MediaButton::SeekBackward => "seekBackward",
         }
     }
 }
+
+/// Panelin ilerleme çubuğundan istenen konumun arayüze giden yükü ("seek:83.5").
+pub fn seek_payload(secs: f64) -> String {
+    let secs = if secs.is_finite() && secs > 0.0 {
+        secs
+    } else {
+        0.0
+    };
+    format!("seek:{secs}")
+}
+
+/// Windows paneline yazılan metin alanları. Boş alan boş metin olur (`None` değil): kütüphane
+/// yalnızca verilen alanları yazar, `None` önceki şarkının bilgisini panelde bırakırdı.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PanelFields {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+}
+
+/// Etiketlerden panel alanları: başlık yoksa dosya adı; sanatçı ve albüm yoksa boş metin.
+pub fn panel_fields(
+    title: Option<&str>,
+    file_name: &str,
+    artist: Option<&str>,
+    album: Option<&str>,
+) -> PanelFields {
+    fn clean(v: Option<&str>) -> Option<&str> {
+        v.map(str::trim).filter(|v| !v.is_empty())
+    }
+    PanelFields {
+        title: clean(title).unwrap_or(file_name).to_owned(),
+        artist: clean(artist).unwrap_or("").to_owned(),
+        album: clean(album).unwrap_or("").to_owned(),
+    }
+}
+
+/// Şarkıya özgü kapak dosyası adı: Windows önceki kapağı açık tutarken aynı adın üstüne yazılmaz.
+pub fn cover_file_name(track_path: &str, media_type: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    track_path.hash(&mut hasher);
+    let extension = if media_type == "image/png" {
+        "png"
+    } else {
+        "jpg"
+    };
+    format!("kapak-{:016x}.{extension}", hasher.finish())
+}
+
+/// Kapağı olmayan şarkıda panelde kalan önceki kapağın yerine konan şeffaf 1x1 PNG.
+pub const BLANK_COVER_PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+    0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+    0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+    0x42, 0x60, 0x82,
+];
 
 /// Windows'a gösterilen çalma durumu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,47 +182,75 @@ mod windows_impl {
 
     use souvlaki::{
         MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition,
-        PlatformConfig,
+        PlatformConfig, SeekDirection,
     };
     use tauri::{AppHandle, Emitter, Manager};
 
-    use super::{plan, MediaButton, Shown, ShownState, MEDIA_BUTTON_EVENT};
+    use super::{
+        cover_file_name, panel_fields, plan, seek_payload, MediaButton, Shown, ShownState,
+        BLANK_COVER_PNG, MEDIA_BUTTON_EVENT,
+    };
     use crate::commands::PlayerState;
     use crate::diagnostics;
 
     /// Çalan şarkının yoklama aralığı.
     const POLL: Duration = Duration::from_millis(500);
 
-    /// Windows düğmesi → program düğmesi. Aramayı (hızlı ileri/geri) ve konum isteğini bu sürüm
-    /// işlemez.
-    fn button_of(event: &MediaControlEvent) -> Option<MediaButton> {
-        match event {
-            MediaControlEvent::Play => Some(MediaButton::Play),
-            MediaControlEvent::Pause => Some(MediaButton::Pause),
-            MediaControlEvent::Toggle => Some(MediaButton::Toggle),
-            MediaControlEvent::Next => Some(MediaButton::Next),
-            MediaControlEvent::Previous => Some(MediaButton::Previous),
-            MediaControlEvent::Stop => Some(MediaButton::Stop),
-            _ => None,
-        }
+    /// Windows düğmesi → arayüze giden yük. Bu sürümün işlemediği olaylar (ses, rastgele sıra) `None`.
+    fn payload_of(event: &MediaControlEvent) -> Option<String> {
+        let button = match event {
+            MediaControlEvent::Play => MediaButton::Play,
+            MediaControlEvent::Pause => MediaButton::Pause,
+            MediaControlEvent::Toggle => MediaButton::Toggle,
+            MediaControlEvent::Next => MediaButton::Next,
+            MediaControlEvent::Previous => MediaButton::Previous,
+            MediaControlEvent::Stop => MediaButton::Stop,
+            MediaControlEvent::Seek(SeekDirection::Forward) => MediaButton::SeekForward,
+            MediaControlEvent::Seek(SeekDirection::Backward) => MediaButton::SeekBackward,
+            MediaControlEvent::SetPosition(MediaPosition(position)) => {
+                return Some(seek_payload(position.as_secs_f64()));
+            }
+            _ => return None,
+        };
+        Some(button.payload().to_owned())
     }
 
-    /// Şarkının kapağını geçici bir dosyaya yazar (Windows dosya yolundan okur); yoksa `None`.
+    /// Şarkının kapağını şarkıya özgü adla yazar (öncekinin yerine geçmez); kapak yoksa şeffaf
+    /// yer tutucu. Dönen yol Windows'a verilir.
     fn write_cover(path: &std::path::Path, dir: &std::path::Path) -> Option<PathBuf> {
-        let cover = crate::audio::decode::read_cover(path).ok().flatten()?;
-        let extension = if cover.media_type == "image/png" {
-            "png"
-        } else {
-            "jpg"
+        let cover = crate::audio::decode::read_cover(path).ok().flatten();
+        let (name, bytes): (String, &[u8]) = match &cover {
+            Some(cover) => (
+                cover_file_name(&path.to_string_lossy(), cover.media_type),
+                &cover.data,
+            ),
+            None => ("kapak-yok.png".to_owned(), BLANK_COVER_PNG),
         };
-        let file = dir.join(format!("medya-kapagi.{extension}"));
-        crate::atomic_file::write(&file, &cover.data).ok()?;
+        let file = dir.join(name);
+        if !file.exists() {
+            crate::atomic_file::write(&file, bytes).ok()?;
+        }
         Some(file)
     }
 
+    /// Kapak klasöründe, şu an gösterilenden başka ne varsa siler (Windows açık tutuyorsa atlanır).
+    fn remove_old_covers(dir: &std::path::Path, keep: &std::path::Path) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name.starts_with("kapak-") && name != "kapak-yok.png" && path != keep {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+
     /// Windows medya kontrollerini kurar ve yoklama iş parçacığını başlatır. Kurulamazsa (eski
-    /// Windows, pencere yok) günlüğe yazılır ve program medya tuşları olmadan sürer.
-    pub fn start(app: &AppHandle, cache_dir: PathBuf) {
+    /// Windows, pencere yok) günlüğe yazılır ve program medya tuşları olmadan sürer. `cover_dir`:
+    /// kapakların geçici yazıldığı klasör (büyük veri klasörünün altı).
+    pub fn start(app: &AppHandle, cover_dir: PathBuf) {
         let hwnd = match app.get_webview_window("main").map(|w| w.hwnd()) {
             // Ham işaretçi iş parçacığına taşınamaz; sayı olarak taşınır.
             Some(Ok(hwnd)) => hwnd.0 as usize,
@@ -185,15 +277,15 @@ mod windows_impl {
                 };
                 let emitter = handle.clone();
                 let attached = controls.attach(move |event| {
-                    if let Some(button) = button_of(&event) {
-                        let _ = emitter.emit(MEDIA_BUTTON_EVENT, button.payload());
+                    if let Some(payload) = payload_of(&event) {
+                        let _ = emitter.emit(MEDIA_BUTTON_EVENT, payload);
                     }
                 });
                 if let Err(error) = attached {
                     diagnostics::info(&format!("Medya tuşları bağlanamadı: {error}"));
                     return;
                 }
-                poll(&handle, &mut controls, &cache_dir);
+                poll(&handle, &mut controls, &cover_dir);
             });
         if let Err(error) = spawned {
             diagnostics::info(&format!(
@@ -202,14 +294,13 @@ mod windows_impl {
         }
     }
 
-    fn poll(app: &AppHandle, controls: &mut MediaControls, cache_dir: &std::path::Path) {
+    fn poll(app: &AppHandle, controls: &mut MediaControls, cover_dir: &std::path::Path) {
         let mut shown: Option<Shown> = None;
         let mut last_tick = Instant::now();
         loop {
             std::thread::sleep(POLL);
-            let status = match app.state::<PlayerState>().status_for_media() {
-                Some(status) => status,
-                None => continue,
+            let Some(status) = app.state::<PlayerState>().status_for_media() else {
+                continue;
             };
             let now_shown = Shown {
                 path: status
@@ -222,33 +313,43 @@ mod windows_impl {
             let elapsed = last_tick.elapsed().as_secs_f64();
             last_tick = Instant::now();
             let todo = plan(shown.as_ref(), &now_shown, elapsed);
+            let mut written = true;
             if todo.metadata {
                 if let Some(track) = &status.track {
-                    let cover = write_cover(&track.path, cache_dir)
+                    let cover = write_cover(&track.path, cover_dir);
+                    let url = cover
+                        .as_ref()
                         .map(|p| format!("file://{}", p.to_string_lossy()));
-                    let title = track
-                        .title
-                        .clone()
-                        .unwrap_or_else(|| track.file_name.clone());
+                    let fields = panel_fields(
+                        track.title.as_deref(),
+                        &track.file_name,
+                        track.artist.as_deref(),
+                        track.album.as_deref(),
+                    );
                     // `from_secs_f64` eksi/sonsuz değerde panik eder: güvenli çeviri.
                     let duration = track
                         .duration_secs
                         .and_then(|secs| Duration::try_from_secs_f64(secs).ok());
                     let mut metadata = MediaMetadata {
-                        title: Some(&title),
-                        artist: track.artist.as_deref(),
-                        album: track.album.as_deref(),
-                        cover_url: cover.as_deref(),
+                        title: Some(&fields.title),
+                        artist: Some(&fields.artist),
+                        album: Some(&fields.album),
+                        cover_url: url.as_deref(),
                         duration,
                     };
-                    if controls.set_metadata(metadata.clone()).is_err() {
+                    let mut ok = controls.set_metadata(metadata.clone()).is_ok();
+                    if !ok {
                         // Kapak okunamadıysa ad ve sanatçı yine gösterilsin.
                         metadata.cover_url = None;
-                        let _ = controls.set_metadata(metadata);
+                        ok = controls.set_metadata(metadata).is_ok();
+                    }
+                    written &= ok;
+                    if let (true, Some(cover)) = (ok, &cover) {
+                        remove_old_covers(cover_dir, cover);
                     }
                 }
             }
-            if todo.playback {
+            if todo.playback && written {
                 let progress = Some(MediaPosition(
                     Duration::try_from_secs_f64(now_shown.position_secs).unwrap_or_default(),
                 ));
@@ -257,9 +358,12 @@ mod windows_impl {
                     ShownState::Paused => MediaPlayback::Paused { progress },
                     ShownState::Stopped => MediaPlayback::Stopped,
                 };
-                let _ = controls.set_playback(playback);
+                written &= controls.set_playback(playback).is_ok();
             }
-            shown = Some(now_shown);
+            // Yalnızca yazıldıysa "gösterilen" güncellenir: hata olursa bir sonraki turda yeniden denenir.
+            if written {
+                shown = Some(now_shown);
+            }
         }
     }
 }
@@ -367,9 +471,44 @@ mod tests {
             (MediaButton::Next, "next"),
             (MediaButton::Previous, "previous"),
             (MediaButton::Stop, "stop"),
+            (MediaButton::SeekForward, "seekForward"),
+            (MediaButton::SeekBackward, "seekBackward"),
         ];
         for (button, name) in all {
             assert_eq!(button.payload(), name);
         }
+    }
+
+    #[test]
+    fn bos_alanlar_bos_metin_olur_onceki_sarkinin_bilgisi_kalmaz() {
+        let fields = panel_fields(Some("Ad"), "dosya", None, None);
+        assert_eq!(fields.title, "Ad");
+        assert_eq!(fields.artist, "");
+        assert_eq!(fields.album, "");
+        let blank = panel_fields(Some("  "), "dosya", Some(""), Some(" Albüm "));
+        assert_eq!(blank.title, "dosya");
+        assert_eq!(blank.artist, "");
+        assert_eq!(blank.album, "Albüm");
+    }
+
+    #[test]
+    fn kapak_dosya_adi_sarkiya_ozgudur_ve_turune_gore_uzanti_alir() {
+        let a = cover_file_name("C:/m/a.flac", "image/jpeg");
+        assert_eq!(a, cover_file_name("C:/m/a.flac", "image/jpeg"));
+        assert_ne!(a, cover_file_name("C:/m/b.flac", "image/jpeg"));
+        assert!(a.starts_with("kapak-") && a.ends_with(".jpg"));
+        assert!(cover_file_name("x", "image/png").ends_with(".png"));
+    }
+
+    #[test]
+    fn yer_tutucu_kapak_gecerli_png_imzasi_tasir() {
+        assert_eq!(&BLANK_COVER_PNG[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn panelden_sarma_istegi_guvenli_yuk_olur() {
+        assert_eq!(seek_payload(83.5), "seek:83.5");
+        assert_eq!(seek_payload(-4.0), "seek:0");
+        assert_eq!(seek_payload(f64::NAN), "seek:0");
     }
 }
