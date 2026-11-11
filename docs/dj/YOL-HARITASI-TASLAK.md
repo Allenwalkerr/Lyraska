@@ -143,7 +143,7 @@ Parçalar:
 - **P3a Uydurma ve güven.** Vuruş listesine parça parça (sabit tempolu bölümler) en küçük kareler ızgarası; `bpm`
   dahili olarak yuvarlanmaz (gösterim 0,1 kalır); artık (ms, ortanca ve %95) ve "DJ'e hazır" bayrağı şarkı
   haritasına girer (`SongMap` yeni alanlar; `serde(default)`); yalnızca ritim sürümü artar (kareler ve `net_beats`
-  önbellekten, şarkı çözülmez **(D, cache VERSIONS)**). Kabul: M1 (sentetik kayma ≤ 2 ms/60 sn), M1b (AUC ≥ 0,8).
+  önbellekten, şarkı çözülmez **(D, cache VERSIONS)**). Kabul: M1 (sentetik kayma ≤ 2 ms/60 sn), M1b (AUC ≥ 0,8). **M1b GTZAN ölçümüyle doğrulanacak, P3a PR'ı doğrulamaz** (birim testindeki sentetik AUC totolojiktir).
   Öldürme: artık tabanlı bayrak GTZAN'da iyi/kötüyü ayıramazsa (AUC < 0,7) güven modelin kendi aktivasyon
   tepesinden alınır (model çıkışı saklanıyor mu? **(V)** yalnızca zamanlar saklanıyor görünüyor; gerekirse `net_beats`'e
   tepe değeri eklenir, net sürümü artar — kütüphane çapında model yeniden çalışır: sahibinin bilgisayarında ~2–3 saat

@@ -19,8 +19,9 @@ residualMedianMs: number,
  */
 residualP95Ms: number, 
 /**
- * Hizalı geçiş için ızgaraya güvenilir: sabit tempo, düzenli ölçü, artık eşiklerin altında ve
- * ölçü güveni yeterli.
+ * Hizalı geçiş için ızgaraya güvenilir: sabit tempo, düzenli ölçü, artık eşiklerin altında
+ * (ortanca, %95, %99), yeterli kapsam (≥ 32 vuruş, girişin ≥ %80'i) ve ölçü güveni yeterli.
+ * Vuruşların %1'inden azı çok kayıksa bayrak bunu görmez (bilinçli sınır).
  */
 djReady: boolean, 
 /**

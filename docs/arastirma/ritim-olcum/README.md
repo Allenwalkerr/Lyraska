@@ -203,7 +203,9 @@ ACC'de tempo bulunamayan parça yanlış sayılır (bu yüzden eski ACC1 yukarı
   `izgara_bpm_tam` (yuvarlanmamış tempo) ve `dj_hazir` bayrağı. Rapordaki iki AUC'de olumlu sınıf **vuruş F ≥ 0,9**
   şarkılardır: "AUC bayrak" ikili bayrağın (0/1), "AUC −artık %95" sürekli puanın (artığı küçük olan daha güvenilir).
   Kabul (yol haritası M1b): AUC ≥ 0,8; < 0,7 ise güven modelin kendi aktivasyon tepesinden alınır (P3a öldürme koşulu).
-  Izgarası kurulamayan şarkı en kötü puanı alır.
+  Izgarası kurulamayan şarkı en kötü puanı alır. **M1b (AUC ≥ 0,8) GTZAN ölçümüyle doğrulanacak; P3a PR'ı
+  doğrulamaz** (birim testindeki sentetik AUC totolojiktir, yalnızca yönü sınar). Bayrak ayrıca en az 32 vuruş,
+  girişin ≥ %80'i uydurmada ve %99 artık ≤ 40 ms ister (vuruşların %1'inden azı kayıksa bilinçli görmez).
 
 Çalıştırma (bulutta; sesler ve işaretler depoya girmez), GTZAN için örnek:
 

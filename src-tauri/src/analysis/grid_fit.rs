@@ -31,6 +31,16 @@ const INLIER_GATE_MS: f64 = 30.0;
 /// düzeltir.
 pub const RESIDUAL_MEDIAN_MAX_MS: f64 = 8.0;
 pub const RESIDUAL_P95_MAX_MS: f64 = 20.0;
+/// %99 artık sınırı (ms), iki model karesi. Vuruşların %1'inden fazlası (400 vuruşta 5'ten çoğu)
+/// bundan kayıksa bayrak kapanır: %95 tek başına %5'e kadar kayık vuruşu görmezdi. Tek tük
+/// (<%1) kayık vuruş bilinçli olarak affedilir: DJ geçişinde zararı bir vuruşluk kısa kayma,
+/// bayrağı bu yüzden kapatmak ise iyi ızgaraları gereksiz yere eler.
+pub const RESIDUAL_P99_MAX_MS: f64 = 40.0;
+/// Bayrak için kanıt: uydurmaya giren en az vuruş ve girişteki vuruşların en az bu oranı
+/// (fazladan/atılan vuruşlar uydurmadan düşer; kısa liste ya da çoğu atılan liste güvenilmez).
+/// 32 vuruş ≈ 8 ölçü; 0,8 oranı %6+%9 gibi gürültülü ama sağlam listeleri geçirir.
+pub const MIN_COVERAGE_BEATS: usize = 32;
+pub const MIN_COVERAGE_RATIO: f64 = 0.8;
 /// "DJ'e hazır" için en düşük ölçü güveni (`structure::METER_CONFIDENCE_MIN` ile aynı).
 pub const METER_CONFIDENCE_MIN: f32 = 0.5;
 
@@ -67,8 +77,9 @@ pub struct GridFit {
     pub residual_median_ms: f32,
     /// Uydurma artığının %95'i (ms).
     pub residual_p95_ms: f32,
-    /// Hizalı geçiş için ızgaraya güvenilir: sabit tempo, düzenli ölçü, artık eşiklerin altında ve
-    /// ölçü güveni yeterli.
+    /// Hizalı geçiş için ızgaraya güvenilir: sabit tempo, düzenli ölçü, artık eşiklerin altında
+    /// (ortanca, %95, %99), yeterli kapsam (≥ 32 vuruş, girişin ≥ %80'i) ve ölçü güveni yeterli.
+    /// Vuruşların %1'inden azı çok kayıksa bayrak bunu görmez (bilinçli sınır).
     pub dj_ready: bool,
     /// Sabit tempolu bölümler: sabit tempoda bir tane, değişken tempoda 20 sn'lik pencereler.
     pub segments: Vec<GridSegment>,
@@ -131,7 +142,16 @@ fn fit_segment(beats: &[f64]) -> Option<SegmentFit> {
         .map(|w| w[1] - w[0])
         .filter(|i| (MIN_INTERVAL..=MAX_INTERVAL).contains(i))
         .collect();
-    let rough = median(&mut intervals)?;
+    // Kaba periyot: ortancaya %20 yakın aralıkların ortalaması. Ortanca tek başına kare adımına
+    // oturmuş vuruşlarda %2'ye kadar yanılır; uzun vuruşsuz aralıkta `gap.round()` bu hatayla
+    // ~25 vuruşu geçince bir vuruş yanlış sayar. Ortalama kuantalama hatasını sönümler.
+    let med = median(&mut intervals)?;
+    let near: Vec<f64> = intervals
+        .iter()
+        .copied()
+        .filter(|i| (i / med - 1.0).abs() < 0.2)
+        .collect();
+    let rough = near.iter().sum::<f64>() / near.len() as f64;
     // İlk numaralar: son kabul edilen vuruştan beri geçen aralığı yaklaşık periyoda bölerek (kaçanı
     // sayar). Yarım periyottan kısa aralığın vuruşu fazladan sayılıp atılır (sıfıra ya da yarıma
     // yuvarlayıp ızgarayı bir vuruş kaydırmasın); 0,65 periyodun altı bu yüzden atılır.
@@ -236,6 +256,8 @@ pub fn assess(
     residuals.sort_by(f64::total_cmp);
     let residual_median = percentile(&residuals, 0.5);
     let residual_p95 = percentile(&residuals, 0.95);
+    let residual_p99 = percentile(&residuals, 0.99);
+    let covered = residuals.len();
     let mut bpms: Vec<f64> = fits.iter().map(|f| 60.0 / f.period).collect();
     let bpm_exact = median(&mut bpms).unwrap_or(0.0);
     let dj_ready = !variable_tempo
@@ -243,6 +265,9 @@ pub fn assess(
         && fits.len() == 1
         && residual_median <= RESIDUAL_MEDIAN_MAX_MS
         && residual_p95 <= RESIDUAL_P95_MAX_MS
+        && residual_p99 <= RESIDUAL_P99_MAX_MS
+        && covered >= MIN_COVERAGE_BEATS
+        && covered as f64 >= MIN_COVERAGE_RATIO * beats.len() as f64
         && meter_confidence >= METER_CONFIDENCE_MIN;
     GridFit {
         bpm_exact,
@@ -462,8 +487,76 @@ mod tests {
         assert_eq!(assess(&dense, false, false, 1.0), GridFit::default());
     }
 
+    /// Vuruşsuz aralıklı (breakdown) şarkı: `gap_start`'tan `gap_len` sn vuruş yok.
+    fn with_gap(bpm: f64, step: f64, gap_start: f64, gap_len: f64) -> (Vec<f64>, Vec<f64>) {
+        let truth = true_beats(bpm, 0.31, 200.0);
+        let beats = truth
+            .iter()
+            .filter(|&&t| t < gap_start || t >= gap_start + gap_len)
+            .map(|t| (t / step).round() * step)
+            .collect();
+        (truth, beats)
+    }
+
+    #[test]
+    fn uzun_vurussuz_aralikta_numaralandirma_kaymaz() {
+        // Kare adımına oturmuş vuruşlarda aralık medyanı %2'ye kadar yanılır; boşluk ~25 vuruşu
+        // geçince `gap.round()` bir vuruş yanlış sayardı (bpm_exact 128,41, dj_ready false).
+        for (bpm, gap) in [
+            (128.0, 30.0),
+            (128.37, 20.0),
+            (140.0, 40.0),
+            (101.0, 30.0),
+            (174.0, 25.0),
+            (91.0, 35.0),
+        ] {
+            for step in [0.02, 1.0 / 60.0] {
+                let (truth, beats) = with_gap(bpm, step, 80.0, gap);
+                let fit = assess(&beats, false, false, 1.0);
+                let tag = format!("{bpm} BPM, {gap} sn boşluk, adım {step}");
+                assert!(
+                    (fit.bpm_exact - bpm).abs() < 0.02,
+                    "{tag}: {}",
+                    fit.bpm_exact
+                );
+                let (_, worst) = drift_ms(&fit, &truth);
+                // Numaralandırma kaysa kayma bir periyot (yüzlerce ms) olurdu; 5 ms eşiği
+                // yalnızca kuantalamanın (periyot kare adımının kesirli katı) kalıcı etkisine pay bırakır.
+                assert!(worst <= 5.0, "{tag}: en büyük kayma {worst:.2} ms");
+                assert!(fit.residual_median_ms <= 8.0, "{tag}: {fit:?}");
+                assert!(fit.dj_ready, "{tag}: hazır değil {fit:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn cok_kisa_listede_bayrak_kapali() {
+        // 8 vuruş, 4 sn: uydurma var ama bir geçiş ızgarası için kanıt az.
+        let few = true_beats(120.0, 0.3, 4.3);
+        assert_eq!(few.len(), 8);
+        let fit = assess(&few, false, false, 1.0);
+        assert!(fit.bpm_exact > 0.0);
+        assert!(!fit.dj_ready, "{fit:?}");
+    }
+
+    #[test]
+    fn yuzde_dort_kayik_vurusta_bayrak_kapali() {
+        // 400 vuruşun 16'sı (%4) 120 ms kaymış: %95 bunu görmezdi, %99 görür.
+        let mut beats = true_beats(120.0, 0.3, 200.2);
+        assert_eq!(beats.len(), 400);
+        for i in (5..400).step_by(25) {
+            beats[i] += 0.12;
+        }
+        let fit = assess(&beats, false, false, 1.0);
+        assert!(!fit.dj_ready, "{fit:?}");
+    }
+
     #[test]
     fn bayrak_iyi_ve_kotu_izgarayi_ayirir_sentetik_auc() {
+        // UYARI: bu test M1b'yi (AUC ≥ 0,8) DOĞRULAMAZ. Etiket ("iyi/kötü") ile bayrak aynı
+        // yapay kaymadan türetildiği için büyük ölçüde totolojiktir; yalnızca bayrağın ve artığın
+        // yönünün doğru olduğunu (kayık vuruş → düşük puan) sınar. M1b gerçek GTZAN ölçümüyle
+        // (`ritim_olcum`) yapılacaktır.
         // `ritim_olcum`un M1b ölçümünün küçük sentetik karşılığı: "iyi" şarkı (vuruş F ≥ 0,9)
         // kare adımına oturmuş düzenli vuruşlar; "kötü" şarkı vuruşlarının üçte biri 80–200 ms
         // kaymış, kalanı yerinde. Bayrağın ve −%95 artık puanının AUC'si.
