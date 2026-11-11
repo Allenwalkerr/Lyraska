@@ -6,6 +6,7 @@ import {
   getAppInfo,
   getPlaybackStatus,
   isDesktop,
+  onPlaybackAdvanced,
   openTrack,
   pickAudioFile,
   seekPlayback,
@@ -303,6 +304,26 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
       /* Geçici hata: bir sonraki komutta yeniden sorulur. */
     }
   }, [available, applyStatus]);
+
+  // Çekirdek şarkı sonunda sıradakini kendisi açınca durum hemen sorulur: küçültülmüş pencerede
+  // yoklama zamanlayıcısı saniyede bire, sonra dakikada bire düşer; olay buna bağlı değildir.
+  useEffect(() => {
+    if (!available) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    onPlaybackAdvanced(() => void refresh())
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {
+        /* Olay yoksa yoklama yetmeye devam eder. */
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [available, refresh]);
 
   // Klavye kısayolları
   useEffect(() => {

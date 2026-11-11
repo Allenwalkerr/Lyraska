@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlaybackStatus, TrackInfo } from "../lib/backend";
 import { queueFrom, seededRandom, withShuffle } from "../lib/queue";
@@ -22,6 +22,8 @@ const backend = vi.hoisted(() => ({
   gapless: 0,
   /** Oturum numarası: her açılışta artar (açılamayan dosya yoklamada kalırsa artmaz). */
   session: 0,
+  /** Arayüzün "çekirdek sıradakine geçti" olayına bağladığı işlev. */
+  advanced: null as (() => void) | null,
 }));
 
 const track = (path: string): TrackInfo => ({
@@ -79,6 +81,12 @@ vi.mock("../lib/backend", async (importOriginal) => {
         }),
       ),
     getPlaybackStatus: async () => status(),
+    onPlaybackAdvanced: async (handler: () => void) => {
+      backend.advanced = handler;
+      return () => {
+        backend.advanced = null;
+      };
+    },
     setNextTrack: async (path: string | null) => {
       backend.next.push(path);
     },
@@ -104,6 +112,7 @@ beforeEach(() => {
   backend.keepPlayingOnError = false;
   backend.gapless = 0;
   backend.session = 0;
+  backend.advanced = null;
 });
 
 describe("çalma sırası", () => {
@@ -392,5 +401,60 @@ describe("karışık çal ve çalma sırası", () => {
     act(() => result.current.previous());
     await finishOpen("B");
     expect(result.current.queueLabel).toBe("2 / 5");
+  });
+});
+
+/** Yoklama zamanlayıcısı hiç çalışmaz: gizli WebView'ın en kötü durumu. */
+function freezePolling() {
+  return vi
+    .spyOn(window, "setInterval")
+    .mockImplementation(() => 0 as unknown as ReturnType<typeof window.setInterval>);
+}
+
+describe("zamanlayıcıları yavaşlamış pencere (küçültülmüş WebView, DENETIM U2)", () => {
+  // Önceki testlerin takılı kalan oynatıcıları ortak sahte çekirdeği yoklamasın.
+  beforeEach(() => cleanup());
+
+  it("çekirdek sıradakine kendisi geçince olay sırayı hemen ilerletir, yoklama beklenmez", async () => {
+    const frozen = freezePolling();
+    try {
+      const { result } = renderHook(() => usePlayback(["flac"]));
+      act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+      await finishOpen("A");
+      expect(backend.advanced).not.toBeNull();
+      expect(result.current.upcoming).toBe("B");
+
+      // Yoklama zamanlayıcısı hiç çalışmadı; çekirdek B'ye geçti ve olay gönderdi.
+      backend.current = "B";
+      backend.session += 1;
+      backend.gapless += 1;
+      await act(async () => {
+        backend.advanced?.();
+        await Promise.resolve();
+      });
+      expect(result.current.player.status.track?.path).toBe("B");
+      expect(result.current.queueLabel).toBe("2 / 3");
+      expect(backend.next.at(-1)).toBe("C");
+    } finally {
+      frozen.mockRestore();
+    }
+  });
+
+  it("olay geldiğinde şarkı yine de bitmişse (çekirdek açamadı) arayüz sıradakini açar", async () => {
+    const frozen = freezePolling();
+    try {
+      const { result } = renderHook(() => usePlayback(["flac"]));
+      act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+      await finishOpen("A");
+      backend.ended = true;
+      await act(async () => {
+        backend.advanced?.();
+        await Promise.resolve();
+      });
+      await finishOpen("B");
+      expect(result.current.queueLabel).toBe("2 / 3");
+    } finally {
+      frozen.mockRestore();
+    }
   });
 });
