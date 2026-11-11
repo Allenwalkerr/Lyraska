@@ -1133,6 +1133,57 @@ describe("kütüphane", () => {
     expect(backend.open).toHaveBeenCalledTimes(opened);
   });
 
+  it("şarkı satırından sıraya ekleme: sıradakini çekirdeğe bildirir, bildirim okunur", async () => {
+    backend.desktop = true;
+    backend.library = library;
+    backend.tracks = [song(1, "Birinci Şarkı"), song(2, "İkinci Şarkı"), song(3, "Üçüncü Şarkı")];
+    const paths = backend.tracks.map((t) => t.path);
+    render(<App />);
+    backend.open.mockImplementation((path: string) => {
+      backend.status = {
+        ...playing,
+        positionSecs: 0,
+        track: { ...playing.track!, path, durationSecs: 200 },
+      };
+    });
+    const first = await screen.findByText("Birinci Şarkı");
+    await act(async () => fireEvent.doubleClick(first));
+    await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(paths[1]));
+
+    // Çalmaya başlayınca çekmece kapanır; kütüphane yeniden açılır.
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Kütüphane" })));
+
+    // Sıranın sonuna ekleme: sıradaki değişmez, bildirim yazılır.
+    const panel = screen.getByRole("region", { name: "Kütüphane" });
+    const notice = panel.querySelector(".library__queue-notice")!;
+    expect(notice).toHaveAttribute("role", "status");
+    await act(async () =>
+      fireEvent.click(
+        within(panel).getByRole("button", { name: "Sıranın sonuna ekle: Üçüncü Şarkı" }),
+      ),
+    );
+    expect(notice).toHaveTextContent("Sıranın sonuna eklendi: Üçüncü Şarkı");
+    expect(backend.setNext).toHaveBeenLastCalledWith(paths[1]);
+
+    // Sıradakine ekleme (düğme): üçüncü şarkı hemen sonraya gelir.
+    await act(async () =>
+      fireEvent.click(within(panel).getByRole("button", { name: "Sıradakine ekle: Üçüncü Şarkı" })),
+    );
+    expect(notice).toHaveTextContent("Sıradakine eklendi: Üçüncü Şarkı");
+    await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(paths[2]));
+
+    // Klavye: ikinci satırı seçip Q sıradakine, Shift+Q sona ekler.
+    const list = screen.getByRole("grid").querySelector(".library__list")!;
+    await act(async () => fireEvent.click(screen.getByText("İkinci Şarkı")));
+    await act(async () => fireEvent.keyDown(list, { key: "q" }));
+    expect(notice).toHaveTextContent("Sıradakine eklendi: İkinci Şarkı");
+    await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(paths[1]));
+    await act(async () => fireEvent.keyDown(list, { key: "Q", shiftKey: true }));
+    expect(notice).toHaveTextContent("Sıranın sonuna eklendi: İkinci Şarkı");
+    // Hiçbiri çalan şarkıyı kesmedi.
+    expect(backend.open).toHaveBeenCalledTimes(1);
+  });
+
   it("arama sonucu küçülünce eski seçim düşer; Enter olmayan şarkıyı çalmaya kalkmaz", async () => {
     // Eskiden 3. satır seçiliyken arama tek sonuca düşerse Enter `tracks[2]` (undefined) ile
     // çalmaya çalışır, olay işleyicisinde TypeError çıkardı (ARA-03).
