@@ -9,6 +9,8 @@ import type { AbxStatus } from "./bindings/AbxStatus";
 import type { Annotation } from "./bindings/Annotation";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { AutoVerdict } from "./bindings/AutoVerdict";
+import type { BackupCreated } from "./bindings/BackupCreated";
+import type { BackupSummary } from "./bindings/BackupSummary";
 import type { BeatEvaluation } from "./bindings/BeatEvaluation";
 import type { BeatFrame } from "./bindings/BeatFrame";
 import type { ButterchurnPreset } from "./bindings/ButterchurnPreset";
@@ -43,6 +45,7 @@ import type { LibraryArtist } from "./bindings/LibraryArtist";
 import type { LibraryTrack } from "./bindings/LibraryTrack";
 import type { Playlist } from "./bindings/Playlist";
 import type { PlaylistImport } from "./bindings/PlaylistImport";
+import type { RestoreReport } from "./bindings/RestoreReport";
 import type { LyricLine } from "./bindings/LyricLine";
 import type { LyricWord } from "./bindings/LyricWord";
 import type { Lyrics } from "./bindings/Lyrics";
@@ -67,6 +70,9 @@ import type { VisualFrame } from "./bindings/VisualFrame";
 // Rust → arayüz veri tipleri Rust tanımlarından üretilir (ts-rs: `cd src-tauri && cargo test`,
 // çıktı `./bindings/`). Elle yazılmaz; CI üretilenin depodakiyle aynı olduğunu denetler.
 export type {
+  BackupCreated,
+  BackupSummary,
+  RestoreReport,
   ListenSource,
   OpenIntent,
   AbxChoice,
@@ -362,6 +368,46 @@ export function setTrackFeedback(path: string, value: number): Promise<boolean> 
 export async function clearListening(): Promise<void> {
   await invoke<void>("clear_listening");
   window.dispatchEvent(new Event(LISTENING_CLEARED_EVENT));
+}
+
+/**
+ * Kullanıcı verisinin (çalma listeleri, dinleme geçmişi, sözler, kapaklar, işaretler, ayarlar)
+ * yedeğini seçilen tek dosyaya yazar. Kaydetme penceresini çekirdek açar; vazgeçilirse `null`.
+ */
+export async function createBackup(fileName: string): Promise<BackupCreated | null> {
+  if (!isTauri()) return null;
+  return invoke<BackupCreated | null>("backup_create", { fileName });
+}
+
+/** Yedek dosyası seçme penceresi. */
+export async function pickBackupFile(): Promise<string | null> {
+  const selected = await open({
+    title: "Yedek dosyası seçin",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Lyraska yedeği", extensions: ["lyraska-yedek"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Yedeğin içini denetler ve özetler; bozuk ya da daha yeni sürümün yedeği hata verir. */
+export function inspectBackup(file: string): Promise<BackupSummary> {
+  return invoke<BackupSummary>("backup_inspect", { file });
+}
+
+/** Yedeği geri yüklemek üzere hazırlar ve programı yeniden başlatır (dönmez). */
+export function restoreBackup(file: string): Promise<void> {
+  return invoke<void>("backup_restore", { file });
+}
+
+/** Geri yüklemenin sonucu (program yeniden açılınca); yalnızca bir kez döner. */
+export function takeRestoreReport(): Promise<RestoreReport | null> {
+  return invoke<RestoreReport | null>("backup_restore_report");
+}
+
+/** Geri yüklemeden önce alınan otomatik yedeklerin klasörünü açar. */
+export function openAutoBackupFolder(): Promise<void> {
+  return invoke<void>("backup_open_auto_folder");
 }
 
 export function togglePlayback(): Promise<PlaybackStatus> {
