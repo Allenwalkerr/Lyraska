@@ -59,6 +59,7 @@ import {
   lyricTolerance,
 } from "./lib/lyricClock.mjs";
 import { parseShard, pickShard } from "./lib/shard.mjs";
+import { runWithNetworkRetry } from "./lib/netRetry.mjs";
 
 const PORT = 4179;
 /** Programın içerik güvenlik politikası (Tauri penceresindekiyle aynı). */
@@ -86,7 +87,10 @@ const MILKDROP_PRESETS = {
   kirmizi: { name: "Lyraska kırmızı denemesi", preset: milkdropFixture("kirmizi") },
 };
 const EXPECT_FALLBACK = process.env.SCENE_EXPECT === "fallback";
-const APP_URL = `http://localhost:${PORT}`;
+// Sunucu ve sayfa aynı IPv4 adresini kullanır: "localhost" Windows'ta ::1 ve 127.0.0.1 arasında
+// seçilebilir, sunucu yalnızca birini dinlerse öbürüne giden istek reddedilir.
+const HOST = "127.0.0.1";
+const APP_URL = `http://${HOST}:${PORT}`;
 
 /**
  * Tarayıcıda Tauri yerine geçen sahte çekirdek: 128 BPM'lik bir şarkı çalıyor. `level` verilirse bütün bantlar ve
@@ -2415,7 +2419,10 @@ async function checkMilkdropLoop(browser) {
   return problems;
 }
 
-const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "warn" });
+const server = await preview({
+  preview: { host: HOST, port: PORT, strictPort: true },
+  logLevel: "warn",
+});
 const channel = process.env.SCENE_BROWSER_CHANNEL;
 const executablePath = channel ? undefined : process.env.SCENE_BROWSER_PATH;
 const args = (process.env.SCENE_BROWSER_ARGS ?? "").split(/\s+/).filter(Boolean);
@@ -2482,7 +2489,7 @@ if (shard.count > 1) {
 }
 let problems = [];
 try {
-  for (const run of mine) problems = problems.concat(await run());
+  for (const run of mine) problems = problems.concat(await runWithNetworkRetry(run));
 } finally {
   await browser.close();
   await new Promise((resolve) => server.httpServer.close(resolve));

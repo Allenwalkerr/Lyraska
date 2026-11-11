@@ -39,7 +39,7 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
   tekrar eden "Watch the tempo"). Ses dosyası elimde yok.
 - Güvenlik uyarıları (Scorecard): SAST, Branch-Protection ve Pinned-Dependencies (#13, #14) sonraki taramada kapanmalı;
   Code-Review, Binary-Artifacts "Won't fix"; Vulnerabilities (Linux'a özgü GTK), Fuzzing, CII-Best-Practices sonra.
-- Sahne denetimi yavaş Windows CI'da ara sıra düşüyor (`ERR_CONNECTION_REFUSED`, iki kez; #220'den beri adres yazıyor).
+- Sahne denetimi `ERR_CONNECTION_REFUSED` (3 kez): önlem `127.0.0.1` + ağ hatasında tek yeniden koşu; bir süre düşmezse kapat.
 - Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; sırada decode, tempo, beats).
 - Genel tarama (#228): kalan ton, bölüm, sözler (`SENTEZ.md` §5); ritimde parça parça ölçü (`devlog/2026-11-07.md`).
 - Kanal sırası (`iddia-denetimi/LISTE.md` 11): kalan iki nadir (yolda): FLAC kanal maskesi etiketi, CAF `Custom` düzeni.
