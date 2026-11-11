@@ -4,6 +4,7 @@ import {
   sessionLoad,
   sessionRestoreTrack,
   sessionSave,
+  sessionSavePosition,
   setNextTrack,
   type OpenIntent,
   type PlaybackStatus,
@@ -14,6 +15,7 @@ import {
   queueFromSaved,
   removedNote,
   savedFrom,
+  unavailableNote,
 } from "../lib/sessionResume";
 import {
   EMPTY_QUEUE,
@@ -292,7 +294,10 @@ export function usePlayback(
     void (async () => {
       try {
         const restored = await sessionLoad();
-        if (restored) {
+        if (restored && !restored.session) {
+          // Hiçbir dosya bulunamadı (takılı olmayan disk): kayıt çekirdekte korunur.
+          setNotice(unavailableNote(restored.removed));
+        } else if (restored?.session) {
           const saved = queueFromSaved(restored.session);
           const path = currentPath(saved);
           if (path && (await sessionRestoreTrack(path, restored.session.positionSecs))) {
@@ -310,13 +315,19 @@ export function usePlayback(
     })();
   }, [available, refresh]);
 
-  // Oturum kaydı: şarkı ya da sıra değişince, duraklatınca/sürdürünce, çalarken aralıklarla ve
-  // pencere kapanırken. Kapanışta çekirdek konumu bir kez daha tazeler.
-  const saveSession = useRef(() => {});
+  // Oturum kaydı iki parçadır: sıra yalnızca sıra ya da çalan şarkı değişince yazılır (büyük olabilir);
+  // konum küçük bir dosyaya yazılır: duraklatınca/sürdürünce, çalarken aralıklarla, pencere
+  // kapanırken. Kapanışta çekirdek konumu bir kez daha tazeler.
+  const saveQueue = useRef(() => {});
+  const savePosition = useRef(() => {});
   useEffect(() => {
-    saveSession.current = () => {
-      if (!available || !resume.current.ready || !queueActive) return;
-      if (status.track?.path !== currentPath(activeQueue)) return;
+    const writable = () =>
+      available &&
+      resume.current.ready &&
+      queueActive &&
+      status.track?.path === currentPath(activeQueue);
+    saveQueue.current = () => {
+      if (!writable()) return;
       const saved = savedFrom(activeQueue, player.positionNow());
       if (saved) {
         sessionSave(saved).catch(() => {
@@ -324,20 +335,30 @@ export function usePlayback(
         });
       }
     };
+    savePosition.current = () => {
+      const path = currentPath(activeQueue);
+      if (!writable() || path === null) return;
+      sessionSavePosition(path, player.positionNow()).catch(() => {
+        /* Yazılamazsa bir sonraki turda yeniden denenir. */
+      });
+    };
   });
   useEffect(() => {
-    saveSession.current();
-  }, [activeQueue, statusPath, status.state]);
+    saveQueue.current();
+  }, [activeQueue, statusPath]);
+  useEffect(() => {
+    savePosition.current();
+  }, [status.state]);
   useEffect(() => {
     if (!available || status.state !== "playing") return;
-    const timer = window.setInterval(() => saveSession.current(), SESSION_SAVE_INTERVAL_MS);
+    const timer = window.setInterval(() => savePosition.current(), SESSION_SAVE_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [available, status.state]);
   useEffect(() => {
     if (!available) return;
-    const onHide = () => saveSession.current();
+    const onHide = () => savePosition.current();
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") saveSession.current();
+      if (document.visibilityState === "hidden") savePosition.current();
     };
     window.addEventListener("pagehide", onHide);
     document.addEventListener("visibilitychange", onVisibility);
@@ -349,20 +370,39 @@ export function usePlayback(
 
   // Medya tuşları ve Windows medya kontrolleri (ses düzeyi paneli): program arka plandayken de
   // gelir. Sonraki/Önceki çalma sırasına bağlıdır, bu yüzden burada işlenir.
-  const mediaHandlers = useRef({ next, previous, toggle: player.toggle, stop: player.stop });
+  const mediaHandlers = useRef({
+    next,
+    previous,
+    toggle: player.toggle,
+    stop: player.stop,
+    seek: player.seek,
+    positionNow: player.positionNow,
+  });
   const playing = status.state === "playing";
   const playingRef = useRef(playing);
   useEffect(() => {
-    mediaHandlers.current = { next, previous, toggle: player.toggle, stop: player.stop };
+    mediaHandlers.current = {
+      next,
+      previous,
+      toggle: player.toggle,
+      stop: player.stop,
+      seek: player.seek,
+      positionNow: player.positionNow,
+    };
     playingRef.current = playing;
   });
   useEffect(() => {
     if (!available) return;
     let cancelled = false;
     let unlisten: (() => void) | null = null;
-    onMediaButton((button) => {
-      const action = mediaAction(button, playingRef.current);
-      if (action) void mediaHandlers.current[action]();
+    onMediaButton((input) => {
+      const action = mediaAction(input, playingRef.current);
+      const handlers = mediaHandlers.current;
+      if (action === null) return;
+      if (typeof action === "object") {
+        if ("seekBy" in action) void handlers.seek(handlers.positionNow() + action.seekBy);
+        else void handlers.seek(action.seekTo);
+      } else void handlers[action]();
     })
       .then((stop) => {
         if (cancelled) stop();

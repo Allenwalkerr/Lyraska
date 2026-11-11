@@ -144,8 +144,9 @@ pub async fn session_load(
             return Ok(None);
         };
         // Silinmiş ya da taşınmış dosyalar sessizce sıradan çıkar.
-        let (kept, removed) = session_state::drop_missing(saved, |p| Path::new(p).is_file());
-        Ok(kept.map(|session| RestoredSession { session, removed }))
+        Ok(Some(session_state::resolve(saved, |p| {
+            Path::new(p).is_file()
+        })))
     })
     .await
 }
@@ -158,6 +159,17 @@ pub async fn session_save(
 ) -> Result<(), String> {
     let store = Arc::clone(&store);
     blocking(move || store.save(session).map_err(reported)).await
+}
+
+/// Yalnızca konumu yazar (küçük dosya): çalarken aralıklarla, duraklatınca, pencere kapanırken.
+#[tauri::command]
+pub async fn session_save_position(
+    path: String,
+    position_secs: f64,
+    store: State<'_, Arc<SessionStore>>,
+) -> Result<(), String> {
+    let store = Arc::clone(&store);
+    blocking(move || store.save_position(&path, position_secs).map_err(reported)).await
 }
 
 /// Açılışta şarkıyı **duraklatılmış** olarak verilen saniyede yükler (kendiliğinden çalmaz).

@@ -801,7 +801,8 @@ function LiveChrome({
             status={{ ...status, positionSecs: position }}
             album={album}
             queueLabel={queueLabel}
-            error={player.error ?? notice}
+            error={player.error}
+            notice={notice}
             available={player.available}
             cover={cover}
           />

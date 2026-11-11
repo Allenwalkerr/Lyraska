@@ -975,7 +975,13 @@ export async function sessionLoad(): Promise<RestoredSession | null> {
   return invoke<RestoredSession | null>("session_load");
 }
 
-/** Çalma sırasını ve konumu yazar (bölünmez; bozuk dosya bırakmaz). */
+/** Yalnızca konumu yazar (küçük dosya; sıra yazılmaz). Şarkı kayıttaki çalan şarkı değilse yok sayılır. */
+export async function sessionSavePosition(path: string, positionSecs: number): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("session_save_position", { path, positionSecs });
+}
+
+/** Çalma sırasını ve konumu yazar (bölünmez; bozuk dosya bırakmaz). Yalnızca sıra değişince. */
 export async function sessionSave(session: SavedSession): Promise<void> {
   if (!isTauri()) return;
   await invoke<void>("session_save", { session });
@@ -994,16 +1000,42 @@ export async function sessionRestoreTrack(path: string, startSecs: number): Prom
 export const MEDIA_BUTTON_EVENT = "medya-dugmesi";
 
 /** Windows'un bildirdiği medya düğmesi (`media_keys.rs`: `MediaButton::payload`). */
-export type MediaButton = "play" | "pause" | "toggle" | "next" | "previous" | "stop";
+export type MediaButton =
+  "play" | "pause" | "toggle" | "next" | "previous" | "stop" | "seekForward" | "seekBackward";
+
+/** Medya olayı: bir düğme ya da panelin ilerleme çubuğundan istenen konum (saniye). */
+export type MediaInput = MediaButton | { seekTo: number };
+
+/** Olay yükünü çözer ("seek:83.5" -> konum isteği); tanınmayan yük `null`. */
+export function parseMediaPayload(payload: string): MediaInput | null {
+  if (payload.startsWith("seek:")) {
+    const secs = Number(payload.slice(5));
+    return Number.isFinite(secs) && secs >= 0 ? { seekTo: secs } : null;
+  }
+  const buttons: string[] = [
+    "play",
+    "pause",
+    "toggle",
+    "next",
+    "previous",
+    "stop",
+    "seekForward",
+    "seekBackward",
+  ];
+  return buttons.includes(payload) ? (payload as MediaButton) : null;
+}
 
 /**
  * Klavyedeki medya tuşlarına ya da Windows medya kontrollerine (ses düzeyi paneli) basılınca haber
  * verir; program arka plandayken de gelir. Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
  */
-export async function onMediaButton(handler: (button: MediaButton) => void): Promise<() => void> {
+export async function onMediaButton(handler: (input: MediaInput) => void): Promise<() => void> {
   if (!isTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
-  return listen<MediaButton>(MEDIA_BUTTON_EVENT, (event) => handler(event.payload));
+  return listen<string>(MEDIA_BUTTON_EVENT, (event) => {
+    const input = parseMediaPayload(event.payload);
+    if (input) handler(input);
+  });
 }
 
 /**

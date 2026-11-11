@@ -34,3 +34,11 @@ export function removedNote(removed: number): string | null {
     ? "Önceki oturumdan 1 şarkının dosyası bulunamadı, sıradan çıkarıldı."
     : `Önceki oturumdan ${removed} şarkının dosyası bulunamadı, sıradan çıkarıldı.`;
 }
+
+/**
+ * Kayıttaki hiçbir şarkının dosyası bulunamadı (ör. takılı olmayan harici disk): kayıt silinmez,
+ * bu açılışta sürdürülmez.
+ */
+export function unavailableNote(removed: number): string {
+  return `Önceki oturumun ${removed} şarkısı bulunamadı (harici disk takılı mı?). Kayıt korundu.`;
+}

@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::atomic_file;
+use crate::diagnostics;
 
 /// Kaydedilen sıranın üst sınırı (bozuk ya da şişkin dosya belleği doldurmasın).
 const MAX_PATHS: usize = 100_000;
@@ -41,7 +42,8 @@ pub struct SavedSession {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct RestoredSession {
-    pub session: SavedSession,
+    /// Sürdürülecek oturum; hiçbir dosya bulunamadıysa `None` (kayıt korunur, bkz. [`resolve`]).
+    pub session: Option<SavedSession>,
     /// Dosyası bulunamayıp sıradan çıkarılan şarkılar.
     pub removed: u32,
 }
@@ -187,7 +189,52 @@ pub fn drop_missing(
     (Some(restored), removed as u32)
 }
 
-/// Oturum dosyası ve son yazılan oturum.
+/// Yalnızca konumu taşıyan küçük dosya: sık yazılır, sıra dosyasına dokunmaz.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PositionForm {
+    version: u32,
+    path: String,
+    position_secs: f64,
+}
+
+/// Çok büyük sırayı sınırın içine sığdırır: çalan şarkıdan başlayan ilk `MAX_PATHS` şarkı kalır
+/// (karışık sıranın asıl listesi atılır); çalan şarkı ve konum korunur.
+fn capped(session: SavedSession) -> SavedSession {
+    if session.paths.len() <= MAX_PATHS {
+        return session;
+    }
+    diagnostics::info(&format!(
+        "Oturum sırası {} şarkı; kaydedilirken çalan şarkıdan başlayan {} şarkıya kırpıldı.",
+        session.paths.len(),
+        MAX_PATHS
+    ));
+    let start = session.index as usize;
+    SavedSession {
+        paths: session
+            .paths
+            .into_iter()
+            .skip(start)
+            .take(MAX_PATHS)
+            .collect(),
+        index: 0,
+        original: None,
+        positions: None,
+        position_secs: session.position_secs,
+    }
+}
+
+/// Kayıtlı oturumu bu bilgisayarda var olan dosyalara göre sürdürülecek hâle getirir. Hiçbir şarkı
+/// bulunamıyorsa (takılı olmayan harici disk, ağ sürücüsü) oturum `None` döner ve çağıran kaydı
+/// silmez: disk geri takılınca bir sonraki açılışta sürdürülür.
+pub fn resolve(saved: SavedSession, exists: impl Fn(&str) -> bool) -> RestoredSession {
+    let (session, removed) = drop_missing(saved, exists);
+    RestoredSession { session, removed }
+}
+
+/// Oturum dosyaları ve son yazılan oturum. Bütün yazımlar tek kilit altında sıralanır: sayfa
+/// kapanışı, zamanlayıcı ve program çıkışı aynı anda yazmaya kalkışsa da biri ötekinin geçici
+/// dosyasını bozmaz, eski bir istek yenisinin üstüne geçmez.
 pub struct SessionStore {
     /// `None`: yalnızca bellekte (veri klasörü bulunamadı).
     path: Option<PathBuf>,
@@ -209,18 +256,44 @@ impl SessionStore {
         }
     }
 
-    /// Kayıtlı oturum; dosya yok ya da bozuksa `None`.
-    pub fn read(&self) -> Option<SavedSession> {
-        let text = std::fs::read_to_string(self.path.as_ref()?).ok()?;
-        parse(&text)
+    fn position_path(&self) -> Option<PathBuf> {
+        let path = self.path.as_ref()?;
+        Some(path.with_file_name("oturum-konum.json"))
     }
 
-    /// Oturumu doğrular ve bölünmez yazar.
+    fn read_files(&self) -> Option<SavedSession> {
+        let text = std::fs::read_to_string(self.path.as_ref()?).ok()?;
+        let mut session = parse(&text)?;
+        if let Some(text) = self
+            .position_path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+        {
+            if let Ok(form) = serde_json::from_str::<PositionForm>(&text) {
+                if form.version == VERSION && form.path == session.current() {
+                    session.position_secs = form.position_secs;
+                    session = session.sanitized();
+                }
+            }
+        }
+        Some(session)
+    }
+
+    /// Kayıtlı oturum; dosya yok ya da bozuksa `None`.
+    pub fn read(&self) -> Option<SavedSession> {
+        let _guard = self.last.lock().ok()?;
+        self.read_files()
+    }
+
+    /// Sırayı ve konumu doğrular, bölünmez yazar (sıra ya da çalan şarkı değişince).
     pub fn save(&self, session: SavedSession) -> io::Result<()> {
-        let session = session.sanitized();
+        let session = capped(session.sanitized());
         session
             .validate()
             .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))?;
+        let mut last = self
+            .last
+            .lock()
+            .map_err(|_| io::Error::other("oturum kilitlenemedi"))?;
         if let Some(path) = &self.path {
             let form = FileForm {
                 version: VERSION,
@@ -228,30 +301,53 @@ impl SessionStore {
             };
             let bytes = serde_json::to_vec(&form).map_err(io::Error::other)?;
             atomic_file::write(path, &bytes)?;
+            // Konum dosyası eski sıranın konumunu taşıyor olabilir: yenisi geçerli.
+            if let Some(position) = self.position_path() {
+                let _ = std::fs::remove_file(position);
+            }
         }
-        if let Ok(mut last) = self.last.lock() {
-            *last = Some(session);
+        *last = Some(session);
+        Ok(())
+    }
+
+    /// Yalnızca konumu yazar (küçük dosya). Kayıttaki çalan şarkıdan başka bir şarkıya aitse
+    /// (eski bir istek) yok sayılır.
+    pub fn save_position(&self, path: &str, secs: f64) -> io::Result<()> {
+        let mut last = self
+            .last
+            .lock()
+            .map_err(|_| io::Error::other("oturum kilitlenemedi"))?;
+        if last.is_none() {
+            *last = self.read_files();
         }
+        let Some(saved) = last.as_mut() else {
+            return Ok(());
+        };
+        if saved.current() != path {
+            return Ok(());
+        }
+        let secs = if secs.is_finite() && secs > 0.0 {
+            secs
+        } else {
+            0.0
+        };
+        if let Some(position) = self.position_path() {
+            let form = PositionForm {
+                version: VERSION,
+                path: path.to_owned(),
+                position_secs: secs,
+            };
+            let bytes = serde_json::to_vec(&form).map_err(io::Error::other)?;
+            atomic_file::write(&position, &bytes)?;
+        }
+        saved.position_secs = secs;
         Ok(())
     }
 
     /// Kapanışta: çalan şarkı kayıttaki şarkıysa konumu çekirdeğin bildiği son konumla tazeler.
     pub fn finish(&self, playing: Option<(&str, f64)>) {
-        let Some((path, secs)) = playing else {
-            return;
-        };
-        let updated = {
-            let Ok(last) = self.last.lock() else { return };
-            match last.as_ref() {
-                Some(saved) if saved.current() == path => Some(SavedSession {
-                    position_secs: secs,
-                    ..saved.clone()
-                }),
-                _ => None,
-            }
-        };
-        if let Some(session) = updated {
-            let _ = self.save(session);
+        if let Some((path, secs)) = playing {
+            let _ = self.save_position(path, secs);
         }
     }
 }
@@ -413,5 +509,91 @@ mod tests {
         assert_eq!(store.read().unwrap().position_secs, 10.0);
         store.finish(Some(("a", 99.0)));
         assert_eq!(store.read().unwrap().position_secs, 99.0);
+    }
+
+    #[test]
+    fn eszamanli_yazimlar_birbirini_dusurmez() {
+        // pagehide, visibilitychange, zamanlayıcı ve kapanış aynı anda yazabilir.
+        let file = temp("eszamanli");
+        let store = std::sync::Arc::new(SessionStore::open(&file));
+        let handles: Vec<_> = (0..8)
+            .map(|t| {
+                let store = std::sync::Arc::clone(&store);
+                std::thread::spawn(move || {
+                    (0..100)
+                        .filter(|i| {
+                            store
+                                .save(flat(&["a", "b"], 0, f64::from(t * 100 + i)))
+                                .is_err()
+                        })
+                        .count()
+                })
+            })
+            .collect();
+        let failed: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
+        assert_eq!(
+            failed, 0,
+            "eşzamanlı yazımlardan {failed} tanesi hata verdi"
+        );
+        assert!(store.read().is_some());
+    }
+
+    #[test]
+    fn kapanis_konumu_eski_yazimin_ustune_gecmez() {
+        let file = temp("sira");
+        let store = SessionStore::open(&file);
+        store.save(flat(&["a"], 0, 5.0)).unwrap();
+        store.finish(Some(("a", 77.0)));
+        assert_eq!(store.read().unwrap().position_secs, 77.0);
+        // Aynı şarkıda küçük bir konum yazımı, kapanıştan sonra gelen eski bir istek gibi
+        // sıralanır: son yazılan kazanır, dosya her zaman tutarlıdır.
+        store.save_position("a", 80.0).unwrap();
+        assert_eq!(store.read().unwrap().position_secs, 80.0);
+    }
+
+    #[test]
+    fn konum_yazimi_sirayi_degistirmez_ve_baska_sarkiya_ait_degilse_yok_sayilir() {
+        let file = temp("konum");
+        let store = SessionStore::open(&file);
+        store.save(flat(&["a", "b"], 1, 5.0)).unwrap();
+        store.save_position("b", 33.0).unwrap();
+        let read = store.read().unwrap();
+        assert_eq!(read.paths, ["a", "b"]);
+        assert_eq!(read.position_secs, 33.0);
+        // Başka şarkıya ait konum (eski istek) yok sayılır.
+        store.save_position("a", 99.0).unwrap();
+        assert_eq!(store.read().unwrap().position_secs, 33.0);
+    }
+
+    #[test]
+    fn cok_buyuk_sira_kirpilir_calan_sarki_ve_konum_korunur() {
+        let file = temp("buyuk");
+        let store = SessionStore::open(&file);
+        let paths: Vec<String> = (0..MAX_PATHS + 50).map(|i| format!("s{i}")).collect();
+        let big = SavedSession {
+            index: (MAX_PATHS + 10) as u32,
+            paths,
+            original: None,
+            positions: None,
+            position_secs: 12.0,
+        };
+        store.save(big).unwrap();
+        let read = store.read().unwrap();
+        assert_eq!(read.current(), format!("s{}", MAX_PATHS + 10));
+        assert_eq!(read.position_secs, 12.0);
+        assert!(read.paths.len() <= MAX_PATHS);
+    }
+
+    #[test]
+    fn hicbir_dosya_bulunamazsa_oturum_bos_doner_kayit_silinmez() {
+        let file = temp("disk-yok");
+        let store = SessionStore::open(&file);
+        store.save(flat(&["d:/a", "d:/b"], 1, 9.0)).unwrap();
+        let restored = resolve(store.read().unwrap(), |_| false);
+        assert_eq!(restored.session, None);
+        assert_eq!(restored.removed, 2);
+        // Kayıt yerinde: disk geri takılınca sürdürülür.
+        let again = resolve(store.read().unwrap(), |_| true);
+        assert_eq!(again.session.unwrap().current(), "d:/b");
     }
 }

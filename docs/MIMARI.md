@@ -560,8 +560,11 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
 | Söz paketi (model dosyası)                          | `soz-paketi/` (yerel veri klasörü)                                    | Boyut ve SHA-256 denetimli; yeniden kurulabilir                                      |
 
 **Kaldığı yerden sürdürme (`session_state.rs`, `oturum.json`):** çalma sırası (karışık sıra ve asıl sırası dahil) arayüzde
-yaşar; çekirdek yalnızca doğrular, bölünmez yazar ve açılışta silinmiş dosyaları ayıklar. Arayüz şarkı ya da sıra
-değişince, duraklatınca/sürdürünce, çalarken 15 sn'de bir ve pencere kapanırken yazar; çekirdek kapanışta
+yaşar; çekirdek yalnızca doğrular, bölünmez yazar ve açılışta silinmiş dosyaları ayıklar. Sıra yalnızca sıra ya da çalan şarkı
+değişince yazılır; konum ayrı küçük dosyaya (`oturum-konum.json`) duraklatınca/sürdürünce, çalarken 15 sn'de bir ve pencere
+kapanırken yazılır. Bütün yazımlar tek kilit altında sıralanır (eşzamanlı yazım geçici dosyayı bozmasın); 100 000
+şarkıdan büyük sıra çalan şarkıdan başlayarak kırpılır. Hiçbir dosya bulunamazsa (takılı olmayan disk) sürdürülmez ve
+kayıt silinmez; çekirdek kapanışta
 (`RunEvent::Exit`, ses durmadan önce) konumu tazeler. Açılışta `session_restore_track` şarkıyı **duraklatılmış** olarak
 kaydedilen saniyede yükler (kendiliğinden çalmaz; konum şarkının son saniyesindeyse ya da geçersizse başa); bu arada
 kullanıcı başka şarkı açtıysa dokunmaz. Sürdürme bitmeden kayıt yazılmaz (boş sıra eski kaydı ezmesin). Karışık çal
@@ -574,7 +577,8 @@ bağımlılığı, `windows` 0.62 ile aynı sürüm) Windows'un SystemMediaTrans
 Önceki, Durdur; klavyenin medya tuşları, ses düzeyi paneli, Bluetooth kulaklık düğmeleri) arayüze `medya-dugmesi`
 olayıyla gider; çalma sırası arayüzde olduğu için Sonraki/Önceki'yi o uygular (`lib/mediaKeys.ts`: Çal çalarken,
 Duraklat dururken iş yapmaz). Program→Windows yönünde çekirdek kendi iş parçacığında şarkı adı, sanatçı, albüm,
-süre, kapak (geçici dosya, yerel veri klasöründe `medya-kapagi.*`) ve durumu yalnızca değişince yazar (`plan`).
+süre, kapak (şarkıya özgü geçici dosya, büyük veri klasöründe `medya/`; kapağı yoksa şeffaf yer tutucu; boş alanlar boş metin
+olarak yazılır ki önceki şarkının bilgisi kalmasın) ve durumu yalnızca değişince yazar (`plan`).
 Ağ yok. Windows dışında yalnızca saf kısım (`plan`, düğme adları) derlenir ve sınanır; gerçek tuş
 `docs/DOGRULAMA.md` H2'dedir. Reddedilen seçenekler: `tauri-plugin-global-shortcut` (yalnızca tuş, SMTC paneli ve
 kapak yok; tuşu başka programdan çalar), `windows` ile doğrudan SMTC (aynı işi `unsafe`'le yeniden yazmak gerekirdi).
