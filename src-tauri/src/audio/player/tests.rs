@@ -388,6 +388,41 @@ fn oynatici_siradakine_kesintisiz_gecer() {
     std::fs::remove_file(b).ok();
 }
 
+// Arayüz "sıradakine ekle" derken çekirdeğin sıradakiyi çoktan alıp almadığını durum özetinden
+// bilir: alınmış ama henüz duyulmamış şarkı `taken_next`te durur, duyulunca boşalır.
+#[test]
+fn alinmis_ama_duyulmamis_siradaki_durum_ozetinde_gorunur() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = temp_path("alinan-a.wav");
+    let b = temp_path("alinan-b.wav");
+    write_wav(&a, 8_000, 1, 24_000, |frame, _| frame as f64 / 24_000.0);
+    write_wav(&b, 8_000, 1, 24_000, |frame, _| {
+        0.1 + frame as f64 / 48_000.0
+    });
+    let mut player = Player::new();
+    player.load(&a, true).unwrap();
+    // Sıradaki bildirilmeden önce özet boş.
+    assert_eq!(player.status().taken_next, None);
+    player.set_next(Some(b.clone()));
+    // Çözme B'yi A bitmeden alır; A hâlâ çalarken özet B'yi gösterir.
+    let mut seen = false;
+    assert!(wait_until(|| {
+        let status = player.status();
+        if status.taken_next.as_deref() == Some(b.as_path()) {
+            assert_eq!(status.track.unwrap().path, a, "B henüz duyulmuyor");
+            seen = true;
+        }
+        status.gapless_count == 1
+    }));
+    assert!(seen, "B alındı ama duyulmadan önce özette görünmedi");
+    // B duyulunca özet boşalır.
+    assert_eq!(player.status().taken_next, None);
+    assert_eq!(player.status().track.unwrap().path, b);
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
 // Hata avı (1 Kasım 2026) A4: aynı şarkı art arda üç kez. Yol değişmediği için arayüz geçişi
 // sayaçtan anlar; ikinci kez bildirilen aynı şarkı yine boşluksuz çalar.
 #[test]
