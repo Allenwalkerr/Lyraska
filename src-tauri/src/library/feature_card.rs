@@ -715,6 +715,7 @@ mod tests {
                 start: StartReason::Picked,
                 source: Some(ListenSource::Ordered),
                 sought: false,
+                feedback: None,
             })
             .unwrap();
         };
@@ -880,6 +881,7 @@ mod tests {
                     start: StartReason::Queue,
                     source: Some(ListenSource::Shuffled),
                     sought: false,
+                    feedback: None,
                 })
                 .unwrap();
             }
