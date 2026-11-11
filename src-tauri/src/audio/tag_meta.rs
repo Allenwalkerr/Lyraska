@@ -241,15 +241,18 @@ fn clean_name(text: &str) -> Option<String> {
     Some(name)
 }
 
-/// "hip-hop" -> "Hip-Hop", "türk halk müziği" -> "Türk Halk Müziği".
+/// "hip-hop" -> "Hip-Hop", "türk halk müziği" -> "Türk Halk Müziği". Metinde Türkçeye özgü harf (ç ğ ı ö ş ü,
+/// büyükleri ve İ dahil) varsa baş harf Türkçe kuralıyla büyür (i -> İ, ı -> I: "İstanbul"), yoksa
+/// İngilizce kuralıyla (i -> I: "Indie"); İngilizce tür adları kütüphanede çoktur.
 fn capitalize_words(text: &str) -> String {
+    let turkish = text.chars().any(|c| "çğıöşüÇĞİÖŞÜ".contains(c));
     let mut out = String::with_capacity(text.len());
     let mut start = true;
     for c in text.chars() {
         if start {
             // Türkçe: i -> İ, ı -> I (İstanbul, Irak).
             match c {
-                'i' => out.push('İ'),
+                'i' if turkish => out.push('İ'),
                 'ı' => out.push('I'),
                 c => out.extend(c.to_uppercase()),
             }
@@ -448,6 +451,10 @@ mod tests {
         assert_eq!(one("istanbul müziği").as_deref(), Some("İstanbul Müziği"));
         assert_eq!(one("ırak").as_deref(), Some("Irak"));
         assert_eq!(one("hip-hop").as_deref(), Some("Hip-Hop"));
+        assert_eq!(one("türk halk müziği").as_deref(), Some("Türk Halk Müziği"));
+        // Türkçeye özgü harf yoksa İngilizce kuralı: i -> I.
+        assert_eq!(one("indie").as_deref(), Some("Indie"));
+        assert_eq!(one("indie pop").as_deref(), Some("Indie Pop"));
     }
 
     #[test]
