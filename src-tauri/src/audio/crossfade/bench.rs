@@ -1,0 +1,864 @@
+//! Geçiş ölçüm tezgâhı (yol haritası P2): iki şarkı + geçiş planı → oynatıcının gerçek yolundan
+//! çalınan çıktı ([`crate::audio::player::offline`]) → M2 ölçütleri ve zaman tabanı denetimi
+//! ([`super::measure`]). Rapor yalnızca sayılardır (dosya adı içermez); protokol
+//! `docs/dj/OLCUM-PROTOKOLU.md`.
+//!
+//! Aynı geçiş beş kez çalınır, hepsi aynı ayarla (aygıt hızı, eşitleme, ses yükseklikleri):
+//!
+//! 1. karışım: giden → gelen, geçiş açık (duyulan);
+//! 2. gidenin payı: giden → gelenle aynı biçimde **sessiz** bir dosya;
+//! 3. gelenin payı: gidenle aynı biçimde sessiz dosya → gelen;
+//! 4. giden tek başına (aynı noktadan, sıradaki yok);
+//! 5. gelen tek başına (baştan).
+//!
+//! Karıştırma doğrusal olduğu için 2 + 3 = 1 olmalıdır (taşma koruması devreye girmedikçe; rapor
+//! bunu da ölçer). Bas çakışması payları (2, 3) karışımla karşılaştırır; tık ölçüsü payları kendi
+//! tek başına çalınışlarıyla (4, 5); zaman tabanı tek başına çalınışı çözülen örneklerle
+//! (analizin girdisi) ve payları tek başına çalınışla.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::measure::{
+    band_power, bass_overlap, beat_offsets, dbfs, lag_frames, loudness_jump, mono, sample_at,
+    smooth_gain_residual, true_peak_dbtp, windowed_db, BassOverlap, BeatOffsets, LoudnessJump,
+    BASS_HIGH_HZ, BASS_HOP_SECS, BASS_LOW_HZ, BASS_OVERLAP_TARGET_DB, BASS_WINDOW_SECS,
+    BEAT_P95_TARGET_MS, CLICK_TARGET_DBFS, LOUDNESS_JUMP_TARGET_LU, RESIDUAL_WINDOW_FRAMES,
+    TRUE_PEAK_TARGET_DBTP,
+};
+use super::synthetic::write_wav_f32;
+use super::MAX_SECONDS;
+use crate::analysis::evaluate::BEAT_TOLERANCE;
+use crate::analysis::spectrogram::{analyze_source_with, NetRun, Spectrogram};
+use crate::audio::decode::{Decoder, TrackInfo};
+use crate::audio::loudness::{short_term_loudness, Loudness};
+use crate::audio::player::offline::{render_offline, OfflineRender, OfflineRequest};
+use crate::audio::render::FADE_SECONDS;
+use crate::audio::{AudioError, Sample};
+
+/// Raporun biçim sürümü.
+pub const REPORT_VERSION: u32 = 1;
+/// Kayma aranan en büyük aralık (saniye).
+const MAX_LAG_SECS: f64 = 0.05;
+/// Zaman tabanı denetiminin penceresi: şarkının (ya da çalmanın) bu saniyesinden başlayıp bu
+/// kadar süren bölüm (açılışın ses geçişinden uzak).
+const LAG_WINDOW_START_SECS: f64 = 0.5;
+const LAG_WINDOW_SECS: f64 = 2.0;
+/// Tık ölçüsünün örtüşmenin iki yanına taşan payı (saniye).
+const CLICK_MARGIN_SECS: f64 = 0.1;
+
+/// Geçiş planı. Bugünkü motor (parça 1) yalnızca şarkının sonunda, eşit güçlü, saniye cinsinden
+/// geçiş yapar; giriş/çıkış noktaları ve stiller sonraki parçalarda (P4–P7) gelince buraya
+/// eklenir, araç değişmeden ölçer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransitionPlan {
+    /// Geçişin uzunluğu (saniye; 1 … 10).
+    pub length_secs: u8,
+    #[serde(default)]
+    pub style: TransitionStyle,
+    /// Gidenin çıkış noktası (şarkı zamanı, saniye). Motor henüz desteklemiyor (P4): yalnızca
+    /// `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cue_out_secs: Option<f64>,
+    /// Gelenin giriş noktası (şarkı zamanı, saniye). Motor henüz desteklemiyor (P4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cue_in_secs: Option<f64>,
+}
+
+/// Geçiş stili.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TransitionStyle {
+    /// Eşit güçlü düz geçiş (parça 1; kullanıcıya sunulmaz, motorun zemini).
+    #[default]
+    EqualPower,
+}
+
+/// Ölçümün ayarları.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MeasureOptions {
+    /// Sanal aygıtın hızı (paylaşımlı mod; bit-perfect'te geçiş yapılmaz).
+    pub device_rate: u32,
+    /// Ses yüksekliği eşitlemesi (programın varsayılanı açık).
+    pub normalize: bool,
+    /// Örtüşmeden önce ve sonra çalınan süre (saniye; kısa süreli yükseklik için en az 3).
+    pub pre_roll_secs: f64,
+    pub post_roll_secs: f64,
+}
+
+impl Default for MeasureOptions {
+    fn default() -> Self {
+        Self {
+            device_rate: 48_000,
+            normalize: true,
+            pre_roll_secs: 5.0,
+            post_roll_secs: 5.0,
+        }
+    }
+}
+
+/// Geçişin bir yanı (giden ya da gelen şarkı).
+#[derive(Debug, Clone, Default)]
+pub struct Side {
+    pub path: PathBuf,
+    /// Analizin ölçtüğü ses yüksekliği (eşitleme bununla yapılır).
+    pub loudness: Option<Loudness>,
+    /// Analizin vuruşları (şarkı zamanı, saniye) ve temposu.
+    pub analysis_beats: Option<Vec<f64>>,
+    pub analysis_bpm: Option<f64>,
+    /// Bilinen (doğru) vuruşlar: sentetik şarkıda üreteçten.
+    pub known_beats: Option<Vec<f64>>,
+    /// Kayıpsız kaynak (ör. sıkıştırılmış dosyanın WAV aslı): kodlayıcı ön boşluğunun denetimi.
+    pub reference: Option<PathBuf>,
+}
+
+/// Şarkının analizi (programın analiziyle aynı yol: `analysis::spectrogram`).
+#[derive(Debug, Clone, Default)]
+pub struct SongAnalysis {
+    pub beats: Option<Vec<f64>>,
+    pub bpm: Option<f64>,
+    pub loudness: Option<Loudness>,
+}
+
+/// Şarkıyı programın analiziyle çözümler (`net`: ritim modeli; yoksa klasik izleyici).
+pub fn analyze_song(path: &Path, net: Option<NetRun>) -> Result<SongAnalysis, AudioError> {
+    let mut decoder = Decoder::open(path)?;
+    let spectrogram = Spectrogram::new();
+    analyze_source_with(&mut decoder, &spectrogram, &mut || {}, net);
+    let grid = spectrogram.beat_grid();
+    Ok(SongAnalysis {
+        beats: grid.as_ref().map(|g| g.beats.clone()),
+        bpm: grid.map(|g| g.bpm),
+        loudness: spectrogram.measured_loudness().flatten(),
+    })
+}
+
+/// Ölçüm hatası.
+#[derive(Debug, thiserror::Error)]
+pub enum MeasureError {
+    #[error(transparent)]
+    Audio(#[from] AudioError),
+    #[error("dosya yazılamadı: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("plan geçersiz: {0}")]
+    Plan(String),
+}
+
+/// Ölçüm raporu (JSON).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransitionReport {
+    pub version: u32,
+    pub plan: TransitionPlan,
+    pub options: MeasureOptions,
+    pub outgoing: SongSummary,
+    pub incoming: SongSummary,
+    /// Geçiş yapıldı mı (albüm sırasında, kısa şarkıda yapılmaz).
+    pub blended: bool,
+    /// Payların çalınışı karışımla aynı yerlere oturdu mu (şarkı sınırları aynı).
+    pub contributions_aligned: bool,
+    pub overlap: Option<OverlapSpan>,
+    pub time_base: TimeBase,
+    pub beats: BeatReport,
+    pub bass: Option<BassOverlap>,
+    pub loudness: Option<LoudnessJump>,
+    pub true_peak: TruePeakReport,
+    pub click: Option<ClickReport>,
+    pub verdict: Verdict,
+}
+
+/// Şarkının özeti (dosya adı yok).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongSummary {
+    pub sample_rate: u32,
+    pub channels: usize,
+    pub duration_secs: f64,
+    pub integrated_lufs: Option<f64>,
+    pub analysis_bpm: Option<f64>,
+    pub known_beats: bool,
+}
+
+/// Örtüşme, oynatıcının saatinde (oturumun başından, saniye).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlapSpan {
+    pub start_secs: f64,
+    pub end_secs: f64,
+    pub length_secs: f64,
+    /// "Çalan şarkının" değiştiği an (geçişin ortası).
+    pub switch_secs: f64,
+}
+
+/// Zaman tabanı denetimi.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimeBase {
+    /// Taşma korumasının gecikmesi (ms): ses oynatıcının saatinden bu kadar sonra çıkar; iki
+    /// şarkıya eşit, vuruş farkını etkilemez.
+    pub limiter_latency_ms: f64,
+    pub outgoing: SideTimeBase,
+    pub incoming: SideTimeBase,
+}
+
+/// Bir şarkının zaman tabanı: her biri "beklenen yerden kayma" (ms; pozitif: ses geç).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SideTimeBase {
+    /// Tek başına çalınış ↔ çözülen örnekler (analizin girdisi), oynatıcının konum hesabıyla
+    /// eşlenmiş: dönüştürücünün gecikmesi, sarmanın konumu, taşma korumasının gecikmesi dışında.
+    pub playback_vs_decoded: Option<LagMs>,
+    /// Geçişteki payı ↔ tek başına çalınışı, oynatıcının konum hesabıyla eşlenmiş: gelen şarkının
+    /// başlangıç karesi (`start_frame`), gidenin sonu.
+    pub blend_vs_solo: Option<LagMs>,
+    /// Çözülen örnekler ↔ kayıpsız kaynak (verildiyse): kodlayıcı ön boşluğu, MP4 elst/iTunSMPB.
+    pub decoded_vs_reference: Option<LagMs>,
+    /// Analizin vuruşları ↔ bilinen vuruşlar (verildiyse).
+    pub analysis_vs_known: Option<BeatBias>,
+}
+
+/// Kayma (ms) ve tepedeki ilinti.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LagMs {
+    pub ms: f64,
+    pub correlation: f64,
+}
+
+/// Analizin vuruşlarının bilinen vuruşlara göre sapması (her bilinen vuruşa ±70 ms içindeki
+/// en yakın analiz vuruşu).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BeatBias {
+    pub known: usize,
+    pub matched: usize,
+    /// İşaretli ortalama (analiz − bilinen) ve en büyük mutlak fark (ms).
+    pub mean_ms: f64,
+    pub max_abs_ms: f64,
+}
+
+/// Örtüşmedeki vuruş farkı: bilinen vuruşlarla (verildiyse) ve analizin vuruşlarıyla.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BeatReport {
+    pub known: Option<BeatOffsets>,
+    pub analysis: Option<BeatOffsets>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TruePeakReport {
+    /// Örtüşmede ve bütün çalınan bölümde (dBTP).
+    pub overlap_dbtp: Option<f64>,
+    pub render_dbtp: Option<f64>,
+}
+
+/// Süreksizlik ölçüsü (dBFS): düzgün kazançla açıklanamayan en büyük örnek.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickReport {
+    pub outgoing_residual_dbfs: f64,
+    pub incoming_residual_dbfs: f64,
+    /// Karışım − (gidenin payı + gelenin payı): doğrusallık (taşma koruması devreye girerse büyür).
+    pub linearity_residual_dbfs: f64,
+}
+
+/// M2 hedeflerine göre sonuç (ölçülemeyen `None`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Verdict {
+    pub beat_p95: Option<bool>,
+    pub bass: Option<bool>,
+    pub loudness: Option<bool>,
+    pub true_peak: Option<bool>,
+    pub click: Option<bool>,
+}
+
+/// Bir şarkının çözülmüş hâli: bilgi, kare sayısı ve `[from, from + kept)` karelerinin tek
+/// kanallı kopyası.
+struct Decoded {
+    info: TrackInfo,
+    frames: usize,
+    from: usize,
+    mono: Vec<Sample>,
+}
+
+/// Şarkıyı baştan sona çözer (analizle aynı çözücü); `[from, to)` karelerini tek kanal saklar.
+fn decode(path: &Path, from: usize, to: usize) -> Result<Decoded, AudioError> {
+    let mut decoder = Decoder::open(path)?;
+    let info = decoder.info().clone();
+    let channels = info.channels.max(1);
+    let mut frames = 0usize;
+    let mut kept = Vec::new();
+    while let Some(chunk) = decoder.next_chunk()? {
+        for frame in chunk.chunks_exact(channels) {
+            if (from..to).contains(&frames) {
+                kept.push(frame.iter().sum::<f64>() / channels as f64);
+            }
+            frames += 1;
+        }
+    }
+    Ok(Decoded {
+        info,
+        frames,
+        from,
+        mono: kept,
+    })
+}
+
+impl Decoded {
+    /// Şarkının kesirli `frame` karesindeki değer (saklanan bölümün dışı 0).
+    fn at(&self, frame: f64) -> Sample {
+        sample_at(&self.mono, frame - self.from as f64)
+    }
+}
+
+/// Sessiz bir kopya: aynı hız ve kanal sayısında `frames` kare sıfır.
+fn write_silence(path: &Path, info: &TrackInfo, frames: usize) -> std::io::Result<()> {
+    let channels = u16::try_from(info.channels.max(1)).unwrap_or(2);
+    write_wav_f32(
+        path,
+        info.sample_rate,
+        channels,
+        &vec![0.0; frames * usize::from(channels)],
+    )
+}
+
+/// Çıkış karesinin (kanallar iç içe) `[from, to)` bölümü; dizinin dışı sıfır.
+fn slice(samples: &[Sample], channels: usize, from: i64, to: i64) -> Vec<Sample> {
+    let len = (samples.len() / channels) as i64;
+    let mut out = Vec::with_capacity(((to - from).max(0) as usize) * channels);
+    for frame in from..to {
+        if (0..len).contains(&frame) {
+            let i = frame as usize * channels;
+            out.extend_from_slice(&samples[i..i + channels]);
+        } else {
+            out.extend(std::iter::repeat_n(0.0, channels));
+        }
+    }
+    out
+}
+
+/// İki dalga arasındaki kayma (ms); tek kanal, aygıt hızında.
+fn lag_ms(signal: &[Sample], reference: &[Sample], rate: u32) -> Option<LagMs> {
+    let max = (MAX_LAG_SECS * f64::from(rate)) as usize;
+    lag_frames(signal, reference, max).map(|lag| LagMs {
+        ms: lag.frames / f64::from(rate) * 1000.0,
+        correlation: lag.correlation,
+    })
+}
+
+/// Analizin vuruşlarının bilinen vuruşlara göre sapması.
+fn beat_bias(analysis: &[f64], known: &[f64]) -> Option<BeatBias> {
+    let errors: Vec<f64> = known
+        .iter()
+        .filter_map(|&k| {
+            analysis
+                .iter()
+                .map(|&a| a - k)
+                .filter(|d| d.abs() <= BEAT_TOLERANCE)
+                .min_by(|x, y| x.abs().total_cmp(&y.abs()))
+        })
+        .collect();
+    if errors.is_empty() {
+        return None;
+    }
+    Some(BeatBias {
+        known: known.len(),
+        matched: errors.len(),
+        mean_ms: errors.iter().sum::<f64>() / errors.len() as f64 * 1000.0,
+        max_abs_ms: errors.iter().fold(0.0f64, |m, e| m.max(e.abs())) * 1000.0,
+    })
+}
+
+/// İki şarkı arasındaki geçişi ölçer. `work_dir`: sessiz kopyaların yazıldığı geçici klasör.
+pub fn measure_transition(
+    outgoing: &Side,
+    incoming: &Side,
+    plan: &TransitionPlan,
+    options: &MeasureOptions,
+    work_dir: &Path,
+) -> Result<TransitionReport, MeasureError> {
+    if plan.cue_out_secs.is_some() || plan.cue_in_secs.is_some() {
+        return Err(MeasureError::Plan(
+            "giriş/çıkış noktası motorda henüz yok (yol haritası P4)".to_owned(),
+        ));
+    }
+    if plan.length_secs == 0 || plan.length_secs > MAX_SECONDS {
+        return Err(MeasureError::Plan(format!(
+            "geçiş 1 ile {MAX_SECONDS} sn arasında olmalı"
+        )));
+    }
+    let rate = options.device_rate;
+    let dev = f64::from(rate);
+    let length = f64::from(plan.length_secs);
+
+    // Gidenin uzunluğu; çalma örtüşmeden `pre_roll` önce başlar (oynatıcının sarmasıyla).
+    let counted = decode(&outgoing.path, 0, 0)?;
+    let a_rate = f64::from(counted.info.sample_rate);
+    let a_secs = counted.frames as f64 / a_rate;
+    let start_secs = (a_secs - length - options.pre_roll_secs).max(0.0);
+    let limit = ((a_secs - start_secs + options.post_roll_secs) * dev).ceil() as usize;
+    let request = |first: &Path, next: Option<&Path>, first_l, next_l| OfflineRequest {
+        first: first.to_path_buf(),
+        next: next.map(Path::to_path_buf),
+        start_secs: 0.0,
+        device_rate: rate,
+        crossfade_secs: plan.length_secs,
+        normalize: options.normalize,
+        first_loudness: first_l,
+        next_loudness: next_l,
+        max_frames: Some(limit),
+    };
+    let (la, lb) = (outgoing.loudness, incoming.loudness);
+    let from_start = |mut r: OfflineRequest| {
+        r.start_secs = start_secs;
+        r
+    };
+    let mix = render_offline(&from_start(request(
+        &outgoing.path,
+        Some(&incoming.path),
+        la,
+        lb,
+    )))?;
+    let channels = mix.channels;
+    let a_seg =
+        mix.segments.first().cloned().ok_or_else(|| {
+            MeasureError::Audio(AudioError::Decode("çalma bölümü yok".to_owned()))
+        })?;
+    let a = decode(
+        &outgoing.path,
+        (a_seg.start_frame as usize).saturating_sub(a_rate as usize),
+        usize::MAX,
+    )?;
+    let b_info = Decoder::open(&incoming.path)?.info().clone();
+    let b_rate = f64::from(b_info.sample_rate);
+    let b_keep = ((length + options.post_roll_secs + 2.0) * b_rate).ceil() as usize;
+    let b = decode(&incoming.path, 0, b_keep)?;
+
+    let summary = |d: &Decoded, side: &Side| SongSummary {
+        sample_rate: d.info.sample_rate,
+        channels: d.info.channels,
+        duration_secs: d.frames as f64 / f64::from(d.info.sample_rate.max(1)),
+        integrated_lufs: side.loudness.map(|l| l.integrated_lufs),
+        analysis_bpm: side.analysis_bpm,
+        known_beats: side.known_beats.is_some(),
+    };
+    let lat = mix.latency_frames as i64;
+    let mut report = TransitionReport {
+        version: REPORT_VERSION,
+        plan: plan.clone(),
+        options: options.clone(),
+        outgoing: summary(&a, outgoing),
+        incoming: summary(&b, incoming),
+        blended: mix.blended && mix.segments.len() >= 2,
+        contributions_aligned: false,
+        overlap: None,
+        time_base: TimeBase {
+            limiter_latency_ms: lat as f64 / dev * 1000.0,
+            outgoing: SideTimeBase::default(),
+            incoming: SideTimeBase::default(),
+        },
+        beats: BeatReport::default(),
+        bass: None,
+        loudness: None,
+        true_peak: TruePeakReport {
+            overlap_dbtp: None,
+            render_dbtp: true_peak_dbtp(&mix.samples, channels, rate),
+        },
+        click: None,
+        verdict: Verdict::default(),
+    };
+
+    // Tek başına çalınışlar ve zaman tabanı (çözülen örneklere göre).
+    let a_solo = render_offline(&from_start(request(&outgoing.path, None, la, None)))?;
+    let mut b_request = request(&incoming.path, None, lb, None);
+    b_request.max_frames = Some(((length + options.post_roll_secs + 1.0) * dev).ceil() as usize);
+    let b_solo = render_offline(&b_request)?;
+    report.time_base.outgoing.playback_vs_decoded = playback_vs_decoded(&a_solo, &a);
+    report.time_base.incoming.playback_vs_decoded = playback_vs_decoded(&b_solo, &b);
+    for (side, decoded, base) in [
+        (outgoing, &a, &mut report.time_base.outgoing),
+        (incoming, &b, &mut report.time_base.incoming),
+    ] {
+        if let Some(reference) = &side.reference {
+            base.decoded_vs_reference = decoded_vs_reference(decoded, reference)?;
+        }
+        if let (Some(analysis), Some(known)) = (&side.analysis_beats, &side.known_beats) {
+            base.analysis_vs_known = beat_bias(analysis, known);
+        }
+    }
+    if !report.blended {
+        return Ok(report);
+    }
+
+    // Payların çalınışı: öteki şarkının yerinde aynı biçimde sessizlik.
+    let b_seg = mix.segments[1].clone();
+    std::fs::create_dir_all(work_dir)?;
+    let silent_a = work_dir.join("sessiz-giden.wav");
+    let silent_b = work_dir.join("sessiz-gelen.wav");
+    write_silence(
+        &silent_a,
+        &a.info,
+        a.frames.saturating_sub(a_seg.start_frame as usize),
+    )?;
+    write_silence(&silent_b, &b.info, b.frames.min(b_keep))?;
+    let only_a = render_offline(&from_start(request(
+        &outgoing.path,
+        Some(&silent_b),
+        la,
+        lb,
+    )))?;
+    let only_b = render_offline(&request(&silent_a, Some(&incoming.path), la, lb))?;
+    std::fs::remove_file(&silent_a).ok();
+    std::fs::remove_file(&silent_b).ok();
+    let boundary = |r: &OfflineRender| {
+        r.segments
+            .get(1)
+            .map(|s| (s.first_output_frame, s.start_frame))
+    };
+    report.contributions_aligned = boundary(&only_a) == boundary(&mix)
+        && boundary(&only_b) == boundary(&mix)
+        && only_a.blended
+        && only_b.blended;
+
+    // Örtüşme (oynatıcının saatinde) ve tampondaki yeri (taşma korumasının gecikmesiyle).
+    let start = b_seg.output_frame(0.0);
+    let end = a_seg.output_frame(a.frames as f64 / a_rate);
+    report.overlap = Some(OverlapSpan {
+        start_secs: start / dev,
+        end_secs: end / dev,
+        length_secs: (end - start) / dev,
+        switch_secs: b_seg.first_output_frame as f64 / dev,
+    });
+    let (s_idx, e_idx) = (start.round() as i64 + lat, end.round() as i64 + lat);
+
+    // (1) Vuruş farkı: her şarkının vuruşları oynatıcının konum hesabıyla çıkış zamanına.
+    let to_output = |beats: &[f64], seg: &crate::audio::player::offline::OfflineSegment| {
+        beats
+            .iter()
+            .map(|&t| seg.output_frame(t) / dev)
+            .collect::<Vec<f64>>()
+    };
+    let offsets = |x: &Option<Vec<f64>>, y: &Option<Vec<f64>>| match (x, y) {
+        (Some(x), Some(y)) => beat_offsets(
+            &to_output(x, &a_seg),
+            &to_output(y, &b_seg),
+            start / dev,
+            end / dev,
+        ),
+        _ => None,
+    };
+    report.beats = BeatReport {
+        known: offsets(&outgoing.known_beats, &incoming.known_beats),
+        analysis: offsets(&outgoing.analysis_beats, &incoming.analysis_beats),
+    };
+
+    // (2) Bas çakışması: örtüşmenin içindeki pencereler.
+    let window = (BASS_WINDOW_SECS * dev).round() as usize;
+    let hop = (BASS_HOP_SECS * dev).round() as usize;
+    let bass = |r: &OfflineRender| {
+        windowed_db(
+            &band_power(&r.samples, channels, rate, BASS_LOW_HZ, BASS_HIGH_HZ),
+            window,
+            hop,
+        )
+    };
+    let first_window = (s_idx.max(0) as usize).div_ceil(hop);
+    let last_window = (e_idx.max(0) as usize).saturating_sub(window) / hop;
+    report.bass = bass_overlap(
+        &bass(&mix),
+        &bass(&only_a),
+        &bass(&only_b),
+        first_window..last_window + 1,
+        BASS_HOP_SECS,
+    )
+    .map(|w| BassOverlap {
+        worst_at_secs: w.worst_at_secs + (first_window * hop) as f64 / dev - s_idx as f64 / dev,
+        ..w
+    });
+
+    // (3) Kısa süreli ses yüksekliği; (4) gerçek tepe.
+    let series = short_term_loudness(&mix.samples, channels, rate);
+    report.loudness = loudness_jump(&series, s_idx as f64 / dev, e_idx as f64 / dev);
+    report.true_peak.overlap_dbtp =
+        true_peak_dbtp(&slice(&mix.samples, channels, s_idx, e_idx), channels, rate);
+
+    // (5) Süreksizlik: her payın kendi tek başına çalınışından düzgün kazançla farkı. Gelenin
+    // tek başına çalınışı açılışta 10 ms'lik ses geçişiyle başlar: o bölüm (ve gecikme hattı)
+    // sayılmaz; gelenin payı orada zaten ~0'dır.
+    let margin = (CLICK_MARGIN_SECS * dev) as i64;
+    let w = RESIDUAL_WINDOW_FRAMES as i64;
+    let part = |r: &OfflineRender, from, to| slice(&r.samples, channels, from, to);
+    let outgoing_residual = smooth_gain_residual(
+        &part(&only_a, s_idx - margin, e_idx + margin),
+        &part(&a_solo, s_idx - margin, e_idx + margin),
+        channels,
+        RESIDUAL_WINDOW_FRAMES,
+    );
+    let shift = start.round() as i64;
+    let skip = (FADE_SECONDS * dev).ceil() as i64 + 2 * w;
+    let before_b = part(&only_b, s_idx - margin, s_idx);
+    let before_residual = smooth_gain_residual(
+        &before_b,
+        &vec![0.0; before_b.len()],
+        channels,
+        RESIDUAL_WINDOW_FRAMES,
+    );
+    let incoming_residual = smooth_gain_residual(
+        &part(&only_b, s_idx + skip, e_idx + margin),
+        &part(&b_solo, s_idx + skip - shift, e_idx + margin - shift),
+        channels,
+        RESIDUAL_WINDOW_FRAMES,
+    )
+    .max(before_residual);
+    let (m, x, y) = (
+        part(&mix, s_idx - margin, e_idx + margin),
+        part(&only_a, s_idx - margin, e_idx + margin),
+        part(&only_b, s_idx - margin, e_idx + margin),
+    );
+    let linearity = m
+        .iter()
+        .zip(&x)
+        .zip(&y)
+        .fold(0.0f64, |worst, ((m, x), y)| worst.max((m - x - y).abs()));
+    report.click = Some(ClickReport {
+        outgoing_residual_dbfs: dbfs(outgoing_residual),
+        incoming_residual_dbfs: dbfs(incoming_residual),
+        linearity_residual_dbfs: dbfs(linearity),
+    });
+
+    // Zaman tabanı: payların tek başına çalınışa göre kayması.
+    report.time_base.outgoing.blend_vs_solo = lag_ms(
+        &mono(&part(&only_a, s_idx, e_idx), channels),
+        &mono(&part(&a_solo, s_idx, e_idx), channels),
+        rate,
+    );
+    report.time_base.incoming.blend_vs_solo = lag_ms(
+        &mono(&part(&only_b, s_idx + skip, e_idx), channels),
+        &mono(
+            &part(&b_solo, s_idx + skip - shift, e_idx - shift),
+            channels,
+        ),
+        rate,
+    );
+
+    report.verdict = Verdict {
+        beat_p95: report
+            .beats
+            .known
+            .as_ref()
+            .or(report.beats.analysis.as_ref())
+            .map(|b| b.p95_ms <= BEAT_P95_TARGET_MS),
+        bass: report
+            .bass
+            .as_ref()
+            .map(|b| b.worst_db <= BASS_OVERLAP_TARGET_DB),
+        loudness: report
+            .loudness
+            .as_ref()
+            .map(|l| l.max_deviation_lu <= LOUDNESS_JUMP_TARGET_LU),
+        true_peak: report
+            .true_peak
+            .overlap_dbtp
+            .map(|p| p <= TRUE_PEAK_TARGET_DBTP),
+        click: report
+            .click
+            .as_ref()
+            .map(|c| c.outgoing_residual_dbfs.max(c.incoming_residual_dbfs) <= CLICK_TARGET_DBFS),
+    };
+    Ok(report)
+}
+
+/// Tek başına çalınışın çözülen örneklere göre kayması: çalınışın `i`. karesi oynatıcının
+/// saatinde `i − gecikme`, şarkıda `start_frame + (i − gecikme) · oran` karesidir; o karedeki
+/// çözülmüş örnek ara değerle bulunur ve ikisi ilişkilendirilir.
+fn playback_vs_decoded(render: &OfflineRender, decoded: &Decoded) -> Option<LagMs> {
+    let seg = render.segments.first()?;
+    let rate = render.sample_rate;
+    let dev = f64::from(rate);
+    let lat = render.latency_frames;
+    let from = lat + (LAG_WINDOW_START_SECS * dev) as usize;
+    let to = (from + (LAG_WINDOW_SECS * dev) as usize).min(render.frames());
+    if to <= from + 64 {
+        return None;
+    }
+    let played = mono(
+        &render.samples[from * render.channels..to * render.channels],
+        render.channels,
+    );
+    let predicted: Vec<Sample> = (from..to)
+        .map(|i| decoded.at(seg.start_frame as f64 + (i - lat) as f64 * seg.rate_ratio))
+        .collect();
+    lag_ms(&played, &predicted, rate)
+}
+
+/// Çözülen örneklerin kayıpsız kaynağa göre kayması (şarkının zaman tabanında; ms).
+fn decoded_vs_reference(decoded: &Decoded, reference: &Path) -> Result<Option<LagMs>, AudioError> {
+    let rate = f64::from(decoded.info.sample_rate);
+    let from = decoded.from + (LAG_WINDOW_START_SECS * rate) as usize;
+    let to = (from + (LAG_WINDOW_SECS * rate) as usize).min(decoded.from + decoded.mono.len());
+    if to <= from + 64 {
+        return Ok(None);
+    }
+    let ref_rate = f64::from(Decoder::open(reference)?.info().sample_rate);
+    let scale = ref_rate / rate;
+    let first = ((from as f64 * scale).floor() as usize).saturating_sub(4);
+    let last = (to as f64 * scale).ceil() as usize + 4;
+    let source = decode(reference, first, last)?;
+    let signal: Vec<Sample> = (from..to).map(|n| decoded.at(n as f64)).collect();
+    let predicted: Vec<Sample> = (from..to).map(|n| source.at(n as f64 * scale)).collect();
+    Ok(lag_ms(&signal, &predicted, decoded.info.sample_rate))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::synthetic::pair;
+    use super::*;
+    use crate::audio::test_util::temp_path;
+
+    /// Sentetik çifti yazar; (giden, gelen) yanlarını bilinen vuruşlarla döndürür.
+    fn synthetic_sides(seconds: f64) -> (Side, Side, PathBuf) {
+        let (a, b) = pair(seconds);
+        let dir = temp_path("gecis-olcum").with_extension("");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (pa, pb) = (dir.join("giden.wav"), dir.join("gelen.wav"));
+        a.write_wav(&pa).unwrap();
+        b.write_wav(&pb).unwrap();
+        let side = |path: PathBuf, beats: Vec<f64>| Side {
+            path,
+            known_beats: Some(beats),
+            ..Side::default()
+        };
+        (side(pa, a.beat_times()), side(pb, b.beat_times()), dir)
+    }
+
+    #[test]
+    fn sentetik_ciftte_m2_olcutleri_bilinen_degerlerle() {
+        // Giden 6 sn (48 kHz stereo, 120 BPM, ilk vuruş 0,25 sn), gelen 6 sn (44,1 kHz mono,
+        // 124 BPM, ilk vuruş 0,1 sn), aygıt 48 kHz, geçiş 2 sn, eşitleme kapalı.
+        let (outgoing, incoming, dir) = synthetic_sides(6.0);
+        let plan = TransitionPlan {
+            length_secs: 2,
+            style: TransitionStyle::EqualPower,
+            cue_out_secs: None,
+            cue_in_secs: None,
+        };
+        let options = MeasureOptions {
+            normalize: false,
+            post_roll_secs: 3.5,
+            ..MeasureOptions::default()
+        };
+        let r = measure_transition(&outgoing, &incoming, &plan, &options, &dir).unwrap();
+        assert!(r.blended && r.contributions_aligned);
+        // Düz geçiş gidenin son 2 sn'si: örtüşme [4, 6] sn, çalan şarkı 5. saniyede değişir.
+        let overlap = r.overlap.clone().unwrap();
+        assert!((overlap.start_secs - 4.0).abs() < 1e-4, "{overlap:?}");
+        assert!((overlap.end_secs - 6.0).abs() < 1e-9);
+        assert!((overlap.switch_secs - 5.0).abs() < 1e-9);
+
+        // (1) Bilinen değer: gidenin vuruşları 4,25; 4,75; 5,25; 5,75 sn. Gelenin vuruşu k,
+        // örtüşmenin başından round((0,1 + k·60/124)·44 100)/44 100 sn sonra. En yakın çift
+        // (4,25 ↔ 4,1) çapadır, ardışıklar sırayla: fark her vuruşta 60/124 − 0,5 = −16,13 ms
+        // değişir (germesiz geçişte kayma doğrusal büyür).
+        let incoming_beat = |k: f64| 4.0 + ((0.1 + k * 60.0 / 124.0) * 44_100.0).round() / 44_100.0;
+        let expected: Vec<f64> = (0..4)
+            .map(|k| (incoming_beat(f64::from(k)) - (4.25 + 0.5 * f64::from(k))) * 1000.0)
+            .collect();
+        let beats = r.beats.known.clone().unwrap();
+        assert_eq!(beats.pairs, 4);
+        let worst = expected.iter().fold(0.0f64, |m, d| m.max(d.abs()));
+        assert!(
+            (beats.max_ms - worst).abs() < 1.0,
+            "{beats:?} != {expected:?}"
+        );
+        assert!((beats.p95_ms - worst).abs() < 1.0);
+        assert!((beats.first_ms - expected[0]).abs() < 1.0);
+        assert!((beats.last_ms - expected[3]).abs() < 1.0);
+        assert!((beats.drift_ms_per_beat - (60_000.0 / 124.0 - 500.0)).abs() < 0.1);
+        assert_eq!(r.verdict.beat_p95, Some(false), "düz geçiş vuruşu tutmaz");
+
+        // Zaman tabanı: dönüştürücü, sarma ve gelen şarkının başlangıç karesi kaymasız.
+        for base in [&r.time_base.outgoing, &r.time_base.incoming] {
+            let played = base.playback_vs_decoded.unwrap();
+            assert!(
+                played.ms.abs() < 0.02 && played.correlation > 0.99,
+                "{base:?}"
+            );
+            // Pay geçiş eğrisiyle kısıldığı için ilinti 1'in altında (biçim aynı, kazanç değişiyor).
+            let blend = base.blend_vs_solo.unwrap();
+            assert!(blend.ms.abs() < 0.02 && blend.correlation > 0.8, "{base:?}");
+        }
+        assert!((r.time_base.limiter_latency_ms - 1.5).abs() < 1e-9);
+
+        // (2) İlintisiz, eşit güçte iki bas: eşit güçlü geçişte karışım +3 dB'ye kadar çakışır
+        // (bas takası olmadan M2'nin +1 dB'si tutmaz).
+        let bass = r.bass.clone().unwrap();
+        assert!(bass.worst_db > 2.0 && bass.worst_db < 3.6, "{bass:?}");
+        assert_eq!(r.verdict.bass, Some(false));
+        // (3) İki şarkı aynı düzeyde, eşit güç: sıçrama 1 LU'nun altında.
+        let loudness = r.loudness.clone().unwrap();
+        assert!(loudness.max_deviation_lu < 1.0, "{loudness:?}");
+        assert!((loudness.before_lufs - loudness.after_lufs).abs() < 1.5);
+        // (4) Tepe: kaynaklar 0,46'nın altında, toplam taşma korumasına ulaşmaz.
+        let peak = r.true_peak.overlap_dbtp.unwrap();
+        assert!(peak <= -1.0 && peak > -10.0, "{peak}");
+        // (5) Tık yok; karıştırma doğrusal.
+        let click = r.click.clone().unwrap();
+        assert!(
+            click.outgoing_residual_dbfs <= CLICK_TARGET_DBFS,
+            "{click:?}"
+        );
+        assert!(
+            click.incoming_residual_dbfs <= CLICK_TARGET_DBFS,
+            "{click:?}"
+        );
+        assert!(click.linearity_residual_dbfs < -200.0, "{click:?}");
+        assert_eq!(r.verdict.click, Some(true));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn plan_motorun_yapamadigini_istemez() {
+        let side = Side::default();
+        let options = MeasureOptions::default();
+        let dir = std::env::temp_dir();
+        let mut plan = TransitionPlan {
+            length_secs: 2,
+            style: TransitionStyle::EqualPower,
+            cue_out_secs: Some(30.0),
+            cue_in_secs: None,
+        };
+        let refused = |plan: &TransitionPlan| {
+            matches!(
+                measure_transition(&side, &side, plan, &options, &dir),
+                Err(MeasureError::Plan(_))
+            )
+        };
+        assert!(refused(&plan));
+        plan.cue_out_secs = None;
+        plan.length_secs = 0;
+        assert!(refused(&plan));
+        plan.length_secs = 11;
+        assert!(refused(&plan));
+        // Plan JSON'dan okunur; eksik alanlar varsayılan.
+        let parsed: TransitionPlan = serde_json::from_str(r#"{"lengthSecs": 10}"#).unwrap();
+        assert_eq!(parsed.length_secs, 10);
+        assert_eq!(parsed.style, TransitionStyle::EqualPower);
+        assert!(parsed.cue_in_secs.is_none());
+    }
+
+    #[test]
+    fn analizin_vuruslari_bilinenlere_gore_sapma() {
+        let known = [1.0, 2.0, 3.0, 4.0];
+        let analysis = [1.01, 1.98, 3.5, 4.004];
+        let bias = beat_bias(&analysis, &known).unwrap();
+        assert_eq!((bias.known, bias.matched), (4, 3));
+        assert!((bias.mean_ms - (10.0 - 20.0 + 4.0) / 3.0).abs() < 1e-9);
+        assert!((bias.max_abs_ms - 20.0).abs() < 1e-9);
+        assert!(beat_bias(&[], &known).is_none());
+    }
+}
