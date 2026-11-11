@@ -108,6 +108,8 @@ const PLACEHOLDERS: &[&str] = &[
     "genre",
     "bilinmiyor",
     "bilinmeyen",
+    // ID3v1 #12: bilgi taşımaz.
+    "other",
 ];
 
 /// Ham tür değerlerini (her etiket çerçevesi ayrı bir değer) tek, temiz metne çevirir:
@@ -121,21 +123,52 @@ pub fn clean_genres<'a>(raw: impl IntoIterator<Item = &'a str>) -> Option<String
         }
     };
     for value in raw {
-        for piece in value.split([';', '/', '\0', '\n', '\r']) {
-            let mut rest = piece.trim();
-            // ID3v2.3: "(13)" ya da "(13)(14)Ad" biçiminde numara önekleri.
-            while let Some((inside, after)) = leading_reference(rest) {
-                if let Some(name) = inside.parse::<usize>().ok().and_then(genre_by_number) {
-                    add(name.to_owned());
+        for piece in value.split([';', '\0', '\n', '\r']) {
+            for part in split_slash(piece.trim()) {
+                // ID3v2.3: "((" gerçek bir "(" demektir; öteki "(13)" ya da "(13)(14)Ad" numara önekidir.
+                let mut rest = part.as_str();
+                let escaped;
+                if let Some(literal) = rest.strip_prefix("((") {
+                    escaped = format!("({literal}");
+                    rest = &escaped;
+                } else {
+                    while let Some((inside, after)) = leading_reference(rest) {
+                        if let Some(name) = inside
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(genre_by_number)
+                            .filter(|n| !is_placeholder(n))
+                        {
+                            add(name.to_owned());
+                        }
+                        rest = after.trim_start();
+                    }
                 }
-                rest = after.trim_start();
-            }
-            if let Some(name) = clean_name(rest) {
-                add(name);
+                if let Some(name) = clean_name(rest) {
+                    add(name);
+                }
             }
         }
     }
     (!genres.is_empty()).then(|| genres.join(GENRE_SEPARATOR))
+}
+
+/// "/" ayırıcıdır ("Pop/Rock" -> Pop, Rock); tek istisna ID3v1'in "/" içeren standart adıdır
+/// ("Pop/Funk", numara 62): numarayla da metinle de aynı sonucu versin diye bölünmez ve standart
+/// yazımıyla döner. Kural bilerek basittir: başka her "/" ayırıcı sayılır.
+fn split_slash(piece: &str) -> Vec<String> {
+    let key = fold(piece);
+    if let Some(standard) = ID3V1_GENRES
+        .iter()
+        .find(|g| g.contains('/') && fold(g) == key)
+    {
+        return vec![(*standard).to_owned()];
+    }
+    piece.split('/').map(str::to_owned).collect()
+}
+
+fn is_placeholder(name: &str) -> bool {
+    PLACEHOLDERS.contains(&name.to_lowercase().as_str())
 }
 
 /// Saklanan metni türlere ayırır (`clean_genres` çıktısı).
@@ -196,9 +229,10 @@ fn clean_name(text: &str) -> Option<String> {
             .parse::<usize>()
             .ok()
             .and_then(genre_by_number)
+            .filter(|n| !is_placeholder(n))
             .map(str::to_owned);
     }
-    if PLACEHOLDERS.contains(&name.to_lowercase().as_str()) {
+    if is_placeholder(&name) {
         return None;
     }
     if name.chars().any(char::is_alphabetic) && name == name.to_lowercase() {
@@ -213,7 +247,12 @@ fn capitalize_words(text: &str) -> String {
     let mut start = true;
     for c in text.chars() {
         if start {
-            out.extend(c.to_uppercase());
+            // Türkçe: i -> İ, ı -> I (İstanbul, Irak).
+            match c {
+                'i' => out.push('İ'),
+                'ı' => out.push('I'),
+                c => out.extend(c.to_uppercase()),
+            }
         } else {
             out.push(c);
         }
@@ -231,6 +270,14 @@ pub fn plausible_year(year: u16) -> Option<u16> {
     (MIN_YEAR..=MAX_YEAR).contains(&year).then_some(year)
 }
 
+fn valid_month(two: &str) -> bool {
+    two.parse::<u8>().is_ok_and(|m| (1..=12).contains(&m))
+}
+
+fn valid_day(two: &str) -> bool {
+    two.parse::<u8>().is_ok_and(|d| (1..=31).contains(&d))
+}
+
 /// Tarih metninden yılı çıkarır: "2019", "2019-03-05", "20190305", "05.03.2019", "2019/03".
 /// Tek başına numara ya da yıl gibi görünmeyen metin (ör. "0000", "1") `None`.
 pub fn parse_year(text: &str) -> Option<u16> {
@@ -246,9 +293,25 @@ pub fn parse_year(text: &str) -> Option<u16> {
         }
         found = match run.len() {
             4 => plausible(&run),
-            // YYYYAA ve YYYYAAGG; olmazsa GGAAYYYY.
-            6 => plausible(&run[..4]),
-            8 => plausible(&run[..4]).or_else(|| plausible(&run[4..])),
+            // YYYYAA / AAYYYY ve YYYYAAGG / GGAAYYYY: ay ve gün geçerli olan sıra kazanır.
+            6 => {
+                if valid_month(&run[4..6]) {
+                    plausible(&run[..4])
+                } else if valid_month(&run[..2]) {
+                    plausible(&run[2..])
+                } else {
+                    None
+                }
+            }
+            8 => {
+                if valid_month(&run[4..6]) && valid_day(&run[6..]) {
+                    plausible(&run[..4])
+                } else if valid_month(&run[2..4]) && valid_day(&run[..2]) {
+                    plausible(&run[4..])
+                } else {
+                    None
+                }
+            }
             _ => None,
         };
         run.clear();
@@ -360,5 +423,49 @@ mod tests {
         ] {
             assert_eq!(parse_year(raw), None, "{raw:?}");
         }
+    }
+
+    #[test]
+    fn cift_parantez_gercek_parantezdir() {
+        // ID3v2.3: "((" gerçek bir "(" demektir, numara öneki değil.
+        assert_eq!(one("((Pop)").as_deref(), Some("(Pop)"));
+        assert_eq!(one("((13)").as_deref(), Some("(13)"));
+    }
+
+    #[test]
+    fn yil_sekiz_ve_alti_haneli_tarihte_dogru_sirayla_okunur() {
+        assert_eq!(parse_year("12031999"), Some(1999));
+        assert_eq!(parse_year("19990312"), Some(1999));
+        assert_eq!(parse_year("31121999"), Some(1999));
+        assert_eq!(parse_year("121999"), Some(1999));
+        assert_eq!(parse_year("199912"), Some(1999));
+        // İkisi de olmuyorsa yıl yok (ay 13, gün 99).
+        assert_eq!(parse_year("99991399"), None);
+    }
+
+    #[test]
+    fn turkce_bas_harf_noktali_i_olur() {
+        assert_eq!(one("istanbul müziği").as_deref(), Some("İstanbul Müziği"));
+        assert_eq!(one("ırak").as_deref(), Some("Irak"));
+        assert_eq!(one("hip-hop").as_deref(), Some("Hip-Hop"));
+    }
+
+    #[test]
+    fn other_bilgi_tasimaz() {
+        assert_eq!(one("12"), None);
+        assert_eq!(one("(12)"), None);
+        assert_eq!(one("Other"), None);
+        assert_eq!(one("(12)Rock").as_deref(), Some("Rock"));
+    }
+
+    #[test]
+    fn egik_cizgi_numarayla_ve_metinle_ayni_sonucu_verir() {
+        // ID3v1'in standart adı "Pop/Funk" bölünmez; numarayla da metinle de aynı.
+        assert_eq!(one("62").as_deref(), Some("Pop/Funk"));
+        assert_eq!(one("Pop/Funk").as_deref(), Some("Pop/Funk"));
+        assert_eq!(one("pop/funk").as_deref(), Some("Pop/Funk"));
+        // Başka metinde "/" ayırıcıdır.
+        assert_eq!(one("Pop/Rock").as_deref(), Some("Pop; Rock"));
+        assert_eq!(one("Soul/Pop/Funk").as_deref(), Some("Soul; Pop; Funk"));
     }
 }

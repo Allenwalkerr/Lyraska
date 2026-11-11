@@ -98,7 +98,7 @@ pub struct FeatureCard {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct MapLite {
-    meter_confidence: f32,
+    meter_confidence: Option<f32>,
     sections: Vec<Section>,
     drops: Vec<f64>,
     drop_confidence: Vec<f32>,
@@ -242,7 +242,7 @@ impl RawRow {
                 .filter(|&b| b.is_finite() && b > 0.0)
                 .or(self.bpm.filter(|&b| b.is_finite() && b > 0.0)),
             dj_ready: map.as_ref().is_some_and(|m| m.grid_fit.dj_ready),
-            meter_confidence: map.as_ref().map(|m| m.meter_confidence),
+            meter_confidence: map.as_ref().and_then(|m| m.meter_confidence),
             key,
             loudness_lufs: self.lufs.filter(|l| l.is_finite()),
             energy: map
@@ -907,5 +907,24 @@ mod tests {
             best < std::time::Duration::from_millis(100),
             "kart kurulumu {best:?}: hedef < 100 ms"
         );
+    }
+
+    #[test]
+    fn eksik_harita_alanlari_none_kalir() {
+        // Eski/yarım kayıt: meterConfidence yok. Harita okundu ama güven bilinmiyor: None, 0 değil.
+        let lib = library(vec![info("/m/a.flac")]);
+        analyze(
+            &lib,
+            "/m/a.flac",
+            &Analysis {
+                bpm: Some(120.0),
+                song_map: Some("{\"energy\":[0.5,0.6]}"),
+                ..base()
+            },
+        );
+        let a = &lib.feature_cards().unwrap()[0];
+        assert!(a.analyzed);
+        assert_eq!(a.meter_confidence, None);
+        assert_eq!(a.bpm, Some(120.0));
     }
 }

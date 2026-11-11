@@ -408,6 +408,11 @@ fn tur_ve_yil_her_bicimde_okunur() {
         genre_and_year("tur-yil.mp3"),
         (Some("Pop".to_owned()), Some(2019))
     );
+    // Gerçek TCON "(13)(17)": symphonia ham değeri "(17)"ye indirir; ham değer okunur, iki tür de kalır.
+    assert_eq!(
+        genre_and_year("tur-yil-cok.mp3"),
+        (Some("Pop; Rock".to_owned()), None)
+    );
     // TDAT tarih değil GGAA'dır ("1503" = 15 Mart): TYER'den önce gelse de yıl 1503 olmaz.
     assert_eq!(genre_and_year("tur-yil-tdat.mp3"), (None, Some(2019)));
     // FLAC / Vorbis yorumu: ";" ile iki tür; DATE 2011 (yeniden basım), ORIGINALDATE 1971: özgün
