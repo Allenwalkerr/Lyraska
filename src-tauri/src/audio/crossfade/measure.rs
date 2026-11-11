@@ -41,7 +41,9 @@ pub const BASS_WINDOW_SECS: f64 = 0.4;
 pub const BASS_HOP_SECS: f64 = 0.1;
 /// İki kaynağın da bu düzeyin (dB, ortalama kare) altında kaldığı bas pencereleri sayılmaz.
 pub const BASS_FLOOR_DB: f64 = -60.0;
-/// Düzgün kazanç uydurmasının penceresi (kare): kazanç her pencerede doğrusal sayılır.
+/// Düzgün kazanç uydurmasının penceresi (kare): kazanç her pencerede doğrusal sayılır. Pencereler
+/// yarım pencere kaydırılarak üst üste biner (sıçrama bir pencerenin sınırına denk gelse de
+/// ötekinin ortasında kalır).
 pub const RESIDUAL_WINDOW_FRAMES: usize = 32;
 
 /// 4. dereceden Butterworth'un iki ikinci derece bölümünün Q'ları.
@@ -271,10 +273,14 @@ pub fn loudness_jump(series: &[f64], from: f64, to: f64) -> Option<LoudnessJump>
     let index = |secs: f64| (secs - SHORT_TERM_WINDOW_SECS) / SHORT_TERM_HOP_SECS;
     let first = (index(from) - 1e-9).max(0.0).ceil() as usize;
     let last = (index(to + SHORT_TERM_WINDOW_SECS) + 1e-9).floor();
-    if last < 0.0 {
+    // Dizi geçişten 3 sn sonrasına yetmiyorsa "sonra" penceresi geçişin içinde kalır ve sıçrama
+    // küçük çıkar: kırpılmaz, ölçüm yok.
+    // Dizi geçişten 3 sn sonrasına yetmiyorsa "sonra" penceresi geçişin içinde kalır ve sıçrama
+    // küçük çıkar: kırpılmaz, ölçüm yok.
+    if last < 0.0 || last >= series.len() as f64 {
         return None;
     }
-    let last = (last as usize).min(series.len().checked_sub(1)?);
+    let last = last as usize;
     if last <= first || end_of(first) > from + SHORT_TERM_HOP_SECS {
         return None;
     }
@@ -314,7 +320,8 @@ pub fn true_peak_dbtp(samples: &[Sample], channels: usize, sample_rate: u32) -> 
 /// doğrusal (`a + b·u`, bütün kanallara aynı) sayılır ve en küçük kareler ile uydurulur; geriye
 /// kalan fark atlanan, yinelenen ya da kaymış örneği, kazançtaki ani sıçramayı yakalar (geçişin
 /// eşit güçlü eğrisi, eşitlemenin oran değişimi ve açılışın doğrusal geçişi pencere içinde
-/// doğrusaldır). Kaynağı sessiz pencerede `signal`'ın kendisi kalır.
+/// doğrusaldır). Pencereler yarım pencere kaydırılır (üst üste biner). Kaynağı sessiz pencerede
+/// `signal`'ın kendisi kalır.
 pub fn smooth_gain_residual(
     signal: &[Sample],
     reference: &[Sample],
@@ -324,6 +331,7 @@ pub fn smooth_gain_residual(
     let channels = channels.max(1);
     let len = signal.len().min(reference.len()) / channels;
     let window = window.max(2);
+    let hop = (window / 2).max(1);
     let mut worst = 0.0f64;
     let mut start = 0;
     while start < len {
@@ -356,7 +364,10 @@ pub fn smooth_gain_residual(
                 worst = worst.max((signal[i] - gain * reference[i]).abs());
             }
         }
-        start = end;
+        if end >= len {
+            break;
+        }
+        start += hop;
     }
     worst
 }
@@ -581,10 +592,14 @@ mod tests {
         assert_eq!(r.after_lufs, -20.0);
         assert!((r.max_deviation_lu - 2.0).abs() < 1e-9);
         assert!((r.max_lufs + 14.0).abs() < 1e-9 && (r.min_lufs + 20.0).abs() < 1e-9);
-        // Geçişten önce 3 sn yoksa ya da dizi bitmeden geçiş bitmiyorsa ölçüm yok.
+        // Geçişten önce 3 sn yoksa ya da dizi geçişten 3 sn sonrasına yetmiyorsa ölçüm yok
+        // (dizi kırpılıp "sonra" penceresi geçişin içine çekilmez: sıçrama küçük çıkardı).
         assert!(loudness_jump(&series, 2.0, 4.0).is_none());
-        assert!(loudness_jump(&series[..30], 5.0, 7.0).is_some_and(|r| r.after_lufs < -14.0));
+        assert!(loudness_jump(&series[..30], 5.0, 7.0).is_none());
         assert!(loudness_jump(&series[..20], 5.0, 7.0).is_none());
+        // Son pencere tam yetiyorsa (indeks 70) ölçüm var.
+        assert!(loudness_jump(&series[..71], 5.0, 7.0).is_some());
+        assert!(loudness_jump(&series[..70], 5.0, 7.0).is_none());
     }
 
     #[test]
@@ -604,6 +619,13 @@ mod tests {
         let mut step = faded.clone();
         step.iter_mut().skip(2 * 10_005).for_each(|v| *v *= 1.122);
         let r = smooth_gain_residual(&step, &reference, 2, RESIDUAL_WINDOW_FRAMES);
+        assert!(dbfs(r) > -70.0, "{}", dbfs(r));
+        // Sıçrama tam pencere sınırında (kare 10 016 = 313 · 32): ayrık pencerelerde her iki
+        // yan da sabit kazançla uyar ve kaçardı; yarım kaydırmalı pencereler yakalar.
+        assert_eq!(10_016 % RESIDUAL_WINDOW_FRAMES, 0);
+        let mut edge = faded.clone();
+        edge.iter_mut().skip(2 * 10_016).for_each(|v| *v *= 1.122);
+        let r = smooth_gain_residual(&edge, &reference, 2, RESIDUAL_WINDOW_FRAMES);
         assert!(dbfs(r) > -70.0, "{}", dbfs(r));
         // Bir kare atlanmış: sıfır geçişlerinde örnekler arası fark (55 Hz'te ~2·10⁻³) kalır.
         // Düzgün sinüste kayma tepelerde kazançla kısmen açıklanır; kaymayı asıl `lag_frames`
