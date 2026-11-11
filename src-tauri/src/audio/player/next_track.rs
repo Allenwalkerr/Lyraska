@@ -281,8 +281,13 @@ impl SharedState {
             .lock()
             .ok()
             .and_then(|taken| taken.clone())?;
+        // `take_next` önce `last_taken`ı yazar, sonra `next_attaching`i kurar; sonra çözme şarkıyı
+        // `segments`e ekler. Okuma sırası yazmanın tersidir: `next_attaching` ÖNCE okunur. Önce
+        // `segments` okunsaydı eski uzunluk + kalkmış bayrak birleşip alınmış şarkı mikrosaniyelik
+        // bir aralıkta "duyulmuş" sayılırdı.
+        let attaching = self.next_attaching.load(Ordering::Acquire);
         let segments = self.segments.lock().map_or(0, |segments| segments.len());
-        let unheard = self.next_attaching.load(Ordering::Acquire)
+        let unheard = attaching
             || self
                 .now_playing_index()
                 .is_some_and(|index| index + 1 < segments);

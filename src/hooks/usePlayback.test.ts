@@ -413,6 +413,23 @@ describe("karışık çal ve çalma sırası", () => {
     expect(result.current.canNext).toBe(true);
   });
 
+  it("çekirdek sıradakini almadıysa karıştırınca sıradaki şarkı değişir ve yeniden bildirilir", async () => {
+    const list = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    const { result } = renderHook(() => usePlayback(["flac"], { random: seededRandom(3) }));
+    act(() => result.current.playList(list, "A", "ordered"));
+    await finishOpen("A");
+    expect(result.current.upcoming).toBe("B");
+    expect(backend.taken).toBeNull();
+
+    act(() => result.current.toggleShuffle());
+    // Yalnızca çalan şarkı yerinde kalır; sıradaki de karışır (alınmış sıradaki olmadığı için).
+    const expected = withShuffle(queueFrom(list, "A"), true, seededRandom(3), false).paths;
+    expect(expected[1]).not.toBe("B");
+    expect(result.current.upcoming).toBe(expected[1]);
+    expect(backend.next.at(-1)).toBe(expected[1]);
+    expect(result.current.queue.paths).toEqual(expected);
+  });
+
   it("karıştırınca sayaç baştan başlamaz, Önceki çalınmış şarkıya gider", async () => {
     const { result } = renderHook(() => usePlayback(["flac"], { random: seededRandom(1) }));
     act(() => result.current.playList(["A", "B", "C", "D", "E"], "C"));
