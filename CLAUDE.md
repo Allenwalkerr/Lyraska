@@ -115,6 +115,7 @@ lyraska/
 │   │   ├── audio/            # Ses motoru
 │   │   │   ├── decode.rs     #   symphonia ile çözme → f64 örnekler (ALAC 6.1/7.1 kanal sırası düzeltmesi), etiketler (WebM: Segment başlığı etiket yoksa şarkı adı), Matroska Opus'un sondaki dolgusu (DiscardPadding), kapak resmi, gömülü sözler
 │   │   │   ├── lyrics.rs     #   şarkı sözleri: kullanıcının düzenlediği, yan .lrc ya da gömülü; LRC, kelime zamanları, Türkçe kodlamalar
+│   │   │   ├── tag_meta.rs   #   etiketten tür ve yıl (saf metin): ID3v1 tür numaraları, "(13)", çok türlü değerler (";", "/", NUL), büyük-küçük harf ve boşluk temizliği, "2019-03-05" / "05.03.2019" gibi tarihlerden yıl
 │   │   │   ├── matroska.rs   #   Matroska/WebM'den symphonia'nın vermediği iki bilgi: Segment başlığı ve son bloğun DiscardPadding'i (dosya yalnızca gereken yerlerden okunur)
 │   │   │   ├── gapless.rs    #   boşluksuz çalma: MP4/AAC kodlayıcı dolgusu (iTunSMPB, elst)
 │   │   │   ├── eq.rs         #   10 bant ekolayzer: taşma düzeltmeli tasarım, kilitsiz ayar, yumuşak geçiş
@@ -154,6 +155,7 @@ lyraska/
 │   │   │   ├── playlist_file.rs # çalma listesini taşıma: .m3u8 yazma/okuma, şarkıyı yol/etiket/dosya adıyla bulma
 │   │   │   ├── playlists.rs  #   çalma listeleri: ad, sıra (yolla; aynı şarkı iki kez olabilir), kolaj için albümler
 │   │   │   ├── covers.rs     #   kullanıcının albüme ve çalma listesine seçtiği kapaklar, "Kendi resmin" arka planı (hareketli resim en çok 600 kare / 50 milyon piksel; veri klasöründe `kapaklar/`; müzik dosyalarına dokunulmaz)
+│   │   │   ├── feature_card.rs #  özellik kartı (Otomatik DJ F1): şarkı başına tek satır; etiket, tür, yıl, hassas BPM + DJ'e hazır, ton + güven, LUFS, enerji özeti, drop, söz zamanı var mı, dinleme sayıları; yeni tablo yok, tek sorgu (analiz önbelleğinin büyük blokları okunmaz)
 │   │   │   ├── listening.rs  #   dinleme günlüğü (`plays`: süre, bitiş nedeni, bağlam, saat; yalnızca yerel, Ayarlar'dan silinir; yazıcı iş parçacığı `lyraska-dinleme`)
 │   │   │   ├── user_lyrics.rs #  kullanıcının yapıştırıp düzenlediği sözler (veri klasöründe `sozler/`; müzik dosyasına dokunulmaz; her zaman önce)
 │   │   │   ├── lyrics_online.rs # sözü internette arama: programın ağa çıkan tek dosyası; yalnızca "Sözü internette ara"yla, yalnızca LRCLIB (sanatçı + ad ya da temiz dosya adı), yönlendirmesiz, yalnızca commands.rs çağırır, süre ±5 sn eşleşme, bulunan taslağa (kaydı kullanıcı yapar)
