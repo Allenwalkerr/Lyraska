@@ -39,7 +39,8 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
   (#13, #14: söz hizalama betiğinin `pip install`'ları karmalı istek dosyasından) bir sonraki taramada kapanmalı;
   Code-Review ve Binary-Artifacts sahibi "Won't fix" ile kapattı; Maintained zamanla kapanır; Vulnerabilities
   (Linux'a özgü GTK bağımlılığı), Fuzzing, CII-Best-Practices sonra.
-- Sahne denetiminin ara sıra düşmesi (yavaş Windows CI): `ERR_CONNECTION_REFUSED` (iki kez; #220'den beri adres yazıyor).
+- Sahne denetiminin ara sıra düşmesi (`ERR_CONNECTION_REFUSED`, iki kez): kök neden kanıtlanamadı. Önlem: sunucu ve sayfa
+  `127.0.0.1`, ağ hatasında denetim bir kez yeniden koşar ("Ağ hatası, denetim yeniden koşuluyor" satırı yazar); görünmeden düşmezse kapat.
 - Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; bitti: biquad, bass, structure, abx, lyrics_text,
   gapless, lyrics_align; sırada decode, tempo, beats); eskimiş 4 yedek dal sahibine soruluyor.
 - Genel tarama (#228): ritim standart setlerde ölçülü (`ritim-olcum/`); kalan ton, bölüm, sözler (`SENTEZ.md` §5).
