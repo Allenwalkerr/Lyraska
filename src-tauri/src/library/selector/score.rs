@@ -11,6 +11,7 @@ use crate::analysis::key::MusicalKey;
 /// tempo en ağır (Kell: tempo kaymasız, adımlar eşit; Vande Veire: tempo penceresi); ton yumuşak ve
 /// düşük (EDM'de ton etiketi kaygan, Faraldo 2017; ayrıca ton güvenle çarpılır); tını terimi 0, çünkü
 /// tını vektörü henüz yok (S3) ve puana katılmıyor.
+#[derive(Debug, Clone, Copy)]
 pub struct Weights {
     /// Tempo penceresi (oktavdan bağımsız).
     pub tempo: f64,
@@ -18,13 +19,20 @@ pub struct Weights {
     pub key: f64,
     /// Önceki şarkıyla enerji sürekliliği.
     pub energy_continuity: f64,
+    /// Zor çift cezasının çarpanı. 2: bir kırılma (ör. başka tempo kümesine geçiş) hedef eğriye
+    /// uyumun kazancından pahalıdır; zor sentetik kütüphanede (4 tempo kümesi, LUFS −20…−6) %10 sınırını
+    /// tutturan en küçük tam sayı (1'de %13'tü).
+    pub hard_pair: f64,
     /// Tını yakınlığı. **0: tını vektörü yok (S3).** Çıktıda `timbre` `None` gelir.
     pub timbre: f64,
     /// Şarkının hedef enerji eğrisine uyumu.
     pub target_fit: f64,
     /// Tercih tahmini (tam dinleme / atlama).
     pub preference: f64,
-    /// Keşif adımında hiç ya da az dinlenmiş şarkıya eklenen bonus.
+    /// Keşif adımında hiç ya da az dinlenmiş şarkıya eklenen bonus. Bilerek hedef uyumundan (0,30)
+    /// büyük: keşif adımı zaten kullanıcının ayırdığı pay (%15); orada bonus enerji uyumunu geçmezse
+    /// yeni şarkı yalnızca enerjisi tam oturanlar arasında seçilir ve keşif adımı adı kalırdı. Eğriden
+    /// sapma yine de enerji sürekliliği ve sonraki adımlarla geri çekilir.
     pub discovery: f64,
     /// Açılış şarkısında sakin giriş, kapanışta sakin çıkış bonusu (ilk ve son için ayrı ölçüt).
     pub boundary: f64,
@@ -36,6 +44,7 @@ pub const WEIGHTS: Weights = Weights {
     tempo: 0.25,
     key: 0.12,
     energy_continuity: 0.13,
+    hard_pair: 2.0,
     timbre: 0.0,
     target_fit: 0.30,
     preference: 0.12,
@@ -247,9 +256,44 @@ pub fn is_hard_pair(a: &FeatureCard, b: &FeatureCard) -> bool {
     !pair_hardness(a, b).reasons.is_empty()
 }
 
-/// Sanatçı anahtarı (şarkı sanatçısı; yoksa albüm sanatçısı), küçük harfli.
-pub fn artist_key(card: &FeatureCard) -> Option<String> {
-    let name = card.artist.as_deref().or(card.album_artist.as_deref())?;
-    let key = name.trim().to_lowercase();
-    (!key.is_empty()).then_some(key)
+/// Sanatçı adlarını ayıran ifadeler (ad küçük harfe katlandıktan ve iki yanına boşluk konduktan sonra).
+const SEPARATORS: [&str; 14] = [
+    " feat. ",
+    " feat ",
+    "(feat. ",
+    "[feat. ",
+    " ft. ",
+    " ft ",
+    "(ft. ",
+    " featuring ",
+    " & ",
+    ",",
+    ";",
+    " ve ",
+    " and ",
+    " x ",
+];
+
+/// Karttaki sanatçı anahtarları: şarkı sanatçısı ve albüm sanatçısı; "feat./ft./&/,/ve/x" ile ayrılan
+/// her ad ayrı anahtar; büyük-küçük harf ve Türkçe i/ı/İ/I farkı yok, baştaki "the" atılır. İki
+/// şarkıda ortak anahtar varsa "aynı sanatçı" sayılır.
+pub fn artist_keys(card: &FeatureCard) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for name in [card.artist.as_deref(), card.album_artist.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        let mut text = format!(" {} ", crate::audio::tag_meta::genre_key(name.trim()));
+        for separator in SEPARATORS {
+            text = text.replace(separator, "\u{1}");
+        }
+        for part in text.split('\u{1}') {
+            let part = part.trim_matches(|c: char| c.is_whitespace() || "()[]".contains(c));
+            let part = part.strip_prefix("the ").unwrap_or(part).trim();
+            if !part.is_empty() && !keys.iter().any(|k| k == part) {
+                keys.push(part.to_owned());
+            }
+        }
+    }
+    keys
 }

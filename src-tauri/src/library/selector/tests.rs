@@ -3,8 +3,10 @@
 use std::time::Instant;
 
 use super::score::{
-    camelot_score, key_score, pair_hardness, repeat_penalty, tempo_relation, tempo_score, KeyKind,
+    artist_keys, camelot_score, key_score, pair_hardness, repeat_penalty, tempo_relation,
+    tempo_score, KeyKind, WEIGHTS,
 };
+use super::search::solve_with;
 use super::*;
 use crate::analysis::key::MusicalKey;
 use crate::library::feature_card::{EnergySummary, FeatureCard};
@@ -194,7 +196,8 @@ fn duz_egride_enerji_ortada_kalir() {
         .map(|e| (e - 0.55).abs())
         .sum::<f64>()
         / 20.0;
-    assert!(mean_dev < 0.12, "ortalama sapma {mean_dev:.3}");
+    println!("düz eğri ortalama sapma: {mean_dev:.4}");
+    assert!(mean_dev < 0.06, "ortalama sapma {mean_dev:.3}");
 }
 
 #[test]
@@ -394,7 +397,7 @@ fn kilitli_adim_degistirilemez_ve_diger_kilitler_korunur() {
     let set = select_set(&cards, &req).unwrap();
     assert_eq!(
         replace_step(&cards, &req, &set, 3),
-        Err(SelectError::ConflictingLocks)
+        Err(SelectError::StepLocked(3))
     );
     let replaced = replace_step(&cards, &req, &set, 6).unwrap();
     assert_eq!(replaced.steps[3].path, cards[7].path);
@@ -461,8 +464,11 @@ fn yakin_zamanda_calinan_analizsiz_ve_reddedilen_secilmez() {
 fn kutuphane_yetmezse_kisa_set_ve_not() {
     let cards = library(8, 17);
     let set = select_set(&cards, &request(20, 1)).unwrap();
-    assert!(set.steps.len() <= 8 && set.steps.len() >= 2);
-    assert!(set.notes.iter().any(|n| n.contains("Kütüphane yetmedi")));
+    assert_eq!(set.steps.len(), 8, "bütün uygun şarkılar kullanılır");
+    assert!(set
+        .notes
+        .iter()
+        .any(|n| n.contains("Kütüphane yetmedi: 20 yerine 8")));
 }
 
 #[test]
@@ -625,4 +631,392 @@ fn sevilen_sarki_tercih_tahminini_artirir() {
     let set = select_set(&cards, &req).unwrap();
     assert_eq!(set.steps[1].path, "/b");
     assert!(set.steps[1].explanation.contains("beğendiğin"));
+}
+
+// ---- İnceleme düzeltmeleri ----
+
+/// Zor sentetik kütüphane: 4 tempo kümesi, LUFS −20…−6, ton güveni karışık.
+fn hard_library(n: usize, seed: u64) -> Vec<FeatureCard> {
+    let mut rng = Rng(seed);
+    (0..n)
+        .map(|i| {
+            let cluster = [90.0, 110.0, 128.0, 150.0][i % 4];
+            let mut card = plain(
+                &format!("/h/{i:03}.flac"),
+                &format!("Sanatçı {}", i % 14),
+                cluster * (1.0 + rng.range(-0.02, 0.02)),
+                rng.range(0.1, 0.95) as f32,
+            );
+            card.loudness_lufs = Some(rng.range(-20.0, -6.0));
+            let confidence = if rng.unit() < 0.4 {
+                0.25
+            } else {
+                rng.range(0.5, 0.95)
+            };
+            card.key = Some(MusicalKey::new(
+                (rng.next() % 12) as usize,
+                rng.unit() < 0.5,
+                confidence,
+            ));
+            card
+        })
+        .collect()
+}
+
+/// (zor çift, LUFS sıçraması > 6 LU olan çift, toplam çift), bağımsız sayımla.
+fn hard_stats(cards: &[FeatureCard], set: &SelectedSet) -> (usize, usize, usize) {
+    let (mut hard, mut loud) = (0, 0);
+    for w in set.steps.windows(2) {
+        let (a, b) = (card_of(cards, &w[0].path), card_of(cards, &w[1].path));
+        hard += usize::from(is_hard_pair(a, b));
+        loud += usize::from((a.loudness_lufs.unwrap() - b.loudness_lufs.unwrap()).abs() > 6.0);
+    }
+    (hard, loud, set.steps.len() - 1)
+}
+
+fn hard_totals(weights: &score::Weights) -> (usize, usize, usize) {
+    let cards = hard_library(72, 21);
+    let (mut hard, mut loud, mut pairs) = (0, 0, 0);
+    for seed in 1..=6 {
+        let set = solve_with(&cards, &request(16, seed), &[], &[], &[], weights).unwrap();
+        let (h, l, p) = hard_stats(&cards, &set);
+        hard += h;
+        loud += l;
+        pairs += p;
+    }
+    (hard, loud, pairs)
+}
+
+#[test]
+fn zor_kutuphanede_zor_cift_ve_lufs_sicramasi_az() {
+    let (hard, loud, pairs) = hard_totals(&WEIGHTS);
+    println!("zor kütüphane: zor çift {hard}/{pairs}, LUFS sıçraması {loud}/{pairs}");
+    assert!(
+        hard as f64 / pairs as f64 <= 0.10,
+        "zor çift {hard}/{pairs}"
+    );
+    assert!(
+        loud as f64 / pairs as f64 <= 0.10,
+        "LUFS sıçraması {loud}/{pairs}"
+    );
+}
+
+#[test]
+fn tempo_ve_zor_cift_terimi_sifirlanirsa_kabul_testi_duser() {
+    let mut broken = WEIGHTS;
+    broken.tempo = 0.0;
+    broken.hard_pair = 0.0;
+    let (hard, loud, pairs) = hard_totals(&broken);
+    println!("bozuk seçici: zor çift {hard}/{pairs}, LUFS sıçraması {loud}/{pairs}");
+    assert!(hard as f64 / pairs as f64 > 0.10, "zor çift {hard}/{pairs}");
+    let (_, good_loud, _) = hard_totals(&WEIGHTS);
+    assert!(
+        loud > good_loud,
+        "LUFS cezası etkisiz: {loud} <= {good_loud}"
+    );
+}
+
+#[test]
+fn ton_komsulugu_secimi_belirler() {
+    let mut cards = vec![
+        plain("/a", "A", 120.0, 0.5),
+        plain("/b", "B", 120.0, 0.5),
+        plain("/c", "C", 120.0, 0.5),
+    ];
+    cards[0].key = Some(MusicalKey::new(9, true, 0.9)); // 8A
+    cards[1].key = Some(MusicalKey::new(6, false, 0.9)); // uzak
+    cards[2].key = Some(MusicalKey::new(4, true, 0.9)); // 9A
+    let mut req = request(2, 1);
+    req.start = Some("/a".to_owned());
+    req.exploration = 0.0;
+    let set = select_set(&cards, &req).unwrap();
+    assert_eq!(set.steps[1].path, "/c");
+    assert!(set.steps[1].explanation.contains("8A → 9A (komşu ton)"));
+}
+
+#[test]
+fn enerji_surekliligi_secimi_belirler() {
+    let mut cards = vec![
+        plain("/a", "A", 120.0, 0.8),
+        plain("/b", "B", 120.0, 0.50),
+        plain("/c", "C", 120.0, 0.60),
+    ];
+    for c in &mut cards {
+        c.key = None;
+    }
+    let mut req = request(2, 1);
+    req.start = Some("/a".to_owned());
+    req.curve = EnergyCurve::Flat; // hedef 0,55: b ve c eşit uzaklıkta
+    req.exploration = 0.0;
+    let set = select_set(&cards, &req).unwrap();
+    assert_eq!(set.steps[1].path, "/c", "{:?}", set.steps[1].parts);
+}
+
+#[test]
+fn sevilen_sarki_buyuk_kutuphanede_kisa_listeye_girer() {
+    let mut cards: Vec<FeatureCard> = (0..1000)
+        .map(|i| {
+            let mut c = plain(&format!("/k/{i:04}"), &format!("S{i}"), 120.0, 0.55);
+            c.key = None;
+            c.title = format!("Başlık {i}");
+            c
+        })
+        .collect();
+    cards[500].plays = 20;
+    cards[500].full_plays = 20;
+    for seed in 1..=5 {
+        let mut req = request(2, seed);
+        req.start = Some(cards[0].path.clone());
+        req.curve = EnergyCurve::Flat;
+        req.exploration = 0.0;
+        let set = select_set(&cards, &req).unwrap();
+        assert_eq!(set.steps[1].path, cards[500].path, "tohum {seed}");
+    }
+}
+
+#[test]
+fn tekrar_cezasi_secimi_belirler() {
+    let mut cards = vec![
+        plain("/a", "A", 120.0, 0.55),
+        plain("/b", "B", 120.0, 0.55),
+        plain("/c", "C", 120.0, 0.55),
+    ];
+    for c in &mut cards {
+        c.key = None;
+        c.plays = 5;
+    }
+    cards[1].last_played = Some(NOW - 3 * 3600);
+    let mut req = request(2, 1);
+    req.start = Some("/a".to_owned());
+    req.curve = EnergyCurve::Flat;
+    req.exploration = 0.0;
+    let set = select_set(&cards, &req).unwrap();
+    assert_eq!(set.steps[1].path, "/c");
+}
+
+#[test]
+fn buyuk_kutuphanede_kisa_liste_dalinda_determinizm_ve_kilit() {
+    let cards = library(1500, 22);
+    let mut req = request(20, 9);
+    req.locks = vec![Lock {
+        position: 4,
+        path: cards[1400].path.clone(),
+    }];
+    let a = select_set(&cards, &req).unwrap();
+    let b = select_set(&cards, &req).unwrap();
+    assert_eq!(a, b);
+    assert_eq!(a.steps[4].path, cards[1400].path);
+    req.seed = 10;
+    assert_ne!(a.paths(), select_set(&cards, &req).unwrap().paths());
+}
+
+#[test]
+fn sirayi_degistirince_onceki_adimlar_birebir_ayni_kalir() {
+    let mut cards = library(300, 23);
+    for c in &mut cards {
+        c.plays = 0;
+        c.full_plays = 0;
+        c.skips = 0;
+        c.last_played = None;
+    }
+    let mut req = request(24, 3);
+    req.exploration = 0.3;
+    let set = select_set(&cards, &req).unwrap();
+    assert!(set.steps[..12].iter().any(|s| s.discovery));
+    let replaced = replace_step(&cards, &req, &set, 12).unwrap();
+    assert_eq!(replaced.steps[..12], set.steps[..12]);
+    assert_ne!(replaced.steps[12].path, set.steps[12].path);
+}
+
+#[test]
+fn alternatif_yoksa_sirayi_degistir_hata_verir() {
+    let cards: Vec<_> = (0..3)
+        .map(|i| plain(&format!("/{i}"), &format!("S{i}"), 120.0, 0.5))
+        .collect();
+    let req = request(3, 1);
+    let set = select_set(&cards, &req).unwrap();
+    assert_eq!(set.steps.len(), 3);
+    assert_eq!(
+        replace_step(&cards, &req, &set, 2),
+        Err(SelectError::NoAlternative)
+    );
+}
+
+#[test]
+fn sure_modunda_kesif_adimlari_secilen_denemeyle_tutarli() {
+    let mut cards = library(200, 24);
+    let mut rng = Rng(5);
+    for c in &mut cards {
+        c.plays = 0;
+        c.full_plays = 0;
+        c.skips = 0;
+        c.last_played = None;
+        c.duration_secs = Some(rng.range(30.0, 700.0));
+    }
+    for seed in 1..=40 {
+        for target in [900.0, 2400.0, 3600.0] {
+            let mut req = SelectionRequest::new(SetLength::Seconds(target), seed, NOW);
+            req.exploration = 0.25;
+            let set = select_set(&cards, &req).unwrap();
+            let free = set.steps.len() - 1;
+            let expected = (0.25 * free as f64).round() as usize;
+            let found = set.steps.iter().filter(|s| s.discovery).count();
+            assert_eq!(found, expected, "tohum {seed}, hedef {target}");
+        }
+    }
+}
+
+#[test]
+fn asiri_uzunluk_istegi_cokmez_ve_kutuphaneyle_sinirlanir() {
+    let cards = library(40, 25);
+    let set = select_set(&cards, &request(usize::MAX, 1)).unwrap();
+    assert!(set.steps.len() <= 40 && set.steps.len() >= 30);
+    assert!(set.notes.iter().any(|n| n.contains("Kütüphane yetmedi")));
+}
+
+#[test]
+fn asiri_sure_istegi_cokmez() {
+    let cards = library(40, 25);
+    let req = SelectionRequest::new(SetLength::Seconds(1e12), 1, NOW);
+    let set = select_set(&cards, &req).unwrap();
+    assert!(set.steps.len() <= 40);
+    let req = SelectionRequest::new(SetLength::Seconds(f64::INFINITY), 1, NOW);
+    assert_eq!(select_set(&cards, &req), Err(SelectError::EmptyRequest));
+}
+
+#[test]
+fn kisa_set_egrinin_tamamini_izler() {
+    // 30 şarkı, enerjileri 0,1…0,97; 100 şarkı istenir: set 30 şarkıdır ve eğri 30 adıma yayılır.
+    let cards: Vec<_> = (0..30)
+        .map(|i| {
+            plain(
+                &format!("/{i:02}"),
+                &format!("S{i}"),
+                120.0,
+                0.1 + 0.03 * i as f32,
+            )
+        })
+        .collect();
+    let mut req = request(100, 1);
+    req.curve = EnergyCurve::PeakMiddle;
+    req.exploration = 0.0;
+    let set = select_set(&cards, &req).unwrap();
+    assert_eq!(set.steps.len(), 30);
+    let r = pearson(
+        &energy_of(&cards, &set),
+        &curve_values(EnergyCurve::PeakMiddle, 30),
+    );
+    assert!(r >= 0.8, "korelasyon {r:.3}");
+}
+
+#[test]
+fn sanatci_anahtari_yazim_ayrimlarini_birlestirir() {
+    let key = |artist: &str| {
+        let mut c = plain("/x", artist, 120.0, 0.5);
+        c.artist = Some(artist.to_owned());
+        artist_keys(&c)
+    };
+    assert_eq!(key("The Beatles"), key("beatles"));
+    assert_eq!(key("BEATLES"), key("The Beatles"));
+    assert_eq!(key("İbrahim Tatlıses"), key("ibrahim tatlises"));
+    assert_eq!(key("ISPARTA"), key("ıspartA"));
+    let overlap = |a: Vec<String>, b: Vec<String>| a.iter().any(|x| b.contains(x));
+    assert!(overlap(key("Sezen Aksu feat. Gripin"), key("Gripin")));
+    assert!(overlap(key("Tarkan & Sertab"), key("Sertab")));
+    assert!(overlap(key("Ajda, Sezen"), key("Sezen")));
+    assert!(overlap(key("Athena ve Mor"), key("Mor")));
+    assert!(overlap(key("A ft. B"), key("B")));
+    assert!(!overlap(key("Tarkan"), key("Sertab")));
+    // Albüm sanatçısı da anahtar.
+    let mut c = plain("/x", "Konuk", 120.0, 0.5);
+    c.album_artist = Some("Ev Sahibi".to_owned());
+    assert!(overlap(artist_keys(&c), key("Ev Sahibi")));
+}
+
+#[test]
+fn yazimi_farkli_ayni_sanatci_art_arda_gelmez() {
+    let mut cards = vec![plain("/s", "The Beatles", 120.0, 0.5)];
+    for (i, name) in ["Beatles", "BEATLES", "Beatles feat. Biri"]
+        .iter()
+        .enumerate()
+    {
+        cards.push(plain(&format!("/b{i}"), name, 120.0, 0.5));
+    }
+    for i in 0..6 {
+        cards.push(plain(&format!("/o{i}"), &format!("Başka {i}"), 120.0, 0.5));
+    }
+    for (i, c) in cards.iter_mut().enumerate() {
+        c.title = format!("Başlık {i}");
+    }
+    let mut req = request(5, 1);
+    req.start = Some("/s".to_owned());
+    req.curve = EnergyCurve::Flat;
+    req.exploration = 0.0;
+    let set = select_set(&cards, &req).unwrap();
+    let beatles = |s: &Step| s.path == "/s" || s.path.starts_with("/b");
+    for w in set.steps.windows(2) {
+        assert!(!(beatles(&w[0]) && beatles(&w[1])), "{:?}", set.paths());
+    }
+}
+
+#[test]
+fn ayni_kayit_iki_dosyada_sette_tekrarlanmaz() {
+    let mut cards: Vec<_> = (0..8)
+        .map(|i| plain(&format!("/{i}.flac"), &format!("S{i}"), 120.0, 0.5))
+        .collect();
+    for (i, c) in cards.iter_mut().enumerate() {
+        c.title = format!("Şarkı {i}");
+    }
+    let mut mp3 = cards[2].clone();
+    mp3.path = "/2.mp3".to_owned();
+    mp3.title = "ŞARKI 2".to_owned();
+    mp3.duration_secs = Some(241.5);
+    cards.push(mp3);
+    let set = select_set(&cards, &request(9, 1)).unwrap();
+    let both = set.paths().contains(&"/2.flac") && set.paths().contains(&"/2.mp3");
+    assert!(!both, "{:?}", set.paths());
+    assert_eq!(set.steps.len(), 8);
+}
+
+#[test]
+fn gecersiz_tempo_aday_olmaz_ve_aciklamada_nan_yazmaz() {
+    let mut cards = library(40, 26);
+    cards[0].bpm = Some(f64::NAN);
+    cards[1].bpm = Some(0.0);
+    cards[2].bpm = Some(-90.0);
+    cards[3].bpm = Some(f64::INFINITY);
+    cards[4].energy.as_mut().unwrap().mean = f32::NAN;
+    let set = select_set(&cards, &request(30, 1)).unwrap();
+    for c in &cards[..4] {
+        assert!(!set.paths().contains(&c.path.as_str()), "{}", c.path);
+    }
+    // Başlangıç şarkısı bozuk tempoluysa da açıklama sayı yazar, NaN değil.
+    let mut req = request(5, 1);
+    req.start = Some(cards[0].path.clone());
+    let with_start = select_set(&cards, &req).unwrap();
+    for s in set.steps.iter().chain(&with_start.steps) {
+        assert!(!s.explanation.contains("NaN"), "{}", s.explanation);
+        assert!(!s.explanation.contains("inf"), "{}", s.explanation);
+    }
+    let mut req = request(5, 1);
+    req.start = Some(cards[4].path.clone());
+    for s in select_set(&cards, &req).unwrap().steps {
+        assert!(!s.explanation.contains("NaN"), "{}", s.explanation);
+    }
+}
+
+#[test]
+fn oktav_etiketleri() {
+    let explain_of = |from: f64, to: f64| {
+        let cards = vec![plain("/a", "A", from, 0.5), plain("/b", "B", to, 0.5)];
+        let mut req = request(2, 1);
+        req.start = Some("/a".to_owned());
+        select_set(&cards, &req).unwrap().steps[1]
+            .explanation
+            .clone()
+    };
+    assert!(explain_of(70.0, 140.0).contains("iki katı"));
+    assert!(explain_of(140.0, 70.0).contains("yarısı"));
+    assert!(explain_of(60.0, 240.0).contains("dört katı"));
+    assert!(explain_of(240.0, 60.0).contains("çeyreği"));
 }

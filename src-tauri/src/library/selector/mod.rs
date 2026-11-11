@@ -15,7 +15,9 @@
 //!
 //! **Adaylar** budanır: analizi ya da tempo bilgisi olmayan, "bir daha çalma" denmiş ya da son
 //! `recent_exclusion_secs` içinde çalınmış şarkı seçilmez (başlangıç ve kilitli şarkı hariç); aynı
-//! sanatçı art arda gelmez. Her adımda şarkı puanına göre bir kısa liste çıkar (tam çizge kurulmaz).
+//! sanatçı ("feat.", "&", ",", "ve" ile ayrılan adlar, albüm sanatçısı, Türkçe harf farkı ve baştaki "The"
+//! yok sayılarak) art arda gelmez; aynı kaydın iki dosyası (aynı sanatçı ve başlık, süre ±2 sn) sette bir kez
+//! çıkar. Set en çok [`search::MAX_TRACKS`] şarkıdır ve uygun aday sayısını aşamaz. Her adımda şarkı puanına göre bir kısa liste çıkar (tam çizge kurulmaz).
 //!
 //! **Keşif:** `exploration` oranında adım "keşif adımı"dır (tohumla rastgele seçilir); o adımda hiç ya da
 //! az dinlenmiş şarkı bonus alır ve gerekçede "keşif" yazar.
@@ -200,6 +202,10 @@ pub enum SelectError {
     ConflictingLocks,
     #[error("değiştirilecek sıra sette yok: {0}")]
     NoSuchStep(usize),
+    #[error("kilitli adım değiştirilemez: {0}. sıra")]
+    StepLocked(usize),
+    #[error("bu sıraya başka uygun şarkı bulunamadı")]
+    NoAlternative,
 }
 
 /// İsteğe göre set kurar.
@@ -207,7 +213,7 @@ pub fn select_set(
     cards: &[FeatureCard],
     request: &SelectionRequest,
 ) -> Result<SelectedSet, SelectError> {
-    search::solve(cards, request, &[], &[])
+    search::solve(cards, request, &[], &[], &[])
 }
 
 /// "Sıradakini değiştir": `index`. adımı başka bir şarkıyla yeniden arar. Önceki adımlar olduğu gibi
@@ -224,7 +230,7 @@ pub fn replace_step(
         .get(index)
         .ok_or(SelectError::NoSuchStep(index))?;
     if step.locked {
-        return Err(SelectError::ConflictingLocks);
+        return Err(SelectError::StepLocked(index));
     }
     let pins: Vec<Lock> = current.steps[..index]
         .iter()
@@ -240,5 +246,15 @@ pub fn replace_step(
     // Önceki set kaç adımdıysa o kadar kalır.
     let mut request = request.clone();
     request.length = SetLength::Tracks(current.steps.len());
-    search::solve(cards, &request, &pins, &banned)
+    let kept: Vec<usize> = current.steps[..index]
+        .iter()
+        .filter(|s| s.discovery)
+        .map(|s| s.position)
+        .collect();
+    let replaced = search::solve(cards, &request, &pins, &banned, &kept)?;
+    // Sıra kısaldıysa uygun alternatif yok demektir: set olduğu gibi kalır, hata döner.
+    if replaced.steps.len() < current.steps.len() {
+        return Err(SelectError::NoAlternative);
+    }
+    Ok(replaced)
 }

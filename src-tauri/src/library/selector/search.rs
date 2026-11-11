@@ -5,16 +5,23 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::explain::{explain, Facts, Role};
 use super::score::{
-    self, artist_key, card_energy, is_discovery_candidate, pair_hardness, preference,
-    repeat_penalty, tempo_relation, tempo_score, QUIET_EDGE_SECS, TEMPO_PRUNE, WEIGHTS,
+    self, artist_keys, card_energy, is_discovery_candidate, pair_hardness, preference,
+    repeat_penalty, tempo_relation, tempo_score, Weights, QUIET_EDGE_SECS, TEMPO_PRUNE,
 };
 use super::{Lock, ScoreParts, SelectError, SelectedSet, SelectionRequest, SetLength, Step};
 use crate::library::feature_card::FeatureCard;
 
+/// Işın durumu: puan, sıra, kullanılmış kayıt grupları (bit kümesi).
+type Beam = (f64, Vec<usize>, Vec<u64>);
+
 /// Her konumda durumların gezdiği kısa listenin boyu.
 const SHORTLIST: usize = 600;
 /// Kısa liste seçiminde şarkı puanına eklenen tohumlu oynaklık: farklı tohum farklı küme verir.
-const SHORTLIST_JITTER: f64 = 0.15;
+const SHORTLIST_JITTER: f64 = 0.06;
+/// Bir setin en çok şarkı sayısı (kötü niyetli ya da hatalı büyük istek bellek yemesin).
+pub const MAX_TRACKS: usize = 2000;
+/// İki dosyanın süresi bu kadar saniyeden az farklıysa (ve sanatçı + başlık aynıysa) aynı kayıttır.
+const SAME_RECORDING_SECS: f64 = 2.0;
 /// Şarkının süresi bilinmiyorsa set süresi hesabında varsayılan (saniye).
 const DEFAULT_DURATION_SECS: f64 = 240.0;
 /// Süre isteğinde en çok bu kadar yeniden deneme (şarkı sayısı düzeltmesi).
@@ -36,6 +43,12 @@ fn unit(x: u64) -> f64 {
 }
 
 /// Dizgenin FNV-1a özeti (şarkı başına sabit tohum payı).
+/// Başlık karşılaştırma anahtarı: büyük-küçük harf ve Türkçe i/ı farkı yok.
+fn fold_title(title: &str) -> String {
+    crate::audio::tag_meta::genre_key(title.trim())
+}
+
+/// Dizgenin FNV-1a özeti (şarkı başına sabit tohum payı).
 fn fnv(s: &str) -> u64 {
     s.bytes().fold(0xCBF2_9CE4_8422_2325_u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01B3)
@@ -45,7 +58,10 @@ fn fnv(s: &str) -> u64 {
 /// Bir kartın önceden hesaplanmış, konumdan bağımsız değerleri.
 struct Prep<'a> {
     card: &'a FeatureCard,
-    artist: Option<u32>,
+    /// Sanatçı anahtarlarının numaraları (sanatçı ve albüm sanatçısı; "feat." vb. ayrılmış).
+    artists: Vec<u32>,
+    /// Aynı kaydın (farklı dosyalardaki) kopyaları aynı grup numarasını taşır.
+    group: usize,
     energy: Option<f64>,
     preference: f64,
     repeat: f64,
@@ -53,11 +69,20 @@ struct Prep<'a> {
     hash: u64,
 }
 
+/// Bir aramanın sonucu: sıra, aranan uzunluk ve o aramanın keşif adımları.
+#[derive(Clone, Default)]
+struct Attempt {
+    path: Vec<usize>,
+    n: usize,
+    discovery: HashSet<usize>,
+}
+
 /// Araştırmanın tek çalışması için sabitler.
 struct Solver<'a> {
     cards: &'a [FeatureCard],
     preps: Vec<Prep<'a>>,
     request: &'a SelectionRequest,
+    w: &'a Weights,
     /// Eleğe girmiş (analizli, tempolu, yakın zamanda çalınmamış, reddedilmemiş) kartlar.
     eligible: Vec<usize>,
     /// Konum → sabit şarkı (başlangıç, kilitler, öncekilerden korunanlar).
@@ -66,7 +91,20 @@ struct Solver<'a> {
     user_locked: HashSet<usize>,
     /// Konum → o konumda seçilmeyecek şarkı.
     banned: HashMap<usize, usize>,
+    /// Önceki bir setten korunan adımların keşif işareti (`replace_step`).
+    kept_discovery: Vec<usize>,
+    n_groups: usize,
     discovery_steps: HashSet<usize>,
+}
+
+/// İki sanatçı anahtarı listesi ortak bir ad taşıyor mu.
+fn shares(a: &[u32], b: &[u32]) -> bool {
+    a.iter().any(|x| b.contains(x))
+}
+
+/// Aday bir aday sayılacak kadar geçerli tempoya sahip mi.
+fn has_tempo(card: &FeatureCard) -> bool {
+    card.bpm.is_some_and(|b| b.is_finite() && b > 0.0)
 }
 
 pub(super) fn solve(
@@ -74,6 +112,26 @@ pub(super) fn solve(
     request: &SelectionRequest,
     pins: &[Lock],
     banned: &[Lock],
+    kept_discovery: &[usize],
+) -> Result<SelectedSet, SelectError> {
+    solve_with(
+        cards,
+        request,
+        pins,
+        banned,
+        kept_discovery,
+        &score::WEIGHTS,
+    )
+}
+
+/// [`solve`], ağırlıklar elle verilerek (testler "bozuk seçici" kurar).
+pub(super) fn solve_with(
+    cards: &[FeatureCard],
+    request: &SelectionRequest,
+    pins: &[Lock],
+    banned: &[Lock],
+    kept_discovery: &[usize],
+    weights: &Weights,
 ) -> Result<SelectedSet, SelectError> {
     let wants = match request.length {
         SetLength::Tracks(k) => k > 0,
@@ -124,7 +182,15 @@ pub(super) fn solve(
         banned_map.insert(b.position, lookup(&b.path)?);
     }
 
-    let solver = Solver::new(cards, request, fixed, user_locked, banned_map);
+    let solver = Solver::new(
+        cards,
+        request,
+        weights,
+        fixed,
+        user_locked,
+        banned_map,
+        kept_discovery.to_vec(),
+    );
     solver.run()
 }
 
@@ -132,21 +198,54 @@ impl<'a> Solver<'a> {
     fn new(
         cards: &'a [FeatureCard],
         request: &'a SelectionRequest,
+        w: &'a Weights,
         fixed: BTreeMap<usize, usize>,
         user_locked: HashSet<usize>,
         banned: HashMap<usize, usize>,
+        kept_discovery: Vec<usize>,
     ) -> Self {
-        let mut artists: HashMap<String, u32> = HashMap::new();
+        let mut names: HashMap<String, u32> = HashMap::new();
+        // Aynı kayıt: (sanatçı anahtarları, katlanmış başlık) → o ada sahip (süre, grup) listesi.
+        let mut recordings: HashMap<(Vec<u32>, String), Vec<(Option<f64>, usize)>> = HashMap::new();
+        let mut n_groups = 0;
         let preps: Vec<Prep<'a>> = cards
             .iter()
             .map(|card| {
-                let artist = artist_key(card).map(|key| {
-                    let next = artists.len() as u32;
-                    *artists.entry(key).or_insert(next)
+                let mut artists: Vec<u32> = artist_keys(card)
+                    .into_iter()
+                    .map(|key| {
+                        let next = names.len() as u32;
+                        *names.entry(key).or_insert(next)
+                    })
+                    .collect();
+                artists.sort_unstable();
+                artists.dedup();
+                let title = fold_title(&card.title);
+                let duration = card.duration_secs.filter(|d| d.is_finite());
+                let key =
+                    (!artists.is_empty() && !title.is_empty()).then(|| (artists.clone(), title));
+                let found = key.as_ref().and_then(|k| {
+                    recordings
+                        .get(k)?
+                        .iter()
+                        .find_map(|&(other, g)| match (other, duration) {
+                            (Some(a), Some(b)) if (a - b).abs() <= SAME_RECORDING_SECS => Some(g),
+                            (None, None) => Some(g),
+                            _ => None,
+                        })
+                });
+                let group = found.unwrap_or_else(|| {
+                    let g = n_groups;
+                    n_groups += 1;
+                    if let Some(k) = key {
+                        recordings.entry(k).or_default().push((duration, g));
+                    }
+                    g
                 });
                 Prep {
                     card,
-                    artist,
+                    artists,
+                    group,
                     energy: card_energy(card),
                     preference: preference(card).0,
                     repeat: repeat_penalty(card, request.now),
@@ -155,13 +254,13 @@ impl<'a> Solver<'a> {
                 }
             })
             .collect();
-        let reserved: HashSet<usize> = fixed.values().copied().collect();
+        let reserved: HashSet<usize> = fixed.values().map(|&c| preps[c].group).collect();
         let eligible = (0..cards.len())
-            .filter(|i| !reserved.contains(i))
+            .filter(|&i| !reserved.contains(&preps[i].group))
             .filter(|&i| {
                 let c = &cards[i];
                 c.analyzed
-                    && c.bpm.is_some()
+                    && has_tempo(c)
                     && c.feedback != Some(-1)
                     && c.last_played
                         .is_none_or(|t| request.now - t >= request.recent_exclusion_secs)
@@ -171,24 +270,38 @@ impl<'a> Solver<'a> {
             cards,
             preps,
             request,
+            w,
             eligible,
             fixed,
             user_locked,
             banned,
+            kept_discovery,
+            n_groups,
             discovery_steps: HashSet::new(),
         }
     }
 
-    /// Süre isteğinde şarkı sayısı; sayı isteğinde istenen sayı.
-    fn initial_length(&self) -> usize {
-        let last_fixed = self.fixed.keys().next_back().map_or(0, |&p| p + 1);
+    /// İstenen uzunluk, sınırlanmadan: sayı isteğinde sayı; süre isteğinde ortalama süreyle kestirim.
+    fn raw_length(&self) -> usize {
         match self.request.length {
             SetLength::Tracks(k) => k,
-            SetLength::Seconds(t) => {
-                let avg = self.average_duration();
-                ((t / avg).round() as usize).max(1).max(last_fixed)
-            }
+            SetLength::Seconds(t) => (t / self.average_duration()).round().max(1.0) as usize,
         }
+    }
+
+    /// Sete sığabilecek en çok şarkı: uygun adaylar + sabitler, mutlak tavanı aşmaz.
+    fn capacity(&self) -> usize {
+        (self.eligible.len() + self.fixed.len()).min(MAX_TRACKS)
+    }
+
+    /// Uzunluğu kilitlerin son konumuyla alttan, kütüphane ve tavanla üstten sınırlar.
+    fn clamp_length(&self, n: usize) -> usize {
+        // Süre isteğinde kilitler uzunluğu belirler; sayı isteğinde kilit dışarıda kalırsa hata verilir.
+        let floor = match self.request.length {
+            SetLength::Seconds(_) => self.fixed.keys().next_back().map_or(0, |&p| p + 1),
+            SetLength::Tracks(_) => 0,
+        };
+        n.max(floor).min(self.capacity()).max(1)
     }
 
     fn average_duration(&self) -> f64 {
@@ -206,41 +319,60 @@ impl<'a> Solver<'a> {
         }
     }
 
+    /// `n` şarkılık arama; aday yetmeyip sıra kısa kalırsa eğri gerçek uzunluğa göre yeniden aranır.
+    fn search_fit(&mut self, n: usize) -> Attempt {
+        let mut n = n;
+        let mut attempt = Attempt::default();
+        for _ in 0..3 {
+            let path = self.search(n);
+            attempt = Attempt {
+                path,
+                n,
+                discovery: self.discovery_steps.clone(),
+            };
+            if attempt.path.len() >= n || attempt.path.is_empty() {
+                break;
+            }
+            n = attempt.path.len();
+        }
+        attempt
+    }
+
     fn run(mut self) -> Result<SelectedSet, SelectError> {
-        let mut n = self.initial_length();
+        let raw = self.raw_length();
+        if self.eligible.is_empty() && self.fixed.len() < raw.min(MAX_TRACKS) {
+            return Err(SelectError::NoCandidates);
+        }
+        let n = self.clamp_length(raw);
         if let Some((&pos, _)) = self.fixed.iter().find(|(&p, _)| p >= n) {
             return Err(SelectError::LockOutOfRange(pos));
         }
-        if self.eligible.is_empty() && self.fixed.len() < n {
-            return Err(SelectError::NoCandidates);
-        }
-        let mut path = self.search(n);
+        let mut best = self.search_fit(n);
         if let SetLength::Seconds(target) = self.request.length {
             // Süreler eşit olmadığından şarkı sayısı bir iki kez düzeltilir; hedefe en yakın sonuç kalır.
             let avg = self.average_duration();
-            let mut best = (self.duration(&path), path.clone(), n);
+            let mut last = best.clone();
             for _ in 0..DURATION_RETRIES {
-                let total = self.duration(&path);
+                let total = self.duration(&last.path);
                 if (total - target).abs() <= avg / 2.0 || total <= 0.0 {
                     break;
                 }
-                let last_fixed = self.fixed.keys().next_back().map_or(0, |&p| p + 1);
-                let next = (((n as f64) * target / total).round() as usize)
-                    .max(1)
-                    .max(last_fixed);
-                if next == n {
+                let next =
+                    self.clamp_length(((last.n as f64) * target / total).round().max(1.0) as usize);
+                if next == last.n {
                     break;
                 }
-                n = next;
-                path = self.search(n);
-                let total = self.duration(&path);
-                if (total - target).abs() < (best.0 - target).abs() {
-                    best = (total, path.clone(), n);
+                last = self.search_fit(next);
+                if (self.duration(&last.path) - target).abs()
+                    < (self.duration(&best.path) - target).abs()
+                {
+                    best = last.clone();
                 }
             }
-            (_, path, n) = best;
         }
-        Ok(self.finish(&path, n))
+        // Keşif adımları, seçilen denemeyle birlikte tutulur (son deneme olmayabilir).
+        self.discovery_steps = best.discovery.clone();
+        Ok(self.finish(&best.path, best.n, raw))
     }
 
     fn duration(&self, path: &[usize]) -> f64 {
@@ -266,23 +398,25 @@ impl<'a> Solver<'a> {
         let want = (self.request.exploration.clamp(0.0, 1.0) * free.len() as f64).round() as usize;
         free.truncate(want);
         self.discovery_steps = free.into_iter().collect();
+        self.discovery_steps
+            .extend(self.kept_discovery.iter().copied());
     }
 
     /// Şarkının konumdan bağımsız-çift olmayan payı: hedefe uyum, tercih, tekrar, keşif, sınır bonusu.
     fn song_part(&self, cur: usize, i: usize, n: usize, parts: &mut ScoreParts) {
         let p = &self.preps[cur];
         let target = self.request.curve.target(Self::fraction(i, n));
-        parts.target_fit = WEIGHTS.target_fit * score::target_fit(p.energy, target);
-        parts.preference = WEIGHTS.preference * p.preference;
+        parts.target_fit = self.w.target_fit * score::target_fit(p.energy, target);
+        parts.preference = self.w.preference * p.preference;
         parts.repeat = -p.repeat;
         if self.discovery_steps.contains(&i) && p.is_new {
-            parts.discovery = WEIGHTS.discovery;
+            parts.discovery = self.w.discovery;
         }
         let card = p.card;
         let quiet_in = card.energy.is_some_and(|e| e.intro_secs >= QUIET_EDGE_SECS);
         let quiet_out = card.energy.is_some_and(|e| e.outro_secs >= QUIET_EDGE_SECS);
         if (i == 0 && quiet_in) || (i + 1 == n && quiet_out) {
-            parts.boundary = WEIGHTS.boundary;
+            parts.boundary = self.w.boundary;
         }
     }
 
@@ -293,21 +427,19 @@ impl<'a> Solver<'a> {
         let p = &self.preps[cur];
         if let Some(&prev) = history.last() {
             let q = &self.preps[prev];
-            parts.tempo = WEIGHTS.tempo * tempo_score(tempo_relation(q.card.bpm, p.card.bpm));
-            parts.key = WEIGHTS.key * score::key_score(q.card, p.card).0;
+            parts.tempo = self.w.tempo * tempo_score(tempo_relation(q.card.bpm, p.card.bpm));
+            parts.key = self.w.key * score::key_score(q.card, p.card).0;
             parts.energy_continuity =
-                WEIGHTS.energy_continuity * score::energy_continuity(q.energy, p.energy);
-            parts.hard_pair = -pair_hardness(q.card, p.card).penalty;
+                self.w.energy_continuity * score::energy_continuity(q.energy, p.energy);
+            parts.hard_pair = -self.w.hard_pair * pair_hardness(q.card, p.card).penalty;
         }
-        if let Some(artist) = p.artist {
-            if let Some(distance) = history
-                .iter()
-                .rev()
-                .take(ARTIST_WINDOW)
-                .position(|&h| self.preps[h].artist == Some(artist))
-            {
-                parts.artist = -WEIGHTS.artist_repeat / (distance + 1) as f64;
-            }
+        if let Some(distance) = history
+            .iter()
+            .rev()
+            .take(ARTIST_WINDOW)
+            .position(|&h| shares(&self.preps[h].artists, &p.artists))
+        {
+            parts.artist = -self.w.artist_repeat / (distance + 1) as f64;
         }
         parts.total = parts.tempo
             + parts.key
@@ -356,7 +488,8 @@ impl<'a> Solver<'a> {
     fn search(&mut self, n: usize) -> Vec<usize> {
         self.pick_discovery(n);
         let width = self.request.beam_width.max(1);
-        let mut beam: Vec<(f64, Vec<usize>)> = vec![(0.0, Vec::new())];
+        let words = self.n_groups.div_ceil(64).max(1);
+        let mut beam: Vec<Beam> = vec![(0.0, Vec::new(), vec![0u64; words])];
         for i in 0..n {
             let fixed = self.fixed.get(&i).copied();
             let mut next: Vec<(f64, usize, usize)> = Vec::new();
@@ -372,17 +505,16 @@ impl<'a> Solver<'a> {
                         .copied()
                         .collect(),
                 };
-                for (s, (score, path)) in beam.iter().enumerate() {
+                for (s, (score, path, used)) in beam.iter().enumerate() {
                     let prev = path.last().map(|&p| &self.preps[p]);
                     for &c in &list {
                         if fixed.is_none() {
-                            if path.contains(&c) {
+                            let cand = &self.preps[c];
+                            if used[cand.group / 64] >> (cand.group % 64) & 1 == 1 {
                                 continue;
                             }
-                            let cand = &self.preps[c];
                             if let Some(prev) = prev {
-                                if level < 2 && cand.artist.is_some() && cand.artist == prev.artist
-                                {
+                                if level < 2 && shares(&cand.artists, &prev.artists) {
                                     continue;
                                 }
                                 if level == 0
@@ -413,19 +545,22 @@ impl<'a> Solver<'a> {
                 .map(|(score, s, c)| {
                     let mut path = beam[s].1.clone();
                     path.push(c);
-                    (score, path)
+                    let mut used = beam[s].2.clone();
+                    let group = self.preps[c].group;
+                    used[group / 64] |= 1 << (group % 64);
+                    (score, path, used)
                 })
                 .collect();
         }
         beam.into_iter()
             .next()
-            .map(|(_, path)| path)
+            .map(|(_, path, _)| path)
             .unwrap_or_default()
     }
 
     /// Yolu açıklamalı sete çevirir.
-    fn finish(&self, path: &[usize], requested: usize) -> SelectedSet {
-        let n = requested.max(1);
+    fn finish(&self, path: &[usize], n: usize, raw: usize) -> SelectedSet {
+        let n = n.max(1);
         let mut steps = Vec::with_capacity(path.len());
         let mut hard_pairs = 0;
         for (i, &c) in path.iter().enumerate() {
@@ -444,14 +579,12 @@ impl<'a> Solver<'a> {
                 Role::Free
             };
             let discovery = self.discovery_steps.contains(&i) && self.preps[c].is_new;
-            let same_artist = self.preps[c].artist.and_then(|a| {
-                path[..i]
-                    .iter()
-                    .rev()
-                    .take(ARTIST_WINDOW)
-                    .position(|&h| self.preps[h].artist == Some(a))
-                    .map(|d| d + 1)
-            });
+            let same_artist = path[..i]
+                .iter()
+                .rev()
+                .take(ARTIST_WINDOW)
+                .position(|&h| shares(&self.preps[h].artists, &self.preps[c].artists))
+                .map(|d| d + 1);
             let facts = Facts {
                 prev,
                 cur: card,
@@ -479,6 +612,7 @@ impl<'a> Solver<'a> {
             "Tını benzerliği henüz yok (tını vektörü S3'te gelecek); seçimde kullanılmadı."
                 .to_owned(),
         ];
+        let requested = raw.min(MAX_TRACKS);
         if matches!(self.request.length, SetLength::Tracks(_)) && path.len() < requested {
             notes.push(format!(
                 "Kütüphane yetmedi: {requested} yerine {} şarkılık set kuruldu.",
