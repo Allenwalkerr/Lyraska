@@ -34,6 +34,8 @@ use super::LibraryError;
 /// Silmeden sonra WAL boşaltması meşgulse en çok bu kadar denenir (50 ms arayla).
 const CHECKPOINT_TRIES: u32 = 5;
 
+/// Bundan kısa (ms) duyulan kayıt yorumda nötrdür: çekirdek onu yalnızca geri bildirimli yazar.
+pub const MIN_VERDICT_MS: i64 = 500;
 /// Bu süreden (saniye) kısa dinlenip kullanıcı eliyle bırakılan şarkı "atlandı" sayılır
 /// (araştırma §1.1: Spotify'ın atlama yığılması ilk saniyelerde).
 pub const SKIP_SECS: f64 = 30.0;
@@ -198,6 +200,10 @@ pub enum Verdict {
 /// değildir). İlk 30 saniyede kullanıcı eliyle bırakılan (Sonraki, Önceki, başka şarkı) atlama
 /// sayılır. Durdurma, program kapanışı ve hata atlama değildir.
 pub fn verdict(heard_ms: i64, duration_ms: Option<i64>, end: EndReason) -> Verdict {
+    // Yarım saniyeden kısa kayıt yalnızca açık beğen/beğenme içindir; atlama ya da tam sayılmaz.
+    if heard_ms < MIN_VERDICT_MS {
+        return Verdict::Neutral;
+    }
     let heard = heard_ms as f64 / 1000.0;
     let needed = duration_ms.filter(|&d| d > 0).map_or(FULL_SECS, |d| {
         (FULL_FRACTION * d as f64 / 1000.0).min(FULL_SECS)
@@ -864,5 +870,25 @@ mod tests {
         library.clear_listening().unwrap();
         assert_eq!(library.track_feedback("a.flac").unwrap(), None);
         assert!(library.listening_summaries().unwrap().is_empty());
+    }
+
+    #[test]
+    fn kisa_begenilen_dinleme_atlama_sayilmaz_ama_tercih_kalir() {
+        let library = Library::open_in_memory().unwrap();
+        let mut short = record("a.flac", 200, EndReason::Skipped);
+        short.feedback = Some(1);
+        library.record_play(&short).unwrap();
+        let summary = &library.listening_summaries().unwrap()[0];
+        assert_eq!((summary.skipped, summary.full), (0, 0));
+        assert_eq!(summary.feedback, Some(1));
+        assert_eq!(
+            verdict(200, Some(200_000), EndReason::Skipped),
+            Verdict::Neutral
+        );
+        // 0,5 sn ve üstü erken atlama yine atlamadır.
+        assert_eq!(
+            verdict(500, Some(200_000), EndReason::Skipped),
+            Verdict::Skip
+        );
     }
 }

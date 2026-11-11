@@ -788,7 +788,12 @@ pub async fn track_feedback(
 
 /// Bütün dinleme geçmişini siler (Ayarlar'da onay sorulduktan sonra).
 #[tauri::command]
-pub async fn clear_listening(library: State<'_, LibraryState>) -> Result<(), String> {
+pub async fn clear_listening(
+    player: State<'_, PlayerState>,
+    library: State<'_, LibraryState>,
+) -> Result<(), String> {
+    // Çalan dinlemenin henüz yazılmamış geri bildirimi de silinen geçmişe dahildir.
+    player.lock()?.clear_listening_feedback();
     library
         .run(move |service| service.clear_listening().map_err(reported))
         .await

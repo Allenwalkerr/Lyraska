@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { previewEqState } from "./eq";
+import { LISTENING_CLEARED_EVENT } from "./listeningEvents";
 import type { AbxChoice } from "./bindings/AbxChoice";
 import type { AbxResult } from "./bindings/AbxResult";
 import type { AbxSource } from "./bindings/AbxSource";
@@ -358,8 +359,9 @@ export function setTrackFeedback(path: string, value: number): Promise<boolean> 
 }
 
 /** Bütün dinleme geçmişini siler. */
-export function clearListening(): Promise<void> {
-  return invoke<void>("clear_listening");
+export async function clearListening(): Promise<void> {
+  await invoke<void>("clear_listening");
+  window.dispatchEvent(new Event(LISTENING_CLEARED_EVENT));
 }
 
 export function togglePlayback(): Promise<PlaybackStatus> {
