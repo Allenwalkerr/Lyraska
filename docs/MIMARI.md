@@ -116,6 +116,12 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   dağıtılır, ses iş parçacığı orada kazancı tam bu oranla çarpar (`TrackLevels::begin_blend`), ses sürekli kalır.
   Kapalıyken, bit-perfect'te ve albüm sırasında (`crossfade::album_order`) akış boşluksuz çalmayla bit bit aynıdır.
   Tasarım: `docs/arastirma/akilli-gecis/TASARIM.md`.
+  - Geçişin ölçümü (yol haritası P2; `audio/crossfade/measure.rs` saf hesaplar, `crossfade/bench.rs` tezgâh,
+    `crossfade/synthetic.rs` vuruşları bilinen sentetik şarkılar, `player/offline.rs` çevrimdışı çalma): geçiş
+    oynatıcının gerçek yolundan (aynı `decode_loop` ve `Renderer`, aygıt yerine bellek) beş kez çalınır (karışım, iki
+    pay, iki tek başına çalınış) ve M2 ölçütleri (vuruş farkı, bas çakışması, kısa süreli LUFS sıçraması, dBTP, tık)
+    ile zaman tabanı ölçülür. Ses yoluna dokunmaz. Araç `examples/gecis_olcum.rs`; protokol ve ilk sonuçlar
+    `docs/dj/OLCUM-PROTOKOLU.md`.
   - İlk ses, ölçüm (ya da ilk 5 saniyeden erken tahmin) için en fazla 0,15 sn bekler (sessizlik yazılır, şarkı
     yerinde durur); önbellekteki şarkıda ve sarmada beklenmez. Ölçüm yetişmezse tipik bir kayıt (−10 LUFS)
     varsayılır, ölçüm gelince 1,5 sn'de yavaşça düzelir.
@@ -535,6 +541,8 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | Boşluksuz geçişte yeniden örneklenen dalga sınırda kopmaz                                            | `audio::player` testi `bosluksuz_geciste_yeniden_…`                                                              |
 | Geçiş kapalıyken (ve albüm sırasında, bit-perfect'te) akış boşluksuz çalmayla bit bit aynı           | `audio::player` testleri `gecis_kapaliyken_…`, `albumun_sirasiyla_…`, `bit_perfect_acikken_gecis_yapilmaz`       |
 | Geçiş eşit güçlü, tıksız; iki şarkı da kendi eşitleme kazancıyla duyulur                             | `audio::player` testleri `gecis_acikken_…`, `geciste_iki_sarki_da_…`; `audio::crossfade`, `audio::normalize`     |
+| Geçiş ölçüm aracı bilinen vuruş farkını ±1 ms verir; zaman tabanı kaymasız (M2, sentetik çift)       | `audio::crossfade::bench` testi `sentetik_ciftte_m2_…`; `crossfade::measure`, `player::offline` testleri         |
+| Kısa süreli ses yüksekliği (EBU R128 "S") Tech 3341'e uyar                                           | `audio::loudness` testi `kisa_sureli_yukseklik_…`                                                                |
 | Görsel dalga biçimi duyulan anla biter, sarmada eski veri yok                                        | `audio::player` testleri `dalga_bicimi_…`, `audio::waveform` testleri                                            |
 | Şarkı sınırında yeni şarkı ilk karesinden kendi seviyesinde                                          | `audio::normalize` testi `sessizden_yuksege_…`                                                                   |
 | Ekolayzer koruması kazançtan önce kalkmaz, ilk kare korumalı                                         | `audio::normalize` testi `esitleme_acilinca_…`                                                                   |

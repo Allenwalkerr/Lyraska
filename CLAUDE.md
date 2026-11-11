@@ -120,6 +120,7 @@ lyraska/
 │   │   │   ├── punch.rs      #   vuruş: davulun ilk anını güçlendiren dinamik bas rafı (sürekli bas aynen kalır)
 │   │   │   ├── biquad.rs     #   ikinci dereceden süzgeçler: sekiz tür; RBJ ve analog eğriye eşlenmiş tasarım
 │   │   │   ├── crossfade.rs  #   akıllı geçiş (Faz 6, 1. bölüm): eşit güçlü üst üste binme, albüm sırası kuralı, şarkı sonunu bekleten kuyruk (karıştırma çözme iş parçacığında)
+│   │   │   │                 #   crossfade/: geçişin ölçümü (P2): measure.rs vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık; bench.rs ölçüm tezgâhı; synthetic.rs vuruşları bilinen sentetik şarkılar
 │   │   │   ├── crossfeed.rs  #   crossfeed: orta/yan biçimi, orta ses bit bit aynı, yan ses hiçbir frekansta yükselmez
 │   │   │   ├── loudness.rs   #   EBU R128 ses yüksekliği (LUFS) ve gerçek tepe (dBTP) ölçümü
 │   │   │   ├── normalize.rs  #   çalarken eşitleme (−14 LUFS) ve ekolayzerin boşluğa göre taşma koruması
@@ -140,7 +141,7 @@ lyraska/
 │   │   │                     #   aygıt değişimi); normalization.rs eşitleme (−14 LUFS); bit_perfect.rs özel mod
 │   │   │                     #   kararı, sinyal yolu; controls.rs EQ, kulaklık, crossfeed ayarları; track_analysis.rs
 │   │   │                     #   çalan/sıradaki şarkının analizi; song_maps.rs harita dışa/içe aktarma; visuals.rs
-│   │   │                     #   görsel verisi, dalga, ince spektrum; blind_test.rs kör test; tests.rs testler
+│   │   │                     #   görsel verisi, dalga, ince spektrum; blind_test.rs kör test; offline.rs çevrimdışı çalma (ölçüm araçları); tests.rs testler
 │   │   ├── library/          # Müzik kütüphanesi (SQLite, uygulama veri klasöründe)
 │   │   │   ├── db.rs         #   kaynak (klasör ya da tek şarkı) ve şarkı tabloları, Türkçe arama, BPM
 │   │   │   ├── scan.rs       #   paralel etiket okuma, değişmeyeni atlama, silineni çıkarma
@@ -198,6 +199,7 @@ lyraska/
 │   │                         # oturtmayı uçtan uca deneme ve model hız ölçümü; koy_isi.rs: kütüphanenin
 │   │                         # gözetimsiz ölçümü (analiz, ses yolu, sözler; şarkı başına ayrı süreç, kaldığı yerden);
 │   │                         # ritim_olcum.rs: ritim analizinin standart setlerde ölçümü (vuruş, ölçü başı, tempo)
+│   │                         # gecis_olcum.rs: akıllı geçişin ölçümü (M2: vuruş farkı, bas, LUFS, dBTP, tık, zaman tabanı)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
 │   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli
 │   │                         # çalıştırıcısının küçük, özgün deneme modelleri)
