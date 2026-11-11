@@ -51,7 +51,7 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 
 ## Unutulmuş işler (11 Kasım taraması; ayrıntı `docs/arastirma/belge-taramasi/`)
 
-- Yedekle/geri yükle (çalma listeleri, `sozler/`, `kapaklar/`, geçmiş; README uyarıyor); günlük kullanım: medya tuşları,
+- Yedek eklendi (Ayarlar → Yedek, `MIMARI.md`; sahibi kendi bilgisayarında deneyecek: DOGRULAMA F3); günlük kullanım: medya tuşları,
   sıra ve konumun korunması, "Birlikte aç", "Sıradakine ekle" (Otomatik DJ ile paralel, sahibi 11 Kasım).
 - Kör geçiş testi aracı (M4a); karneler: ton, yapı, DJ'e hazır, tını (S3). Sürüm numarası her test sürümünde artsın (sahibi 11 Kasım; nasıl yapılacağı ayrı iş); eski `mutasyon-*`/`-yedek-*`
   dallarından içeriği `main`'de olanlar silinecek.
