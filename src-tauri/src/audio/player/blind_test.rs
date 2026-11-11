@@ -49,6 +49,8 @@ impl Player {
         // Ses aygıtında başka oturum kalmasın: süren hazırlık biter, takılmamış oturum kısılır
         // (RTS-01'in kör test ayağı).
         self.gate.quiesce();
+        // Dinleme bitmez, durur: test bitince şarkı kaldığı yerden sürer.
+        self.listening_suspended();
         self.close_session();
         match prepared.start() {
             Ok(test) => {
