@@ -121,6 +121,19 @@ impl SharedState {
                 .is_some_and(|index| index + 1 < segments)
     }
 
+    /// `path` oturumun son şarkısı mı ve boşluksuz geçişle akışa eklenip (çözme iş parçacığının son
+    /// aldığı) çalınmış mı? Oturumun ilk şarkısı değil: o hep `last_taken` dışındadır.
+    pub(super) fn attached_last(&self, path: &Path) -> bool {
+        let taken = self
+            .last_taken
+            .lock()
+            .is_ok_and(|taken| taken.as_deref() == Some(path));
+        taken
+            && self.segments.lock().is_ok_and(|segments| {
+                segments.len() > 1 && segments.last().is_some_and(|s| s.info.path == path)
+            })
+    }
+
     pub(super) fn push_segment(&self, segment: Segment) {
         if let Ok(mut segments) = self.segments.lock() {
             segments.push(segment);

@@ -89,6 +89,11 @@ impl AppInfo {
 pub struct PlayerState(Mutex<Player>);
 
 impl PlayerState {
+    /// Şarkı boşluksuz geçilemeden bittiyse sıradakini açar (bkz. `audio::player::advance_ended`).
+    pub fn advance_ended(&self, grace: std::time::Duration) -> bool {
+        crate::audio::player::advance_ended(&self.0, grace)
+    }
+
     fn lock(&self) -> Result<MutexGuard<'_, Player>, String> {
         self.0.lock().map_err(|_| {
             reported("Oynatıcı beklenmedik bir hatayla durdu; programı yeniden başlatın.")

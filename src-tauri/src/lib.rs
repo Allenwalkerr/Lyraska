@@ -31,6 +31,13 @@ use tauri::Manager;
 
 /// Kütüphane bir taramayla değişince arayüze gönderilen olay (`src/lib/backend.ts` dinler).
 pub const LIBRARY_CHANGED_EVENT: &str = "kutuphane-degisti";
+/// Çekirdek, boşluksuz geçilemeyen şarkı sonunda sıradakini kendisi açtı (arayüz durumu hemen sorar).
+pub const PLAYBACK_ADVANCED_EVENT: &str = "calma-ilerledi";
+/// Şarkı bittikten sonra çekirdeğin sıradakini açmadan önce arayüze tanıdığı süre: sağlıklı
+/// arayüz (250 ms yoklama) kendisi açar; yavaşlamış arayüzün yerine çekirdek geçer.
+const AUTO_ADVANCE_GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
+/// Çekirdeğin şarkı bitişini yoklama aralığı.
+const AUTO_ADVANCE_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 /// Bir şarkının zamansız sözü arka planda sese oturtuldu (yük: şarkının yolu).
 pub const LYRICS_ALIGNED_EVENT: &str = "sozler-zamanlandi";
 
@@ -187,6 +194,22 @@ pub fn run() {
                 _ => None,
             };
             app.manage(commands::LyricsState(lyrics));
+
+            // Boşluksuz geçilemeyen şarkı sonu (kanal ya da bit-perfect hız farkı): küçültülmüş
+            // pencerede WebView zamanlayıcıları yavaşlar, arayüz bitişi geç görür. Çekirdek
+            // sıradakini kendisi açar; arayüze olayla haber verir.
+            let advance_handle = app.handle().clone();
+            let _ = std::thread::Builder::new()
+                .name("lyraska-sira".to_owned())
+                .spawn(move || loop {
+                    std::thread::sleep(AUTO_ADVANCE_POLL);
+                    let advanced = advance_handle
+                        .state::<commands::PlayerState>()
+                        .advance_ended(AUTO_ADVANCE_GRACE);
+                    if advanced {
+                        let _ = tauri::Emitter::emit(&advance_handle, PLAYBACK_ADVANCED_EVENT, ());
+                    }
+                });
 
             // Ayarlar (ekolayzer) kaldığı gibi geri yüklenir.
             let store = match &roaming {
