@@ -6,19 +6,21 @@ import { usePlayback } from "./usePlayback";
 // Kaldığı yerden sürdürme ve medya tuşları: çekirdek sahte, arayüz gerçek.
 const backend = vi.hoisted(() => ({
   /** Çekirdeğin kayıtlı oturumu (`session_load`'ın döndürdüğü). */
-  restored: null as { session: SavedSession; removed: number } | null,
+  restored: null as { session: SavedSession | null; removed: number } | null,
   /** `session_restore_track` çağrıları. */
   restores: [] as { path: string; startSecs: number }[],
   restoreResult: true,
   restoreFails: false,
   saves: [] as SavedSession[],
+  positionSaves: [] as { path: string; secs: number }[],
+  seeks: [] as number[],
   current: null as string | null,
   state: "idle" as "idle" | "playing" | "paused",
   position: 0,
   toggles: 0,
   stops: 0,
   opens: [] as string[],
-  button: null as ((button: string) => void) | null,
+  button: null as ((button: string | { seekTo: number }) => void) | null,
 }));
 
 const track = (path: string): TrackInfo => ({
@@ -63,6 +65,14 @@ vi.mock("../lib/backend", async (importOriginal) => {
       backend.position = startSecs;
       return true;
     },
+    sessionSavePosition: async (path: string, secs: number) => {
+      backend.positionSaves.push({ path, secs });
+    },
+    seekPlayback: async (secs: number) => {
+      backend.seeks.push(secs);
+      backend.position = secs;
+      return status();
+    },
     sessionSave: async (session: SavedSession) => {
       backend.saves.push(session);
     },
@@ -87,7 +97,7 @@ vi.mock("../lib/backend", async (importOriginal) => {
     getPlaybackStatus: async () => status(),
     onPlaybackAdvanced: async () => () => {},
     onPlaybackAdvanceFailed: async () => () => {},
-    onMediaButton: async (handler: (button: string) => void) => {
+    onMediaButton: async (handler: (button: string | { seekTo: number }) => void) => {
       backend.button = handler;
       return () => {
         backend.button = null;
@@ -117,6 +127,8 @@ beforeEach(() => {
   backend.restoreResult = true;
   backend.restoreFails = false;
   backend.saves = [];
+  backend.positionSaves = [];
+  backend.seeks = [];
   backend.current = null;
   backend.state = "idle";
   backend.position = 0;
@@ -212,6 +224,35 @@ describe("kaldığı yerden sürdürme", () => {
     expect(last?.index).toBe(0);
   });
 
+  it("hiçbir dosya bulunamazsa sürdürülmez, kayıt korunur ve bilgi çıkar", async () => {
+    backend.restored = { session: null, removed: 3 };
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(backend.restores).toEqual([]);
+    expect(result.current.queueLabel).toBeNull();
+    expect(result.current.notice).toContain("Kayıt korundu");
+    // Hiçbir şey yazılmadı: eski kayıt ezilmedi.
+    expect(backend.saves).toEqual([]);
+    expect(backend.positionSaves).toEqual([]);
+  });
+
+  it("konum sık, sıra yalnızca değişince yazılır", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["X", "Y"], "X"));
+    await settle();
+    await settle();
+    const queueWrites = backend.saves.length;
+    expect(queueWrites).toBeGreaterThan(0);
+    backend.position = 42;
+    await act(async () => {
+      await result.current.player.toggle();
+    });
+    await settle();
+    // Duraklatma yalnızca küçük konum yazımı üretir; sıra yeniden gönderilmez.
+    expect(backend.saves.length).toBe(queueWrites);
+    expect(backend.positionSaves.at(-1)?.path).toBe("X");
+  });
+
   it("duraklatınca o anki konum kaydedilir", async () => {
     const { result } = renderHook(() => usePlayback(["flac"]));
     act(() => result.current.playList(["X", "Y"], "X"));
@@ -223,8 +264,7 @@ describe("kaldığı yerden sürdürme", () => {
       await result.current.player.toggle();
     });
     await settle();
-    expect(backend.saves.at(-1)?.positionSecs).toBeGreaterThanOrEqual(0);
-    expect(backend.saves.at(-1)?.paths).toEqual(["X", "Y"]);
+    expect(backend.positionSaves.at(-1)).toEqual({ path: "X", secs: expect.any(Number) });
   });
 });
 
@@ -274,5 +314,22 @@ describe("medya tuşları", () => {
     await act(async () => backend.button?.("stop"));
     await settle();
     expect(backend.stops).toBe(1);
+  });
+
+  it("panelin hızlı ileri/geri düğmesi ve ilerleme çubuğu sarar", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B"], "A"));
+    await settle();
+    await settle();
+    backend.position = 30;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    await act(async () => backend.button?.("seekForward"));
+    await settle();
+    expect(backend.seeks.at(-1)).toBeCloseTo(35, 0);
+    await act(async () => backend.button?.({ seekTo: 120 }));
+    await settle();
+    expect(backend.seeks.at(-1)).toBe(120);
   });
 });

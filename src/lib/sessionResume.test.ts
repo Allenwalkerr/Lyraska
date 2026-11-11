@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_QUEUE, queueFrom, seededRandom, shuffledQueueFrom } from "./queue";
-import { queueFromSaved, removedNote, savedFrom } from "./sessionResume";
+import { queueFromSaved, removedNote, savedFrom, unavailableNote } from "./sessionResume";
 
 describe("savedFrom / queueFromSaved", () => {
   it("düz sıra gidiş dönüşte aynı kalır", () => {
@@ -39,5 +39,12 @@ describe("removedNote", () => {
     expect(removedNote(0)).toBeNull();
     expect(removedNote(1)).toContain("1 şarkının");
     expect(removedNote(3)).toContain("3 şarkının");
+  });
+});
+
+describe("unavailableNote", () => {
+  it("kaydın korunduğunu söyler", () => {
+    expect(unavailableNote(4)).toContain("4 şarkısı bulunamadı");
+    expect(unavailableNote(4)).toContain("Kayıt korundu");
   });
 });

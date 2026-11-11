@@ -254,8 +254,8 @@ pub fn run() {
 
             // Klavyedeki medya tuşları ve Windows medya kontrolleri (yalnızca Windows).
             #[cfg(windows)]
-            if let Ok(dir) = app.path().app_local_data_dir() {
-                media_keys::start(app.handle(), dir);
+            if let Ok(dir) = &app.state::<commands::BigDataDir>().0 {
+                media_keys::start(app.handle(), dir.join("medya"));
             }
 
             // İçe aktarılan şarkı haritaları: uygulama veri klasöründe, ses içermez.
@@ -310,6 +310,7 @@ pub fn run() {
             commands::track_lyrics_search_online,
             commands::session_load,
             commands::session_save,
+            commands::session_save_position,
             commands::session_restore_track,
             commands::toggle_playback,
             commands::stop_playback,

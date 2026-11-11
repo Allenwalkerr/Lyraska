@@ -4,7 +4,11 @@ import type { SavedSession } from "./SavedSession";
 /**
  * Açılışta döndürülen sonuç: sürdürülecek oturum ve silinmiş olduğu için sıradan çıkarılan şarkı sayısı.
  */
-export type RestoredSession = { session: SavedSession, 
+export type RestoredSession = { 
+/**
+ * Sürdürülecek oturum; hiçbir dosya bulunamadıysa `None` (kayıt korunur, bkz. [`resolve`]).
+ */
+session: SavedSession | null, 
 /**
  * Dosyası bulunamayıp sıradan çıkarılan şarkılar.
  */
