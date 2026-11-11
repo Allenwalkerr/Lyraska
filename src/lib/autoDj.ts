@@ -103,7 +103,7 @@ export function buildReplaceRequest(options: AutoDjOptions): DjRequest {
 
 /** "Adımı değiştir" isteğinde geri gönderilen mevcut set. */
 export function stepRefs(set: DjSet): DjStepRef[] {
-  return set.steps.map((s) => ({ path: s.path, locked: s.locked }));
+  return set.steps.map((s) => ({ path: s.path, locked: s.locked, discovery: s.discovery }));
 }
 
 /** Setin bir satırlık özeti: "12 şarkı · 48:10 · 2 zor geçiş". */

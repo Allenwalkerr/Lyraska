@@ -57,6 +57,7 @@ fn refs(set: &DjSet) -> Vec<DjStepRef> {
         .map(|s| DjStepRef {
             path: s.path.clone(),
             locked: s.locked,
+            discovery: s.discovery,
         })
         .collect()
 }
@@ -265,6 +266,7 @@ fn cok_uzun_set_degistirilemez() {
         .map(|i| DjStepRef {
             path: format!("/m/{:03}.flac", i % 60),
             locked: false,
+            discovery: false,
         })
         .collect();
     let err = replace(&cards, &tracks(8), &current, 1, NOW, 1).unwrap_err();
@@ -336,8 +338,9 @@ fn istek_arayuzun_gonderdigi_json_bicimini_okur() {
     assert_eq!(request.curve, DjCurve::SinglePeak);
     assert_eq!(request.tracks, Some(8));
     assert_eq!(request.locks[0].position, 2);
-    let step: DjStepRef = serde_json::from_str(r#"{"path":"/a.flac","locked":true}"#).unwrap();
-    assert!(step.locked);
+    let step: DjStepRef =
+        serde_json::from_str(r#"{"path":"/a.flac","locked":true,"discovery":true}"#).unwrap();
+    assert!(step.locked && step.discovery);
 }
 
 #[test]
@@ -367,4 +370,20 @@ fn alternatifi_olmayan_adim_degistirilince_set_bozulmaz_hata_doner() {
     let set = suggest(&cards, &tracks(4), NOW, 1).unwrap();
     let err = replace(&cards, &tracks(4), &refs(&set), 3, NOW, 2).unwrap_err();
     assert_eq!(err, DjError::NoAlternative);
+}
+
+#[test]
+fn degistirirken_onceki_kesif_adimlari_kesif_olarak_kalir() {
+    let cards = library(80);
+    let request = DjRequest {
+        exploration: 1.0,
+        ..tracks(10)
+    };
+    let set = suggest(&cards, &request, NOW, 21).unwrap();
+    let before: Vec<bool> = set.steps[..6].iter().map(|s| s.discovery).collect();
+    assert!(before.iter().any(|&d| d), "keşif adımı yok: test anlamsız");
+    let replaced = replace(&cards, &request, &refs(&set), 6, NOW, 22).unwrap();
+    let after: Vec<bool> = replaced.steps[..6].iter().map(|s| s.discovery).collect();
+    assert_eq!(before, after);
+    assert_eq!(&replaced.steps[..6], &set.steps[..6]);
 }

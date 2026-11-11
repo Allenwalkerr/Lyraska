@@ -89,8 +89,8 @@ describe("Otomatik DJ yardımcıları", () => {
     expect(locked.steps[1]!.locked).toBe(true);
     expect(s.steps[1]!.locked).toBe(false);
     expect(stepRefs(locked)).toEqual([
-      { path: "/m/0.flac", locked: false },
-      { path: "/m/1.flac", locked: true },
+      { path: "/m/0.flac", locked: false, discovery: false },
+      { path: "/m/1.flac", locked: true, discovery: false },
     ]);
     expect(setSummary(s)).toBe("2 şarkı · 48:10 · 2 zor geçiş");
   });
