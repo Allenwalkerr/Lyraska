@@ -404,6 +404,7 @@ mod tests {
             drops: vec![drop],
             drop_confidence: vec![0.9],
             energy: vec![],
+            grid_fit: Default::default(),
         };
         (
             BeatGrid {

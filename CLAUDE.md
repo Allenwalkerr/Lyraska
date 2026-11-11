@@ -179,7 +179,8 @@ lyraska/
 │   │   │   ├── map_file.rs   #   açık şarkı haritası biçimi (dışa/içe aktarma, doğrulama, kayma, içe aktarılanların deposu)
 │   │   │   ├── fingerprint.rs #  ses parmak izi (analiz karelerinden bant bitleri + kroma): aynı kaydı tanır
 │   │   │   ├── hpss.rs       #   vurmalı/ezgisel/kalan ayrıştırma (ortanca süzgeç, β = 2 paylı ikili maske, modelsiz): bas, kick, snare, zil zarfı; henüz bağlı değil
-│   │   │   ├── evaluate.rs   #   analizi işaretlere göre ölçme (F-ölçüsü, parmak gecikmesi)
+│   │   │   ├── evaluate.rs   #   analizi işaretlere göre ölçme (F-ölçüsü, parmak gecikmesi, vuruş zaman hatası, AUC)
+│   │   │   ├── grid_fit.rs   #   vuruş ızgarası uydurma (akıllı geçiş P3a): sabit tempolu bölümlere en küçük kareler, yuvarlanmamış tempo, artık (ms), "DJ'e hazır" bayrağı; yalnızca ritim parçası
 │   │   │   ├── separation_eval.rs # kaynak ayrıştırmanın ölçümü: SI-SDR ve BSS Eval v4 (SDR, ISR, SIR, SAR; museval ile aynı)
 │   │   │   ├── beats.rs      #   başlangıç gücü, tempo ve vuruşlar (dinamik programlama)
 │   │   │   ├── structure.rs  #   ölçü başları ve ölçü güveni, bölümler (Foote yeniliği), droplar, enerji eğrisi

@@ -542,6 +542,12 @@ impl MapFile {
             drops: self.drops.iter().map(|d| d.time).collect(),
             drop_confidence: self.drops.iter().map(|d| d.confidence).collect(),
             energy: self.energy.clone(),
+            grid_fit: super::grid_fit::assess(
+                &self.beats,
+                self.tempo.variable,
+                !self.meter.grouping.is_empty(),
+                self.meter.confidence,
+            ),
         };
         (grid, map)
     }

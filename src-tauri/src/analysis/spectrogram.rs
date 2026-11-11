@@ -13,6 +13,7 @@ use rustfft::{Fft, FftPlanner};
 
 use super::beats::{self, BeatGrid, OnsetDetector};
 use super::cache::CachedAnalysis;
+use super::grid_fit;
 use super::key::{ChromaAnalyzer, KeyAnalysis, MusicalKey};
 use super::levels::{self, ChannelLevels, LevelAccumulator, VALUES_PER_FRAME};
 use super::meter;
@@ -918,7 +919,7 @@ pub fn rhythm_from_frames(
         if let Some(aksak) = aksak {
             let grid = aksak.beat_grid();
             let map = structure_for_beats(levels, meters, &grid, Some(&aksak));
-            return (Some(grid), map);
+            return (Some(grid.clone()), with_grid_fit(map, &grid, true));
         }
         let map = structure::map_song_with_meter(
             levels,
@@ -928,7 +929,7 @@ pub fn rhythm_from_frames(
             FRAMES_PER_SECOND,
             net.meter(),
         );
-        return (Some(grid), map);
+        return (Some(grid.clone()), with_grid_fit(map, &grid, false));
     }
     let latency = beats::onset_latency(sample_rate, fft_size(sample_rate));
     // Tempo oktavı (yarısı / iki katı) ızgaranın kendi kanıtıyla seçilir; aksak ölçü düzeltilmiş
@@ -946,7 +947,26 @@ pub fn rhythm_from_frames(
     let map = grid
         .as_ref()
         .and_then(|grid| structure_for_beats(levels, meters, grid, aksak.as_ref()));
+    let map = match &grid {
+        Some(grid) => with_grid_fit(map, grid, aksak.is_some()),
+        None => map,
+    };
     (grid, map)
+}
+
+/// Şarkı haritasına vuruş ızgarasının uydurmasını ve "DJ'e hazır" bayrağını koyar
+/// ([`super::grid_fit::assess`]). Aksak ölçüde vuruşlar eşit aralıklı grup başları olmadığından
+/// bayrak kapalıdır. Yalnızca ritim parçasının hesabıdır (kareler ve model vuruşları saklıdır).
+fn with_grid_fit(map: Option<SongMap>, grid: &BeatGrid, irregular: bool) -> Option<SongMap> {
+    map.map(|mut map| {
+        map.grid_fit = grid_fit::assess(
+            &grid.beats,
+            grid.variable_tempo,
+            irregular,
+            map.meter_confidence,
+        );
+        map
+    })
 }
 
 /// Verilen vuruşlara göre şarkı yapısı (ölçü başları, bölümler, droplar, enerji): analizin
@@ -1732,6 +1752,44 @@ mod tests {
     }
 
     #[test]
+    fn ritim_izgara_uydurmasini_haritaya_koyar_gosterilen_bpm_ayni_kalir() {
+        let path = drum_song("izgara-uydurma.wav");
+        let saved = analyze_file(&path).saved().unwrap();
+        let rate = 22_050;
+        // Model vuruşları 128,37 BPM (düzenli ölçü, her dördüncüsü ölçü başı).
+        let net = regular_net(128.37, 40.0);
+        let (grid, map) =
+            rhythm_from_frames(&saved.levels, &saved.meters, &saved.onset, rate, Some(&net));
+        let (grid, map) = (grid.unwrap(), map.unwrap());
+        // Gösterilen BPM eskisi gibi 0,1'e yuvarlı; yuvarlanmamışı haritada.
+        assert_eq!(grid.bpm, 128.4);
+        let fit = &map.grid_fit;
+        assert!((fit.bpm_exact - 128.37).abs() < 1e-6, "{fit:?}");
+        assert!(fit.residual_p95_ms < 0.01, "{fit:?}");
+        assert!(fit.dj_ready, "{fit:?}");
+        assert_eq!(fit.segments.len(), 1);
+        // Düzenli ölçü başı yoksa (model ölçü başı vermedi) ölçü güveni 0: bayrak kapalı.
+        let without_bars = NetRhythm {
+            downbeats: Vec::new(),
+            ..net.clone()
+        };
+        let (_, map) = rhythm_from_frames(
+            &saved.levels,
+            &saved.meters,
+            &saved.onset,
+            rate,
+            Some(&without_bars),
+        );
+        let fit = map.unwrap().grid_fit;
+        assert!(!fit.dj_ready && fit.bpm_exact > 0.0, "{fit:?}");
+        // Modelsiz yol (kendi takipçisi) de uydurur; aksak olmayan davul şarkısında tempo ~124.
+        let (_, map) = rhythm_from_frames(&saved.levels, &saved.meters, &saved.onset, rate, None);
+        let fit = map.unwrap().grid_fit;
+        assert!((fit.bpm_exact - 124.0).abs() < 1.0, "{fit:?}");
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
     fn eskiyen_ses_yuksekligi_bas_tepeleri_ve_ton_tek_cozmeyle_ayni_olculur() {
         let path = drum_song("olcum-yenile.wav");
         let full = analyze_file(&path).saved().unwrap();
@@ -2212,6 +2270,7 @@ mod tests {
             drops: Vec::new(),
             drop_confidence: Vec::new(),
             energy: vec![0.5; 20],
+            grid_fit: Default::default(),
         };
         spectrogram.set_imported(grid.clone(), map, None);
         assert!(spectrogram.choreography().is_none(), "kareler daha yok");

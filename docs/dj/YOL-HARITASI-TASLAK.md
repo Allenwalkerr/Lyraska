@@ -148,6 +148,13 @@ Parçalar:
   tepesinden alınır (model çıkışı saklanıyor mu? **(V)** yalnızca zamanlar saklanıyor görünüyor; gerekirse `net_beats`'e
   tepe değeri eklenir, net sürümü artar — kütüphane çapında model yeniden çalışır: sahibinin bilgisayarında ~2–3 saat
   arka planda **(H:** 656 × ~15 sn)).
+- **P3a durumu (11 Kasım 2026): kodu yapıldı; GTZAN AUC ölçümü bekliyor.** `analysis/grid_fit.rs`: sabit tempolu
+  bölümlere (değişken tempoda 20 sn'lik pencerelere) en küçük kareler uydurması, `SongMap.grid_fit` (`bpm_exact`,
+  `residual_median_ms`, `residual_p95_ms`, `dj_ready`, `segments`); ritim sürümü 10. Sentetik M1: ±10 ms tekdüze gürültü
+  ve 20 ms / 16,7 ms adımına yuvarlanmış vuruşlarda, %6 kaçan ve %9 fazla vuruşla 60. saniyede kayma ≤ 0,55 ms (bütün
+  vuruşlarda ≤ 1,3 ms). Bayrak eşikleri (ortanca ≤ 8 ms, %95 ≤ 20 ms) kare adımından türetilmiş ilk tahmin; `ritim_olcum`
+  artık ms vuruş hatası (ortanca, %95, işaretli: modelin sistematik kayması) ve bayrağın / −artık %95'in AUC'sini yazıyor
+  (vuruş F ≥ 0,9 olumlu). Bekleyen: GTZAN/Ballroom'da çalıştırmak (bulut), AUC < 0,7 ise öldürme koşulu.
 - **P3b Parça parça ölçü.** Modelin ölçü başlarını düzenli ölçüye zorlamadan bölüm bölüm faz; GTZAN ölçü başı F'si
   programda ≥ 0,767 (modelin kendi değeri) hedef **(D)**; aksak yolu dokunulmaz.
 - **P3c Cümle (8 ölçü) fazı.** Ölçü başlarından 8 ölçülük cümle fazı: bölüm sınırları (`structure.rs` Foote
