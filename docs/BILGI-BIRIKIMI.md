@@ -66,9 +66,9 @@ kısaltılır.
 
 - Aynı anda başka oturumlar (ör. Faz 0 denetimi) `main`'e PR birleştirebilir. **PR açmadan ve birleştirmeden önce**
   `git fetch origin main` ile bakılır.
-- Taşıma: dal `origin/main`'den yeniden kurulur, iş `git cherry-pick` ile alınır. Sürüm çakışmasında `main`'in
-  sürümü alınıp bir sonrakine yükseltilir (`package.json`, `package-lock.json` iki kök alan, `Cargo.toml`,
-  `Cargo.lock`'taki `lyraska`). `Cargo.lock` cargo ile yeniden üretilir; `UCUNCU-TARAF.txt` `npm run notices` ile.
+- Taşıma: dal `origin/main`'den yeniden kurulur, iş `git cherry-pick` ile alınır. Sürüm elle artırılmaz (11 Kasım
+  2026): depodaki sürüm tabandır, test sürümü yama numarasını commit sayısından yazar (CLAUDE.md "Git ve yayın
+  akışı"); çakışmada `main`'in sürümü alınır. `Cargo.lock` cargo ile yeniden üretilir; `UCUNCU-TARAF.txt` `npm run notices` ile.
 - **Dışarıda yazılan yamalar eski `main`'e göre olabilir** (23 Ekim 2026): `git apply --reject`, reddedilenler elle;
   `files/` kopyasını üstüne yazmak yeni işleri siler; aynı adlı testler silinmez, yeniden adlandırılır.
 - Başka oturumun devir notu (`docs/devlog/` aynı gün) okunur: sahibinin yeni kararları orada olabilir (ör. depo adı
