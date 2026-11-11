@@ -308,8 +308,13 @@ fn flac_mask_from_comment(body: &[u8]) -> Option<u32> {
     let count = read_u32(&mut body)?;
     for _ in 0..count {
         let len = read_u32(&mut body)?;
-        let entry = std::str::from_utf8(take(&mut body, len)?).ok()?;
-        let (key, value) = entry.split_once('=')?;
+        // UTF-8 olmayan ya da "=" içermeyen giriş aramayı bırakmaz; atlanır.
+        let Ok(entry) = std::str::from_utf8(take(&mut body, len)?) else {
+            continue;
+        };
+        let Some((key, value)) = entry.split_once('=') else {
+            continue;
+        };
         if key.eq_ignore_ascii_case(FLAC_MASK_TAG) {
             let value = value.trim();
             let parsed = match value
@@ -330,10 +335,14 @@ fn flac_mask_from_comment(body: &[u8]) -> Option<u32> {
 /// maske varsa kanallar maskenin artan bit sırasıyla dizilir; çözülen sıra zaten budur, değişen yalnızca
 /// konumların bilinmesidir. Başa eklenmiş ID3v2 atlanır; bloklar tek tek atlanır (kapak resmi okunmaz).
 fn flac_channel_mask(path: &Path) -> Option<u32> {
-    use std::io::{Read, Seek, SeekFrom};
+    flac_mask_from_reader(File::open(path).ok()?)
+}
+
+/// [`flac_channel_mask`]'ın okuyucu üzerinden çalışan gövdesi (bellekteki baytlarla sınanır).
+fn flac_mask_from_reader<R: std::io::Read + std::io::Seek>(mut file: R) -> Option<u32> {
+    use std::io::SeekFrom;
     /// Etiket bloğu için makul üst sınır; fazlası gerçek bir etiket bloğu sayılmaz.
     const MAX_COMMENT_BLOCK: usize = 1 << 20;
-    let mut file = File::open(path).ok()?;
     let mut head = [0u8; 10];
     file.read_exact(&mut head).ok()?;
     let start = if &head[0..3] == b"ID3" {
@@ -474,9 +483,14 @@ impl Decoder {
         }
         if params.codec == CODEC_ID_FLAC {
             // symphonia FLAC'ın kanal maskesi etiketini okumaz; çok kanalda etiketteki düzen geçer.
-            let mask = flac_channel_mask(path).filter(|&mask| {
-                mask != 0 && mask >> 18 == 0 && mask.count_ones() as usize == channels
-            });
+            // Mono ve stereoda dosya ikinci kez açılmaz.
+            let mask = if channels > 2 {
+                flac_channel_mask(path).filter(|&mask| {
+                    mask != 0 && mask >> 18 == 0 && mask.count_ones() as usize == channels
+                })
+            } else {
+                None
+            };
             if let Some(mask) = mask {
                 channel_layout = Some(u64::from(mask));
             }
@@ -1759,8 +1773,100 @@ mod tests {
         let mut lying = comment(&["A=b"]);
         lying[0..4].copy_from_slice(&u32::MAX.to_le_bytes());
         assert_eq!(flac_mask_from_comment(&lying), None);
+        // Maskeden önce gelen UTF-8 olmayan ya da "=" içermeyen giriş aramayı bırakmaz.
+        let mut raw = Vec::new();
+        raw.extend(1u32.to_le_bytes());
+        raw.push(b'v');
+        raw.extend(3u32.to_le_bytes());
+        let entries: [&[u8]; 3] = [
+            b"TITLE=Caf\xE9",
+            b"noequals",
+            b"WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x3f",
+        ];
+        for e in entries {
+            raw.extend((e.len() as u32).to_le_bytes());
+            raw.extend(e);
+        }
+        assert_eq!(flac_mask_from_comment(&raw), Some(0x3F));
         assert_eq!(flac_mask_from_comment(&[]), None);
         assert_eq!(flac_mask_from_comment(&[1, 2, 3]), None);
+    }
+
+    /// Bellekteki baytlardan FLAC başlığı: isteğe bağlı ID3v2, "fLaC", verilen bloklar (tür, son mu, gövde).
+    fn flac_bytes(id3: Option<(u8, usize)>, blocks: &[(u8, bool, Vec<u8>)]) -> Vec<u8> {
+        let mut out = Vec::new();
+        if let Some((flags, size)) = id3 {
+            out.extend(b"ID3\x04\x00");
+            out.push(flags);
+            // Eşzamanlı güvenli boyut: 7 bit/bayt.
+            out.extend([
+                (size >> 21) as u8 & 0x7F,
+                (size >> 14) as u8 & 0x7F,
+                (size >> 7) as u8 & 0x7F,
+                size as u8 & 0x7F,
+            ]);
+            out.extend(vec![0u8; size + if flags & 0x10 != 0 { 10 } else { 0 }]);
+        }
+        out.extend(b"fLaC");
+        for (kind, last, body) in blocks {
+            out.push(kind | if *last { 0x80 } else { 0 });
+            out.extend(&(body.len() as u32).to_be_bytes()[1..]);
+            out.extend(body);
+        }
+        out
+    }
+
+    fn vorbis_body(entries: &[&str]) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend(1u32.to_le_bytes());
+        body.push(b'v');
+        body.extend((entries.len() as u32).to_le_bytes());
+        for e in entries {
+            body.extend((e.len() as u32).to_le_bytes());
+            body.extend(e.as_bytes());
+        }
+        body
+    }
+
+    #[test]
+    fn flac_maske_okuyucusu_bellekteki_baytlarla() {
+        let read = |bytes: Vec<u8>| flac_mask_from_reader(std::io::Cursor::new(bytes));
+        let mask = vorbis_body(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x3f"]);
+        let info = (0u8, false, vec![0u8; 34]);
+        let comment = (4u8, true, mask.clone());
+        // Düz zincir: STREAMINFO, sonra etiket bloğu.
+        assert_eq!(
+            read(flac_bytes(None, &[info.clone(), comment.clone()])),
+            Some(0x3F)
+        );
+        // ID3v2 önekli (altbilgi bayrağı yok / var).
+        assert_eq!(
+            read(flac_bytes(Some((0, 300)), &[info.clone(), comment.clone()])),
+            Some(0x3F)
+        );
+        assert_eq!(
+            read(flac_bytes(
+                Some((0x10, 5)),
+                &[info.clone(), comment.clone()]
+            )),
+            Some(0x3F)
+        );
+        // `last` bayrağıyla biten, etiketsiz zincir.
+        assert_eq!(read(flac_bytes(None, &[(0, true, vec![0u8; 34])])), None);
+        // 1 MiB'tan büyük etiket bloğu yok sayılır.
+        let mut huge = mask.clone();
+        huge.resize((1 << 20) + 1, 0);
+        assert_eq!(
+            read(flac_bytes(None, &[info.clone(), (4, true, huge)])),
+            None
+        );
+        // Kesik dosya: işaret, blok başlığı, blok gövdesi.
+        let full = flac_bytes(None, &[info.clone(), comment.clone()]);
+        for cut in [0, 3, 4, 6, 8, 20, full.len() - 1] {
+            assert_eq!(read(full[..cut].to_vec()), None, "cut {cut}");
+        }
+        // FLAC değil.
+        assert_eq!(read(b"RIFF0000WAVEfmt ".to_vec()), None);
     }
 
     /// CAF `chan` öbeği kanalları tek tek tanımlıyorsa (`UseChannelDescriptions`) her kanal etiketinin
