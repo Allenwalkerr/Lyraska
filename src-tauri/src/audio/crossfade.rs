@@ -46,7 +46,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use super::decode::TrackInfo;
 use super::Sample;
 
-/// En uzun geçiş (saniye). Çekirdek 0 / 2 / 5 / 10 sn kabul eder; arayüzde henüz yok.
+/// En uzun geçiş (saniye). Çekirdek 0 / 2 / 5 / 10 sn kabul eder; arayüzde yok (kullanıcıya yalnızca akıllı geçiş düğmesi sunulur).
 pub const MAX_SECONDS: u8 = 10;
 
 /// Bekletilen sonun (ve geçiş için çözülen gelen şarkı başının) en çok örnek sayısı: 32 MB
@@ -62,7 +62,15 @@ pub struct CrossfadeControl {
     /// Planlı geçişte bas takası ([`bass_swap`], P5). `Default` açık
     /// ([`bass_swap::DEFAULT_ENABLED`]), [`Self::new`] kapalı bırakır (planlı karışım düz eşit güçlü).
     bass_swap: AtomicBool,
+    /// Yalnızca planlı geçiş (akıllı geçiş düğmesi): plan yoksa ya da `Safe` ise bekletmeli düz
+    /// geçiş (P1) yapılmaz, şarkılar boşluksuz art arda çalar.
+    planned_only: AtomicBool,
 }
+
+/// Yalnızca planlı geçiş kipinde bekletilen son (saniye). Kuyruk düz geçiş için gerekmez; planlı
+/// geçişin bekletme kapısını ([`TailHold`]) açık tutar ve sıradaki geç bildirilse de şarkının
+/// hemen bitmemesini sağlar. Küçük tutulur (bellek).
+pub const PLANNED_ONLY_HOLD_SECONDS: u8 = 2;
 
 /// Varsayılan: geçiş kapalı, planlı geçişte bas takası [`bass_swap::DEFAULT_ENABLED`]. Üretim
 /// oynatıcıyı `Default` ile kurar (`PlayerState::default()`); bayrak orada açık olmalı.
@@ -71,6 +79,7 @@ impl Default for CrossfadeControl {
         Self {
             seconds: AtomicU8::new(0),
             bass_swap: AtomicBool::new(bass_swap::DEFAULT_ENABLED),
+            planned_only: AtomicBool::new(false),
         }
     }
 }
@@ -101,6 +110,21 @@ impl CrossfadeControl {
         self.bass_swap.store(enabled, Ordering::Relaxed);
     }
 
+    /// Yalnızca planlı geçiş kipi açık mı (akıllı geçiş düğmesi).
+    pub fn planned_only(&self) -> bool {
+        self.planned_only.load(Ordering::Relaxed)
+    }
+
+    /// Yalnızca planlı geçiş kipini aç/kapat (bir sonraki şarkı sınırında geçerli olur).
+    pub fn set_planned_only(&self, enabled: bool) {
+        self.planned_only.store(enabled, Ordering::Relaxed);
+    }
+
+    /// Geçiş herhangi bir biçimde açık mı (düz süre ya da yalnızca planlı kip).
+    pub fn active(&self) -> bool {
+        self.seconds() > 0 || self.planned_only()
+    }
+
     /// Geçiş süresi; en çok [`MAX_SECONDS`].
     pub fn set(&self, seconds: u8) {
         self.seconds
@@ -113,7 +137,12 @@ impl CrossfadeControl {
 
     /// Geçişin uzunluğu (aygıt karesi); kapalıysa 0.
     pub fn frames(&self, sample_rate: u32) -> usize {
-        usize::from(self.seconds()) * sample_rate as usize
+        let seconds = if self.planned_only() {
+            self.seconds().max(PLANNED_ONLY_HOLD_SECONDS)
+        } else {
+            self.seconds()
+        };
+        usize::from(seconds) * sample_rate as usize
     }
 
     /// Bekletilecek kare sayısı: geçişin uzunluğu, bellek sınırıyla ([`MAX_HOLD_SAMPLES`]).

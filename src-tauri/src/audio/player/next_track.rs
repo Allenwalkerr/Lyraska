@@ -91,7 +91,7 @@ impl Player {
         let Some(session) = self.session.as_ref() else {
             return f(None);
         };
-        if self.crossfade.seconds() == 0 || session.path.bit_perfect {
+        if !self.crossfade.active() || session.path.bit_perfect {
             return f(None);
         }
         let Ok(segments) = session.shared.segments.lock() else {
