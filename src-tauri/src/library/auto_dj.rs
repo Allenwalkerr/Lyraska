@@ -153,8 +153,10 @@ pub enum DjError {
     LockOutOfRange(usize),
     #[error("Kilitler birbiriyle çelişiyor: aynı sıra ya da aynı şarkı iki kez kilitlenmiş.")]
     ConflictingLocks,
-    #[error("Kilitli adım değiştirilemez; önce kilidi açın.")]
+    #[error("Bu adım kilitli; değiştirmek için önce kilidi açın.")]
     StepLocked,
+    #[error("Bu adım için başka uygun şarkı bulunamadı; set olduğu gibi kaldı.")]
+    NoAlternative,
     #[error("Değiştirilecek sıra sette yok.")]
     NoSuchStep,
     #[error("Set en az bir şarkı olmalı.")]
@@ -170,6 +172,8 @@ impl From<SelectError> for DjError {
             SelectError::LockOutOfRange(position) => Self::LockOutOfRange(position + 1),
             SelectError::ConflictingLocks => Self::ConflictingLocks,
             SelectError::NoSuchStep(_) => Self::NoSuchStep,
+            SelectError::StepLocked(_) => Self::StepLocked,
+            SelectError::NoAlternative => Self::NoAlternative,
         }
     }
 }
