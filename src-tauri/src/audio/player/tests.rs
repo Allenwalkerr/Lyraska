@@ -3797,15 +3797,27 @@ fn siradaki_yoksa_ya_da_acilamazsa_cekirdek_acmaz_ve_donmez() {
 fn bosluksuz_gecisle_zaten_calinan_siradaki_yeniden_acilmaz() {
     // Boşluksuz geçiş B'yi akışa ekledi, arayüz henüz C'yi bildirmedi (yoklama yavaş) ve B bitti:
     // oynatıcıdaki `next_path` hâlâ B. Çekirdek B'yi baştan çaldırmamalı.
+    output::simulated::set_device_rate(Some(48_000));
     let a = ramp_song("oto-bg-a.wav");
     let b = ramp_song("oto-bg-b.wav");
     let player = Mutex::new(Player::new());
-    load_and_wait_for_end(&player, &a, Some(&b));
+    {
+        let mut p = player.lock().unwrap();
+        p.load(&a, true).unwrap();
+        p.set_next(Some(b.clone()));
+    }
+    assert!(wait_until(
+        || player.lock().unwrap().status().gapless_count == 1
+    ));
+    assert!(wait_until(
+        || player.lock().unwrap().state() == PlaybackState::Ended
+    ));
     let status = player.lock().unwrap().status();
     assert_eq!(status.track.unwrap().path, b, "boşluksuz geçildi");
     assert_eq!(status.gapless_count, 1);
     assert!(!advance_ended(&player, Duration::ZERO));
     assert_eq!(player.lock().unwrap().status().gapless_count, 1);
+    output::simulated::set_device_rate(None);
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }
