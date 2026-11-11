@@ -270,6 +270,13 @@ D, I-047/48)**.
 - **Amaç:** aynı anda tek bas: geçişin belirli ölçüsünde gidenin bası iner, gelenin bası açılır (uygulayıcı kuralı 4. ölçü **(D, I-054)**; B2 ölçerse onun sayısı). Çözme tarafında her kaynağa alçak/yüksek raf ya da kesim
   (`biquad.rs` var **(D)**), `crossfade::mix`'in yerine süzgeçli karıştırıcı (TASARIM "açık" maddesi **(D)**).
 - **Kabul:** M2 bas çakışma ölçütü (toplam ≤ en yüksek tek kaynak + 1 dB, 20–120 Hz); tık yok; LUFS sıçraması ≤ 1 LU.
+- **P5 yapıldı (11 Kasım 2026):** planlı (`Aligned`) geçişte bas takası (`crossfade/bass_swap.rs`; TASARIM 4. bölüm):
+  örtüşmenin ortasındaki ölçü sınırında 60 ms'lik takas, iki katlı alçak raf (200 Hz, −30 dB; ayrıştırma değil raf:
+  0 dB'de girişe bit bit eşit), basın etkin yanı eşit güç eğrisinin kısışını geri alır. Sentetik ölçüm (OLCUM-PROTOKOLU
+  §4.5, üç çift): eşzamanlı bas çakışması 3,6…3,9 → 0,09…0,10 dB; yükseklik sıçraması 0,80…1,006 → 0,13…0,40 LU; tepe
+  −0,992…−1,666 → −1,78…−3,72 dBTP; tık ≥ −111 dBFS; vuruş farkı değişmedi (%95 ≤ 0,02 ms). Çekirdek bayrağı
+  `CrossfadeControl::bass_swap` (oynatıcıda açık, kullanıcı ayarı yok). Açık: sahibinin kör testi (öldürme ölçütü),
+  gerçek şarkı çiftleri, işlemci maliyeti.
 - **Öldürme:** sahibinin kör tercihinde bas takası düz geçişe karşı 20 çiftte < 12 ise varsayılan olmaz (seçenek kalır).
 - **Makine:** bulut; dinleme sahibinde. **PR:** 2. **Karar:** hangi stiller ilk sürümde (önerim: Düz, Cümle hizalı,
   Bas takası; yankı ve süzgeç sonra).

@@ -112,6 +112,16 @@ impl OfflineRender {
 
 /// Şarkıyı (ve sıradakini) oynatıcının yolundan aygıtsız çalar; duyulacak çıktıyı döndürür.
 pub fn render_offline(request: &OfflineRequest) -> Result<OfflineRender, AudioError> {
+    render_offline_with(request, false)
+}
+
+/// [`render_offline`], ama planlı geçişte bas takası (P5) `bass_swap` ile seçilir. Oynatıcı
+/// takası açık kurar ([`crate::audio::crossfade::bass_swap::DEFAULT_ENABLED`]); ölçüm aracı iki
+/// durumu da çalar (önce/sonra).
+pub fn render_offline_with(
+    request: &OfflineRequest,
+    bass_swap: bool,
+) -> Result<OfflineRender, AudioError> {
     let mut decoder = Decoder::open(&request.first)?;
     let start_frame = if request.start_secs > 0.0 {
         decoder.seek(request.start_secs)?
@@ -139,7 +149,10 @@ pub fn render_offline(request: &OfflineRequest) -> Result<OfflineRender, AudioEr
     levels.set_loudness(0, request.first_loudness);
     levels.set_album_mode(loudness.album_active());
     let controls = RenderControls {
-        crossfade: Arc::new(CrossfadeControl::new(request.crossfade_secs)),
+        crossfade: Arc::new(CrossfadeControl::with_bass_swap(
+            request.crossfade_secs,
+            bass_swap,
+        )),
         loudness,
         levels: Arc::clone(&levels),
         ..RenderControls::default()

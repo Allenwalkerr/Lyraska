@@ -216,6 +216,11 @@ impl Player {
         Self::default()
     }
 
+    /// Planlı geçişte bas takası (P5) açık mı (varsayılan: açık, kullanıcı ayarı yok).
+    pub fn bass_swap_enabled(&self) -> bool {
+        self.crossfade.bass_swap()
+    }
+
     /// Şarkıyı açar. `autoplay` ise hemen çalmaya başlar, değilse başında duraklatılmış bekler.
     /// Kilit altında bloklar; arayüz komutu bunun yerine [`Self::begin_transition`] →
     /// [`Self::prepare`] → [`Self::install`] üçlüsünü kullanır.

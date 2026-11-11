@@ -4037,6 +4037,64 @@ fn planli_gecis_cikis_ve_giris_noktasindan_esit_gucle_karisir() {
 }
 
 #[test]
+fn planli_gecis_bas_takasi_yalniz_pencerede_ve_yalniz_acikken_calisir() {
+    // A: 4 sn 60 Hz, B: 4 sn 60 Hz (8 kHz). Plan: A'nın 0,5. saniyesinden 2 sn, B'nin 0,5. saniyesinden.
+    let a = tone_song("bas-takasi-a.wav", 60.0, 32_000);
+    let b = tone_song("bas-takasi-b.wav", 60.0, 32_000);
+    let (xa, xb) = (decoded(&a), decoded(&b));
+    let (start, len) = (4_000usize, 16_000usize);
+    // Beklenen: pencereden önce A ham; pencerede iki kaynak kendi raflarından geçip eşit güçle
+    // karışır; sonra B ham (rafın hatası pencere sonunda söndü).
+    let mut out_part = xa[start * 2..(start + len) * 2].to_vec();
+    let mut in_part = xb[start * 2..(start + len) * 2].to_vec();
+    let mut swap = crate::audio::crossfade::bass_swap::BassSwap::new(8_000, 2, len).unwrap();
+    swap.process_outgoing(&mut out_part, 0);
+    swap.process_incoming(&mut in_part, 0);
+    let mut expected = xa[..start * 2].to_vec();
+    crate::audio::crossfade::mix(&out_part, &in_part, 2, len / 2, 1.0, &mut expected);
+    expected.extend_from_slice(&xb[(start + len) * 2..]);
+
+    let controls = crossfading(1, false);
+    controls.crossfade.set_bass_swap(true);
+    let plan = engine_plan(0.5, 0.5, 2.0, 1.0);
+    let (received, _) = decode_planned(&[&a, &b], 8_000, controls, Some(plan), None);
+    assert_eq!(received.len(), expected.len());
+    // Pencereden önce bit bit aynı (süzgeç pencereden önce çalışmaz).
+    assert_eq!(&received[..start * 2], &expected[..start * 2]);
+    let worst = worst_difference(&received, &expected);
+    assert!(worst < 1e-12, "bas takası motorda sapıyor: {worst}");
+    // Bas takası gerçekten bir şey yapıyor: ham eşit güçlü karışımdan belirgin farklı.
+    let mut plain = xa[..start * 2].to_vec();
+    crate::audio::crossfade::mix(
+        &xa[start * 2..(start + len) * 2],
+        &xb[start * 2..(start + len) * 2],
+        2,
+        len / 2,
+        1.0,
+        &mut plain,
+    );
+    plain.extend_from_slice(&xb[(start + len) * 2..]);
+    assert!(worst_difference(&received, &plain) > 0.05);
+    // Pencere sonunda ham akışa geçiş sürekli: son karışım karesi ile B'nin ilk ham karesi
+    // arasındaki sıçrama, ham sinyalin kendi adımından büyük değil.
+    let seam = (start + len) * 2;
+    let step = (xb[seam] - xb[seam - 2]).abs();
+    assert!((received[seam] - received[seam - 2]).abs() < step * 1.5 + 1e-3);
+
+    // Kapalıyken (varsayılan) aynı plan düz eşit güçlü karışımdır: bit bit.
+    let (flat, _) = decode_planned(
+        &[&a, &b],
+        8_000,
+        crossfading(1, false),
+        Some(engine_plan(0.5, 0.5, 2.0, 1.0)),
+        None,
+    );
+    assert_eq!(flat, plain);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
 fn planli_gecis_gelen_sarkiyi_hizla_calar_konum_sarki_zamaninda_kalir() {
     let a = tone_song("planli-hiz-a.wav", 440.0, 40_000);
     let b = tone_song("planli-hiz-b.wav", 660.0, 40_000);

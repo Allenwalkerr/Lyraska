@@ -131,6 +131,15 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     ile konum ve süre şarkı zamanındadır (görseller doğru kareyi okur). `Safe`/plan yok/albüm sırası/geçiş kapalı/
     bit-perfect: P1 aynen. Yeni ayar yok (geçiş ayarı > 0). Testler: `audio::player` `planli_gecis_*`,
     `audio::crossfade::bench` `planli_gecis_*`. Gerçek zamanlı ses iş parçacığına dokunmaz.
+  - **Bas takası** (P5; `crossfade/bass_swap.rs` saf, `planned_blend.rs`'te çağrılır): planlı geçişte örtüşmenin
+    ortasındaki ölçü sınırında (`pencere / 2`) gidenin bası iner, gelenin bası açılır. Her kaynak, karışımdan önce,
+    çözme iş parçacığında iki katlı alçak raftan geçer (orta nokta 200 Hz, toplam −30 dB; 20–120 Hz'de ≥ 25 dB);
+    kazanç 0 dB iken süzgeç girişe bit bit eşittir (tık yok). Bas eşit güç eğrisini izlemez: etkin yanın rafı payın
+    kısılmasını bastan geri alır (karışımdaki bas sabit). Çekirdek bayrağı `CrossfadeControl::bass_swap`
+    (`bass_swap::DEFAULT_ENABLED`; `CrossfadeControl::default()` açık kurar (üretimde `PlayerState::default()` → `Player::default()`), `CrossfadeControl::new` kapalı; kullanıcı ayarı yok); yalnızca planlı (`Aligned`) geçişte
+    çalışır, `Safe`/P1/albüm sırası/kapalı/bit-perfect aynen. Ölçüm: `crossfade/bench.rs` `TransitionStyle::BassSwap`,
+    eşzamanlı bas çakışması (`measure::simultaneous_bass_overlap`). Gerçek zamanlı ses iş parçacığına dokunmaz.
+    Tasarım: TASARIM.md 4. bölüm.
   - **Planlayıcı** (P4a; `audio/transition_plan.rs`, saf hesap): `PlanInput` (tempo, ölçü, bölüm,
     drop, süre) → `TransitionPlan`: güvenlik kuralı (değişken tempo, ölçü güveni < 0,5, aksak/4/4 değil, tempo farkı
     oktavdan bağımsız > %8) → `Safe`; yoksa cümle başından 16 (8, 4) ölçülük hizalı geçiş, tempo farkı ≤ %2 ise
@@ -574,6 +583,7 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | Geçiş eşit güçlü, tıksız; iki şarkı da kendi eşitleme kazancıyla duyulur                                                                           | `audio::player` testleri `gecis_acikken_…`, `geciste_iki_sarki_da_…`; `audio::crossfade`, `audio::normalize`                                                    |
 | Geçiş ölçüm aracı bilinen vuruş farkını ±1 ms verir; zaman tabanı kaymasız (M2, sentetik çift)                                                     | `audio::crossfade::bench` testi `sentetik_ciftte_m2_…`; `crossfade::measure`, `player::offline` testleri                                                        |
 | Planlı geçiş (çıkış/giriş noktası, varispeed) vuruş farkını %95 ≤ 10 ms tutar; geçiş kapalı/albüm sırası/başka çiftin planında akış değişmez (P4b) | `audio::crossfade::bench` `planli_gecis_*`; `audio::player` `planli_gecis_*`, `oynatici_planli_gecisi_…`; `crossfade::planned`                                  |
+| Bas takası: planlı geçişte aynı anda tek bas (toplam ≤ en yüksek tek kaynak + 1 dB), tık yok, yükseklik ≤ 1 LU, süzgeç 0 dB'de girişe eşit (P5)    | `audio::crossfade::bench` `bas_takasi_*`; `crossfade::bass_swap`; `crossfade::measure` `esazamanli_bas_*`; `audio::player` `planli_gecis_bas_takasi_*`          |
 | Kısa süreli ses yüksekliği (EBU R128 "S") Tech 3341'e uyar                                                                                         | `audio::loudness` testi `kisa_sureli_yukseklik_…`                                                                                                               |
 | Görsel dalga biçimi duyulan anla biter, sarmada eski veri yok                                                                                      | `audio::player` testleri `dalga_bicimi_…`, `audio::waveform` testleri                                                                                           |
 | Şarkı sınırında yeni şarkı ilk karesinden kendi seviyesinde                                                                                        | `audio::normalize` testi `sessizden_yuksege_…`                                                                                                                  |

@@ -323,3 +323,84 @@ giriş ≈ 0,015 sn, 32 sn, hız ≈ 0,9917; `audio::player` `oynatici_hizalanab
 **Bilinen sınır (kayıplı dosya).** MP3/AAC gibi kayıplı dosyada giriş noktasına sarmadan sonra çözücü ön ısınması yok
 (ilk dilimler çözücü durumu oturmadan çözülür); gelen şarkının payı karışımda 0 kazançla başladığı için duyulmaz,
 ama giriş noktası ilk ölçü başından çok sonraysa ilk milisaniyelerde küçük bozulma olabilir.
+
+## 4. bölüm: bas takası (P5, yapıldı)
+
+Planlı (`Aligned`) geçişte aynı anda tek bas duyulur: örtüşmenin ortasındaki ölçü sınırında gidenin bası iner,
+gelenin bası açılır. Bas dışında karışım eşit güçlüdür, ama raf yalnızca basta değil 120–400 Hz'te de etkilidir (aşağıda Karar 2). Kod: `audio/crossfade/bass_swap.rs` (saf hesap),
+`player/planned_blend.rs`'te `Mix::mix_into` karışımdan önce çağırır (çözme iş parçacığı; ses iş parçacığına bir şey
+eklenmedi). Kullanıcı ayarı yok; çekirdek bayrağı `CrossfadeControl::bass_swap` (`bass_swap::DEFAULT_ENABLED`;
+`CrossfadeControl::default()` açık kurar (üretim `PlayerState::default()` ile kurulur), `CrossfadeControl::new` kapalı bırakır). Yalnızca planlı geçişte çalışır: `Safe`, plan
+yok, P1 bekletmeli geçiş, albüm sırası, geçiş kapalı, bit-perfect aynen (bit bit aynı; bayrak yalnızca `PlannedBlend`
+tarafından okunur). Testler: `crossfade::bass_swap`, `audio::player` `planli_gecis_bas_takasi_*`,
+`audio::crossfade::bench` `bas_takasi_*`.
+
+**Karar 1: ayrıştırma değil alçak raf.** İstek, ayrıştırmanın toplamının (bas + kalan) kazançlar 1 iken girişe eşit
+olmasıydı. Üç aday:
+
+- _Linkwitz–Riley (LR4) alçak + yüksek:_ toplam düz değil, **tüm geçiren**dir (genlik 1, faz kesim frekansında 180°,
+  yukarıda 360° döner). Süzgeç yalnızca pencerede çalışacağı için pencerenin girişinde ham sinyalden faz
+  döndürülmüş sinyale geçilirdi: dalga biçimi sıçrar (tık). Kaldırmanın yolu süzgeci her zaman yolda tutmak ya da
+  ham ↔ süzülmüş arasında uzun bir geçiş (kesim çevresinde çentik) olurdu.
+- _Çıkarmalı tamamlayıcı (`kalan = giriş − alçak(giriş)`):_ toplam girişe tam eşit, ama kalan, bas bandında
+  yeterince kısmaz: alçak geçirenin faz gecikmesi yüzünden `1 − H` düşük frekansta yalnızca 6 dB/oktav iner
+  (kesimin altında bile bas büyük ölçüde kalır). Basın "inmesi" olmazdı.
+- _Alçak raf (seçilen):_ kazanç 0 dB iken `b = a` (süzgeç girişe eşit; bellek sıfırken `y = x` bit bit; testi
+  `kazanc_sifirken_siizgec_girise_bit_bit_esittir`). Kazanç −30 dB iken basta ≥ 25 dB kısar. Toplam düzlüğü için
+  ayrıca bir "kalan" yoktur: tek süzgeç, tek sinyal; faz farkı ölçülmesi gerekmez çünkü iki yolun toplanması yok.
+  Ham ↔ süzülmüş geçiş kazancın 0 dB'den sürekli uzaklaşmasıdır.
+
+**Karar 2: kesim ve derinlik.** Raf iki kat, her biri −15 dB, orta kazanç noktası **200 Hz**, `Q = 1/√2`
+(`CORNER_HZ`, `KILL_DB = 30`). Tepki (RBJ alçak raf, hesaplanan ve `raf_bas_bandini_kisar_ustunu_birakir` testinde
+denetlenen): 20–120 Hz'de en az −25 dB (120 Hz'de −25,4), 200 Hz'de −15, 400 Hz'de −2,5, 1 kHz'de −0,1 dB. Gerekçe:
+ölçüt bandı 20–120 Hz; kısık kalan bas, öteki kaynağın tam basının yanında −25 dB'de eş fazlı en kötü durumda
++0,5 dB ekler (ölçüt +1 dB). 120–200 Hz arası kesim (istek) sağlandı, daha yüksek kesim (250 Hz) bas çakışmasını
+biraz daha iyi bastırır ama alt ortayı (snare gövdesi, erkek sesi) gereksiz inceltir. Gerçek müzikte kulak sahibinde.
+
+Rafın bas bandının üstündeki etkisi (Rust'ta ölçüldü, `raf_bas_bandini_kisar_ustunu_birakir`): 120 Hz −25,4 dB, 200 Hz
+−15,0 dB, 400 Hz −2,5 dB, 1 kHz −0,1 dB. Yani takastan önce gelenin, sonra gidenin alt ortası (≈ 150–400 Hz: snare
+gövdesi, erkek sesi) de kısılır; "bas dışı eşit güç" yalnızca ≈ 500 Hz üstü için doğrudur.
+
+**Karar 3: zamanlama.** Takas, pencerenin ortasında (`len / 2`): planlayıcı çift ölçü sayısı verir (16, 8, 4), yani orta
+her zaman bir ölçü sınırıdır (8. ölçü / 4. / 2.) ve eşitleme "çalan şarkı" değişimiyle (`switch`) aynı kareye
+oturur. `EnginePlan` ölçü sayısını taşımaz (taşısaydı mevcut testlerin plan nesneleri değişirdi); orta nokta
+bunu gerektirmez. Rampa **takasta biter** (gelenin ilk vuruşu, ölçü başı, tam basla girer; gidenin son bas vuruşu
+tam basla gider) ve 60 ms sürer (`RAMP_SECS`): bir vuruşun (≈ 480 ms) onda biri, bir EQ düğmesinin hızlı çevrilişi;
+süzgecin kendi zaman sabitinden (≈ 1 ms) çok yavaş, yani tık yok. Kazanç rampada dB cinsinden smoothstep ile
+değişir. Pencere rampanın 8 katından kısaysa (`MIN_WINDOW_RAMPS`; 0,48 sn; planlayıcı en az ≈ 5 sn verir) takas yapılmaz.
+
+**Karar 4: bas eşit güç eğrisini izlemez.** İlk deneme: bas da `cos`/`sin` payıyla kısılıyordu. Bas tek kaynaktan
+geldiği için takasta karışımın basında −3 dB çukur açıldı: sentetik bas ağırlıklı çiftte (124 ↔ 126, 16 sn, ilk
+deneme) kısa süreli yükseklikte **2,60 LU** sapma (hedef ≤ 1). Çözüm: etkin yanın rafı payın kısılmasını bastan
+geri alır (`+20·log10(1/pay)`, en çok +3,01 dB; `Schedule::gain_db`). Karışımdaki bas pencere boyunca tek
+kaynakla sabit düzeydedir, ≈ 500 Hz üstü eşit güçlü kalır. Giden için kazanç 0 dB'den başlar (pay ≈ 1); gelen için pencere
+sonunda 0 dB'ye iner (pay → 1): son karede süzgeç çıkışı girişe ≈ −170 dBFS yakınlıkta ve fark ikinci dereceden sıfıra
+gider, yani pencereden sonra ham akışa geçerken tık yok (test: `gelen_kaynak_pencere_sonunda_girise_iner`). Giden
+için kazanç takastan sonra −30 dB'de sabittir, payı zaten sıfıra iner.
+
+**Süzgeç bellek ve maliyet.** Kanal başına iki kat, kat başına 2 durum değişkeni; bellek ayırma yok. Rampa ve geri alma
+sürerken kare başına katsayı hesabı (`sin`, `cos`, `powf`); 16 sn'lik pencerede kaynak başına ≈ 0,8 milyon kare. Gerçek
+zaman maliyeti ölçülmedi (çevrimdışı testler gerçek zamandan çok hızlı koşar); sahibinin işlemcisinde ölçülmeli.
+
+**Ölçüm tarafı.** Üç şey eklendi (`crossfade/bench.rs`, `crossfade/measure.rs`):
+
+- `TransitionStyle::BassSwap`: planlı geçişi bas takasıyla çalar (`render_offline_with`); `--planli` oynatıcının
+  davranışı olarak bas takasıyla ölçer.
+- **Eşzamanlı bas çakışması** (`measure::simultaneous_bass_overlap`). Eski ölçü (`bass_overlap`, 0,4 sn pencere
+  ortalaması) bas takasında takasın ortasındaki pencerede iki kaynağın yarım pencerelik enerjisini toplar ve
+  kaynaklar art arda gelse bile +2…+3 dB gösterir (ölçümde 2,1…2,4 dB). Yeni ölçü pencereyi 50 ms bloklara böler
+  ve paydada her bloğun o bloktaki en yüksek tek kaynağını kullanır: art arda gelen baslar 0 dB, aynı anda gelenler
+  eskisi gibi +3 dB (test: `esazamanli_bas_olcusu_art_arda_gelen_baslari_cakisma_saymaz`). Hüküm bundan verilir
+  (`verdict.bass`); eski sayı raporda `bass` olarak kalır.
+- **Tık ölçüsü referansı.** Süzgeçli pay, ham tek başına çalınışın düzgün kazancı olamaz. Bas takasında pay, tek
+  başına çalınışın **aynı süzgeçten geçmiş** hâliyle karşılaştırılır: motorun akıtma, hizalama ve kazanç bağlantısını
+  (atlanan, yinelenen, kaymış örnek, kazançta sıçrama) denetler. Süzgecin kendi sürekliliği birim testlerindedir
+  (`rampada_tik_yok`; dişi olduğu `tik_denetimi_ani_sicramayi_yakalar` ile gösterilir).
+
+Sayılar: `docs/dj/OLCUM-PROTOKOLU.md` §4.5.
+
+**Bilinen sınırlar.** (1) Takastan sonra giden şarkının 200–400 Hz çevresi de kısılır (alt orta incelir); gerçek şarkıda
+duyuşu sahibinin kör testinde (yol haritası P5 öldürme ölçütü). (2) Takas tek noktalıdır (ortada); şarkı çifti başına
+farklı takas ölçüsü (örn. 3/4'ünde) sonraki iş. (3) Eş fazlı davul varsayımı sentetiktir: bas ölçüsü ilintisiz iki
+bas için de çalışır, ama gerçek bas çizgileri ölçülmedi. (4) Takas ölçü sınırında olsa da ses, gelenin ilk vuruşunun
+ölçü başına denk geldiğine dayanır (planlayıcı bunu garanti eder: giriş = ilk ölçü başı).

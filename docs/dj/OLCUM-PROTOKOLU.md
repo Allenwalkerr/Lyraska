@@ -219,9 +219,54 @@ farkı ≤ ~%0,2 olmalı; 60 sn'de ≤ ~%0,03 (yol haritası §3.7 ile uyumlu). 
   olunca iki davul aynı anda gelir ve eş fazlı toplanır (bas çakışması +3,8…+4,3 dB, eşit güçlü eğrinin ilintisiz
   kuramı +3 dB'dir). Gerçek şarkılarda davullar ilintisizdir; sorun bas takasıyla (P5) çözülür. Testler bu iki sınıra
   küçük pay koyar (yükseklik ≤ 1,1 LU, tepe ≤ −0,95 dBTP); aynı tempo satırı hedefi tutar (0,79 LU, −1,71 dBTP).
-- Bas çakışması üç satırda da hedefin dışında (+3,8…+4,3 dB, düz karışımda beklenen); P5'in konusu.
+- Bas çakışması üç satırda da hedefin dışında (+3,8…+4,3 dB, düz karışımda beklenen); P5 bunu çözdü (§4.5).
 - Testler: `audio::crossfade::bench` `planli_gecis_ayni_tempoda_vurusu_hizalar`,
   `planli_gecis_varispeedle_farkli_tempoyu_hizalar`; `audio::player` `planli_gecis_*`.
+
+### 4.5 Bas takası (P5; sentetik, 60 sn şarkılar, planlı geçiş 12 sn, aygıt 48 kHz, eşitleme açık)
+
+Aynı plan, iki stil: önce eşit güçlü planlı geçiş (`equalPower`), sonra bas takası (`bassSwap`; örtüşmenin ortasında
+60 ms'lik takas, 200 Hz raf, −30 dB). Çiftler `audio::crossfade::bench` testi `bas_takasi_planli_gecisin_bas_cakismasini_giderir`ile
+ölçülür (`cargo test --lib bas_takasi_planli -- --nocapture`); ilk satır §4.4'teki 124 ↔ 126 satırını yeniden üretir
+(1,006 LU, −0,992 dBTP). "Bas" eşzamanlı çakışmadır (50 ms bloklar, 20–120 Hz); "pencere" eski 0,4 sn pencere ölçüsü
+(bas takasında takas penceresinde art arda gelen baslar toplanır, bkz. TASARIM 4. bölüm). Hepsi sentetik çift (aynı davul
+sentezi, eş fazlı), gerçek şarkı değil.
+
+| Çift (giden ↔ gelen)   | Bas: önce → sonra (dB) | Pencere ölçüsü (dB) | Yükseklik sıçraması (LU) | Tepe (dBTP)     | Tık giden / gelen (dBFS), önce → sonra | Vuruş %95 (ms)  |
+| ---------------------- | ---------------------- | ------------------- | ------------------------ | --------------- | -------------------------------------- | --------------- |
+| 124 ↔ 126, hız 124/126 | 3,64 → **0,09**        | 3,79 → 2,35         | 1,006 → **0,302**        | −0,992 → −1,777 | −110,7 / −189,3 → −122,3 / −111,0      | 0,0148 → 0,0148 |
+| 126 ↔ 124, hız 126/124 | 3,85 → **0,10**        | 4,03 → 2,09         | 0,875 → **0,404**        | −1,007 → −1,898 | −124,2 / −188,3 → −132,2 / −113,9      | 0,0199 → 0,0199 |
+| 120 ↔ 120, hız 1       | 3,81 → **0,09**        | 3,92 → 2,17         | 0,798 → **0,128**        | −1,666 → −3,716 | −111,3 / −190,1 → −122,6 / −113,6      | 0 → 0           |
+
+- Hedefler (M2): bas ≤ +1 dB (0,09…0,10 dB), yükseklik sıçraması ≤ 1 LU (0,13…0,40), tepe ≤ −1 dBTP (−1,78…−3,72),
+  tık ≤ −90 dBFS (en kötü −111 dBFS), vuruş %95 ≤ 10 ms (0,015…0,020 ms; bas takası zamanı oynatmaz: öncekiyle aynı).
+  Üçü de tutuyor; §4.4'te hedefin hemen dışında kalan 124 ↔ 126 yükseklik (1,006 LU) ve tepe (−0,992 dBTP) da içeri girdi
+  (sebep, eş fazlı iki davulun artık aynı anda gelmemesi).
+- **Kapsam (yalnızca 12 sn):** bu tablodaki "üçü de tutuyor" sonuçları yalnızca 12 sn örtüşmede ölçüldü; 16 sn ve diğer
+  uzunluklar ölçülmedi (aşağıdaki 126 ↔ 124 / 16 sn bulgusu). Üç sentetik çift, gerçek şarkı yok.
+- **Hüküm ölçüsü:** `verdict.bass` artık bütün geçişlerde (P1, P2 düz geçiş ve planlı dahil) eşzamanlı ölçüden
+  (`bassSimultaneous`) verilir; eski pencere ölçüsü (`bass`) yalnızca raporda durur, hükümde kullanılmaz. Eşzamanlı
+  ölçünün sınırı bloktur (50 ms): dönüşümlü kick'ler 250 ms kayıkken 0,38 dB verir (çakışma sayılmaz, doğru); 20 ms kayık
+  (flam) aynı bloğa düşer ve 3,16 dB verir (yakalanır). Yani 50 ms'den kısa kayıkla üst üste binen baslar çakışma
+  sayılır, 50 ms'den uzun kayıkla art arda gelenler sayılmaz; arada blok sınırına denk gelen kayıklar kaba çıkar. Test:
+  `esazamanli_bas_olcusu_donusumlu_kicklerde_bloklara_gore_ayirir`.
+- **Tık sayısı (−111 dBFS) neyi doğrular, neyi doğrulamaz:** payı, tek başına çalınışın **aynı süzgeçten geçmiş** hâliyle
+  karşılaştırır. Doğruladığı: motorun akıtma/hizalama/kazanç bağlantısında atlanan, yinelenen, kaymış örnek ve kazanç
+  sıçraması yok. Doğrulamadığı: süzgecin kendi süreksizliği (aynı kod iki tarafta, görünmez). Bunun için ayrı, süzgeçten
+  bağımsız kapı eklendi: karışım çıkışının ≤ 500 Hz bandında en büyük üçüncü fark / eşit güçlü karışımınki ≤ 1,5
+  (`bassSmoothnessRatio`). Üç çiftte 0,81…0,82. Dişi, saf bas sinyalinde gösterildi: rampalı takas 1,46, aynı kazancın
+  rampasız sıçraması 9,7 katı (test `bas_duzgunluk_kapisi_rampasiz_sicramayi_yakalar`; süzgeç düzeyinde
+  `rampada_tik_yok` / `tik_denetimi_ani_sicramayi_yakalar`: sıçrama girişin 330 ve 2 300 katı). Sınır: gerçek çift
+  ölçümünde gürültü/kick tabanı kapının duyarlılığını düşürür; dişi temiz bas sinyalinde gösterildi, çiftlerde değil.
+- Payların toplamı karışıma eşit kalır (doğrusallık kalıntısı −240 dBFS, yani bit bit): süzgeç doğrusal ve her kaynakta
+  ayrı; eşit güçlü stilde −16…−20 dBFS çıkmıştı (taşma korumasının devreye girmesinden olduğunu varsayıyorum, ayrıca doğrulamadım).
+- Zaman tabanı: payın tek başına çalınışa göre kayması |0,05| ms'nin altında (testte denetlenir).
+- Ölçülmeyenler: gerçek şarkı çiftleri (sahibinin bilgisayarı), kulakla bas takası kalitesi (kör test; yol haritası
+  P5 öldürme ölçütü), CPU maliyeti.
+- **Bulgu (bas takasından bağımsız, P4b):** 126 ↔ 124 BPM planlı geçişte örtüşme 16 sn olunca (12; 14; 15; 15,5 sn
+  değil) gelenin payı tek başına çalınışından düzgün kazançla açıklanamıyor: tık ölçüsü −27,6 dBFS (eşit güçlü stilde de,
+  eşitleme kapalıyken de). Ölçüm tezgâhından mı, motordan mı geldiğini bulamadım; bu yüzden bas takası testleri 12 sn
+  örtüşmeyle çalışır. Düzeltme ayrı iş.
 
 ## 5. Bulgular (düzeltmesi ayrı iş)
 
@@ -240,7 +285,7 @@ farkı ≤ ~%0,2 olmalı; 60 sn'de ≤ ~%0,03 (yol haritası §3.7 ile uyumlu). 
 - Ses aygıtının gecikmesi ve gerçek zamanlı takılmalar ölçülmez (çevrimdışı). Ritim modeli kurulu değilken analiz klasik
   izleyicidir; gerçek çiftler sahibinin bilgisayarında modelle ölçülecek (`docs/dj/YEREL-OTURUM.md`).
 - Bas ölçütü payların karışımdaki (eğrili) düzeyini kullanır; süzgeçli stillerde (P5, P7) de geçerlidir (payların
-  çalınışı aynı yoldan). Tık ölçüsü düzgün sinüste tek örneklik kaymayı tepelerde kısmen kazançla açıklayabilir; kaymayı
+  çalınışı aynı yoldan). Bas takasında hüküm eşzamanlı ölçüden verilir (art arda gelen baslar çakışma sayılmaz; §4.5). Tık ölçüsü düzgün sinüste tek örneklik kaymayı tepelerde kısmen kazançla açıklayabilir; kaymayı
   ayrıca `blendVsSolo` ölçer.
 - Plan P4b ile yalnızca uzunluk değildir: `cueOutSecs`, `cueInSecs`, `overlapSecs`, `varispeed` (hepsi birlikte) planlı
   geçişi ölçer; hiçbiri yoksa P1'in düz geçişi (`lengthSecs`).

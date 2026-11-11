@@ -1675,6 +1675,16 @@ pub async fn playback_status(player: State<'_, PlayerState>) -> Result<PlaybackS
 
 #[cfg(test)]
 mod tests {
+    /// Üretimde oynatıcı `PlayerState::default()` ile kurulur (lib.rs): planlı geçişte bas takası
+    /// (P5) orada da açık olmalı, yalnızca `Player::new`'de değil.
+    #[test]
+    fn uretimdeki_oynatici_bas_takasi_acik_baslar() {
+        let state = PlayerState::default();
+        assert!(state.0.lock().unwrap().bass_swap_enabled());
+        assert!(Player::default().bass_swap_enabled());
+        assert!(Player::new().bass_swap_enabled());
+    }
+
     use super::*;
 
     #[test]

@@ -33,6 +33,7 @@
 //! gerçek yolundan çevrimdışı çalma), [`synthetic`] vuruşları bilinen sentetik şarkılar. Ses yoluna
 //! dokunmazlar; protokol `docs/dj/OLCUM-PROTOKOLU.md`.
 
+pub mod bass_swap;
 pub mod bench;
 pub mod measure;
 pub mod planned;
@@ -40,7 +41,7 @@ pub mod synthetic;
 
 use std::collections::VecDeque;
 use std::f64::consts::FRAC_PI_2;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use super::decode::TrackInfo;
 use super::Sample;
@@ -55,16 +56,49 @@ pub const MAX_HOLD_SAMPLES: usize = 4_000_000;
 
 /// Kullanıcının geçiş ayarı (saniye; 0 = kapalı). Oynatıcı boyunca aynı, kilitsiz okunur: çalan
 /// şarkıda değişince bir sonraki şarkı sınırında geçerli olur.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct CrossfadeControl {
     seconds: AtomicU8,
+    /// Planlı geçişte bas takası ([`bass_swap`], P5). `Default` açık
+    /// ([`bass_swap::DEFAULT_ENABLED`]), [`Self::new`] kapalı bırakır (planlı karışım düz eşit güçlü).
+    bass_swap: AtomicBool,
+}
+
+/// Varsayılan: geçiş kapalı, planlı geçişte bas takası [`bass_swap::DEFAULT_ENABLED`]. Üretim
+/// oynatıcıyı `Default` ile kurar (`PlayerState::default()`); bayrak orada açık olmalı.
+impl Default for CrossfadeControl {
+    fn default() -> Self {
+        Self {
+            seconds: AtomicU8::new(0),
+            bass_swap: AtomicBool::new(bass_swap::DEFAULT_ENABLED),
+        }
+    }
 }
 
 impl CrossfadeControl {
+    /// Verilen süreyle; planlı geçişte bas takası **kapalı** (testler ve ölçüm düz eşit güçlü
+    /// karışımı bu kurucuyla alır, [`Self::with_bass_swap`] ile açılır).
     pub fn new(seconds: u8) -> Self {
+        Self::with_bass_swap(seconds, false)
+    }
+
+    /// `new` gibi, ama planlı geçişteki bas takası da verilen değerde (oynatıcı varsayılanı
+    /// [`bass_swap::DEFAULT_ENABLED`]).
+    pub fn with_bass_swap(seconds: u8, bass_swap: bool) -> Self {
         let control = Self::default();
         control.set(seconds);
+        control.set_bass_swap(bass_swap);
         control
+    }
+
+    /// Planlı geçişte bas takası açık mı.
+    pub fn bass_swap(&self) -> bool {
+        self.bass_swap.load(Ordering::Relaxed)
+    }
+
+    /// Planlı geçişte bas takasını aç/kapat (bir sonraki planlı geçişte geçerli olur).
+    pub fn set_bass_swap(&self, enabled: bool) {
+        self.bass_swap.store(enabled, Ordering::Relaxed);
     }
 
     /// Geçiş süresi; en çok [`MAX_SECONDS`].

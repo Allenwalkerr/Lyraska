@@ -18,6 +18,7 @@
 use super::decode_thread::blend_ratio;
 use super::next_track::{attach_blend, open_next};
 use super::session::SharedState;
+use crate::audio::crossfade::bass_swap::BassSwap;
 use crate::audio::crossfade::planned::{EnginePlan, Window};
 use crate::audio::crossfade::{album_order, mix_range, TailHold};
 use crate::audio::decode::{Decoder, TrackInfo};
@@ -65,6 +66,8 @@ struct Mix {
     ratio: f64,
     /// Pencerenin başının akıştaki yeri.
     stream_start: u64,
+    /// Bas takası (P5): iki kaynağın bas rafları; `None`: kapalı ya da pencere çok kısa.
+    bass: Option<BassSwap>,
 }
 
 /// Pencere bitince çözmenin sürdüğü yer: gelen şarkı.
@@ -267,6 +270,11 @@ impl PlannedBlend {
             self.plan.speed,
         );
         let ratio = blend_ratio(shared, &info.path);
+        let bass = if shared.controls.crossfade.bass_swap() {
+            BassSwap::new(spec.sample_rate, spec.channels, len as usize)
+        } else {
+            None
+        };
         Ok(Some(Mix {
             decoder,
             converter,
@@ -278,6 +286,7 @@ impl PlannedBlend {
             switch: (len / 2) as usize,
             ratio,
             stream_start,
+            bass,
         }))
     }
 }
@@ -301,6 +310,15 @@ impl Mix {
             }
         }
         let available = ((self.ready.len() - self.head) / channels).min(frames);
+        let first = self.mixed as usize;
+        if let Some(bass) = self.bass.as_mut() {
+            // Bas takası: her kaynağın bası kendi rafından geçer; sonra eşit güçlü karışım.
+            bass.process_outgoing(outgoing, first);
+            bass.process_incoming(
+                &mut self.ready[self.head..self.head + available * channels],
+                first,
+            );
+        }
         let incoming = &self.ready[self.head..self.head + available * channels];
         mix_range(
             outgoing,

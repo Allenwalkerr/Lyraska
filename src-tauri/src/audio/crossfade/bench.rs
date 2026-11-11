@@ -20,10 +20,12 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::bass_swap::BassSwap;
 use super::measure::{
-    band_power, bass_overlap, beat_offsets, dbfs, lag_frames, loudness_jump, mono, sample_at,
-    smooth_gain_residual, true_peak_dbtp, windowed_db, BassOverlap, BeatOffsets, LoudnessJump,
-    BASS_HIGH_HZ, BASS_HOP_SECS, BASS_LOW_HZ, BASS_OVERLAP_TARGET_DB, BASS_WINDOW_SECS,
+    band_power, bass_overlap, bass_third_difference, beat_offsets, dbfs, lag_frames, loudness_jump,
+    mono, sample_at, simultaneous_bass_overlap, smooth_gain_residual, true_peak_dbtp, windowed_db,
+    BassOverlap, BeatOffsets, LoudnessJump, BASS_BLOCK_SECS, BASS_HIGH_HZ, BASS_HOP_SECS,
+    BASS_LOW_HZ, BASS_OVERLAP_TARGET_DB, BASS_SMOOTH_TARGET_RATIO, BASS_WINDOW_SECS,
     BEAT_P95_TARGET_MS, CLICK_TARGET_DBFS, LOUDNESS_JUMP_TARGET_LU, RESIDUAL_WINDOW_FRAMES,
     TRUE_PEAK_TARGET_DBTP,
 };
@@ -34,7 +36,7 @@ use crate::analysis::evaluate::BEAT_TOLERANCE;
 use crate::analysis::spectrogram::{analyze_source_with, NetRun, Spectrogram};
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::loudness::{short_term_loudness, Loudness};
-use crate::audio::player::offline::{render_offline, OfflineRender, OfflineRequest};
+use crate::audio::player::offline::{render_offline_with, OfflineRender, OfflineRequest};
 use crate::audio::render::FADE_SECONDS;
 use crate::audio::transition_plan::{PlanInput, TransitionPlan as PlannerPlan};
 use crate::audio::{AudioError, Sample};
@@ -86,7 +88,12 @@ impl TransitionPlan {
         let engine = EnginePlan::from_plan(plan, 1.0);
         Self {
             length_secs: safe_length_secs,
-            style: TransitionStyle::EqualPower,
+            // Oynatıcı planlı geçişi bas takasıyla yapar ([`super::bass_swap::DEFAULT_ENABLED`]).
+            style: if engine.is_some() && super::bass_swap::DEFAULT_ENABLED {
+                TransitionStyle::BassSwap
+            } else {
+                TransitionStyle::EqualPower
+            },
             cue_out_secs: engine.map(|e| e.out_at_secs),
             cue_in_secs: engine.map(|e| e.in_at_secs),
             overlap_secs: engine.map(|e| e.overlap_secs),
@@ -137,6 +144,11 @@ pub enum TransitionStyle {
     /// Eşit güçlü düz geçiş (parça 1; kullanıcıya sunulmaz, motorun zemini).
     #[default]
     EqualPower,
+    /// Planlı geçişte bas takası (P5, [`super::bass_swap`]): örtüşmenin ortasındaki ölçü
+    /// sınırında gidenin bası iner, gelenin bası açılır. Yalnızca planlı geçişte (oynatıcının
+    /// varsayılanı budur). Tık ölçüsü, payı tek başına çalınışın aynı bas takasından geçmiş
+    /// hâliyle karşılaştırır (süzgeçli pay, ham tek başına çalınışın düzgün kazancı olamaz).
+    BassSwap,
 }
 
 /// Örtüşmeden önce ve sonra çalınacak en az süre (saniye): kısa süreli yükseklik 3 sn'lik
@@ -248,7 +260,15 @@ pub struct TransitionReport {
     pub overlap: Option<OverlapSpan>,
     pub time_base: TimeBase,
     pub beats: BeatReport,
+    /// Bas çakışması, pencere ortalamasıyla (en yüksek tek kaynak = pencerede ortalaması yüksek
+    /// olan): bas takasında art arda gelen baslar takas penceresinde toplanıp +3 dB gösterir.
     pub bass: Option<BassOverlap>,
+    /// Eşzamanlı bas çakışması ([`simultaneous_bass_overlap`]): bloklarda aynı anda gelen baslar
+    /// sayılır, art arda gelenler sayılmaz. Hüküm bundan verilir.
+    pub bass_simultaneous: Option<BassOverlap>,
+    /// Bas takasında süzgeçten bağımsız düzgünlük kapısı: karışım çıkışının bas bandının en büyük
+    /// üçüncü farkı / aynı geçişin eşit güçlü karışımınınki (hedef ≤ 1,5). Yalnızca bas takasında.
+    pub bass_smoothness_ratio: Option<f64>,
     pub loudness: Option<LoudnessJump>,
     pub true_peak: TruePeakReport,
     pub click: Option<ClickReport>,
@@ -363,6 +383,8 @@ pub struct Verdict {
     pub loudness: Option<bool>,
     pub true_peak: Option<bool>,
     pub click: Option<bool>,
+    /// Bas takasında bas bandı düzgünlüğü ([`BASS_SMOOTH_TARGET_RATIO`]).
+    pub bass_smooth: Option<bool>,
 }
 
 /// Bir şarkının çözülmüş hâli: bilgi, kare sayısı ve `[from, from + kept)` karelerinin tek
@@ -471,6 +493,13 @@ pub fn measure_transition(
     work_dir: &Path,
 ) -> Result<TransitionReport, MeasureError> {
     let engine = plan.engine()?;
+    let swap = plan.style == TransitionStyle::BassSwap;
+    if swap && engine.is_none() {
+        return Err(MeasureError::Plan(
+            "bas takası yalnızca planlı geçişte (çıkış, giriş ve örtüşme verilerek) ölçülür"
+                .to_owned(),
+        ));
+    }
     if plan.length_secs == 0 || plan.length_secs > MAX_SECONDS {
         return Err(MeasureError::Plan(format!(
             "geçiş 1 ile {MAX_SECONDS} sn arasında olmalı"
@@ -525,13 +554,10 @@ pub fn measure_transition(
         r.start_secs = start_secs;
         r
     };
-    let mix = render_offline(&from_start(request(
-        &outgoing.path,
-        Some(&incoming.path),
-        la,
-        lb,
-        0.0,
-    )))?;
+    let mix = render_offline_with(
+        &from_start(request(&outgoing.path, Some(&incoming.path), la, lb, 0.0)),
+        swap,
+    )?;
     let channels = mix.channels;
     let a_seg =
         mix.segments.first().cloned().ok_or_else(|| {
@@ -574,6 +600,8 @@ pub fn measure_transition(
         },
         beats: BeatReport::default(),
         bass: None,
+        bass_simultaneous: None,
+        bass_smoothness_ratio: None,
         loudness: None,
         true_peak: TruePeakReport {
             overlap_dbtp: None,
@@ -585,14 +613,17 @@ pub fn measure_transition(
     };
 
     // Tek başına çalınışlar ve zaman tabanı (çözülen örneklere göre).
-    let a_solo = render_offline(&from_start(request(&outgoing.path, None, la, None, 0.0)))?;
+    let a_solo = render_offline_with(
+        &from_start(request(&outgoing.path, None, la, None, 0.0)),
+        false,
+    )?;
     // Gelen tek başına: planlıysa giriş noktasından ve aynı hızla (payı onunla karşılaştırılır).
     let mut b_request = request(&incoming.path, None, lb, None, 0.0);
     b_request.plan = None;
     b_request.start_secs = in_at;
     b_request.first_speed = speed;
     b_request.max_frames = Some(((length + options.post_roll_secs + 1.0) * dev).ceil() as usize);
-    let b_solo = render_offline(&b_request)?;
+    let b_solo = render_offline_with(&b_request, false)?;
     report.time_base.outgoing.playback_vs_decoded = playback_vs_decoded(&a_solo, &a);
     report.time_base.incoming.playback_vs_decoded = playback_vs_decoded(&b_solo, &b);
     for (side, decoded, base) in [
@@ -621,20 +652,14 @@ pub fn measure_transition(
         a.frames.saturating_sub(a_seg.start_frame as usize),
     )?;
     write_silence(&silent_b, &b.info, b.frames.min(b_keep))?;
-    let only_a = render_offline(&from_start(request(
-        &outgoing.path,
-        Some(&silent_b),
-        la,
-        lb,
-        0.0,
-    )))?;
-    let only_b = render_offline(&request(
-        &silent_a,
-        Some(&incoming.path),
-        la,
-        lb,
-        start_secs,
-    ))?;
+    let only_a = render_offline_with(
+        &from_start(request(&outgoing.path, Some(&silent_b), la, lb, 0.0)),
+        swap,
+    )?;
+    let only_b = render_offline_with(
+        &request(&silent_a, Some(&incoming.path), la, lb, start_secs),
+        swap,
+    )?;
     std::fs::remove_file(&silent_a).ok();
     std::fs::remove_file(&silent_b).ok();
     report.contributions_aligned = contributions_aligned(&mix, &only_a, &only_b);
@@ -696,26 +721,53 @@ pub fn measure_transition(
     if report.contributions_aligned {
         let window = (BASS_WINDOW_SECS * dev).round() as usize;
         let hop = (BASS_HOP_SECS * dev).round() as usize;
-        let bass = |r: &OfflineRender| {
-            windowed_db(
-                &band_power(&r.samples, channels, rate, BASS_LOW_HZ, BASS_HIGH_HZ),
-                window,
-                hop,
-            )
-        };
+        let power =
+            |r: &OfflineRender| band_power(&r.samples, channels, rate, BASS_LOW_HZ, BASS_HIGH_HZ);
+        let (p_mix, p_out, p_in) = (power(&mix), power(&only_a), power(&only_b));
+        let windows_db = |p: &[f64]| windowed_db(p, window, hop);
         let first_window = (s_idx.max(0) as usize).div_ceil(hop);
         let last_window = (e_idx.max(0) as usize).saturating_sub(window) / hop;
+        let shift_time = |w: BassOverlap| BassOverlap {
+            worst_at_secs: w.worst_at_secs + (first_window * hop) as f64 / dev - s_idx as f64 / dev,
+            ..w
+        };
         report.bass = bass_overlap(
-            &bass(&mix),
-            &bass(&only_a),
-            &bass(&only_b),
+            &windows_db(&p_mix),
+            &windows_db(&p_out),
+            &windows_db(&p_in),
             first_window..last_window + 1,
             BASS_HOP_SECS,
         )
-        .map(|w| BassOverlap {
-            worst_at_secs: w.worst_at_secs + (first_window * hop) as f64 / dev - s_idx as f64 / dev,
-            ..w
-        });
+        .map(shift_time);
+        let block = (BASS_BLOCK_SECS * dev).round() as usize;
+        report.bass_simultaneous = simultaneous_bass_overlap(
+            &p_mix,
+            &p_out,
+            &p_in,
+            (window, hop, block),
+            first_window..last_window + 1,
+            BASS_HOP_SECS,
+        )
+        .map(shift_time);
+    }
+
+    // (2b) Bas takasında süzgeçten bağımsız düzgünlük kapısı: tık ölçüsü süzgeçli referansla
+    // karşılaştırdığı için süzgecin kendi süreksizliğini göremez; burada yalnızca çıkışa bakılır.
+    if swap {
+        let plain = render_offline_with(
+            &from_start(request(&outgoing.path, Some(&incoming.path), la, lb, 0.0)),
+            false,
+        )?;
+        let margin = (CLICK_MARGIN_SECS * dev) as i64;
+        let window = |r: &OfflineRender| {
+            bass_third_difference(
+                &slice(&r.samples, channels, s_idx - margin, e_idx + margin),
+                channels,
+                rate,
+            )
+        };
+        let reference = window(&plain);
+        report.bass_smoothness_ratio = (reference > 0.0).then(|| window(&mix) / reference);
     }
 
     // (3) Kısa süreli ses yüksekliği; (4) gerçek tepe.
@@ -728,12 +780,43 @@ pub fn measure_transition(
     // tek başına çalınışı açılışta 10 ms'lik ses geçişiyle başlar: o bölüm (ve gecikme hattı)
     // sayılmaz; gelenin payı orada zaten ~0'dır.
     if report.contributions_aligned {
+        // Bas takasında pay, ham tek başına çalınışın düzgün kazancı olamaz (rafın tepkisi
+        // frekansa bağlı): karşılaştırma, tek başına çalınışın aynı bas takasından geçmiş hâli.
+        // Süzgeç motorla aynı kod; bu karşılaştırma motorun akıtma, hizalama ve kazanç
+        // bağlantısını (atlanan, yinelenen, kaymış örnek) denetler. Rafın kendi sürekliliği
+        // `bass_swap` testlerindedir.
+        let swapped = |solo: &OfflineRender, window_start: usize, outgoing_side: bool| {
+            let mut reference = solo.clone();
+            if let Some(mut bass) = BassSwap::new(rate, channels, (length * dev).round() as usize) {
+                let from = window_start * channels;
+                let to = (from + bass.schedule().len() * channels).min(reference.samples.len());
+                if from < to {
+                    let block = &mut reference.samples[from..to];
+                    if outgoing_side {
+                        bass.process_outgoing(block, 0);
+                    } else {
+                        bass.process_incoming(block, 0);
+                    }
+                }
+            }
+            reference
+        };
+        let swapped_refs = swap.then(|| {
+            (
+                swapped(&a_solo, s_idx.max(0) as usize, true),
+                swapped(&b_solo, lat.max(0) as usize, false),
+            )
+        });
+        let (a_ref, b_ref) = match &swapped_refs {
+            Some((a, b)) => (a, b),
+            None => (&a_solo, &b_solo),
+        };
         let margin = (CLICK_MARGIN_SECS * dev) as i64;
         let w = RESIDUAL_WINDOW_FRAMES as i64;
         let part = |r: &OfflineRender, from, to| slice(&r.samples, channels, from, to);
         let outgoing_residual = smooth_gain_residual(
             &part(&only_a, s_idx - margin, e_idx + margin),
-            &part(&a_solo, s_idx - margin, e_idx + margin),
+            &part(a_ref, s_idx - margin, e_idx + margin),
             channels,
             RESIDUAL_WINDOW_FRAMES,
         );
@@ -748,7 +831,7 @@ pub fn measure_transition(
         );
         let incoming_residual = smooth_gain_residual(
             &part(&only_b, s_idx + skip, e_idx + margin),
-            &part(&b_solo, s_idx + skip - shift, e_idx + margin - shift),
+            &part(b_ref, s_idx + skip - shift, e_idx + margin - shift),
             channels,
             RESIDUAL_WINDOW_FRAMES,
         )
@@ -772,15 +855,12 @@ pub fn measure_transition(
         // Zaman tabanı: payların tek başına çalınışa göre kayması.
         report.time_base.outgoing.blend_vs_solo = lag_ms(
             &mono(&part(&only_a, s_idx, e_idx), channels),
-            &mono(&part(&a_solo, s_idx, e_idx), channels),
+            &mono(&part(a_ref, s_idx, e_idx), channels),
             rate,
         );
         report.time_base.incoming.blend_vs_solo = lag_ms(
             &mono(&part(&only_b, s_idx + skip, e_idx), channels),
-            &mono(
-                &part(&b_solo, s_idx + skip - shift, e_idx - shift),
-                channels,
-            ),
+            &mono(&part(b_ref, s_idx + skip - shift, e_idx - shift), channels),
             rate,
         );
     }
@@ -819,9 +899,11 @@ fn verdict_of(report: &TransitionReport) -> Verdict {
             .as_ref()
             .or(report.beats.analysis.as_ref())
             .map(|b| b.p95_ms <= BEAT_P95_TARGET_MS),
+        // Hüküm eşzamanlı ölçüden (art arda gelen baslar çakışma sayılmaz); yoksa pencere ölçüsü.
         bass: report
-            .bass
+            .bass_simultaneous
             .as_ref()
+            .or(report.bass.as_ref())
             .filter(|_| aligned)
             .map(|b| b.worst_db <= BASS_OVERLAP_TARGET_DB),
         loudness: report
@@ -832,6 +914,9 @@ fn verdict_of(report: &TransitionReport) -> Verdict {
             .true_peak
             .overlap_dbtp
             .map(|p| p <= TRUE_PEAK_TARGET_DBTP),
+        bass_smooth: report
+            .bass_smoothness_ratio
+            .map(|r| r <= BASS_SMOOTH_TARGET_RATIO),
         click: report
             .click
             .as_ref()
@@ -1159,6 +1244,188 @@ mod tests {
         .unwrap();
         std::fs::remove_dir_all(dir).ok();
         assert_eq!(r.verdict.beat_p95, Some(false));
+    }
+
+    /// Planlı geçiş (12 sn örtüşme) verilen stille ölçülür: (giden BPM, gelen BPM, giden
+    /// çıkış vuruşu, gelen giriş vuruşu). Eşitleme açık (programdaki gibi).
+    fn measure_bass_style(
+        (out_bpm, in_bpm): (f64, f64),
+        style: TransitionStyle,
+    ) -> TransitionReport {
+        let speed = out_bpm / in_bpm;
+        let in_at = 0.1 + 20.0 * 60.0 / in_bpm;
+        let out_at = 0.25 + 40.0 * 60.0 / out_bpm;
+        let mut plan = planned(out_at, in_at, 12.0, speed);
+        plan.style = style;
+        let (mut outgoing, mut incoming, dir) = synthetic_sides_bpm(60.0, out_bpm, in_bpm);
+        for side in [&mut outgoing, &mut incoming] {
+            side.loudness = analyze_song(&side.path, None).unwrap().loudness;
+        }
+        let options = MeasureOptions {
+            normalize: true,
+            post_roll_secs: 3.5,
+            ..MeasureOptions::default()
+        };
+        let r = measure_transition(&outgoing, &incoming, &plan, &options, &dir).unwrap();
+        std::fs::remove_dir_all(dir).ok();
+        assert!(r.blended && r.contributions_aligned, "{r:?}");
+        r
+    }
+
+    /// Bas takası (P5): önce (eşit güçlü) bas çakışır; sonra çakışmaz, tık yok, yükseklik
+    /// sıçraması ≤ 1 LU, tepe ≤ −1 dBTP, vuruş farkı bozulmaz. Sayılar OLCUM-PROTOKOLU §4.5.
+    #[test]
+    fn bas_takasi_planli_gecisin_bas_cakismasini_giderir() {
+        for pair in [(124.0, 126.0), (126.0, 124.0), (120.0, 120.0)] {
+            let before = measure_bass_style(pair, TransitionStyle::EqualPower);
+            let after = measure_bass_style(pair, TransitionStyle::BassSwap);
+            let (b, a) = (
+                before.bass_simultaneous.clone().unwrap(),
+                after.bass_simultaneous.clone().unwrap(),
+            );
+            let (lb, la) = (
+                before.loudness.clone().unwrap(),
+                after.loudness.clone().unwrap(),
+            );
+            let (cb, ca) = (before.click.clone().unwrap(), after.click.clone().unwrap());
+            eprintln!(
+                "{pair:?}: bas {:.2} → {:.2} dB | pencere ölçüsü {:.2} → {:.2} dB | \
+                 yükseklik {:.3} → {:.3} LU | tepe {:?} → {:?} dBTP | tık {:.1}/{:.1} → {:.1}/{:.1} \
+                 dBFS | vuruş p95 {:.4} → {:.4} ms",
+                b.worst_db,
+                a.worst_db,
+                before.bass.as_ref().unwrap().worst_db,
+                after.bass.as_ref().unwrap().worst_db,
+                lb.max_deviation_lu,
+                la.max_deviation_lu,
+                before.true_peak.overlap_dbtp,
+                after.true_peak.overlap_dbtp,
+                cb.outgoing_residual_dbfs,
+                cb.incoming_residual_dbfs,
+                ca.outgoing_residual_dbfs,
+                ca.incoming_residual_dbfs,
+                before.beats.known.as_ref().unwrap().p95_ms,
+                after.beats.known.as_ref().unwrap().p95_ms,
+            );
+            // Önce: eşit güçlü geçişte bas aynı anda iki kaynaktan gelir.
+            assert!(b.worst_db > 2.0, "{pair:?}: {b:?}");
+            assert_eq!(before.verdict.bass, Some(false), "{pair:?}");
+            // Sonra: toplam ≤ en yüksek tek kaynak + 1 dB.
+            assert!(a.worst_db <= BASS_OVERLAP_TARGET_DB, "{pair:?}: {a:?}");
+            assert_eq!(after.verdict.bass, Some(true), "{pair:?}");
+            // Tık yok (bas takasından geçmiş tek başına çalınışa göre), doğrusallık korunur.
+            assert!(
+                ca.outgoing_residual_dbfs <= CLICK_TARGET_DBFS,
+                "{pair:?}: {ca:?}"
+            );
+            assert!(
+                ca.incoming_residual_dbfs <= CLICK_TARGET_DBFS,
+                "{pair:?}: {ca:?}"
+            );
+            assert!(ca.linearity_residual_dbfs < -200.0, "{pair:?}: {ca:?}");
+            assert_eq!(after.verdict.click, Some(true), "{pair:?}");
+            // Ses yüksekliği sıçraması ≤ 1 LU ve eşit güçlü karışımdan kötü değil; tepe güvenli
+            // (eş fazlı davullar artık çakışmadığı için eşit güçlü karışımdan düşük).
+            assert!(
+                la.max_deviation_lu <= LOUDNESS_JUMP_TARGET_LU,
+                "{pair:?}: {la:?}"
+            );
+            assert!(
+                la.max_deviation_lu <= lb.max_deviation_lu + 0.05,
+                "{pair:?}"
+            );
+            let peak = after.true_peak.overlap_dbtp.unwrap();
+            assert!(peak <= TRUE_PEAK_TARGET_DBTP, "{pair:?}: {peak}");
+            assert!(
+                peak <= before.true_peak.overlap_dbtp.unwrap() + 1e-9,
+                "{pair:?}"
+            );
+            // Vuruş farkı bozulmaz (bas takası zamanı oynatmaz): %95 ≤ 10 ms, öncekiyle aynı.
+            let (pb, pa) = (
+                before.beats.known.clone().unwrap(),
+                after.beats.known.clone().unwrap(),
+            );
+            assert!(pa.p95_ms <= BEAT_P95_TARGET_MS, "{pair:?}: {pa:?}");
+            assert!((pa.p95_ms - pb.p95_ms).abs() < 1e-9, "{pair:?}");
+            // Süzgeçten bağımsız düzgünlük kapısı: çıkışın bas bandı eşit güçlü karışımdan
+            // daha sıçramalı değil.
+            let ratio = after.bass_smoothness_ratio.unwrap();
+            eprintln!("{pair:?}: bas düzgünlüğü (üçüncü fark oranı) {ratio:.3}");
+            assert!(ratio <= BASS_SMOOTH_TARGET_RATIO, "{pair:?}: {ratio}");
+            assert_eq!(after.verdict.bass_smooth, Some(true), "{pair:?}");
+            assert!(before.bass_smoothness_ratio.is_none());
+            for base in [&after.time_base.outgoing, &after.time_base.incoming] {
+                assert!(
+                    base.blend_vs_solo.unwrap().ms.abs() < 0.05,
+                    "{pair:?}: {base:?}"
+                );
+            }
+        }
+    }
+
+    /// Düzgünlük kapısının dişi: aynı bas sinyali, rampalı takas ve rampasız (anlık) kazanç
+    /// sıçraması. Kapı (`bass_third_difference`, rampasız / rampalı) sıçramayı yakalar.
+    #[test]
+    fn bas_duzgunluk_kapisi_rampasiz_sicramayi_yakalar() {
+        use super::super::bass_swap::{Role, Schedule, Shelves};
+        let rate = 48_000u32;
+        let len = 4 * rate as usize;
+        let schedule = Schedule::new(rate, len).unwrap();
+        let x: Vec<Sample> = (0..len)
+            .map(|n| {
+                let t = n as f64 / f64::from(rate);
+                0.3 * (2.0 * std::f64::consts::PI * 55.0 * t).sin()
+                    + 0.2 * (2.0 * std::f64::consts::PI * 90.0 * t).sin()
+            })
+            .collect();
+        let run = |instant: bool| {
+            let mut y = x.clone();
+            let mut shelves = Shelves::new(rate, 1);
+            let swap = schedule.swap_frame();
+            let (low, high) = (
+                schedule.gain_db(Role::Outgoing, 0),
+                schedule.gain_db(Role::Outgoing, len - 1),
+            );
+            shelves.process(&mut y, 0, |i| {
+                if instant {
+                    if i < swap {
+                        low
+                    } else {
+                        high
+                    }
+                } else {
+                    schedule.gain_db(Role::Outgoing, i)
+                }
+            });
+            bass_third_difference(&y, 1, rate)
+        };
+        let reference = bass_third_difference(&x, 1, rate);
+        let (ramp, instant) = (run(false) / reference, run(true) / reference);
+        eprintln!("rampalı {ramp:.2}, anlık sıçrama {instant:.1} (giriş = 1)");
+        assert!(ramp <= BASS_SMOOTH_TARGET_RATIO, "{ramp}");
+        assert!(instant > 5.0 * BASS_SMOOTH_TARGET_RATIO, "{instant}");
+    }
+
+    #[test]
+    fn bas_takasi_yalniz_planli_gecisi_olcer() {
+        let (outgoing, incoming, dir) = synthetic_sides(6.0);
+        let plan = TransitionPlan {
+            length_secs: 2,
+            style: TransitionStyle::BassSwap,
+            cue_out_secs: None,
+            cue_in_secs: None,
+            overlap_secs: None,
+            varispeed: None,
+            reason: None,
+        };
+        let options = MeasureOptions {
+            normalize: false,
+            post_roll_secs: 3.5,
+            ..MeasureOptions::default()
+        };
+        let err = measure_transition(&outgoing, &incoming, &plan, &options, &dir).unwrap_err();
+        std::fs::remove_dir_all(dir).ok();
+        assert!(matches!(err, MeasureError::Plan(_)), "{err}");
     }
 
     #[test]
