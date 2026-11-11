@@ -340,6 +340,10 @@ D, I-047/48)**.
   eşik altıysa plan değişir ya da düz geçişe düşer. Düşük öncelikli iş parçacığı; çalan şarkıya ≥ 60 sn kala hazır.
 - **F6 Arayüz (PR 2–3).** Çekmecede "Otomatik DJ": başlat, süre/ruh hâli, sıradakiler ve gerekçeler, atla/kilitle/
   değiştir, çift başına geçiş düzeltme. Görsel karar: sahibine önizleme ile (genel yetki geri alındı **(D)**).
+  **v1 yapıldı (11 Kasım):** çekmecede "Otomatik DJ" paneli; seçenekler (sayı/süre, beş eğri önizlemeli, keşif %0–30),
+  "Set öner", satır başına "Neden?" / kilitle / değiştir, set notları, "Seti çal" (mevcut sıra ve geçiş yolu). Henüz
+  yok: çift başına geçiş düzeltme, ruh hâli, seçili şarkıdan başlama, planlı geçiş önizlemesi (F4/F5 sonrası). Görünüm
+  sahibine önizleme ile gösterilecek (K8).
 - **D Sahibinin testi.** M4b: 3 set × 10 seçim "elle seçmiş gibi" evet/hayır; M4a kör çift tercihi 20 çift.
 - **Öldürme (Faz 7):** M4b < %50 ise ağırlık ayarından önce F2 sorgulanır (tını yok mu, yanlış mı); M4a'da düz
   geçiş yeğleniyorsa P4–P6'ya dönülür, Faz 7 arayüzü beklemez.

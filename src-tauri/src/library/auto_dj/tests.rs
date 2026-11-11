@@ -1,0 +1,296 @@
+//! Otomatik DJ katmanının testleri: girdi/çıktı dönüşümü, tohum, kilit, değiştirme, hata mesajları.
+
+use super::*;
+use crate::analysis::key::MusicalKey;
+use crate::library::feature_card::{EnergySummary, FeatureCard};
+
+const NOW: i64 = 1_800_000_000;
+
+fn card(i: usize) -> FeatureCard {
+    let energy = 0.15 + 0.8 * ((i * 7) % 20) as f32 / 20.0;
+    FeatureCard {
+        path: format!("/m/{i:03}.flac"),
+        title: format!("Şarkı {i}"),
+        artist: Some(format!("Sanatçı {}", i % 15)),
+        album: None,
+        album_artist: None,
+        duration_secs: Some(200.0 + (i % 5) as f64 * 20.0),
+        genres: Vec::new(),
+        year: None,
+        analyzed: true,
+        bpm: Some(118.0 + (i % 7) as f64),
+        dj_ready: true,
+        meter_confidence: Some(0.9),
+        key: Some(MusicalKey::new(i % 12, i.is_multiple_of(2), 0.9)),
+        loudness_lufs: Some(-9.0),
+        energy: Some(EnergySummary {
+            mean: energy,
+            peak: energy,
+            peak_at_secs: 60.0,
+            intro_secs: 0.0,
+            outro_secs: 0.0,
+        }),
+        drops: Vec::new(),
+        has_lyric_timing: false,
+        plays: 0,
+        full_plays: 0,
+        skips: 0,
+        last_played: None,
+        feedback: None,
+    }
+}
+
+fn library(n: usize) -> Vec<FeatureCard> {
+    (0..n).map(card).collect()
+}
+
+fn tracks(n: u32) -> DjRequest {
+    DjRequest {
+        tracks: Some(n),
+        ..DjRequest::default()
+    }
+}
+
+fn refs(set: &DjSet) -> Vec<DjStepRef> {
+    set.steps
+        .iter()
+        .map(|s| DjStepRef {
+            path: s.path.clone(),
+            locked: s.locked,
+        })
+        .collect()
+}
+
+#[test]
+fn istenen_sayida_adim_ve_sarki_bilgisi_doner() {
+    let cards = library(60);
+    let set = suggest(&cards, &tracks(8), NOW, 7).unwrap();
+    assert_eq!(set.steps.len(), 8);
+    assert_eq!(set.seed, 7);
+    for (i, step) in set.steps.iter().enumerate() {
+        assert_eq!(step.position as usize, i);
+        let c = cards.iter().find(|c| c.path == step.path).unwrap();
+        assert_eq!(step.title, c.title);
+        assert_eq!(step.artist, c.artist);
+        assert_eq!(step.bpm, c.bpm);
+        assert_eq!(step.key, c.key.map(|k| k.camelot_code()));
+        assert_eq!(step.duration_secs, c.duration_secs);
+        assert!(!step.explanation.is_empty());
+    }
+    let total: f64 = set.steps.iter().filter_map(|s| s.duration_secs).sum();
+    assert!((set.total_secs - total).abs() < 1e-6);
+    // Tını vektörü henüz yok: set notu söyler.
+    assert!(set.notes.iter().any(|n| n.contains("Tını")));
+}
+
+#[test]
+fn guvenilmeyen_ton_gosterilmez() {
+    let mut cards = library(30);
+    for c in &mut cards {
+        c.key = Some(MusicalKey::new(3, true, 0.05));
+    }
+    let set = suggest(&cards, &tracks(5), NOW, 1).unwrap();
+    assert!(set.steps.iter().all(|s| s.key.is_none()));
+}
+
+#[test]
+fn ayni_tohum_ayni_seti_verir_tohumsuz_istek_yeni_tohumu_dondurur() {
+    let cards = library(60);
+    let first = suggest(&cards, &tracks(8), NOW, 11).unwrap();
+    let again = suggest(
+        &cards,
+        &DjRequest {
+            seed: Some(first.seed),
+            ..tracks(8)
+        },
+        NOW,
+        99,
+    )
+    .unwrap();
+    assert_eq!(first, again);
+    // Tohum verilmezse çağıranın taze tohumu kullanılır ve döner.
+    let fresh = suggest(&cards, &tracks(8), NOW, 12345).unwrap();
+    assert_eq!(fresh.seed, 12345);
+}
+
+#[test]
+fn baslangic_sarkisi_ilk_ve_kilitli_olur() {
+    let cards = library(60);
+    let request = DjRequest {
+        start: Some("/m/010.flac".to_owned()),
+        ..tracks(6)
+    };
+    let set = suggest(&cards, &request, NOW, 3).unwrap();
+    assert_eq!(set.steps[0].path, "/m/010.flac");
+    assert!(set.steps[0].locked);
+}
+
+#[test]
+fn sure_istegi_dakikayi_saniyeye_cevirir() {
+    let cards = library(80);
+    let request = DjRequest {
+        minutes: Some(30),
+        ..DjRequest::default()
+    };
+    let set = suggest(&cards, &request, NOW, 5).unwrap();
+    // Süre yaklaşıktır: hedefin makul bir bandında.
+    assert!(
+        (1200.0..=2400.0).contains(&set.total_secs),
+        "{}",
+        set.total_secs
+    );
+}
+
+#[test]
+fn ne_sayi_ne_sure_varsayilan_uzunluk() {
+    let cards = library(60);
+    let set = suggest(&cards, &DjRequest::default(), NOW, 5).unwrap();
+    assert_eq!(set.steps.len(), DEFAULT_TRACKS as usize);
+}
+
+#[test]
+fn bos_kutuphane_anlasilir_mesaj_verir() {
+    let err = suggest(&[], &tracks(5), NOW, 1).unwrap_err();
+    assert_eq!(err, DjError::EmptyLibrary);
+    assert!(err.to_string().contains("klasör ekleyin"));
+}
+
+#[test]
+fn analizsiz_kutuphane_analizin_bitmesini_ister() {
+    let mut cards = library(20);
+    for c in &mut cards {
+        c.analyzed = false;
+        c.bpm = None;
+    }
+    let err = suggest(&cards, &tracks(5), NOW, 1).unwrap_err();
+    assert_eq!(err, DjError::NotAnalyzed);
+    assert!(err
+        .to_string()
+        .contains("Set kurmak için şarkıların analizi bitmeli"));
+}
+
+#[test]
+fn hepsi_yakinda_calindiysa_uygun_sarki_kalmadi_der() {
+    let mut cards = library(20);
+    for c in &mut cards {
+        c.last_played = Some(NOW - 60);
+    }
+    assert_eq!(
+        suggest(&cards, &tracks(5), NOW, 1).unwrap_err(),
+        DjError::NoCandidates
+    );
+}
+
+#[test]
+fn gecersiz_uzunluk_ve_sinirlar() {
+    let cards = library(30);
+    assert_eq!(
+        suggest(&cards, &tracks(0), NOW, 1).unwrap_err(),
+        DjError::EmptyRequest
+    );
+    // Sınırın üstü sınıra çekilir (kütüphane yetmeyince set kısa kalır ama hata vermez).
+    let set = suggest(&cards, &tracks(10_000), NOW, 1).unwrap();
+    assert!(set.steps.len() <= MAX_TRACKS as usize);
+    // Geçersiz keşif oranı hata değil, sınıra çekilir.
+    for exploration in [f64::NAN, -3.0, 9.0] {
+        let request = DjRequest {
+            exploration,
+            ..tracks(5)
+        };
+        assert_eq!(suggest(&cards, &request, NOW, 1).unwrap().steps.len(), 5);
+    }
+}
+
+#[test]
+fn kilitler_korunur_ve_set_disindaki_kilit_anlasilir_hata_verir() {
+    let cards = library(60);
+    let first = suggest(&cards, &tracks(6), NOW, 1).unwrap();
+    let kept = first.steps[3].path.clone();
+    let request = DjRequest {
+        locks: vec![DjLock {
+            position: 3,
+            path: kept.clone(),
+        }],
+        ..tracks(6)
+    };
+    let set = suggest(&cards, &request, NOW, 2).unwrap();
+    assert_eq!(set.steps[3].path, kept);
+    assert!(set.steps[3].locked);
+
+    let outside = DjRequest {
+        locks: vec![DjLock {
+            position: 9,
+            path: kept,
+        }],
+        ..tracks(6)
+    };
+    let err = suggest(&cards, &outside, NOW, 2).unwrap_err();
+    assert_eq!(err, DjError::LockOutOfRange(10));
+    assert!(err.to_string().contains("10. sıradaki kilit"));
+}
+
+#[test]
+fn bilinmeyen_baslangic_sarkisi_hata_verir() {
+    let cards = library(30);
+    let request = DjRequest {
+        start: Some("/yok.flac".to_owned()),
+        ..tracks(5)
+    };
+    assert!(matches!(
+        suggest(&cards, &request, NOW, 1).unwrap_err(),
+        DjError::UnknownTrack(p) if p == "/yok.flac"
+    ));
+}
+
+#[test]
+fn adim_degistirme_oncekileri_ve_kilitleri_korur() {
+    let cards = library(60);
+    let mut request = tracks(8);
+    request.start = Some("/m/001.flac".to_owned());
+    let set = suggest(&cards, &request, NOW, 4).unwrap();
+    let mut current = refs(&set);
+    current[5].locked = true;
+
+    let replaced = replace(&cards, &request, &current, 3, NOW, 8).unwrap();
+    assert_eq!(replaced.steps.len(), 8);
+    for i in 0..3 {
+        assert_eq!(replaced.steps[i].path, set.steps[i].path, "önceki {i}");
+    }
+    assert_ne!(replaced.steps[3].path, set.steps[3].path);
+    assert_eq!(replaced.steps[5].path, set.steps[5].path);
+    assert!(replaced.steps[5].locked);
+    assert_eq!(replaced.seed, 8);
+    // Bir şarkı sette iki kez geçmez.
+    let mut paths: Vec<_> = replaced.steps.iter().map(|s| &s.path).collect();
+    paths.sort();
+    paths.dedup();
+    assert_eq!(paths.len(), 8);
+}
+
+#[test]
+fn kilitli_ve_olmayan_adim_degistirilemez() {
+    let cards = library(60);
+    let set = suggest(&cards, &tracks(6), NOW, 4).unwrap();
+    let mut current = refs(&set);
+    current[2].locked = true;
+    assert_eq!(
+        replace(&cards, &tracks(6), &current, 2, NOW, 1).unwrap_err(),
+        DjError::StepLocked
+    );
+    assert_eq!(
+        replace(&cards, &tracks(6), &current, 6, NOW, 1).unwrap_err(),
+        DjError::NoSuchStep
+    );
+}
+
+#[test]
+fn istek_arayuzun_gonderdigi_json_bicimini_okur() {
+    let json = r#"{"start":null,"tracks":8,"minutes":null,"curve":"singlePeak",
+        "exploration":0.15,"locks":[{"position":2,"path":"/a.flac"}],"seed":null}"#;
+    let request: DjRequest = serde_json::from_str(json).unwrap();
+    assert_eq!(request.curve, DjCurve::SinglePeak);
+    assert_eq!(request.tracks, Some(8));
+    assert_eq!(request.locks[0].position, 2);
+    let step: DjStepRef = serde_json::from_str(r#"{"path":"/a.flac","locked":true}"#).unwrap();
+    assert!(step.locked);
+}

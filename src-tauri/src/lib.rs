@@ -340,6 +340,8 @@ pub fn run() {
             commands::set_next_track,
             commands::listening_count,
             commands::clear_listening,
+            commands::dj_suggest,
+            commands::dj_replace,
             commands::log_frontend_error,
             commands::open_log,
             commands::annotation_get,
