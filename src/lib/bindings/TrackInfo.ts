@@ -9,6 +9,15 @@ export type TrackInfo = { path: string,
  */
 fileName: string, title: string | null, artist: string | null, album: string | null, albumArtist: string | null, trackNumber: number | null, discNumber: number | null, 
 /**
+ * Tür(ler), temizlenmiş: "Pop; Rock" ([`super::tag_meta::clean_genres`]). Etiket yoksa `None`
+ * (arayüze gönderilmez).
+ */
+genre?: string, 
+/**
+ * Yıl (etiketteki tarihten; [`super::tag_meta::parse_year`]). Etiket yoksa `None` (gönderilmez).
+ */
+year?: number, 
+/**
  * Kodek adı (ör. "flac", "mp3").
  */
 codec: string, sampleRate: number, channels: number, 

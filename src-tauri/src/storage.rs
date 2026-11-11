@@ -273,9 +273,18 @@ CREATE TABLE IF NOT EXISTS plays (
 );
 ";
 
+/// 16: şarkının türü ve yılı (etiketten; [`crate::audio::tag_meta`]). `genre` temizlenmiş, ";" ile ayrılmış
+/// türler ("Pop; Rock"), `year` dört haneli yıl; etiket yoksa NULL. Eski satırlarda boştur:
+/// [`crate::library::db::TAGS_VERSION`] 2 olduğundan bir sonraki taramada bütün şarkıların yalnızca
+/// etiketleri yeniden okunur (dosyalara ve analiz önbelleğine dokunulmaz).
+const V16: &str = "
+ALTER TABLE tracks ADD COLUMN genre TEXT;
+ALTER TABLE tracks ADD COLUMN year INTEGER;
+";
+
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
 const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16,
 ];
 
 /// Bu sürümün bildiği en yeni şema.
@@ -1312,6 +1321,42 @@ CREATE TABLE IF NOT EXISTS analyses (
              DELETE FROM tracks;",
         )
         .unwrap();
+        assert_eq!(count(&conn, "plays"), 1);
+    }
+
+    #[test]
+    fn tur_ve_yil_sutunlari_eski_dosyaya_eklenir_ve_veri_korunur() {
+        // 15. adımın veritabanı: şarkılar ve dinleme günlüğü var, tür ve yıl yok.
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..15]).unwrap();
+        add_track(&conn, "C:/Müzik/a.flac");
+        conn.execute_batch(
+            "INSERT INTO play_tracks (id, path) VALUES (1, 'C:/Müzik/a.flac');
+             INSERT INTO plays (track, started_at, tz_offset, heard_ms, end_reason, start_reason)
+             VALUES (1, 1700000000, 180, 1000, 1, 1);",
+        )
+        .unwrap();
+        assert!(!columns(&conn, "tracks")
+            .unwrap()
+            .iter()
+            .any(|(name, _)| name == "genre" || name == "year"));
+
+        let migrated = migrate(&mut conn).unwrap();
+        assert_eq!(migrated.from, 15);
+        assert!(!migrated.cache_rebuilt);
+        assert_eq!(version(&conn), SCHEMA_VERSION);
+        let found = columns(&conn, "tracks").unwrap();
+        assert!(found.contains(&("genre".to_owned(), "TEXT".to_owned())));
+        assert!(found.contains(&("year".to_owned(), "INTEGER".to_owned())));
+        // Eski satır yerinde, tür ve yıl boş; günlüğe dokunulmadı.
+        let row: (String, Option<String>, Option<i64>, i64) = conn
+            .query_row(
+                "SELECT path, genre, year, tags_version FROM tracks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(row, ("C:/Müzik/a.flac".to_owned(), None, None, 1));
         assert_eq!(count(&conn, "plays"), 1);
     }
 }

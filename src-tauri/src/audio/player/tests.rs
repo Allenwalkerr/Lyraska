@@ -33,6 +33,8 @@ fn test_segment() -> Segment {
             album_artist: None,
             track_number: None,
             disc_number: None,
+            genre: None,
+            year: None,
             codec: "pcm".into(),
             sample_rate: 8_000,
             channels: 2,
