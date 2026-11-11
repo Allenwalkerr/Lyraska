@@ -262,7 +262,9 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   fonksiyonla hesaplar (`lyricFrame`): satır sıradaki başlayana kadar kalır, arada yumuşakça söner; görünürlük hiçbir
   anda sıçramaz (test). Konum görsellerle aynıdır (ses aygıtının gecikmesi düşülür).
 - Arayüz her ekran karesinde `visual_frame` ister; `visual_bridge` çalma konumuna (ekran ve aygıt
-  gecikmesi telafi edilerek) karşılık gelen kareyi verir. Görseller ses yolundan veri çekmez.
+  gecikmesi telafi edilerek) karşılık gelen kareyi verir. Görseller ses yolundan (ses çıkışının gerçek zamanlı
+  geri çağrısından) veri çekmez; iki bilinçli istisna aşağıda: MilkDrop'un ham dalgası ve "Kendi resmin" çubukları,
+  çözme iş parçacığının yazdığı canlı bir kopyadan okunur (ses çıkışı o kopyaya dokunmaz).
 - **Ham dalga biçimi** (`audio/waveform.rs`, komut `visual_waveform`; MilkDrop/Butterchurn için): analizde dalga
   saklanmaz (4 dakikalık şarkıda kare başına anlık görüntü onlarca MB olurdu), çalarken canlı bir kopya alınır.
   - **Kim yazar:** çözme iş parçacığı. Halka tampona yazdığı her dilimi önce seyreltip dokunuşa yazar. Bu nokta

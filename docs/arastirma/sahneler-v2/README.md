@@ -1,5 +1,7 @@
 # Lyraska Sahneler v2: "oha, vay be" dedirtecek yeni görseller
 
+> **Güncelleme (11 Kasım 2026).** Işık Ustası bu belgede ilk sahne önerisi olarak geçer; sahibi onu 30 Ekim 2026'da kaldırdı ("sıkıcı"). Sahneler v2 Faz 7'den sonra, sahibinin yaptığı kaynak taramasının ardından başlar (`ROADMAP.md`). `BAGIMSIZ-DENETIM`'in zorunlu değişiklikleri henüz işlenmedi.
+
 Tarih: 24 Ekim 2026 · Hazırlayan: Claude (araştırma + tasarım; depoda hiçbir şey değiştirilmedi)
 Kimin için: proje sahibi (yazılımcı değil). Teknik terimler parantez içinde kısaca açıklanıyor. Kod adları İngilizce
 kalabilir. **[çıkarım]** = kendi yorumum ya da tahminim; kaynaklı bilgiler sondaki listede.

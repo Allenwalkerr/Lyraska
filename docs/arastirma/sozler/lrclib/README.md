@@ -1,5 +1,7 @@
 # Sözler her şarkıya elle mi girilecek? LRCLIB kapsamı (7 Kasım 2026)
 
+> **Güncelleme (11 Kasım 2026).** "Programa bir şey eklenmedi" artık geçerli değil: 7 Kasım 2026 kararıyla Sözler panelinde yalnızca kullanıcı "Sözü internette ara"ya basınca LRCLIB sorgulanır (`CLAUDE.md` "Ürün"; `src-tauri/src/library/lyrics_online.rs`). Aşağıdaki "30 Ekim kararı" o karardan öncesidir.
+
 Proje sahibinin sorusu: "Her şarkı için tek tek mi yazacağım, ne gibi çözüm üretebiliriz?" Bu klasör bir seçeneği
 ölçer: [LRCLIB](https://lrclib.net), ücretsiz, hesapsız, açık bir söz arşivi (çoğu kaydı zamanlı LRC).
 

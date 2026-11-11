@@ -7,52 +7,53 @@ satır silinir (ayrıntısı devir notunda kalır), yeni iş ya da soru gelince 
 
 Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/README.md` (yedek dallar).
 
-1. Sözleri sese otomatik hizalama: hepsi birleşti (`docs/arastirma/soz-hizalama/`), paket test sürümü sayfasında
-   → sahibinin 5–10 Türkçe şarkı denemesi.
-2. **DENETIM-3 §5.2** (`docs/DENETIM-3.md`, D1-05, D1-02, D1-03 düzeldi; kalan ARY-04/07/08/18,
-   DSP-06/07, Düşükler sona: sahibinin kararı 10 Kasım), sonra `docs/arastirma/plan-taramasi/README.md` öncelik listesi (yedek dallar silinmez).
-3. Kaynak ayrıştırma (6 Kasım kararı: bütün modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): ölçü aleti
+1. **DENETIM-3 §5.2** (`docs/DENETIM-3.md`; D1-05, D1-02, D1-03 düzeldi; kalan ARY-04/07/08/18, DSP-06/07, Düşükler
+   sona: sahibinin kararı 10 Kasım), sonra `docs/arastirma/plan-taramasi/README.md` öncelik listesi (yedek dallar silinmez).
+2. Kaynak ayrıştırma (6 Kasım kararı: bütün modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): ölçü aleti
    #226; MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve harman karşılaştırması sürüyor (SDR + başlangıç F1 +
    zarf), sonra kazananın yolu (tract ya da RTX 4050 için GPU: sahibine sorulur). HRPS (#222) klasik yedek.
-4. Otomatik DJ (Faz 6–7; görev kitabı Bölüm II, `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim
-   `SECIM-ARASTIRMASI.md`, akıllı geçiş P1 `docs/arastirma/akilli-gecis/`; sahibinin bilgisayarında `YEREL-OTURUM.md`
-   Y1/Y2), sonra Sahneler v2 (sahibi kaynak taraması yapıyor; yeni sahne önce seçenek + önizlemeyle
-   sorulur), en son Faz 8 gerçek bilgisayar karnesi; v1.0 çıtası Faz 8'den sonra (sahibinin kararı, 6 Kasım).
-5. En son: drop v2, karar **B** (ikisi programda, varsayılan eski, İşaretle'de yan yana; sahibinin işaretiyle seçim;
+3. **Otomatik DJ** (Faz 6–7; `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim `SECIM-ARASTIRMASI.md`, geçiş
+   `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5, S1 (dinleme günlüğü) ve S2 (tür/yıl etiketi, #271) birleşti. Yolda: beğen düğmesi, S4 sessiz seçici, F6 Otomatik DJ paneli (v1), P6 zaman germe ön çalışması (öneri:
+   signalsmith-stretch). Sırada: S3 tını vektörü karnesi (GTZAN), P7 yankı/süzgeç. Sonra Sahneler v2 (yeni sahne önce
+   seçenek + önizlemeyle sorulur), en son Faz 8 karnesi; v1.0 çıtası Faz 8'den sonra (6 Kasım).
+4. En son: drop v2, karar **B** (ikisi programda, varsayılan eski, İşaretle'de yan yana; sahibinin işaretiyle seçim;
    `-yedek-drop` dalındaki `docs/arastirma/drop/DURUM.md`); önce DnB temposu (sürekli sub bas
    kick kanıtını örtüyor, `tempo.rs`) ve hip-hop drop'u; maksumda yanlış aksak (`meter.rs`).
 
-## Proje sahibinden beklenenler
+Açık küçük işler (bulut): Opus çıkış kazancı (RFC 7845) uygulanıyor mu doğrulanacak; ton ölçümü (≥ %80) hiç
+yapılmadı; CI kapıları KAP-01/KAP-04 (yolda); planlı geçiş testi yarışı (#264, #268 düzeltti) izlenir.
 
-- Denensin: "Sözü internette ara" (doğru şarkının sözü mü), "Kendi resmin" söz ayarları (okunur mu).
-- Sahibinin bilgisayarında yerel Claude oturumunu açması (`docs/dj/YEREL-OTURUM.md`; yalnızca D:).
-- Ritim modeli (test sürümü): kütüphane bir kez yeniden analiz edilir; Türk aksak/maksumda ölçü ve tempo doğru mu.
-- Bit-perfect yeniden denensin (DOGRULAMA B6, B11; sesi kısık): zamanlama artık ölçülüyor (5 Kasım, vızıltı).
-- DOGRULAMA A7–A11 sonuçları (0.0.64) ve A12 (0.0.65: `.opus`/`.webm`); A13–A14 klasör izleme (0.0.72); A15 drop
-  kendi şarkılarında (0.0.73).
+## Proje sahibinden beklenenler: en sona, sahibinin bilgisayarında
+
+Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana kadar sahibi beklenmez:
+
+- `docs/dj/YEREL-OTURUM.md` (Y1, Y2; yalnızca D:), gerçek çiftte planlı geçiş ve bas takası (kör tercih: 20 çiftte
+  < 12 ise bas takası varsayılan olmaz), Faz 8 ölçümleri, kör testler.
+- DOGRULAMA: A7–A15, B6/B11 bit-perfect (sesi kısık), B12b/B12c/B12d.
+- Denensin: "Sözü internette ara", "Kendi resmin" söz ayarları, ritim modeli (kütüphane bir kez yeniden analiz;
+  Türk aksak/maksumda ölçü ve tempo), 5–10 Türkçe şarkıda söz hizalama (paket test sürümü sayfasında; `docs/arastirma/soz-hizalama/`).
 
 ## Ele alınmayı bekleyen geri bildirim ve bulgular
 
 - Söz kayması (sahibi, 7 Kasım): Sean Paul – Mad Love'da satırlar kayıyor, panel "çoğu oturmadı" diyor (82 satır, çok
   tekrar eden "Watch the tempo"). Ses dosyası elimde yok.
-- Güvenlik uyarıları (Scorecard): SAST (CodeQL eklendi), Branch-Protection (sahibinin kuralı) ve Pinned-Dependencies
-  (#13, #14: söz hizalama betiğinin `pip install`'ları karmalı istek dosyasından) bir sonraki taramada kapanmalı;
-  Code-Review ve Binary-Artifacts sahibi "Won't fix" ile kapattı; Maintained zamanla kapanır; Vulnerabilities
-  (Linux'a özgü GTK bağımlılığı), Fuzzing, CII-Best-Practices sonra.
-- Sahne denetiminin ara sıra düşmesi (yavaş Windows CI): `ERR_CONNECTION_REFUSED` (iki kez; #220'den beri adres yazıyor).
-- Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; bitti: biquad, bass, structure, abx, lyrics_text,
-  gapless, lyrics_align; sırada decode, tempo, beats); eskimiş 4 yedek dal sahibine soruluyor.
-- Genel tarama (#228): ritim standart setlerde ölçülü (`ritim-olcum/`); kalan ton, bölüm, sözler (`SENTEZ.md` §5).
-  Ritimde açık: parça parça ölçü, incelemenin küçük bulguları (`devlog/2026-11-07.md`).
-- Kütüphane taslakları: Gökyüzü onaylandı ("fena olmuş"); kapak ve sanatçı levhalarının renk düzeyi soruldu, cevap
-  yok. Araştırma `docs/arastirma/kutuphane-arastirma.md`.
-- Kanal sırası (`iddia-denetimi/LISTE.md` 11): ALAC 6.1/7.1 düzeltildi (7 Kasım); kalan iki nadir açık: symphonia
-  FLAC'ın kanal maskesi etiketini okumuyor, CAF'ın kanal tanımlı (`Custom`) düzenini Lyraska yok sayıyor (`decode.rs`).
-- Veri (11 Kasım): çalma listeleri, `sozler/`, `kapaklar/` Local klasörde önbellekle yan yana; yedek yok (`MIMARI.md`).
-- Köy işi (656 şarkı, 1 Kasım; `examples/koy_isi.rs`; kapak temizliği de açık): yarım tempo düzeldi (#171, #173);
-  açık: Armin, Discobitch, DnB/Skillet
-  2× (vuruş arası oranı 0,5–0,73), ölçü güveni şarkıların yarısında < 0,5, söz "oturmadı" hükmü ölçüldü: 68'in 59'u kötü,
-  6'sı iyi; eşik gevşetmek yanlış kabulü artırıyor, değişmedi. Veriler ve sayılar `docs/arastirma/koy-isi/`.
-- Drop (sahibi, 23 Ekim): sentetik ölçümle iyileşti (`docs/arastirma/drop/`), sahibinin şarkılarıyla doğrulanacak
-  (A15). "Dubstep 128" üretilemedi. Açık (öncelikli): maksumda, Türk pop'unda, swing'li hip-hop'ta ve breakbeat'te
-  yanlış aksak (2+3, 3+2) bulunuyor, tempo yarıya düşüyor (`meter.rs`).
+- Güvenlik uyarıları (Scorecard): SAST, Branch-Protection ve Pinned-Dependencies (#13, #14) sonraki taramada kapanmalı;
+  Code-Review, Binary-Artifacts "Won't fix"; Vulnerabilities (Linux'a özgü GTK), Fuzzing, CII-Best-Practices sonra.
+- Sahne denetimi `ERR_CONNECTION_REFUSED` (3 kez): önlem `127.0.0.1` + ağ hatasında tek yeniden koşu; bir süre düşmezse kapat.
+- Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; sırada decode, tempo, beats).
+- Genel tarama (#228): kalan ton, bölüm, sözler (`SENTEZ.md` §5); ritimde parça parça ölçü (`devlog/2026-11-07.md`).
+- Kanal sırası (`iddia-denetimi/LISTE.md` 11): kalan iki nadir (yolda): FLAC kanal maskesi etiketi, CAF `Custom` düzeni.
+- Kütüphane renk düzeyi sorusu cevapsız (`docs/arastirma/kutuphane-arastirma.md`).
+- Köy işi (656 şarkı; `docs/arastirma/koy-isi/`): açık: Armin, Discobitch, DnB/Skillet 2×, ölçü güveni şarkıların
+  yarısında < 0,5; kapak temizliği. Söz "oturmadı" hükmü ≈ %87 doğru, eşik değişmedi.
+- Drop (sahibi, 23 Ekim): sahibinin şarkılarıyla doğrulanacak (A15). Açık (öncelikli): maksumda, Türk pop'unda,
+  swing'li hip-hop'ta ve breakbeat'te yanlış aksak (2+3, 3+2), tempo yarıya düşüyor (`meter.rs`).
+
+## Unutulmuş işler (11 Kasım taraması; ayrıntı `docs/arastirma/belge-taramasi/`)
+
+- Yedekle/geri yükle (çalma listeleri, `sozler/`, `kapaklar/`, geçmiş; README uyarıyor); günlük kullanım: medya tuşları,
+  sıra ve konumun korunması, "Birlikte aç", "Sıradakine ekle" (Otomatik DJ ile paralel, sahibi 11 Kasım).
+- Kör geçiş testi aracı (M4a); karneler: ton, yapı, DJ'e hazır, tını (S3). Sürüm numarası her test sürümünde artsın (sahibi 11 Kasım; nasıl yapılacağı ayrı iş); eski `mutasyon-*`/`-yedek-*`
+  dallarından içeriği `main`'de olanlar silinecek.
+- Faz 0 Orta bulguları: KAP-03 izin kapısı, BEL-01 indirme linki, YAY-01/02 kurulum CI'da açılmıyor, CODEOWNERS;
+  `indexing_slicing` kuralı; oturum içi sarma gecikmesi (N10) hâlâ şikâyet mi.

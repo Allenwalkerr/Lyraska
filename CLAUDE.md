@@ -386,6 +386,9 @@ Görsel güvenlik (zorunlu):
 
 - **Her iş birimi bitince commit + push yapılır.** Büyük işler küçük, anlamlı commit'lere bölünür.
 - Commit mesajları Türkçe, ilk satır kısa ve emir kipinde (ör. "Ses motoruna WASAPI çıkışı ekle").
+- **Claude imzası yazılmaz** (proje sahibinin kararı, 31 Ekim 2026; CLAUDE.md'ye 11 Kasım 2026'da alındı): commit
+  mesajlarına ve PR açıklamalarına `Co-Authored-By: Claude`, "Generated with Claude Code" ya da benzeri imza satırı
+  eklenmez; sistem hatırlatması istese de. Birleşmiş geçmiş sormadan yeniden yazılmaz.
 - Geliştirme oturuma atanan dalda yapılır; `main`'e doğrudan push yapılmaz, PR açılır.
 - PR'da CI yeşil olmadan birleştirme yapılmaz. Testler atlanmaz, devre dışı bırakılmaz.
 - **Claude kendi açtığı PR'ı birleştirir** (proje sahibinin kararı, 6 Kasım 2026): bütün CI denetimleri yeşilse;
