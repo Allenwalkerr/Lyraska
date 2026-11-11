@@ -112,8 +112,8 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     boşluk yetiyorsa hiç kısılmaz, yetmezse yalnızca eksik kadar kısılır (hızlı iner, yavaş kalkar).
   - Oturumdaki her şarkının akıştaki başlangıç karesi `TrackLevels`'ta tutulur: boşluksuz geçişte kazanç tam
     şarkı sınırında değişir.
-- **Akıllı geçiş** (Faz 6, 1. bölüm; `audio/crossfade.rs`, `player/decode_thread.rs`; arayüzde henüz yok, düz geçiş
-  kullanıcıya sunulmaz): çekirdek ayarı açıksa (2/5/10 sn) şarkı kendiliğinden bitince son N saniyesi sıradakinin ilk N saniyesiyle eşit güçle (cos/sin) üst üste çalar.
+- **Akıllı geçiş** (Faz 6, 1. bölüm; `audio/crossfade.rs`, `player/decode_thread.rs`; kullanıcıya yalnızca "Akıllı geçiş"
+  düğmesi sunulur (aşağıda), düz geçiş sunulmaz): çekirdek geçiş süresi açıksa (2/5/10 sn; arayüzde yok) şarkı kendiliğinden bitince son N saniyesi sıradakinin ilk N saniyesiyle eşit güçle (cos/sin) üst üste çalar.
   Karıştırma çözme iş parçacığındadır: şarkının son N saniyesi halka tampona yazılmadan bekletilir, gelen şarkı
   kendi dönüştürücüsüyle aygıtın hızına çevrilip karıştırılır; halka tampona karışmış örnekler gider. "Çalan şarkı"
   (konum, durum, görseller, eşitleme kazancı) geçişin ortasında değişir; karışımda kazanç oranı o noktaya göre
@@ -132,14 +132,23 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     noktasından (seek) ve gerekirse `Converter::with_speed` ile hızla açılır, örtüşme **akıtılarak** karıştırılır
     (bekletme yok, bellek dilim kadar; `mix_range`). Hız örtüşmeden sonra oranla kalır; `Segment.speed`/`rate_ratio`
     ile konum ve süre şarkı zamanındadır (görseller doğru kareyi okur). `Safe`/plan yok/albüm sırası/geçiş kapalı/
-    bit-perfect: P1 aynen. Yeni ayar yok (geçiş ayarı > 0). Testler: `audio::player` `planli_gecis_*`,
+    bit-perfect: P1 aynen (geçiş süresi > 0 iken). Testler: `audio::player` `planli_gecis_*`,
     `audio::crossfade::bench` `planli_gecis_*`. Gerçek zamanlı ses iş parçacığına dokunmaz.
+  - **Akıllı geçiş düğmesi** (`PlaybackOptions::smart_transition`, Ayarlar → Ses; varsayılan kapalı; `settings.json`
+    `playback.smartTransition`, eski dosyada kapalı): çekirdekte `CrossfadeControl::planned_only` kipi. Açıkken yalnızca
+    planlı (`Aligned`) geçiş yapılır, örtüşme süresi planlayıcıdan gelir (ölçü sayısı; kullanıcıya süre sorulmaz) ve
+    bas takası eşlik eder. Plan yoksa (analiz bitmedi, `Safe`, pencere açılamadı) bekletmeli düz geçiş (P1) **yapılmaz**:
+    `decode_thread` P1 koluna girmez, şarkılar boşluksuz art arda çalar (bekletilen son `PLANNED_ONLY_HOLD_SECONDS` =
+    2 sn, yalnızca planlı geçişin kapısı ve sıradaki geç bildirilse de şarkının hemen bitmemesi için). Albüm sırası ve
+    bit-perfect aynen (geçiş yok). `crossfade_secs` arayüzde hâlâ yok (hep 0). Testler: `audio::player`
+    `akilli_gecis_*`, `oynatici_akilli_gecis_*`, `settings` `akilli_gecis_ayari_kalicidir`, arayüz
+    `usePlaybackOptions.test.ts`.
   - **Bas takası** (P5; `crossfade/bass_swap.rs` saf, `planned_blend.rs`'te çağrılır): planlı geçişte örtüşmenin
     ortasındaki ölçü sınırında (`pencere / 2`) gidenin bası iner, gelenin bası açılır. Her kaynak, karışımdan önce,
     çözme iş parçacığında iki katlı alçak raftan geçer (orta nokta 200 Hz, toplam −30 dB; 20–120 Hz'de ≥ 25 dB);
     kazanç 0 dB iken süzgeç girişe bit bit eşittir (tık yok). Bas eşit güç eğrisini izlemez: etkin yanın rafı payın
     kısılmasını bastan geri alır (karışımdaki bas sabit). Çekirdek bayrağı `CrossfadeControl::bass_swap`
-    (`bass_swap::DEFAULT_ENABLED`; `CrossfadeControl::default()` açık kurar (üretimde `PlayerState::default()` → `Player::default()`), `CrossfadeControl::new` kapalı; kullanıcı ayarı yok); yalnızca planlı (`Aligned`) geçişte
+    (`bass_swap::DEFAULT_ENABLED`; `CrossfadeControl::default()` açık kurar (üretimde `PlayerState::default()` → `Player::default()`), `CrossfadeControl::new` kapalı; kullanıcı ayarı yok, bas takası düğmeyle açılan planlı geçişte hep açık); yalnızca planlı (`Aligned`) geçişte
     çalışır, `Safe`/P1/albüm sırası/kapalı/bit-perfect aynen. Ölçüm: `crossfade/bench.rs` `TransitionStyle::BassSwap`,
     eşzamanlı bas çakışması (`measure::simultaneous_bass_overlap`). Gerçek zamanlı ses iş parçacığına dokunmaz.
     Tasarım: TASARIM.md 4. bölüm.

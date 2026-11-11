@@ -4233,6 +4233,24 @@ describe("bit-perfect", () => {
     ).toBeInTheDocument();
   });
 
+  it("akıllı geçiş düğmesi varsayılan kapalıdır, açıklaması görünür ve açılır", async () => {
+    render(<App />);
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Ayarlar" })));
+    const toggle = await screen.findByRole("button", { name: "Akıllı geçiş: Kapalı" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/hizalanamazsa boşluksuz art arda çalar/)).toBeInTheDocument();
+    expect(screen.getByText(/Albüm sırasıyla çalarken ve bit-perfect/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(toggle));
+    expect(screen.getByRole("button", { name: "Akıllı geçiş: Açık" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // Bit-perfect ayarı yerinde kalır.
+    expect(
+      screen.getByRole("button", { name: "Bit-perfect (özel mod): Kapalı" }),
+    ).toBeInTheDocument();
+  });
+
   it("çalarken sesin yolunu söyler; ekolayzer devre dışı görünür", async () => {
     backend.desktop = true;
     backend.status = { ...playing, state: "paused", output: bitPerfectOutput };
