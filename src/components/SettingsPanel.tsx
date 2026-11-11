@@ -14,6 +14,7 @@ import {
   formatLyricShift,
 } from "../lib/lyrics";
 import { LYRIC_EFFECTS } from "../lib/lyricMotion";
+import { BackupSettings } from "./BackupSettings";
 import { ListeningSettings } from "./ListeningSettings";
 import { SKY_LOOKS } from "../lib/sky";
 import type { PlaybackOptionsControls } from "../hooks/usePlaybackOptions";
@@ -308,6 +309,8 @@ export function SettingsPanel({
       </div>
 
       {available && <ListeningSettings />}
+
+      {available && <BackupSettings />}
 
       <div className="settings__group">
         <h2 className="settings__title">Program</h2>
