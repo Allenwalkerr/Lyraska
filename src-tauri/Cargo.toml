@@ -97,7 +97,10 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Thre
 
 [dev-dependencies]
 allocation-counter = "0.8.1"
+signalsmith-stretch = "0.1.3"
+timestretch = { version = "0.16.0", default-features = false }
 ts-rs = "12.0.1"
+wsola = "0.3.0"
 
 # Testler gerçek uzunlukta ses işler (ör. EBU 3341'in 80 saniyelik durumları); hafif
 # iyileştirme testleri birkaç kat hızlandırır, derleme süresini az artırır.

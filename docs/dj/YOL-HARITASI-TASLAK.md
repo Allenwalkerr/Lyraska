@@ -283,6 +283,11 @@ D, I-047/48)**.
 
 ### 3.9 P6 — Parça 3: perdeyi bozmadan tempo eşitleme
 
+- **Ön çalışma yapıldı (11 Kasım 2026, **(V)**, bulutta, sentetik ses):** [GERME-ON-CALISMA.md](../arastirma/akilli-gecis/GERME-ON-CALISMA.md).
+  `signalsmith-stretch` tempoyu tam tutuyor ve perdeyi korur, en ucuzu (≈ 0,015× gerçek zaman), ≈ 120 ms sabit gecikme;
+  `wsola` vuruşu 6–17 ms oynatır; `timestretch` (saf Rust) "perde korunur" kipinde tempoyu %0,1–0,2 yuvarlar. Öneri: PR 1'de
+  Signalsmith (dev-bağımlılık olarak ölçüldü, program bağımlılığı değil). Windows derlemesi ve kör test açık.
+
 - **Adaylar (K):** `signalsmith-stretch` 0.1.3 (Rust sarmalayıcı; C++ kodunu `cc`/`bindgen` ile derler; MIT) ve
   `ssstretch` 0.1.0 (`cxx`, C++14). **Saf Rust portu bulamadım (K).** Rubber Band: GPL-2.0-or-later ya da ticari
   **(D, I-066)**; Rust bağlayıcısının varlığını ve lisansını **doğrulayamadım (K/V)**; `deny.toml`'da GPL-2.0-or-later
