@@ -5,6 +5,8 @@
 //!
 //! Kütüphaneye "kaynak" eklenir: bir klasör (alt klasörleriyle birlikte) ya da
 //! tek bir şarkı dosyası. İkisi de aynı şekilde taranır, güncellenir ve çıkarılır.
+//! - [`feature_card`]: şarkı başına özellik kartı (etiket, tür, yıl, tempo, ton, enerji, drop, dinleme; Otomatik
+//!   DJ'in seçicisi bunu okur).
 //! - [`listening`]: dinleme günlüğü (hangi şarkı ne kadar dinlendi, nasıl bitti; yalnızca yerel, silinebilir).
 //! - [`covers`]: kullanıcının albümlere seçtiği kapaklar (veri klasöründe; müzik dosyalarına dokunulmaz).
 //! - [`user_lyrics`]: kullanıcının yapıştırıp düzenlediği şarkı sözleri (veri klasöründe `sozler/`).
@@ -19,6 +21,7 @@
 
 pub mod covers;
 pub mod db;
+pub mod feature_card;
 pub mod listening;
 pub mod lyrics_online;
 pub mod playlist_file;
