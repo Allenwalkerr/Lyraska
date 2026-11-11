@@ -363,3 +363,27 @@ fn webm_opus_kabin_yazdigi_hizdan_bagimsiz_48_khz_cozulur() {
     );
     std::fs::remove_file(path).ok();
 }
+
+#[test]
+fn webm_sondaki_opus_dolgusu_discard_padding_ile_atilir() {
+    // ffmpeg son pakete DiscardPadding yazar (648 örnek): 151 paket × 960 − 312 (ön boşluk) − 648
+    // = tam 144 000. Dolgu atılmayınca 648 örnek (13,5 ms) fazla ses kalıyordu.
+    let mut decoder = Decoder::open(&fixture("webm")).unwrap();
+    let duration = decoder.info().duration_secs.unwrap();
+    assert!((duration - 3.0).abs() < 1e-9, "süre {duration}");
+    assert_eq!(decode_all(&mut decoder).len(), 144_000);
+
+    // Çok kümeli, Cues'lu 40 sn'lik dosya da tam uzunlukta; sarmadan sonra da aynı yerde biter.
+    let mut long = Decoder::open(&long_fixture("webm")).unwrap();
+    assert!((long.info().duration_secs.unwrap() - 40.0).abs() < 1e-9);
+    assert_eq!(decode_all(&mut long).len(), 1_920_000);
+    long.seek(39.0).unwrap();
+    assert_eq!(decode_all(&mut long).len(), 48_000);
+}
+
+#[test]
+fn webm_segment_basligi_etiket_yoksa_sarki_adi_olur() {
+    // Fixture'daki "Üç Ton" Segment Info/Title'dır (ffmpeg -metadata title=); Tags'ta başlık yok.
+    let decoder = Decoder::open(&fixture("webm")).unwrap();
+    assert_eq!(decoder.info().title.as_deref(), Some("Üç Ton"));
+}

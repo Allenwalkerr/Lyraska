@@ -112,8 +112,9 @@ lyraska/
 │   │   ├── lib.rs            # Tauri kurulumu, komut kaydı
 │   │   ├── commands.rs       # Arayüzün çağırdığı ince Tauri komutları
 │   │   ├── audio/            # Ses motoru
-│   │   │   ├── decode.rs     #   symphonia ile çözme → f64 örnekler (ALAC 6.1/7.1 kanal sırası düzeltmesi), etiketler, kapak resmi, gömülü sözler
+│   │   │   ├── decode.rs     #   symphonia ile çözme → f64 örnekler (ALAC 6.1/7.1 kanal sırası düzeltmesi), etiketler (WebM: Segment başlığı etiket yoksa şarkı adı), Matroska Opus'un sondaki dolgusu (DiscardPadding), kapak resmi, gömülü sözler
 │   │   │   ├── lyrics.rs     #   şarkı sözleri: kullanıcının düzenlediği, yan .lrc ya da gömülü; LRC, kelime zamanları, Türkçe kodlamalar
+│   │   │   ├── matroska.rs   #   Matroska/WebM'den symphonia'nın vermediği iki bilgi: Segment başlığı ve son bloğun DiscardPadding'i (dosya yalnızca gereken yerlerden okunur)
 │   │   │   ├── gapless.rs    #   boşluksuz çalma: MP4/AAC kodlayıcı dolgusu (iTunSMPB, elst)
 │   │   │   ├── eq.rs         #   10 bant ekolayzer: taşma düzeltmeli tasarım, kilitsiz ayar, yumuşak geçiş
 │   │   │   ├── bass.rs       #   bas düğmesi (raf, 0–18 dB), derinlik (alt oktav), küçük hoparlör bası, bas tepesi ölçümü

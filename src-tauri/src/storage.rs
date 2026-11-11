@@ -226,8 +226,20 @@ UPDATE analyses SET loudness_version = 0
    AND path IN (SELECT path FROM tracks WHERE codec = 'alac' AND channels IN (7, 8));
 ";
 
+/// 14: Matroska/WebM şarkıların etiketi yeniden okunur. Artık Segment başlığı (etiket yoksa şarkı
+/// adı) okunuyor ve Opus'un sondaki dolgusu süreden çıkarılıyor (`audio::decode`, `audio::matroska`).
+/// Hangi `.opus`'un aslında Matroska olduğu (elle yeniden adlandırılmış yt-dlp dosyaları) veritabanından
+/// anlaşılmaz; bu yüzden tüm `.opus` dosyaları da bir kez yeniden okunur (yalnızca etiket; analiz
+/// önbelleği ve öbür şarkılar olduğu gibi kalır). [`crate::library::db::TAGS_VERSION`] artırılmaz:
+/// yeni okunan kayıtlar zaten güncel kuralla yazılır, bütün kütüphane yeniden okunmasın.
+const V14: &str = "
+UPDATE tracks SET tags_version = 0
+ WHERE lower(path) LIKE '%.webm' OR lower(path) LIKE '%.mka'
+    OR lower(path) LIKE '%.mkv' OR lower(path) LIKE '%.opus';
+";
+
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
 
 /// Bu sürümün bildiği en yeni şema.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -529,6 +541,49 @@ mod tests {
             .map(Result::unwrap)
             .collect();
         assert_eq!(stale, ["C:/Müzik/bozuk.mp3", "C:/Müzik/etiketsiz.MP3"]);
+    }
+
+    #[test]
+    fn matroska_sarkilar_yeniden_okunmak_uzere_isaretlenir() {
+        // 13. adımın veritabanı: WebM'in Segment başlığı ve Opus dolgusu o zaman okunmuyordu.
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..13]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        for path in [
+            "C:/Müzik/a.webm",
+            "C:/Müzik/b.WEBM",
+            "C:/Müzik/c.opus",
+            "C:/Müzik/d.mka",
+            "C:/Müzik/e.mp3",
+            "C:/Müzik/f.flac",
+        ] {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, title, codec, sample_rate,
+                     channels, file_size, modified, sort_key, search)
+                 VALUES (1, ?1, 'ad', 'Şarkı', 'opus', 48000, 2, 1, 1, '', '')",
+                rusqlite::params![path],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let mut stmt = conn
+            .prepare("SELECT path FROM tracks WHERE tags_version = 0 ORDER BY path")
+            .unwrap();
+        let stale: Vec<String> = stmt
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            stale,
+            [
+                "C:/Müzik/a.webm",
+                "C:/Müzik/b.WEBM",
+                "C:/Müzik/c.opus",
+                "C:/Müzik/d.mka"
+            ]
+        );
     }
 
     #[test]
