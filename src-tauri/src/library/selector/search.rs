@@ -69,6 +69,11 @@ struct Prep<'a> {
     hash: u64,
 }
 
+/// Aynı kaydın anahtarı: sanatçı anahtarları ve katlanmış başlık.
+type RecordingKey = (Vec<u32>, String);
+/// Bir kayıt anahtarına uyan dosyalar: (süre, grup numarası).
+type RecordingMembers = Vec<(Option<f64>, usize)>;
+
 /// Bir aramanın sonucu: sıra, aranan uzunluk ve o aramanın keşif adımları.
 #[derive(Clone, Default)]
 struct Attempt {
@@ -206,7 +211,7 @@ impl<'a> Solver<'a> {
     ) -> Self {
         let mut names: HashMap<String, u32> = HashMap::new();
         // Aynı kayıt: (sanatçı anahtarları, katlanmış başlık) → o ada sahip (süre, grup) listesi.
-        let mut recordings: HashMap<(Vec<u32>, String), Vec<(Option<f64>, usize)>> = HashMap::new();
+        let mut recordings: HashMap<RecordingKey, RecordingMembers> = HashMap::new();
         let mut n_groups = 0;
         let preps: Vec<Prep<'a>> = cards
             .iter()
