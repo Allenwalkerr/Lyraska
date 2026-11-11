@@ -188,7 +188,7 @@ Ses iş parçacığı her karede **tek** bir "çalan şarkının" eşitleme kaza
 - Açık: geçiş stilleri (bas takası, yankılı çıkış) `crossfade::mix_in_place`'in yerine geçen süzgeçli karıştırıcılar;
   "geçişi dinle" önizlemesi aynı `blend`'i ayrı bir oturumda çalar.
 
-## 2. bölüm: planlayıcı (P4a, yapıldı; motor bağlantısı P4b'de)
+## 2. bölüm: planlayıcı (P4a, yapıldı; motor bağlantısı 3. bölümde)
 
 `audio/transition_plan.rs` saf bir hesaptır: ses yoluna, çözme iş parçacığına ve analize dokunmaz. Girdisi iki
 şarkının küçük özeti (`PlanInput`: tempo, değişken tempo, ölçü ve güveni, aksak mı, ölçü başları, bölümler, güvenli
@@ -244,6 +244,73 @@ oktav eşleşmesinde (140↔70) gelenin ölçüsü iki kat uzun/kısa olduğunda
 (`reason`'a "yarım/çift tempo eşleşmesi" yazılır); planın en uzun örtüşmesi `PlanConfig.max_overlap_secs` ile sınırlıdır
 (varsayılan motorun bekletme sınırından, ≈ 41,7 sn); bozuk (NaN, negatif) zaman girdisi `Safe`'e düşer; bölüm türü (intro/outro) analizde yok, çıkış bölümü enerjiden çıkarılır; gelen şarkının girişi
 bugün hep ilk ölçü başı (sessiz giriş kırpma, buildup seçimi ileride); motor bugün en çok 10 sn geçiş kabul eder
-(`crossfade::MAX_SECONDS`), 16 ölçülük örtüşme P4b'de motorun bekletme sınırını (`MAX_HOLD_SAMPLES`) genişletmeyi
-gerektirir. Motor bağlantısı (`set_next`'e plan, S'den kuyruk, `next.seek`, `Segment.start_frame`, varispeed için
-yeniden örnekleme) P4b'dir.
+(`crossfade::MAX_SECONDS`) ve bekletme kuyruğu `MAX_HOLD_SAMPLES` ile sınırlı; planlı geçiş bu sınırlara bağlı
+değildir (akıtılarak karıştırılır, 3. bölüm).
+
+## 3. bölüm: motor bağlantısı (P4b, yapıldı)
+
+Planlayıcının planı motorda uygulanır: giden şarkı planın çıkış noktasından kısılır, gelen şarkı giriş noktasından
+(gerekirse hız oranıyla) açılır, ikisi planın örtüşme süresince eşit güçle (P1'in eğrisi) üst üste çalar. Ayrı bir
+arayüz ayarı yoktur: planlı geçiş, geçiş ayarı (`crossfade_secs`) > 0 iken ve plan varken yapılır. Parçalar:
+
+- `audio/crossfade/planned.rs` (saf): `EnginePlan { out_at_secs, in_at_secs, overlap_secs, speed }`,
+  `EnginePlan::from_plan` (yalnızca `Aligned` plan ve sağlam değerler; `Safe` ya da saçma plan `None`), `window`
+  (pencerenin çıkış karesi), `scale_for_speed` (giden şarkı hızlı çalınıyorsa planlayıcı girdisinin ölçeklenmesi).
+- `player/planned_blend.rs`: çözme iş parçacığında planlı karışım.
+- `player/next_track.rs`: `Player::refresh_plan` planı yapar ve ortak duruma (`SharedState::next_plan`) yazar.
+
+**Plan nerede yapılır.** `Player::status` (arayüz sık sorar) `refresh_plan`ı çağırır. Plan yalnızca geçiş açıkken,
+bit-perfect değilken ve çözülen şarkı ile sıradaki şarkının analizi **bitmişken** (harita, ızgara, ses yüksekliği ölçümü,
+kesilmemiş) yapılır; girdiler (şarkı çifti, giden şarkının hızı, iki analizin ritim sürümü) değişmedikçe iş yapmaz.
+Plan `plan_transition(giden, gelen, PlanConfig::default())`tir (`allow_varispeed` açık). Sonuç `Safe` ise ya da analiz
+hazır değilse ortak duruma plan yazılmaz ve P1'in bekletmeli düz geçişi **aynen** çalışır (bit bit aynı; mevcut P1
+testleri değişmedi). Yeni oturum açılınca (aç, sar, durdur, aygıt değişimi) plan sıfırlanır ve yeniden yapılır.
+
+**Zaman eksenleri.** Planlayıcı zamanları bir şarkının _çalma zamanındadır_ (ölçü süresi o şarkının çalma hızına
+göre). Birinci şarkı normal hızdadır; ama aşağıdaki karar gereği gelen şarkı hızlı kalır, sonraki geçişte giden o olur:
+bu yüzden giden şarkının girdisi hızına göre ölçeklenir (`scale_for_speed`: tempo × hız, zamanlar ÷ hız) ve planın
+`out_at_secs`'i motora şarkı zamanına geri çevrilerek verilir (`× giden hızı`). Gelen şarkı `in_at_secs`'e (kendi
+şarkı zamanı) `Decoder::seek` ile sarılır; örtüşme çalma saniyesidir ve gelenden `örtüşme · hız` saniyelik şarkı tüketir.
+Hız `Converter::with_speed` ile (keyfi oranlı sinc yeniden örnekleme; aygıt hızına çevirme ile aynı adımda) uygulanır.
+
+**Çözme tarafı (akıtılan karışım).** Bekletmeli düz geçiş giden şarkının sonunu halka tampona yazmadan tutar (bellek
+`MAX_HOLD_SAMPLES` ile sınırlı). Planlı geçişte pencere şarkının ortasındadır ve uzun olabilir (16 ölçü ≈ 30 sn), bu
+yüzden bekletme yok: pencereye gelince gelen şarkı açılır; giden şarkının her çözülen dilimiyle aynı uzunlukta gelen
+şarkı dilimi çözülüp `crossfade::mix_range` ile karıştırılır (parçalara bölünmüş karışım tek parçalı `mix_in_place`
+ile bit bit aynıdır). Bellek dilim kadardır, halka tampon beslenmeye devam eder, takılma riski yoktur. Pencere
+bitince giden şarkının kalanı atılır, çözme gelen şarkının dönüştürücüsüyle sürer (`Handover`). Bekletmeli geçişte
+olduğu gibi gelen şarkının eşitleme kazancı karışımın oranıyla dağıtılır ve "çalan şarkı" geçişin ortasında
+değişir (`attach_blend`).
+
+**Konum, süre, görseller (varispeed).** `Segment` bir `speed` ve `rate_ratio = şarkı hızı · speed / aygıt hızı`
+taşır; konum `start_frame + (kare − ilk kare) · rate_ratio` olduğundan **çalma konumu hep şarkı zamanındadır**:
+kullanıcıya görünen konum ve süre şarkının kendi saniyeleridir (hızlı çalınan şarkıda konum duvar saatinden %2 hızlı
+ilerler, süre değişmez), görseller analizi o şarkı zamanından okur (duyulan ses ile analiz karesi aynı içerik). Ölçüm:
+her iki şarkıda çalma ↔ çözücü zaman farkı |0,05| ms'nin altında (varispeed'li gelen şarkı dahil).
+
+**Karar: örtüşmeden sonra hız ne olur? — oranla kalır.** Seçenekler: (a) oranla sürer, (b) yavaşça 1'e döner. (b)
+zamanla değişen oran ister (perde süren bir kayma olarak duyulur, ek karmaşıklık, konum hesabı integral olur) ve
+kazandırdığı yalnızca ≤ ~35 sent; (a) tek sabit oran, konum hesabı doğrusal kalır, yeniden örnekleyici değişmez.
+Perde sapması 1200·log2(oran) ≤ 34,3 sent (şarkının tamamında sabit). Birikmez: bir şarkının hızı her zaman _kendi_
+özgün temposuna göredir (`çalınan giden tempo / gelenin tempo`), zincirde bir şarkının hızı öncekilerin hızlarının
+çarpımı değildir; ama giden hızlı çalındığı için gelenin hedef temposu da kayar (zincirleme sürüklenir). Motor hızı
+mutlak olarak `|hız − 1| ≤ %5` ile sınırlar (`MAX_SPEED_DEVIATION`); aşan plan `Safe` sayılır. Bilinen sınır:
+kullanıcı sararsa/oturum yeniden açılırsa şarkı normal hızda sürer (konum şarkı zamanında korunur).
+
+**Sınırlar (tutarlılık).** Planlı örtüşme `MIN_OVERLAP_SECS` = 1 … `MAX_OVERLAP_SECS` = 60 sn (planlayıcı ≥ ~5 sn,
+≤ `ENGINE_MAX_OVERLAP_SECS` ≈ 41,7 sn verir; `planned.rs` derleme zamanında bunun 60 sn'nin içinde olduğunu ve
+planlayıcının sınırının `MAX_HOLD_SAMPLES`'ten türediğini denetler). Planlı geçişin sınırı bellek değil politikadır
+(akıtılır). Bekletmeli düz geçiş değişmedi: `MAX_SECONDS` = 10 sn ve `MAX_HOLD_SAMPLES` = 4 000 000 örnek (her biri,
+≈ 32 MB; son ve gelen başı) üst sınırı korunur. Gelen şarkının analizi giderken `Mix` bellekte dilim kadar kare tutar
+(birkaç yüz KB).
+
+**Yarım kalma.** Plan, pencere başlamadan: sıradaki değişirse, gelen açılamazsa, albüm sırasına dönerse bırakılır ve
+bekletmeli düz geçiş (ya da albüm sırasında boşluksuz) devralır; hiçbir örnek kaybolmaz. Plan geç gelir
+(pencerenin başı çoktan çözülmüşse) kullanılmaz. Dosya pencere bitmeden biterse kalan pencere sessizlikle tamamlanır.
+Albüm sırasında, geçiş kapalıyken (`crossfade_secs` = 0) ve bit-perfect'te planlı geçiş yoktur (akış boşluksuz
+çalmayla bit bit aynı).
+
+**Ölçüm.** `examples/gecis_olcum.rs` planlı geçişi ölçer (`--plan plan.json`: `cueOutSecs`, `cueInSecs`,
+`overlapSecs`, `varispeed`; ya da `--planli`: planı planlayıcı yapar). Sentetik sonuçlar: `docs/dj/OLCUM-PROTOKOLU.md` §4.4.
+Sentetik şarkılarda ızgara "DJ'e hazır" sayılmadığından `--planli` onlarda `Safe` verir; planlı yolun kendisi `--plan`
+ile ölçülür.

@@ -120,8 +120,8 @@ lyraska/
 │   │   │   ├── punch.rs      #   vuruş: davulun ilk anını güçlendiren dinamik bas rafı (sürekli bas aynen kalır)
 │   │   │   ├── biquad.rs     #   ikinci dereceden süzgeçler: sekiz tür; RBJ ve analog eğriye eşlenmiş tasarım
 │   │   │   ├── crossfade.rs  #   akıllı geçiş (Faz 6, 1. bölüm): eşit güçlü üst üste binme, albüm sırası kuralı, şarkı sonunu bekleten kuyruk (karıştırma çözme iş parçacığında)
-│   │   │   │                 #   crossfade/: geçişin ölçümü (P2): measure.rs vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık; bench.rs ölçüm tezgâhı; synthetic.rs vuruşları bilinen sentetik şarkılar
-│   │   │   ├── transition_plan.rs # akıllı geçiş planlayıcısı (P4a, saf hesap; motor bağlantısı P4b): iki şarkının özetinden (`PlanInput`) geçiş türü (güvenli / hizalı), giden şarkıda cümle başı, gelende giriş, ölçü, varispeed oranı ve Türkçe gerekçe
+│   │   │   ├── transition_plan.rs # akıllı geçiş planlayıcısı (P4a, saf hesap; motora P4b'de bağlandı): iki şarkının özetinden (`PlanInput`) geçiş türü (güvenli / hizalı), giden şarkıda cümle başı, gelende giriş, ölçü, varispeed oranı ve Türkçe gerekçe
+│   │   │   │                 #   crossfade/: geçişin ölçümü (P2): measure.rs vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık; bench.rs ölçüm tezgâhı; synthetic.rs vuruşları bilinen sentetik şarkılar; planned.rs planlı geçişin saf kısmı (P4b): motor planı, pencere, hıza göre ölçekleme
 │   │   │   ├── crossfeed.rs  #   crossfeed: orta/yan biçimi, orta ses bit bit aynı, yan ses hiçbir frekansta yükselmez
 │   │   │   ├── loudness.rs   #   EBU R128 ses yüksekliği (LUFS) ve gerçek tepe (dBTP) ölçümü
 │   │   │   ├── normalize.rs  #   çalarken eşitleme (−14 LUFS) ve ekolayzerin boşluğa göre taşma koruması
@@ -138,7 +138,8 @@ lyraska/
 │   │   │   ├── spectrum.rs   #   "Kendi resmin" çubukları: aynı kopyadan 200 çubuk, 20 Hz – 2 kHz doğrusal, 4096 örnek Hann, doğrusal genlik
 │   │   │   └── player/       #   oynatıcı: mod.rs genel yüz (Player, durum özeti); session.rs oturum, iş parçacıkları,
 │   │   │                     #   halka tampon (rtrb), paylaşılan durum; decode_thread.rs çözme iş parçacığı;
-│   │   │                     #   next_track.rs boşluksuz geçiş; auto_advance.rs boşluksuz olmayan şarkı sonunda çekirdeğin sıradakini arayüzsüz
+│   │   │                     #   next_track.rs boşluksuz geçiş, planlı geçişin planını yapma (`refresh_plan`); planned_blend.rs planlı geçiş (P4b): çıkış noktası, giriş noktasına arama, hız, akıtılan karışım;
+│   │   │                     #   auto_advance.rs boşluksuz olmayan şarkı sonunda çekirdeğin sıradakini arayüzsüz
 │   │   │                     #   açması (ayrı iş parçacığı, `lyraska-sira`); transition.rs oturum geçişi (kilit dışında hazırlık,
 │   │   │                     #   aygıt değişimi); normalization.rs eşitleme (−14 LUFS); bit_perfect.rs özel mod
 │   │   │                     #   kararı, sinyal yolu; controls.rs EQ, kulaklık, crossfeed ayarları; track_analysis.rs
