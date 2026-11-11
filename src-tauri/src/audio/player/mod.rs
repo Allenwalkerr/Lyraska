@@ -26,6 +26,7 @@
 //! - `song_maps`: şarkı haritası dışa/içe aktarma
 //! - `visuals`: görsel verisi, dalga biçimi, ince spektrum
 //! - `blind_test`: kör dinleme testi (ABX) sırasında şarkının durması ve geri gelmesi
+//! - `offline`: çevrimdışı çalma (ölçüm araçları: çözme ve ses çıkışının işleyicisi, aygıtsız)
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -49,6 +50,7 @@ mod controls;
 mod decode_thread;
 mod next_track;
 mod normalization;
+pub mod offline;
 mod session;
 mod song_maps;
 mod track_analysis;

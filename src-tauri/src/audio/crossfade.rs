@@ -22,6 +22,14 @@
 //!
 //! Bellek: bekletilen son ve gelen şarkının başı çözme iş parçacığında, ihtiyaç oldukça ayrılır
 //! (gerçek zamanlı yol değil); her biri en çok [`MAX_HOLD_SAMPLES`] örnektir.
+//!
+//! Geçişin ölçümü (yol haritası P2): [`measure`] saf hesaplar, [`bench`] ölçüm tezgâhı (oynatıcının
+//! gerçek yolundan çevrimdışı çalma), [`synthetic`] vuruşları bilinen sentetik şarkılar. Ses yoluna
+//! dokunmazlar; protokol `docs/dj/OLCUM-PROTOKOLU.md`.
+
+pub mod bench;
+pub mod measure;
+pub mod synthetic;
 
 use std::collections::VecDeque;
 use std::f64::consts::FRAC_PI_2;
