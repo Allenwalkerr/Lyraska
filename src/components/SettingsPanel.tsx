@@ -14,6 +14,7 @@ import {
   formatLyricShift,
 } from "../lib/lyrics";
 import { LYRIC_EFFECTS } from "../lib/lyricMotion";
+import { ListeningSettings } from "./ListeningSettings";
 import { SKY_LOOKS } from "../lib/sky";
 import type { PlaybackOptionsControls } from "../hooks/usePlaybackOptions";
 import type { SkyLookControls } from "../hooks/useSkyLook";
@@ -61,7 +62,7 @@ const LOUDNESS_SCOPE_HINT: Record<LoudnessScope, string> = {
   track: "Her şarkı ayrı ayarlanır: hepsi aynı yükseklikte çalar.",
 };
 
-/** Ayarlar: gece göğünün görünümü, görsel güvenlik, ses, sesin yolu, kısayollar, program bilgisi, hata günlüğü, lisanslar. */
+/** Ayarlar: gece göğünün görünümü, görsel güvenlik, ses, sesin yolu, kısayollar, dinleme geçmişi, program bilgisi, hata günlüğü, lisanslar. */
 export function SettingsPanel({
   info,
   status,
@@ -305,6 +306,8 @@ export function SettingsPanel({
           ))}
         </dl>
       </div>
+
+      {available && <ListeningSettings />}
 
       <div className="settings__group">
         <h2 className="settings__title">Program</h2>
