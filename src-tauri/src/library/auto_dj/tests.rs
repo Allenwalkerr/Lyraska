@@ -339,3 +339,32 @@ fn istek_arayuzun_gonderdigi_json_bicimini_okur() {
     let step: DjStepRef = serde_json::from_str(r#"{"path":"/a.flac","locked":true}"#).unwrap();
     assert!(step.locked);
 }
+
+#[test]
+fn secici_hatalari_anlasilir_mesaja_cevrilir() {
+    assert_eq!(
+        DjError::from(SelectError::StepLocked(2)),
+        DjError::StepLocked
+    );
+    assert_eq!(
+        DjError::from(SelectError::NoAlternative),
+        DjError::NoAlternative
+    );
+    assert_eq!(
+        DjError::StepLocked.to_string(),
+        "Bu adım kilitli; değiştirmek için önce kilidi açın."
+    );
+    assert_eq!(
+        DjError::NoAlternative.to_string(),
+        "Bu adım için başka uygun şarkı bulunamadı; set olduğu gibi kaldı."
+    );
+}
+
+#[test]
+fn alternatifi_olmayan_adim_degistirilince_set_bozulmaz_hata_doner() {
+    // Yalnızca setin şarkıları aday: bu sıraya başka şarkı yok.
+    let cards = library(4);
+    let set = suggest(&cards, &tracks(4), NOW, 1).unwrap();
+    let err = replace(&cards, &tracks(4), &refs(&set), 3, NOW, 2).unwrap_err();
+    assert_eq!(err, DjError::NoAlternative);
+}
