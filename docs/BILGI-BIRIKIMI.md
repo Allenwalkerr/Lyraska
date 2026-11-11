@@ -505,3 +505,7 @@ kısaltılır.
 - **Kalan DENETIM-3 bulguları sona** (10 Kasım 2026; sahibi: "sonradan bizi uğraştırmayacaksa proje ilerlemeye devam
   etsin, en son yaparız"): sesi bozan D1-05 ve EQ grafiği D1-02/D1-03 düzeltildi; ARY-04/07/08/18, DSP-06/07 ve Düşükler
   birbirinden ve geçiş/DJ işinden bağımsız, sona bırakıldı.
+- **Alt ajanlar: iki Sonnet, orta düzey** (11 Kasım 2026; sahibi önce "1 tane", hemen ardından "2 tane sonnet orta alt
+  ajanı ile devam et"): ajan işleri (kod, inceleme, araştırma) aynı anda en çok iki ajanla, `model: sonnet`,
+  `effort: medium`. Fable ya da daha fazla ajan ancak sahibi isterse. İki ajan aynı `target/` klasörünü paylaşır
+  (cargo kilidiyle sıraya girer); disk izlenir.
