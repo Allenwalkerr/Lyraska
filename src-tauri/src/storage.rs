@@ -282,16 +282,18 @@ ALTER TABLE tracks ADD COLUMN genre TEXT;
 ALTER TABLE tracks ADD COLUMN year INTEGER;
 ";
 
-/// 17: çok kanallı FLAC ve CAF şarkıların ses yüksekliği yeniden ölçülür. FLAC'ın kanal maskesi etiketi ve
+/// 17: çok kanallı FLAC ve PCM CAF şarkıların ses yüksekliği yeniden ölçülür. FLAC'ın kanal maskesi etiketi ve
 /// CAF'ın kanal tanımları artık okunuyor (`audio::decode::flac_channel_mask`, `positioned_order`); kanal
 /// ağırlığı yerden geldiği için bu dosyaların ölçümü değişebilir (ör. LFE'li 4 kanal). V13 gibi yalnızca bu
-/// şarkıların ses yüksekliği sürümü 0 yapılır; kareler, ritim, bas ve ton kanalları yere bakmadan
+/// şarkıların ses yüksekliği sürümü 0 yapılır
+/// (CAF'ta yalnızca PCM kodekleri: kanal tanımları yalnızca onlarda okunur, ALAC'ınkiler yok sayılır); kareler, ritim, bas ve ton kanalları yere bakmadan
 /// karıştırır, değişmez. Sınır V11'deki gibi: kütüphanede olmayan dosyanın eski kaydı dosya değişene kadar kalır.
 const V17: &str = "
 UPDATE analyses SET loudness_version = 0
  WHERE loudness_version != 0
    AND path IN (SELECT path FROM tracks
-                 WHERE channels > 2 AND (codec = 'flac' OR lower(path) LIKE '%.caf'));
+                 WHERE channels > 2
+                   AND (codec = 'flac' OR (substr(codec, 1, 4) = 'pcm_' AND lower(path) LIKE '%.caf')));
 ";
 
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
@@ -845,6 +847,7 @@ mod tests {
             ("wav-6.WAV", "pcm_s16le", 6),
             ("kanal.CAF", "pcm_s16le", 4),
             ("alac-6", "alac", 6),
+            ("alac.caf", "alac", 6),
         ];
         for (path, codec, channels) in tracks {
             conn.execute(
@@ -871,12 +874,13 @@ mod tests {
             .unwrap()
             .map(Result::unwrap)
             .collect();
-        // Yalnızca ikiden çok kanallı FLAC ve CAF yeniden ölçülür; diğerlerine ve öbür parçalara dokunulmaz.
+        // Yalnızca ikiden çok kanallı FLAC ve PCM CAF yeniden ölçülür; diğerlerine ve öbür parçalara dokunulmaz.
         let row = |path: &str, loudness| (path.to_owned(), loudness, 9);
         assert_eq!(
             rows,
             [
                 row("alac-6", 1),
+                row("alac.caf", 1),
                 row("flac-2", 1),
                 row("flac-4", 0),
                 row("kanal.CAF", 0),

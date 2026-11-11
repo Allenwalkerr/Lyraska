@@ -47,7 +47,8 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 - Kütüphane taslakları: Gökyüzü onaylandı ("fena olmuş"); kapak ve sanatçı levhalarının renk düzeyi soruldu, cevap
   yok. Araştırma `docs/arastirma/kutuphane-arastirma.md`.
 - Kanal sırası (`iddia-denetimi/LISTE.md` 11): ALAC, FLAC maskesi ve PCM CAF kanal tanımları düzeldi; kalan sınır:
-  ALAC/AAC CAF'ta tanım yok sayılır, kanallar aygıta çıkış sırasıyla gider (yan/arka ayrımı yapılmaz).
+  ALAC/AAC CAF'ta tanım yok sayılır, kanallar dosya sırasıyla gider, düzen kanal sayısından uydurulur. Apple'ın
+  Ls/Rs etiketi arka, Lsd/Rsd yan sayılıyor; Apple'da ayrım belirsiz, ölçüme etkisi yok (ağırlık aynı).
 - Veri (11 Kasım): çalma listeleri, `sozler/`, `kapaklar/` Local klasörde önbellekle yan yana; yedek yok (`MIMARI.md`).
 - Köy işi (656 şarkı, 1 Kasım; `examples/koy_isi.rs`; kapak temizliği de açık): yarım tempo düzeldi (#171, #173);
   açık: Armin, Discobitch, DnB/Skillet
