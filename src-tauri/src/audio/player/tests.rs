@@ -3729,7 +3729,9 @@ impl DeviceRateGuard {
 }
 
 impl Drop for DeviceRateGuard {
-    fn drop(&mut self) {}
+    fn drop(&mut self) {
+        output::simulated::set_device_rate(None);
+    }
 }
 
 /// `a` yüklenir, sıradaki olarak `b` bildirilir ve `a`'nın bitmesi beklenir.
@@ -3816,14 +3818,23 @@ fn siradaki_yoksa_ya_da_acilamazsa_cekirdek_acmaz_ve_donmez() {
 fn bosluksuz_gecisle_zaten_calinan_siradaki_yeniden_acilmaz() {
     // Boşluksuz geçiş B'yi akışa ekledi, arayüz henüz C'yi bildirmedi (yoklama yavaş) ve B bitti:
     // oynatıcıdaki `next_path` hâlâ B. Çekirdek B'yi baştan çaldırmamalı.
+    // Yarışsız kurulum: şarkılar 2 saniyelik halka tampondan uzun (4 sn) ve duraklatılmış açılır;
+    // tampon dolunca çözme bekler, sıradaki bildirilmeden dosyanın sonuna varamaz. Yoksa kısa şarkı
+    // tampona tamamen sığıp çözme sıradakinden önce biter, oturum biter (yük altında, Windows CI).
     let _rate = DeviceRateGuard::set(48_000);
-    let a = ramp_song("oto-bg-a.wav");
-    let b = ramp_song("oto-bg-b.wav");
+    let song = |name: &str| {
+        let path = temp_path(name);
+        write_wav(&path, 8_000, 1, 32_000, |frame, _| frame as f64 / 32_000.0);
+        path
+    };
+    let a = song("oto-bg-a.wav");
+    let b = song("oto-bg-b.wav");
     let player = Mutex::new(Player::new());
     {
         let mut p = player.lock().unwrap();
-        p.load(&a, true).unwrap();
+        p.load(&a, false).unwrap();
         p.set_next(Some(b.clone()));
+        p.play().unwrap();
     }
     assert!(wait_until(
         || player.lock().unwrap().status().gapless_count == 1
