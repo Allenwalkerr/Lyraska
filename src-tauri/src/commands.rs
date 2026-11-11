@@ -33,6 +33,7 @@ use crate::audio::peq::{
 };
 use crate::audio::player::{PlaybackState, PlaybackStatus, Player, Transition};
 use crate::audio::PlaybackOptions;
+use crate::library::listening::{ListenSource, ListeningWriter, OpenIntent, PlayRecord};
 use crate::library::lyrics_online;
 use crate::library::{AlbumRow, ArtistRow, DropOutcome, LibraryService, LibraryStatus, TrackRow};
 use crate::milkdrop::{self, MilkdropFolder, MilkdropPreset};
@@ -92,6 +93,13 @@ impl PlayerState {
     /// Şarkı boşluksuz geçilemeden bittiyse sıradakini açar (bkz. `audio::player::advance_ended`).
     pub fn advance_ended(&self, grace: std::time::Duration) -> crate::audio::player::Advance {
         crate::audio::player::advance_ended(&self.0, grace)
+    }
+
+    /// Dinleme günlüğünün kayıt kanalını oynatıcıya bağlar (program açılırken).
+    pub fn set_listening_sink(&self, sink: std::sync::mpsc::Sender<PlayRecord>) {
+        if let Ok(mut player) = self.0.lock() {
+            player.set_listening_sink(Some(sink));
+        }
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, Player>, String> {
@@ -173,6 +181,18 @@ impl LyricsState {
 /// Büyük, yeniden üretilebilir verinin klasörü (Windows'ta Local; bulunamadıysa neden).
 pub struct BigDataDir(pub Result<PathBuf, String>);
 
+/// Tauri'nin yönettiği dinleme günlüğü yazıcısı (kütüphane açılamadıysa yok).
+pub struct ListeningState(pub Option<ListeningWriter>);
+
+impl ListeningState {
+    /// Program kapanırken kuyruktaki kayıtları yazdırır (önce oynatıcı kapatılmış olmalı).
+    pub fn finish(&self) {
+        if let Some(writer) = &self.0 {
+            writer.finish();
+        }
+    }
+}
+
 /// Tauri'nin yönettiği arka plan analizi (önbellek açılamadıysa yok).
 pub struct BackgroundState(pub Option<BackgroundAnalysis>);
 
@@ -233,23 +253,44 @@ pub fn app_info() -> AppInfo {
 /// Şarkıyı açar ve çalmaya başlar. Dosyayı açma, ön dolum ve ses aygıtını açma yüzlerce ms
 /// sürer: oynatıcı kilidi dışında, ayrı iş parçacığında yapılır; görseller ve durum sorguları bu
 /// sırada beklemez (SES-02).
+///
+/// `intent` ve `source` dinleme günlüğü içindir (çekirdeğin bilemeyeceği şey: kullanıcı "Sonraki"ye
+/// mi bastı, başka şarkı mı seçti, sıra karışık mı); verilmezse çekirdek kendi bildiğiyle kaydeder.
 #[tauri::command]
 pub async fn open_track(
     path: PathBuf,
+    intent: Option<OpenIntent>,
+    source: Option<ListenSource>,
     player: State<'_, PlayerState>,
 ) -> Result<TrackInfo, String> {
-    open_on(&player, path).await
+    open_on_with(&player, path, intent, source).await
 }
 
-/// [`open_track`]'in gövdesi (testler `State` olmadan çağırır).
+/// [`open_track`]'in niyetsiz gövdesi (testler `State` olmadan çağırır).
+#[cfg(test)]
 async fn open_on(player: &PlayerState, path: PathBuf) -> Result<TrackInfo, String> {
+    open_on_with(player, path, None, None).await
+}
+
+async fn open_on_with(
+    player: &PlayerState,
+    path: PathBuf,
+    intent: Option<OpenIntent>,
+    source: Option<ListenSource>,
+) -> Result<TrackInfo, String> {
     // Açılamayan dosya çalan şarkıyı susturmasın (N1, `Player::load` ile aynı kural): yeni dosya
     // kilit dışında yoklanır, eski oturum ancak yoklama başarılıysa kapanır.
     if player.lock()?.has_session() {
         let probe = path.clone();
         blocking(move || Decoder::open(&probe).map(drop).map_err(reported)).await?;
     }
-    let transition = player.lock()?.begin_transition(&path, true, None);
+    let transition = {
+        let mut player = player.lock()?;
+        if let Some(intent) = intent {
+            player.note_open_intent(intent, source);
+        }
+        player.begin_transition(&path, true, None)
+    };
     let prepared = tauri::async_runtime::spawn_blocking(move || Player::prepare(transition))
         .await
         .map_err(reported)?;
@@ -696,6 +737,25 @@ pub async fn song_cover_set(
 pub async fn song_cover_clear(path: String, big: State<'_, BigDataDir>) -> Result<(), String> {
     let store = cover_store(&big)?;
     blocking(move || store.track_clear(&path).map_err(reported)).await
+}
+
+/// Dinleme geçmişindeki kayıt sayısı (Ayarlar'da gösterilir).
+#[tauri::command]
+pub async fn listening_count(library: State<'_, LibraryState>) -> Result<u32, String> {
+    library
+        .run(move |service| {
+            let count = service.listening_count().map_err(reported)?;
+            Ok(u32::try_from(count).unwrap_or(u32::MAX))
+        })
+        .await
+}
+
+/// Bütün dinleme geçmişini siler (Ayarlar'da onay sorulduktan sonra).
+#[tauri::command]
+pub async fn clear_listening(library: State<'_, LibraryState>) -> Result<(), String> {
+    library
+        .run(move |service| service.clear_listening().map_err(reported))
+        .await
 }
 
 /// Çalma listeleri, en son değişen önce.
@@ -1726,6 +1786,65 @@ mod tests {
         player.lock().unwrap().shutdown();
         std::fs::remove_file(calan).ok();
         std::fs::remove_file(bozuk).ok();
+    }
+
+    #[test]
+    fn acilis_niyeti_dinleme_gunlugune_islenir() {
+        // Arayüzün bildirdiği niyet (Sonraki) ve sıra türü, açılan şarkının kaydına ve bir önceki
+        // şarkının bitiş nedenine yansır.
+        use crate::audio::test_util::{temp_path, write_wav};
+        use crate::library::listening::{EndReason, StartReason};
+        let song = |name: &str| {
+            let path = temp_path(name);
+            write_wav(&path, 8_000, 1, 2_400_000, |frame, _| {
+                frame as f64 / 2_400_000.0
+            });
+            path
+        };
+        let (a, b) = (song("niyet-a.wav"), song("niyet-b.wav"));
+        let (sender, records) = std::sync::mpsc::channel();
+        let player = PlayerState::default();
+        player.set_listening_sink(sender);
+        tauri::async_runtime::block_on(open_on_with(
+            &player,
+            a.clone(),
+            Some(OpenIntent::Pick),
+            Some(ListenSource::Shuffled),
+        ))
+        .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while player.lock().unwrap().status().position_secs < 1.0 {
+            assert!(std::time::Instant::now() < deadline, "şarkı ilerlemedi");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        tauri::async_runtime::block_on(open_on_with(
+            &player,
+            b.clone(),
+            Some(OpenIntent::Next),
+            None,
+        ))
+        .unwrap();
+        while player.lock().unwrap().status().position_secs < 1.0 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "ikinci şarkı ilerlemedi"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        stop_on_exit(&player);
+        let records: Vec<_> = records.try_iter().collect();
+        assert_eq!(records.len(), 2, "{records:?}");
+        assert_eq!(records[0].end, EndReason::Skipped);
+        assert_eq!(records[0].start, StartReason::Picked);
+        assert_eq!(records[0].source, Some(ListenSource::Shuffled));
+        assert_eq!(records[1].start, StartReason::Next);
+        assert_eq!(
+            records[1].source,
+            Some(ListenSource::Shuffled),
+            "sıra türü sürer"
+        );
+        std::fs::remove_file(a).ok();
+        std::fs::remove_file(b).ok();
     }
 
     #[test]

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { setNextTrack, type PlaybackStatus } from "../lib/backend";
+import { setNextTrack, type OpenIntent, type PlaybackStatus } from "../lib/backend";
 import {
   EMPTY_QUEUE,
   RESTART_THRESHOLD_SECONDS,
   currentPath,
   followQueue,
+  listenSource,
   nextInQueue,
   previousInQueue,
   queueFrom,
@@ -14,7 +15,7 @@ import {
   type Queue,
   type RandomSource,
 } from "../lib/queue";
-import { usePlayer, type PlayerControls } from "./usePlayer";
+import { usePlayer, type OpenContext, type PlayerControls } from "./usePlayer";
 
 /** Listenin çalınış sırası: verilmezse "Karışık çal" düğmesinin durumu geçerlidir. */
 export type PlayOrder = "ordered" | "shuffled";
@@ -92,7 +93,7 @@ export function usePlayback(
   // Sıradaki şarkıyı çalmak için oynatıcıya ihtiyaç var; oynatıcı da şarkı bitince
   // sırayı soruyor. Döngüyü kırmak için açma işlevi sonradan bağlanır.
   const [openPathRef] = useState<{
-    current: (path: string) => Promise<boolean | undefined>;
+    current: (path: string, context?: OpenContext) => Promise<boolean | undefined>;
   }>(() => ({
     current: async () => undefined,
   }));
@@ -107,14 +108,19 @@ export function usePlayback(
   const [replacing, setReplacing] = useState<number | null>(null);
   const [sessionRef] = useState(() => ({ current: 0 }));
   const playQueue = useCallback(
-    function play(next: Queue, automatic = false) {
+    function play(
+      next: Queue,
+      automatic = false,
+      intent: OpenIntent = automatic ? "auto" : "pick",
+    ) {
       const path = currentPath(next);
       if (!path) return;
       setQueue(next);
       setRequested(path);
       setStalled(null);
       setReplacing(sessionRef.current);
-      void openPathRef.current(path).then((opened) => {
+      // Dinleme günlüğü için: kullanıcı ne yaptı (seçti, Sonraki, Önceki, şarkı bitti), sıra karışık mı.
+      void openPathRef.current(path, { intent, source: listenSource(next) }).then((opened) => {
         // Açılamadı (yoklamada kaldı): çalan oturum sürer, geçişleri yine sayılır.
         if (opened === false) setReplacing(null);
         if (opened === false) setStalled(path);
@@ -243,13 +249,13 @@ export function usePlayback(
   };
   const next = () => {
     const target = queueActive ? nextInQueue(activeQueue) : null;
-    if (target) playQueue(target);
+    if (target) playQueue(target, false, "next");
   };
   const previous = () => {
     const target = queueActive ? previousInQueue(activeQueue) : null;
     // Şarkının ortasındaysa önce başa sar (alışılmış davranış).
     if (player.position > RESTART_THRESHOLD_SECONDS || !target) void player.seek(0);
-    else playQueue(target);
+    else playQueue(target, false, "previous");
   };
 
   return {

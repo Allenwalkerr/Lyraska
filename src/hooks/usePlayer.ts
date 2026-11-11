@@ -13,6 +13,8 @@ import {
   seekPlayback,
   stopPlayback,
   togglePlayback,
+  type ListenSource,
+  type OpenIntent,
   type PlaybackStatus,
 } from "../lib/backend";
 import {
@@ -53,7 +55,7 @@ export interface PlayerControls {
    * Şarkıyı açar. `true`: açıldı; `false`: çekirdek açamadı (hata `error`'da); `undefined`:
    * başka bir komut sürdüğü için sıraya alındı, sonucu bilinmiyor.
    */
-  openPath: (path: string) => Promise<boolean | undefined>;
+  openPath: (path: string, context?: OpenContext) => Promise<boolean | undefined>;
   toggle: () => Promise<void>;
   stop: () => Promise<void>;
   /** Şarkıda verilen saniyeye atlar. Ekran beklemeden yeni konumu gösterir. */
@@ -63,6 +65,21 @@ export interface PlayerControls {
    * şarkıyı kapatıp bitince geri açar) ekran güncellensin diye.
    */
   refresh: () => Promise<void>;
+}
+
+/**
+ * Şarkı açılırken çekirdeğe söylenen bağlam (dinleme günlüğü için): kullanıcı ne yaptı, sıra karışık
+ * mı. Verilmezse çekirdek kendi bildiğiyle kaydeder.
+ */
+export interface OpenContext {
+  intent?: OpenIntent;
+  source?: ListenSource;
+}
+
+/** Bağlamsız çağrıda çekirdeğe yalnızca yol gider (eski sözleşme). */
+function openWith(path: string, context?: OpenContext): Promise<void> {
+  const opened = context ? openTrack(path, context.intent, context.source) : openTrack(path);
+  return opened.then(() => undefined);
 }
 
 const now = () => performance.now();
@@ -93,7 +110,7 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
   const clockOffset = useRef(new ClockOffset());
   const busy = useRef(false);
   /** Bir komut sürerken açılmak istenen şarkı (o komut bitince açılır). */
-  const pendingOpen = useRef<string | null>(null);
+  const pendingOpen = useRef<{ path: string; context?: OpenContext } | null>(null);
   const seekInFlight = useRef(false);
   const pendingSeek = useRef<number | null>(null);
   const onEnded = useRef(options.onEnded);
@@ -191,7 +208,7 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
           first = false;
           const waiting = pendingOpen.current;
           pendingOpen.current = null;
-          next = waiting === null ? null : () => openTrack(waiting).then(() => undefined);
+          next = waiting === null ? null : () => openWith(waiting.path, waiting.context);
         }
       } finally {
         busy.current = false;
@@ -202,15 +219,15 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
   );
 
   const openPath = useCallback(
-    (path: string) => {
+    (path: string, context?: OpenContext) => {
       // Bir komut (ör. başka bir şarkının açılışı) sürüyorsa bu şarkı onun ardından açılır;
       // arada istenenlerden yalnızca sonuncusu.
       if (busy.current) {
-        pendingOpen.current = path;
+        pendingOpen.current = { path, context };
         return Promise.resolve(undefined);
       }
       return run(async () => {
-        await openTrack(path);
+        await openWith(path, context);
       });
     },
     [run],

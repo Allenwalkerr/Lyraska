@@ -33,6 +33,8 @@ import type { ParametricSettings } from "./bindings/ParametricSettings";
 import type { ParametricState } from "./bindings/ParametricState";
 import type { KeyMap } from "./bindings/KeyMap";
 import type { KeyRelation } from "./bindings/KeyRelation";
+import type { ListenSource } from "./bindings/ListenSource";
+import type { OpenIntent } from "./bindings/OpenIntent";
 import type { LibraryFolder } from "./bindings/LibraryFolder";
 import type { LibraryStatus } from "./bindings/LibraryStatus";
 import type { LibraryAlbum } from "./bindings/LibraryAlbum";
@@ -64,6 +66,8 @@ import type { VisualFrame } from "./bindings/VisualFrame";
 // Rust → arayüz veri tipleri Rust tanımlarından üretilir (ts-rs: `cd src-tauri && cargo test`,
 // çıktı `./bindings/`). Elle yazılmaz; CI üretilenin depodakiyle aynı olduğunu denetler.
 export type {
+  ListenSource,
+  OpenIntent,
   AbxChoice,
   AbxResult,
   AbxSource,
@@ -323,8 +327,26 @@ export async function pickAudioFile(extensions: string[]): Promise<string | null
   return typeof selected === "string" ? selected : null;
 }
 
-export function openTrack(path: string): Promise<TrackInfo> {
-  return invoke<TrackInfo>("open_track", { path });
+/**
+ * Şarkıyı açar ve çalar. `intent` ve `source` dinleme günlüğü içindir (çekirdeğin bilemeyeceği
+ * şeyler: "Sonraki" mi, başka şarkı mı; sıra karışık mı); verilmezse çekirdek kendi bildiğiyle yazar.
+ */
+export function openTrack(
+  path: string,
+  intent?: OpenIntent,
+  source?: ListenSource,
+): Promise<TrackInfo> {
+  return invoke<TrackInfo>("open_track", { path, intent, source });
+}
+
+/** Dinleme geçmişindeki kayıt sayısı. */
+export function listeningCount(): Promise<number> {
+  return invoke<number>("listening_count");
+}
+
+/** Bütün dinleme geçmişini siler. */
+export function clearListening(): Promise<void> {
+  return invoke<void>("clear_listening");
 }
 
 export function togglePlayback(): Promise<PlaybackStatus> {

@@ -1,3 +1,5 @@
+import type { ListenSource } from "./bindings/ListenSource";
+
 /**
  * Çalma sırası: kütüphaneden bir şarkı çalınınca, o anki liste sıra olur.
  * Şarkı bitince ya da "sonraki"ye basılınca sıradaki çalar.
@@ -15,6 +17,15 @@ export interface Queue {
    * Aynı yol listede iki kez geçse de çalan şarkının asıl yeri bulunur.
    */
   positions?: number[];
+}
+
+/**
+ * Sıranın türü (dinleme günlüğü için): karışık, tek şarkı ya da düz sıra. Sıranın albümden mi çalma
+ * listesinden mi geldiğini arayüz burada bilmez.
+ */
+export function listenSource(queue: Queue): ListenSource {
+  if (queue.original) return "shuffled";
+  return queue.paths.length > 1 ? "ordered" : "single";
 }
 
 /** 0 ile 1 arası (1 hariç) rastgele sayı üreten kaynak; testlerde tohumlu olanı verilir. */
