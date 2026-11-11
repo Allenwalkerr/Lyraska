@@ -1,6 +1,6 @@
 [package]
 name = "lyraska"
-version = "0.0.99"
+version = "0.1.0"
 description = "Görselleri şarkıyı önceden bilen, çevrimdışı müzik çalar"
 authors = ["Lyraska katkıcıları"]
 license = "GPL-3.0-only"

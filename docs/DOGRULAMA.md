@@ -12,7 +12,7 @@ bilgisayarında yapılacak denemeler en sona bırakılır.
 
 1. Test sürümünü kurun: https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
    Windows "bilinmeyen yayımcı" derse **Ek bilgi → Yine de çalıştır**.
-2. **Ayarlar** (sağ üstteki dişli) → **Program** bölümünde sürüm **0.0.46 ya da sonrası** yazmalı.
+2. **Ayarlar** (sağ üstteki dişli) → **Program** bölümünde sürüm yazar (`0.1.N`; N, main'deki commit sayısıdır ve her test sürümünde artar; indirme sayfasının başlığında da aynı sürüm vardır). Maddelerdeki "0.0.x" sürümleri eski numaralamadır (0.0.99 son eskiydi); `0.1.N` hepsinden yenidir.
 3. Maddeleri sırayla deneyin. Her madde için bana yalnızca şunu yazmanız yeterli:
    - madde numarası ve **✅ oldu** ya da **❌ olmadı**,
    - olmadıysa ne gördüğünüzü bir cümleyle (ekran görüntüsü varsa çok iyi).

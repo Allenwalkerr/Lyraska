@@ -75,7 +75,7 @@ Windows kurulum dosyasının en son test sürümü hep aynı adreste:
 
 **<https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe>**
 
-`main` her değiştiğinde ve CI geçtiğinde kendiliğinden yeniden derlenir. Kurulum dosyası kod imzalı değildir; bu
+`main` her değiştiğinde ve CI geçtiğinde kendiliğinden yeniden derlenir. Sürüm numarası her derlemede artar (`0.1.N`, N = main'deki commit sayısı); Release başlığında ve programda **Ayarlar → Program**'da yazar. Kurulum dosyası kod imzalı değildir; bu
 yüzden Windows SmartScreen "tanınmayan yayımcı" uyarısı gösterir: **Ek bilgi → Yine de çalıştır**'a basın. Her
 sürüm bir GitHub derleme kaynağı belgesi (build provenance attestation) taşır; dosyanın bu depodan derlendiğini
 şöyle denetleyebilirsiniz:
