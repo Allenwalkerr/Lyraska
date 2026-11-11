@@ -509,10 +509,11 @@ kısaltılır.
 - **Alt ajanlar: altı Sonnet, orta düzey** (11 Kasım 2026; sahibi önce "1 tane", sonra "2", sonra "4", en son altı
   tane sonnet orta ajan): ajan işleri (kod, inceleme, araştırma) aynı anda en çok altı ajanla, `model: sonnet`,
   `effort: medium`. Fable ya da daha fazla ajan ancak sahibi isterse. Ajanlar aynı `target/` klasörünü paylaşır
-  (cargo kilidiyle sıraya girer; en çok 2 Rust ajanı kuralı, §4); disk izlenir.
+  (cargo kilidiyle sıraya girer; aynı anda en çok dört Rust derleyen ajan, aşağıdaki yönetici maddesi); disk izlenir.
 - **Sahibinin bilgisayarında denenecekler en sona** (11 Kasım 2026; sahibi: "benim bilgisayarımda denenecekleri her
   şey bittiğinde yapacağız"): gerçek cihaz denemeleri (DOGRULAMA), Y1/Y2 yerel oturum, kör testler ve Faz 8 ölçümleri
-  bulut işleri bitene kadar beklenir; proje bunlar için durmaz, sahibine sürekli sorulmaz.
+  bulut işleri bitene kadar beklenir; proje bunlar için durmaz, sahibine sürekli sorulmaz. DOGRULAMA'nın H bölümü
+  (11 Kasım'da eklenen özelliklerin denemeleri) de bu gruptadır.
 - **GitHub'da otomatik PR incelemesi kurulmaz** (11 Kasım 2026; sahibi başka deposundaki Claude incelemesini sordu,
   önce "her PR'da, API olmasın" dedi, sonra vazgeçti: "büyük değişikliklerde bağımsız inceleme zaten yapılıyor ve işe
   yarıyor; haftalık sınırı ana işe saklarız, sınır sorunu kalmayınca yeniden bakarız"). Kurulursa: abonelik anahtarı
@@ -536,4 +537,15 @@ kısaltılır.
 - **Ana oturum yönetici, kodu ajanlar yazar** (11 Kasım 2026; sahibi: "sen kod yazma, orkestra yöneticisi gibi altındaki 4
   tane sonnet orta ajanı yöneterek projeye devam et"): ana oturum iş tanımı yazar, raporları doğrular, bağımsız
   inceleme yaptırır, dalları birleştirip PR açar, CI'ı izler, belgeleri (devir notu, bilgi birikimi) tutar; kod ve
-  test yazımı, CI hatasının düzeltmesi dahil, ajanlara verilir.
+  test yazımı, CI hatasının düzeltmesi dahil, ajanlara verilir. **Ek ders (11 Kasım):** ajanlar asla ayrı `target/`
+  açmaz (disk payı; hepsi `CARGO_TARGET_DIR=/home/user/Lyraska/src-tauri/target`); aynı anda en çok **dört** ajan Rust
+  derler. Farklı tabanlardan gelen işler birleştirilince CI'a göndermeden önce yerel tam test (`cargo test`) beklenir:
+  #272'de iki işin birleşimi `PlayRecord.feedback` alanında derleme hatası verdi, CI'da kırmızı çıktı.
+- **Günlük kullanım özellikleri Otomatik DJ ile paralel** (11 Kasım 2026, sahibinin cevabı): medya tuşları, kapatıp
+  açınca sıranın ve konumun korunması, dosya ilişkilendirmesi ("Birlikte aç") ve "Sıradakine ekle" Otomatik DJ'i
+  beklemez; ikisi aynı anda yürür (`ACIK-KONULAR.md`).
+- **Sürüm numarası her test sürümünde artar** (11 Kasım 2026, sahibinin cevabı; 0.0.99'da donmuştu): DOGRULAMA'nın
+  "hangi sürümde eklendi" mantığı buna dayanır. Nasıl yapılacağı (elle mi, iş akışında otomatik mi) ayrı bir iştir.
+- **Eski dallar** (11 Kasım 2026, sahibinin cevabı): içeriği `main`'de olan eski `mutasyon-*` ve `-yedek-*` dalları
+  silinir; içeriği `main`'de olmayanlar (ör. `-yedek-drop`, `-yedek-sonislem`, `-yedek-soz`) kalır. Silmeden önce her
+  dalın `main`'de olup olmadığı `git cherry`/`git diff` ile denetlenir.
