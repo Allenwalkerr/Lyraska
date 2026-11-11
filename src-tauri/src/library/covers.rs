@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use crate::audio::decode::{image_type, Cover, MAX_COVER_BYTES};
 
 /// Kapak dosyalarının uzantıları (resmin gerçek türü verisinden tanınır).
-const EXTENSIONS: [&str; 4] = ["jpg", "png", "webp", "gif"];
+pub(crate) const EXTENSIONS: [&str; 4] = ["jpg", "png", "webp", "gif"];
 
 /// Kapak klasörünün adı (büyük veri klasörünün içinde).
 pub const COVERS_DIR: &str = "kapaklar";

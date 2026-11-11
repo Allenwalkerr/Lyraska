@@ -16,6 +16,7 @@
 pub mod analysis;
 pub mod atomic_file;
 pub mod audio;
+pub mod backup;
 pub mod commands;
 pub mod data_dirs;
 pub mod diagnostics;
@@ -54,9 +55,19 @@ pub fn run() {
     let paths = data_dirs::locate(&context.config().identifier);
     // Tek örnek: kilit her zaman Local'da. Program zaten açıksa ikinci kopya hiçbir dosyaya
     // dokunmadan (taşıma, günlük) kapanır.
-    let lock = paths
+    // Yedekten geri yüklemeden sonraki yeniden başlatmada eski kopya kilidi bırakırken yenisi
+    // açılabilir: bekleyen geri yükleme varsa kilit kısa süre beklenir.
+    let restarting = paths
         .as_ref()
-        .map(|(_, local)| data_dirs::acquire_instance_lock(local));
+        .is_some_and(|(roaming, local)| backup::restore_waiting(&[local, roaming]));
+    let lock = paths.as_ref().map(|(_, local)| {
+        let wait = if restarting {
+            std::time::Duration::from_secs(10)
+        } else {
+            std::time::Duration::ZERO
+        };
+        data_dirs::acquire_instance_lock_waiting(local, wait)
+    });
     if let Some(Err(data_dirs::LockError::AlreadyRunning)) = lock {
         already_running_notice();
         return;
@@ -70,6 +81,11 @@ pub fn run() {
         log_migration(migration);
     }
     let early = early.map(|(dirs, _)| dirs);
+    // Bekleyen yedek geri yüklemesi: veri dosyalarını hiçbir şey açılmadan önce değiştirmenin tek
+    // güvenli anı budur (tek örnek kilidi alınmış, kütüphane ve ayarlar henüz açılmamış).
+    if let Some(dirs) = &early {
+        backup::apply_pending(dirs);
+    }
     let _instance = match lock {
         Some(Ok(lock)) => Some(lock),
         Some(Err(data_dirs::LockError::Io(e))) => {
@@ -108,6 +124,7 @@ pub fn run() {
                 }
             };
             app.manage(commands::BigDataDir(big.clone()));
+            app.manage(commands::RoamingDataDir(roaming.clone()));
             // Ritim modeli (Beat This) kurulum dosyasıyla gelir; geliştirme derlemesinde yoktur.
             match app.path().resolve(
                 analysis::rhythm_net::MODEL_FILE,
@@ -148,6 +165,9 @@ pub fn run() {
                     service.set_on_change(move || {
                         let _ = tauri::Emitter::emit(&handle, LIBRARY_CHANGED_EVENT, ());
                     });
+                    if let Ok(dir) = &big {
+                        service.set_backup_dir(dir.clone());
+                    }
                     service.request_scan();
                     service.start_watching();
                 }
@@ -332,6 +352,11 @@ pub fn run() {
             commands::reveal_track,
             commands::playlist_export,
             commands::playlist_import,
+            commands::backup_create,
+            commands::backup_inspect,
+            commands::backup_restore,
+            commands::backup_restore_report,
+            commands::backup_open_auto_folder,
             commands::background_image_get,
             commands::background_image_set,
             commands::background_image_clear,
@@ -399,13 +424,7 @@ pub fn run() {
     };
     app.run(move |app, event| {
         if let tauri::RunEvent::Exit = event {
-            // Ses önce durur: kapanış sırasında aygıtta yarım arabellek kalmasın.
-            commands::stop_on_exit(&app.state::<commands::PlayerState>());
-            // Oynatıcı kapanırken son dinlemeyi kanala bıraktı; kuyruk veritabanına yazılır.
-            app.state::<commands::ListeningState>().finish();
-            app.state::<commands::LibraryState>().shutdown();
-            app.state::<commands::BackgroundState>().shutdown();
-            app.state::<commands::LyricsState>().shutdown();
+            commands::prepare_exit(app);
             if let Some(dir) = &session_dir {
                 data_dirs::end_session(dir);
             }
