@@ -7,6 +7,7 @@
 //! tek bir şarkı dosyası. İkisi de aynı şekilde taranır, güncellenir ve çıkarılır.
 //! - [`feature_card`]: şarkı başına özellik kartı (etiket, tür, yıl, tempo, ton, enerji, drop, dinleme; Otomatik
 //!   DJ'in seçicisi bunu okur).
+//! - [`selector`]: sessiz seçici (Otomatik DJ S4): özellik kartlarından açıklamalı şarkı sırası kurar.
 //! - [`listening`]: dinleme günlüğü (hangi şarkı ne kadar dinlendi, nasıl bitti; yalnızca yerel, silinebilir).
 //! - [`covers`]: kullanıcının albümlere seçtiği kapaklar (veri klasöründe; müzik dosyalarına dokunulmaz).
 //! - [`user_lyrics`]: kullanıcının yapıştırıp düzenlediği şarkı sözleri (veri klasöründe `sozler/`).
@@ -27,6 +28,7 @@ pub mod lyrics_online;
 pub mod playlist_file;
 pub mod playlists;
 pub mod scan;
+pub mod selector;
 pub mod service;
 pub mod user_lyrics;
 pub mod watch;
