@@ -509,3 +509,16 @@ kısaltılır.
   ajanı ile devam et"): ajan işleri (kod, inceleme, araştırma) aynı anda en çok iki ajanla, `model: sonnet`,
   `effort: medium`. Fable ya da daha fazla ajan ancak sahibi isterse. İki ajan aynı `target/` klasörünü paylaşır
   (cargo kilidiyle sıraya girer); disk izlenir.
+- **GitHub'da otomatik PR incelemesi kurulmaz** (11 Kasım 2026; sahibi başka deposundaki Claude incelemesini sordu,
+  önce "her PR'da, API olmasın" dedi, sonra vazgeçti: "büyük değişikliklerde bağımsız inceleme zaten yapılıyor ve işe
+  yarıyor; haftalık sınırı ana işe saklarız, sınır sorunu kalmayınca yeniden bakarız"). Kurulursa: abonelik anahtarı
+  (`CLAUDE_CODE_OAUTH_TOKEN`, `claude setup-token`), yalnızca yorum, zorunlu denetim değil, sır yoksa sessizce atlar.
+- **Tuzak: üretim `Default` ile kurar, testler `new` ile** (P5, 11 Kasım): `PlayerState` `#[derive(Default)]` olduğu
+  için program `Player::default()` kullanır; yalnızca `Player::new`'de açılan bir bayrak üretimde kapalı kalır ve
+  testler bunu görmez. Varsayılan tipin kendisine (`impl Default`) konur; üretim yolunu (`PlayerState::default()`)
+  deneyen test yazılır.
+- **Tuzak: kısa test şarkısı halka tampona sığar** (#264, Windows CI): 2 sn şarkı 2 sn tampona tamamen yazılınca çözme,
+  test sıradakini bildirmeden dosyanın sonuna varabilir (yük altında). Boşluksuz geçiş testinde şarkı tampondan uzun
+  (4 sn) olur ve duraklatılmış açılır, sıradaki bildirilince çalınır; tampon dolunca çözme bekler, yarış kalkar.
+- **Ölçüm aracının hatası önce dışlanır** (11 Kasım): 126 ↔ 124 BPM'de 16 sn örtüşmedeki "tık" motorun değil ölçüm
+  tezgâhının bir kare kaymış referansıydı. Kalıntı sabit tek kare gecikmeyse referans, ortada değişiyorsa motordur.
