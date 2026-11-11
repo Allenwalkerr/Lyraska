@@ -4,6 +4,7 @@ import {
   EMPTY_QUEUE,
   RESTART_THRESHOLD_SECONDS,
   currentPath,
+  enqueue as enqueueInQueue,
   followQueue,
   listenSource,
   nextInQueue,
@@ -12,6 +13,7 @@ import {
   shuffledQueueFrom,
   upcomingPath,
   withShuffle,
+  type EnqueuePlace,
   type Queue,
   type RandomSource,
 } from "../lib/queue";
@@ -39,6 +41,18 @@ function saveShuffle(value: boolean) {
   }
 }
 
+/**
+ * Sıraya ekleme sonucu: "queued" sıraya girdi; "started" sıra yoktu, eklenenler sıra olup çalmaya
+ * başladı; "none" eklenecek şarkı yoktu.
+ */
+export type EnqueueResult = "queued" | "started" | "none";
+
+/**
+ * Sıradaki şarkı çekirdeğe bildirilmişse ve çalan şarkının bitmesine bu kadar saniye kaldıysa,
+ * çekirdek onu çoktan açmış olabilir (şarkı bitmeden ~2 sn önce); eklemeler onun arkasına girer.
+ */
+export const ANNOUNCED_WINDOW_SECONDS = 3;
+
 export interface PlaybackSetup {
   /** Karışık sıranın rastgele kaynağı (testlerde tohumlu). */
   random?: RandomSource;
@@ -56,6 +70,13 @@ export interface PlaybackControls {
   shuffle: boolean;
   /** Karışık çalı açar/kapatır; çalan sıra da hemen karışır ya da asıl sırasına döner. */
   toggleShuffle: () => void;
+  /**
+   * Şarkıları çalma sırasına ekler: `"next"` çalan şarkıdan hemen sonra (karışık çalmada da; eklenenler
+   * karışmaz), `"last"` sıranın sonuna. Aynı şarkı birden çok kez eklenebilir. Sıradaki şarkı değişince
+   * çekirdeğe yeniden bildirilir (boşluksuz/akıllı geçiş doğru şarkıya hazırlanır). Çalan sıra yoksa
+   * eklenenler sıra olur ve çalmaya başlar (kütüphanedeki "Çal"la tutarlı; görünmez bir sıra kurmaz).
+   */
+  enqueue: (paths: string[], place: EnqueuePlace) => EnqueueResult;
   next: () => void;
   /** Önceki şarkı; şarkının ortasındaysa önce başa sarar. */
   previous: () => void;
@@ -247,6 +268,27 @@ export function usePlayback(
     // bildirilmiş sıradaki şarkı yerinde kalır: çekirdek onu çoktan açmış olabilir.
     if (queueActive) setQueue(withShuffle(activeQueue, on, random, upcoming !== null));
   };
+  const enqueue = (paths: string[], place: EnqueuePlace): EnqueueResult => {
+    if (paths.length === 0) return "none";
+    if (!queueActive) {
+      // Çalan bir şarkı var ama sırada değil ("Dosya aç"): kesilmez, eklenenler onun arkasından gelir.
+      if (statusPath !== null) {
+        setQueue({ paths: [statusPath, ...paths], index: 0 });
+        return "queued";
+      }
+      // Eklenenler verilen sırayla çalar (karışık çal açık olsa da: kullanıcı onları sırayla ekledi).
+      playQueue(queueFrom(paths, paths[0]!));
+      return "started";
+    }
+    const duration = status.track?.durationSecs ?? null;
+    const announced =
+      place === "next" &&
+      upcoming !== null &&
+      duration !== null &&
+      duration - player.positionNow() < ANNOUNCED_WINDOW_SECONDS;
+    setQueue(enqueueInQueue(activeQueue, paths, place, announced));
+    return "queued";
+  };
   const next = () => {
     const target = queueActive ? nextInQueue(activeQueue) : null;
     if (target) playQueue(target, false, "next");
@@ -263,6 +305,7 @@ export function usePlayback(
     playList,
     shuffle,
     toggleShuffle,
+    enqueue,
     next,
     previous,
     canNext,
