@@ -1162,24 +1162,30 @@ describe("kütüphane", () => {
         within(panel).getByRole("button", { name: "Sıranın sonuna ekle: Üçüncü Şarkı" }),
       ),
     );
-    expect(notice).toHaveTextContent("Sıranın sonuna eklendi: Üçüncü Şarkı");
+    await waitFor(() => expect(notice).toHaveTextContent("Sıranın sonuna eklendi: Üçüncü Şarkı"));
     expect(backend.setNext).toHaveBeenLastCalledWith(paths[1]);
 
     // Sıradakine ekleme (düğme): üçüncü şarkı hemen sonraya gelir.
     await act(async () =>
       fireEvent.click(within(panel).getByRole("button", { name: "Sıradakine ekle: Üçüncü Şarkı" })),
     );
-    expect(notice).toHaveTextContent("Sıradakine eklendi: Üçüncü Şarkı");
+    await waitFor(() => expect(notice).toHaveTextContent("Sıradakine eklendi: Üçüncü Şarkı"));
     await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(paths[2]));
+
+    // Aynı metin art arda yazılınca da duyurulur: alan önce boşalır, sonra yazılır.
+    const again = within(panel).getByRole("button", { name: "Sıradakine ekle: Üçüncü Şarkı" });
+    await act(async () => fireEvent.click(again));
+    expect(notice.textContent).toBe("");
+    await waitFor(() => expect(notice).toHaveTextContent("Sıradakine eklendi: Üçüncü Şarkı"));
 
     // Klavye: ikinci satırı seçip Q sıradakine, Shift+Q sona ekler.
     const list = screen.getByRole("grid").querySelector(".library__list")!;
     await act(async () => fireEvent.click(screen.getByText("İkinci Şarkı")));
     await act(async () => fireEvent.keyDown(list, { key: "q" }));
-    expect(notice).toHaveTextContent("Sıradakine eklendi: İkinci Şarkı");
+    await waitFor(() => expect(notice).toHaveTextContent("Sıradakine eklendi: İkinci Şarkı"));
     await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(paths[1]));
     await act(async () => fireEvent.keyDown(list, { key: "Q", shiftKey: true }));
-    expect(notice).toHaveTextContent("Sıranın sonuna eklendi: İkinci Şarkı");
+    await waitFor(() => expect(notice).toHaveTextContent("Sıranın sonuna eklendi: İkinci Şarkı"));
     // Hiçbiri çalan şarkıyı kesmedi.
     expect(backend.open).toHaveBeenCalledTimes(1);
   });

@@ -196,6 +196,8 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   **Sıradakine ekle** denen şarkı çalandan hemen sonra, karışık çal açıkken de, çalar (alttaki sıra sayacı 1 büyür);
   **Sona ekle** denen şarkı sıranın en sonunda çalar. Şarkılar arasında boşluksuz geçiş bozulmaz. Hiçbir şey çalmıyorken
   eklerseniz eklenen şarkı(lar) hemen çalmaya başlar.
+  Akıllı geçiş açıkken şarkının son saniyelerinde de ekleyin. Karışık çal kapalıyken eklenen şarkılar, sonra karışık
+  çal açılırsa yeniden karışır (eklediğiniz sıra korunmaz).
 - Olmadıysa: hangi düğmeye bastığınızı, karışık çal açık mıydı ve ne çaldığını yazın.
 
 ## B. Çalma ve ses

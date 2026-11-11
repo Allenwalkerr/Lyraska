@@ -97,6 +97,8 @@ export const TrackTable = memo(function TrackTable({
       event.key.toLowerCase() === "q" &&
       !(event.ctrlKey || event.metaKey || event.altKey)
     ) {
+      // Tuş basılı tutulunca tekrar eklemez.
+      if (event.repeat) return;
       // Q: seçili şarkıyı sıradakine ekler, Shift+Q sıranın sonuna.
       const track = rows[selected];
       if (!track) return;

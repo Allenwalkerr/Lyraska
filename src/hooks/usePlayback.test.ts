@@ -574,6 +574,24 @@ describe("sıraya ekleme", () => {
     expect(backend.next.at(-1)).toBe("P");
   });
 
+  it("'Dosya aç' şarkısı bitmişse ekleme çalmayı başlatır", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => {
+      void result.current.player.openPath("SOLO");
+    });
+    await finishOpen("SOLO");
+    backend.ended = true;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue(["P"], "next");
+    });
+    expect(outcome).toBe("started");
+    await finishOpen("P");
+  });
+
   it("boş ekleme hiçbir şey yapmaz", () => {
     const { result } = renderHook(() => usePlayback(["flac"]));
     let outcome = "";

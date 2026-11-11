@@ -89,6 +89,23 @@ describe("TrackTable satırında sıraya ekleme", () => {
     expect(add).toHaveBeenCalledTimes(2);
   });
 
+  it("tuş basılı tutulunca (repeat) tekrar eklemez; düğme adlarında kısayol yazar", () => {
+    const add = renderTable();
+    const list = screen.getByRole("grid").querySelector(".album-page__list")!;
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    fireEvent.keyDown(list, { key: "q" });
+    fireEvent.keyDown(list, { key: "q", repeat: true });
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Sıradakine ekle: Ay" })).toHaveAttribute(
+      "title",
+      "Sıradakine ekle (Q)",
+    );
+    expect(screen.getByRole("button", { name: "Sıranın sonuna ekle: Ay" })).toHaveAttribute(
+      "title",
+      "Sıranın sonuna ekle (Shift+Q)",
+    );
+  });
+
   it("bağlam yoksa düğmeler çizilmez", () => {
     render(
       <TrackTable

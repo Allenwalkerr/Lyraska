@@ -363,9 +363,15 @@ export function LibraryPanel({
       add: (paths, place) => {
         const result = enqueueRef.current?.(paths, place) ?? "none";
         if (result === "none") return;
-        setQueueNotice(queueNoticeText(paths, tracksByPath, place, result));
+        // Aynı metin art arda yazılınca da ekran okuyucu duyursun: alan önce boşalır, kısa süre
+        // sonra yazılır; sonra birkaç saniye içinde silinir.
+        const text = queueNoticeText(paths, tracksByPath, place, result);
+        setQueueNotice("");
         window.clearTimeout(queueNoticeTimer.current);
-        queueNoticeTimer.current = window.setTimeout(() => setQueueNotice(""), 5000);
+        queueNoticeTimer.current = window.setTimeout(() => {
+          setQueueNotice(text);
+          queueNoticeTimer.current = window.setTimeout(() => setQueueNotice(""), 5000);
+        }, 60);
       },
     };
   }, [hasEnqueue, tracksByPath]);
@@ -662,6 +668,8 @@ export function LibraryPanel({
       event.key.toLowerCase() === "q" &&
       !(event.ctrlKey || event.metaKey || event.altKey)
     ) {
+      // Tuş basılı tutulunca tekrar eklemez.
+      if (event.repeat) return;
       // Q: seçili şarkıyı sıradakine ekler, Shift+Q sıranın sonuna.
       const track = tracks[selected];
       if (!track) return;

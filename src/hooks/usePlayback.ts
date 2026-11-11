@@ -271,8 +271,8 @@ export function usePlayback(
   const enqueue = (paths: string[], place: EnqueuePlace): EnqueueResult => {
     if (paths.length === 0) return "none";
     if (!queueActive) {
-      // Çalan bir şarkı var ama sırada değil ("Dosya aç"): kesilmez, eklenenler onun arkasından gelir.
-      if (statusPath !== null) {
+      // Çalan (ya da duraklatılmış) bir şarkı var ama sırada değil ("Dosya aç"): kesilmez, eklenenler onun arkasından gelir.
+      if (statusPath !== null && (status.state === "playing" || status.state === "paused")) {
         setQueue({ paths: [statusPath, ...paths], index: 0 });
         return "queued";
       }
