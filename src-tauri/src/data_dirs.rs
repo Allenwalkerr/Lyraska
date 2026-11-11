@@ -91,6 +91,23 @@ pub fn acquire_instance_lock(dir: &Path) -> Result<InstanceLock, LockError> {
     }
 }
 
+/// [`acquire_instance_lock`]; program zaten açıksa `wait` süresince 100 ms arayla yeniden dener
+/// (yedekten geri yüklemede eski kopya kapanırken yenisi açılır).
+pub fn acquire_instance_lock_waiting(
+    dir: &Path,
+    wait: std::time::Duration,
+) -> Result<InstanceLock, LockError> {
+    let start = std::time::Instant::now();
+    loop {
+        match acquire_instance_lock(dir) {
+            Err(LockError::AlreadyRunning) if start.elapsed() < wait => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            other => return other,
+        }
+    }
+}
+
 /// Oturum işareti: program açıkken `big` klasöründe `oturum-acik` dosyası durur, düzgün kapanışta
 /// silinir. Açılışta hâlâ duruyorsa önceki oturum yarıda kesildi (çökme, elektrik kesintisi,
 /// Görev Yöneticisi): döner `true` ve kütüphane bu açılışta tam denetlenir. Tek örnek kilidinden
@@ -371,6 +388,25 @@ mod tests {
         ));
         drop(first);
         assert!(acquire_instance_lock(&dir).is_ok());
+    }
+
+    #[test]
+    fn yeniden_baslatmada_kilit_beklenir() {
+        use std::time::Duration;
+        let dir = temp_path("kilit-bekle");
+        let first = acquire_instance_lock(&dir).unwrap();
+        // Bekleme yoksa hemen reddedilir.
+        assert!(matches!(
+            acquire_instance_lock_waiting(&dir, Duration::ZERO),
+            Err(LockError::AlreadyRunning)
+        ));
+        // Eski kopya kısa süre sonra kapanır: yenisi kilidi alır.
+        let closer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(first);
+        });
+        assert!(acquire_instance_lock_waiting(&dir, Duration::from_secs(10)).is_ok());
+        closer.join().unwrap();
     }
 
     #[test]
