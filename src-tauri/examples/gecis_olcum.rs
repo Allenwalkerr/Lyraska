@@ -16,7 +16,8 @@
 //! Seçenekler:
 //! - `--sure <sn>`: geçişin uzunluğu (1–10; varsayılan 10) ya da `--plan <plan.json>`
 //!   (`{"lengthSecs": 10}`; ileride giriş/çıkış noktası ve stil)
-//! - `--aygit <Hz>` (48000), `--esitleme acik|kapali` (açık), `--once <sn>`, `--sonra <sn>` (5)
+//! - `--aygit <Hz>` (48000), `--esitleme acik|kapali` (açık), `--once <sn>`, `--sonra <sn>` (5; ikisi de
+//!   en az 3,5)
 //! - `--vuruslar-giden <json>`, `--vuruslar-gelen <json>`: bilinen vuruşlar (saniye dizisi)
 //! - `--kaynak-giden <dosya>`, `--kaynak-gelen <dosya>`: sıkıştırılmış dosyanın kayıpsız aslı
 //!   (kodlayıcı ön boşluğu denetimi)
@@ -174,6 +175,9 @@ fn main() {
         Some(false) => "KALDI",
         None => "ölçülemedi",
     };
+    for warning in &report.warnings {
+        eprintln!("UYARI: {warning}");
+    }
     eprintln!(
         "M2: vuruş %95 {} · bas {} · yükseklik {} · tepe {} · tık {}",
         mark(verdict.beat_p95),
