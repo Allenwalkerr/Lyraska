@@ -248,6 +248,9 @@ pub struct Decoder {
     opus_clock: Option<i64>,
     /// symphonia'nın ALAC 6.1/7.1 kanal hatasının düzeltmesi ([`alac_channel_fix`]).
     channel_fix: Option<&'static [usize]>,
+    /// Opus'ta OpusHead'deki çıkış kazancının doğrusal çarpanı (RFC 7845 §5.1). symphonia'nın
+    /// libopus bağdaştırıcısı kazancı hiç uygulamaz; `1.0` = kazanç yok (örneklere dokunulmaz).
+    output_gain: f64,
 }
 
 /// symphonia 0.6.1, ALAC'ın 6.1 ve 7.1 düzeninde bazı kanalları yanlış düzleme yazar (ALAC'ın
@@ -430,6 +433,13 @@ impl Decoder {
             path: path.to_path_buf(),
             opus_clock: (opus && is_matroska).then(|| -(opus_pre_skip(&params) as i64)),
             channel_fix,
+            output_gain: if opus {
+                opus_gain_factor(opus_output_gain_q8(
+                    params.extra_data.as_deref().unwrap_or(&[]),
+                ))
+            } else {
+                1.0
+            },
             params,
             demux_until: None,
             is_matroska,
@@ -568,6 +578,11 @@ impl Decoder {
                     audio.copy_to_slice_interleaved(&mut self.buffer);
                     if let Some(fix) = self.channel_fix {
                         reorder_channels(&mut self.buffer, fix);
+                    }
+                    if self.output_gain != 1.0 {
+                        for sample in &mut self.buffer {
+                            *sample *= self.output_gain;
+                        }
                     }
                     // Bozuk kayan noktalı kayıtlarda NaN ya da sonsuz değer olabilir:
                     // filtrelerin belleğine girerse şarkının geri kalanı bozulur. Sessizlik say.
@@ -905,6 +920,25 @@ fn opus_pre_skip(params: &AudioCodecParameters) -> u64 {
         .map_or(0, |head| {
             u64::from(u16::from_le_bytes([head[10], head[11]]))
         })
+}
+
+/// OpusHead'deki çıkış kazancı (RFC 7845 §5.1: işaretli, küçük uçlu, Q7.8 dB; bayt 16-17);
+/// başlık yoksa ya da kısaysa 0.
+fn opus_output_gain_q8(head: &[u8]) -> i16 {
+    if head.len() >= 18 && head.starts_with(b"OpusHead") {
+        i16::from_le_bytes([head[16], head[17]])
+    } else {
+        0
+    }
+}
+
+/// Q7.8 dB kazancın doğrusal çarpanı. 0 için tam 1,0 (kazancı olmayan dosyada örnekler değişmez).
+fn opus_gain_factor(q8: i16) -> f64 {
+    if q8 == 0 {
+        1.0
+    } else {
+        10f64.powf(f64::from(q8) / (256.0 * 20.0))
+    }
 }
 
 /// Kabın bildirdiği süre (`rate` hızında kare); bildirmiyorsa `None`.
@@ -1915,5 +1949,73 @@ mod tests {
             assert_eq!(base64(input.as_bytes()), expected);
         }
         assert_eq!(base64(&[0xFB, 0xFF, 0xBF]), "+/+/");
+    }
+
+    /// Fixture'ın bütün örneklerinin en büyük mutlak değeri.
+    fn peak_of(name: &str) -> f64 {
+        let mut decoder = Decoder::open(&fixture_named(name)).unwrap();
+        let mut peak = 0.0f64;
+        while let Some(chunk) = decoder.next_chunk().unwrap() {
+            peak = chunk.iter().fold(peak, |p, s| p.max(s.abs()));
+        }
+        peak
+    }
+
+    #[test]
+    fn opus_cikis_kazanci_ogg_ve_matroskada_uygulanir() {
+        // RFC 7845 §5.1: OpusHead'deki çıkış kazancını (Q7.8 dB) çözücü uygulamak zorundadır.
+        // Üç dosya yalnızca başlıktaki kazançta ayrılır (0, +6 dB, -6 dB).
+        for ext in ["opus", "webm"] {
+            let base = peak_of(&format!("kazanc-0.{ext}"));
+            let up = peak_of(&format!("kazanc-arti6.{ext}"));
+            let down = peak_of(&format!("kazanc-eksi6.{ext}"));
+            assert!(base > 0.02, "{ext}: temel dosya sessiz değil");
+            let db = |a: f64| 20.0 * (a / base).log10();
+            assert!(
+                (db(up) - 6.0).abs() < 0.05,
+                "{ext}: +6 dB beklenirdi, {:.3}",
+                db(up)
+            );
+            assert!(
+                (db(down) + 6.0).abs() < 0.05,
+                "{ext}: -6 dB beklenirdi, {:.3}",
+                db(down)
+            );
+        }
+    }
+
+    #[test]
+    fn opus_cikis_kazanci_basliktan_okunur() {
+        let mut head = b"OpusHead".to_vec();
+        head.extend_from_slice(&[1, 2, 0x38, 0x01, 0x80, 0xBB, 0, 0]);
+        head.extend_from_slice(&1536i16.to_le_bytes());
+        head.push(0);
+        assert_eq!(opus_output_gain_q8(&head), 1536);
+        assert_eq!(opus_output_gain_q8(&head[..17]), 0, "kısa başlık");
+        head[16..18].copy_from_slice(&(-1536i16).to_le_bytes());
+        assert_eq!(opus_output_gain_q8(&head), -1536);
+        head[0] = b'X';
+        assert_eq!(opus_output_gain_q8(&head), 0, "imza yanlış");
+        assert_eq!(opus_output_gain_q8(&[]), 0);
+    }
+
+    #[test]
+    fn opus_cikis_kazanci_carpani_dogru_ve_sifirda_tam_birdir() {
+        assert!(
+            opus_gain_factor(0) == 1.0,
+            "0 dB: çarpan tam 1 (örnekler bit bit aynı kalır)"
+        );
+        assert!(
+            (opus_gain_factor(1536) - 1.995_262_314_968_879_6).abs() < 1e-12,
+            "+6 dB"
+        );
+        assert!(
+            (opus_gain_factor(-1536) - 0.501_187_233_627_272_3).abs() < 1e-12,
+            "-6 dB"
+        );
+        assert!(
+            (opus_gain_factor(256) - 10f64.powf(1.0 / 20.0)).abs() < 1e-12,
+            "1 dB = 256"
+        );
     }
 }

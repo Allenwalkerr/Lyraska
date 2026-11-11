@@ -113,7 +113,7 @@ lyraska/
 │   │   ├── lib.rs            # Tauri kurulumu, komut kaydı
 │   │   ├── commands.rs       # Arayüzün çağırdığı ince Tauri komutları
 │   │   ├── audio/            # Ses motoru
-│   │   │   ├── decode.rs     #   symphonia ile çözme → f64 örnekler (ALAC 6.1/7.1 kanal sırası düzeltmesi), etiketler (WebM: Segment başlığı etiket yoksa şarkı adı), Matroska Opus'un sondaki dolgusu (DiscardPadding), kapak resmi, gömülü sözler
+│   │   │   ├── decode.rs     #   symphonia ile çözme → f64 örnekler (ALAC 6.1/7.1 kanal sırası düzeltmesi), etiketler (WebM: Segment başlığı etiket yoksa şarkı adı), Matroska Opus'un sondaki dolgusu (DiscardPadding), Opus çıkış kazancı (OpusHead, RFC 7845 §5.1; symphonia'nın bağdaştırıcısı uygulamaz, çözme girişinde bir kez çarpılır), kapak resmi, gömülü sözler
 │   │   │   ├── lyrics.rs     #   şarkı sözleri: kullanıcının düzenlediği, yan .lrc ya da gömülü; LRC, kelime zamanları, Türkçe kodlamalar
 │   │   │   ├── tag_meta.rs   #   etiketten tür ve yıl (saf metin): ID3v1 tür numaraları, "(13)", çok türlü değerler (";", "/", NUL), büyük-küçük harf ve boşluk temizliği, "2019-03-05" / "05.03.2019" gibi tarihlerden yıl
 │   │   │   ├── matroska.rs   #   Matroska/WebM'den symphonia'nın vermediği iki bilgi: Segment başlığı ve son bloğun DiscardPadding'i (dosya yalnızca gereken yerlerden okunur)
