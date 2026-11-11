@@ -250,6 +250,12 @@ D, I-047/48)**.
 - **P4a-2 yapıldı (11 Kasım 2026):** planlayıcı P3a'ya bağlandı: tempo `grid_fit.bpm_exact`, `dj_ready == false` ya da
   eski kayıt (`grid_fit` varsayılan) ⇒ `Safe`; varispeed sonrası kalan fark için tempo ölçüm hatası payı (artık %95 ve
   vuruş sayısından, tabanı 1e-5): örtüşme ≤ 10 ms / (Δ + e_giden + e_gelen); formül TASARIM "2. bölüm".
+- **P4b yapıldı (11 Kasım 2026):** planlayıcı motora bağlandı (TASARIM "3. bölüm"): çıkış noktasından kısılma, giriş
+  noktasından açılma (seek), varispeed (`Converter::with_speed`), akıtılan karışım (`player/planned_blend.rs`); plan
+  `Player::status` içinde yapılır, geçiş ayarı > 0 iken; `Safe` ya da plan yoksa P1 aynen. Hız örtüşmeden sonra oranla
+  kalır (karar, gerekçe TASARIM 3. bölüm). Sentetik ölçüm (OLCUM-PROTOKOLU §4.4): 124 ↔ 126 BPM varispeed'li planlı
+  geçişte vuruş farkı %95 0,015 ms (varispeed'siz 177 ms); yükseklik 1,006 LU ve tepe −0,992 dBTP sentetik
+  eş fazlı davuldan hedefin hemen dışında (P5 bas takası). Sahibinin bilgisayarında gerçek çift ölçümü açık.
 - **Makine:** bulut (kod, sentetik); sahibinin bilgisayarı (gerçek çiftler, kulak).
 - **PR:** 4–5: (1) planlayıcı + testler (ses yok); (2) motor: S'ten kuyruk + giriş noktasından açma; (3) varispeed
   (onay sonrası); (4) şarkı çifti başına elle düzeltme + "geçişi dinle" önizlemesi (ayrı oturumda aynı `blend`);
@@ -376,7 +382,7 @@ Yerel oturuma verilen her iş için koordinatör önce depoya **tam komutu ve be
 | K1  | Küçük varispeed (≤ %2, perde ≤ 34 sent) serbest mi       | **Karar (7 Kasım): evet**; büyükte zaman germe de   | P4 başlamadan       |
 | K2  | 8 DJ'den sonra imza yoksa 20'de ısrar mı                 | Ara raporla sor; veri bolluğuna göre                | Y2 ara raporu       |
 | K3  | D: sürücüsünde boş alan ve indirme için gece saatleri    | **D: 194 GB boş; C: kullanılmaz** (7 Kasım)         | Y2'den önce         |
-| K4  | İlk sürümde geçiş stilleri                               | Düz + Cümle hizalı + Bas takası; yankı/süzgeç sonra | P5'ten önce         |
+| K4  | İlk sürümde geçiş stilleri                               | **Karar (11 Kasım)**: düz, cümle hizalı, bas takası | P5'ten önce         |
 | K5  | Rubber Band lisansı (`deny.toml` GPL-2.0-or-later)       | Yalnızca Signalsmith ölçülebilir kötüyse            | P6 ölçümünden sonra |
 | K6  | Çıkış modu: özel modda karışım yok                       | **Karar (7 Kasım): evet** — sıralar, karıştırmaz    | Faz 7 başında (E)   |
 | K7  | Tezler (Aşama C) seçimi                                  | T1, T2, T3, T7, T9                                  | C v1                |

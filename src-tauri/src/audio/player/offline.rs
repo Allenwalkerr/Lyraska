@@ -19,8 +19,9 @@ use std::time::Duration;
 use rtrb::RingBuffer;
 
 use super::decode_thread::decode_loop;
-use super::session::{Segment, SharedState, RING_SECONDS};
+use super::session::{NextPlan, Segment, SharedState, RING_SECONDS};
 use crate::analysis::spectrogram::Spectrogram;
+use crate::audio::crossfade::planned::EnginePlan;
 use crate::audio::crossfade::CrossfadeControl;
 use crate::audio::decode::Decoder;
 use crate::audio::loudness::Loudness;
@@ -55,6 +56,11 @@ pub struct OfflineRequest {
     pub next_loudness: Option<Loudness>,
     /// En çok bu kadar çıkış karesi yakalanır (sonra çalma durdurulur); `None`: sonuna kadar.
     pub max_frames: Option<usize>,
+    /// Planlı geçiş (P4b): `first` → `next` çiftinin motor planı; `None`: bekletmeli düz geçiş.
+    pub plan: Option<EnginePlan>,
+    /// İlk şarkının çalma hızı (1 = normal). Yalnızca ölçüm içindir: planlı geçişte gelen şarkının
+    /// tek başına çalınışı aynı hızla karşılaştırılır. Oynatıcı oturumu hep normal hızda açar.
+    pub first_speed: f64,
 }
 
 /// Çalınan bir şarkının çıkış akışındaki yeri (oynatıcının konum hesabıyla aynı).
@@ -119,7 +125,13 @@ pub fn render_offline(request: &OfflineRequest) -> Result<OfflineRender, AudioEr
         channels,
         mode: OutputMode::Shared,
     };
-    let converter = Converter::new(info.sample_rate, info.channels, spec.sample_rate, channels)?;
+    let converter = Converter::with_speed(
+        info.sample_rate,
+        info.channels,
+        spec.sample_rate,
+        channels,
+        request.first_speed,
+    )?;
     let loudness = Arc::new(LoudnessControl::new(request.normalize));
     let levels = Arc::new(TrackLevels::new());
     // Oturumun kurulumundaki gibi: ilk şarkının ölçümü ilk örnekten uygulanır (ses çıkışı
@@ -132,16 +144,27 @@ pub fn render_offline(request: &OfflineRequest) -> Result<OfflineRender, AudioEr
         levels: Arc::clone(&levels),
         ..RenderControls::default()
     };
+    let speed = if request.first_speed.is_finite() && request.first_speed > 0.0 {
+        request.first_speed
+    } else {
+        1.0
+    };
     let first = Segment {
         info: info.clone(),
         first_output_frame: 0,
         start_frame,
-        rate_ratio: f64::from(info.sample_rate) / f64::from(spec.sample_rate),
+        rate_ratio: f64::from(info.sample_rate) * speed / f64::from(spec.sample_rate),
+        speed,
     };
     let shared = Arc::new(SharedState::new(false, first, controls.clone()));
     if let Some(next) = &request.next {
         shared.set_next_analysis(Some((next.clone(), measured(request.next_loudness))));
         shared.set_next(Some(next.clone()));
+        shared.set_next_plan(request.plan.map(|plan| NextPlan {
+            from: request.first.clone(),
+            to: next.clone(),
+            plan,
+        }));
     }
     let analysis = Some(measured(request.first_loudness));
     let capacity = spec.sample_rate as usize * channels * RING_SECONDS;
@@ -301,6 +324,8 @@ mod tests {
             first_loudness: None,
             next_loudness: None,
             max_frames: None,
+            plan: None,
+            first_speed: 1.0,
         }
     }
 

@@ -16,6 +16,8 @@
 //! Seçenekler:
 //! - `--sure <sn>`: geçişin uzunluğu (1–10; varsayılan 10) ya da `--plan <plan.json>`
 //!   (`{"lengthSecs": 10}`; ileride giriş/çıkış noktası ve stil)
+//! - `--planli`: planı planlayıcı yapar (iki şarkının analizinden; `Safe` ise `--sure` uzunluğunda
+//!   düz geçiş). Plan (noktalar, örtüşme, hız, gerekçe) raporun `plan` alanındadır
 //! - `--aygit <Hz>` (48000), `--esitleme acik|kapali` (açık), `--once <sn>`, `--sonra <sn>` (5; ikisi de
 //!   en az 3,5)
 //! - `--vuruslar-giden <json>`, `--vuruslar-gelen <json>`: bilinen vuruşlar (saniye dizisi)
@@ -34,6 +36,7 @@ use lyraska_lib::audio::crossfade::bench::{
     analyze_song, measure_transition, MeasureOptions, Side, TransitionPlan, TransitionStyle,
 };
 use lyraska_lib::audio::crossfade::synthetic::pair;
+use lyraska_lib::audio::transition_plan::{plan_transition, PlanConfig};
 use std::path::{Path, PathBuf};
 
 fn main() {
@@ -59,6 +62,9 @@ fn main() {
             style: TransitionStyle::EqualPower,
             cue_out_secs: None,
             cue_in_secs: None,
+            overlap_secs: None,
+            varispeed: None,
+            reason: None,
         },
     };
     let mut options = MeasureOptions::default();
@@ -153,10 +159,23 @@ fn main() {
                 side.analysis_beats = analysis.beats;
                 side.analysis_bpm = analysis.bpm;
                 side.loudness = analysis.loudness;
+                side.plan_input = analysis.plan_input;
             }
             Err(e) => fail(format!("{}: analiz edilemedi: {e}", side.path.display())),
         }
     }
+    let plan = if args.iter().any(|a| a == "--planli") {
+        match (&outgoing.plan_input, &incoming.plan_input) {
+            (Some(out), Some(inc)) => {
+                let planned = plan_transition(out, inc, PlanConfig::default());
+                eprintln!("planlayıcı: {:?} · {}", planned.style, planned.reason);
+                TransitionPlan::from_planner(&planned, plan.length_secs)
+            }
+            _ => fail("--planli: şarkı haritası ya da ızgara çıkarılamadı".to_owned()),
+        }
+    } else {
+        plan
+    };
     let report = measure_transition(&outgoing, &incoming, &plan, &options, &work_dir)
         .unwrap_or_else(|e| fail(format!("ölçülemedi: {e}")));
     std::fs::remove_dir_all(&work_dir).ok();

@@ -14,6 +14,7 @@ use super::bit_perfect::{output_mode, signal_path};
 use super::decode_thread::decode_loop;
 use super::{PlaybackState, SignalPath};
 use crate::analysis::spectrogram::Spectrogram;
+use crate::audio::crossfade::planned::EnginePlan;
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::normalize::TrackLevels;
 use crate::audio::output::{self, OutputMode, OutputSpec};
@@ -69,6 +70,9 @@ pub struct SharedState {
     /// Sıradaki şarkının analizi (yolu ile): akıllı geçişte çözme iş parçacığı gelen şarkının ses
     /// yüksekliğini karışıma buradan katar. Oynatıcı yazar.
     pub(super) next_analysis: Mutex<NextAnalysis>,
+    /// Planlı geçiş (P4b): giden ve gelen şarkı yolu ile planı. Oynatıcı iki şarkının analizi
+    /// hazır olunca yazar; çözme iş parçacığı giden şarkı çıkış noktasına varmadan okur.
+    pub(super) next_plan: Mutex<Option<NextPlan>>,
     /// Çözme iş parçacığı sıradakini aldı, henüz akışa eklemedi (açılıyor ya da önceki şarkının
     /// kuyruğunu bekliyor).
     pub(super) next_attaching: AtomicBool,
@@ -220,6 +224,14 @@ impl SharedState {
     }
 }
 
+/// Bir şarkı çifti için motora verilen plan ([`SharedState::next_plan`]).
+#[derive(Debug, Clone)]
+pub(super) struct NextPlan {
+    pub(super) from: PathBuf,
+    pub(super) to: PathBuf,
+    pub(super) plan: EnginePlan,
+}
+
 /// Sıradaki şarkının analizi ve yolu ([`SharedState::next_analysis`]).
 #[derive(Default)]
 pub(super) struct NextAnalysis(pub(super) Option<(PathBuf, Arc<Spectrogram>)>);
@@ -241,8 +253,12 @@ pub(super) struct Segment {
     pub(super) first_output_frame: u64,
     /// O noktadaki şarkı konumu (şarkı karesi; sarmada sıfırdan farklı).
     pub(super) start_frame: u64,
-    /// Bir çıkış karesinin kaç şarkı karesine denk geldiği (şarkı hızı / aygıt hızı).
+    /// Bir çıkış karesinin kaç şarkı karesine denk geldiği (şarkı hızı · [`Self::speed`] / aygıt
+    /// hızı): konum ve süre hep şarkı zamanındadır, hızlı çalınan şarkıda da.
     pub(super) rate_ratio: f64,
+    /// Şarkının çalma hızı (1 = normal): planlı geçişte gelen şarkı giden şarkının temposuna
+    /// çekilmiş olabilir (varispeed).
+    pub(super) speed: f64,
 }
 
 /// Bir şarkının çalınması için kurulan iş parçacıkları ve durumları.
@@ -305,6 +321,7 @@ impl Session {
             first_output_frame: 0,
             start_frame,
             rate_ratio: f64::from(info.sample_rate) / f64::from(spec.sample_rate),
+            speed: 1.0,
         };
         let levels = Arc::new(TrackLevels::new());
         // Ölçüm hazırsa (önbellek, sarma) ilk örnekten uygulanır; yalnızca erken tahmin varsa

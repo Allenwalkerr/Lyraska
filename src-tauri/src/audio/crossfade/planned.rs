@@ -1,0 +1,256 @@
+//! Planlı geçişin saf kısmı (yol haritası P4b): planlayıcının planını ([`TransitionPlan`]) motorun
+//! kullandığı biçime çevirme ve geçişin pencerelerini kare cinsinden hesaplama.
+//!
+//! Planlayıcı zamanları bir şarkının **çalma zamanında** (duvar saati) düşünür: şarkı hızlı
+//! çalınıyorsa ölçü daha kısa sürer. Birinci şarkı hep normal hızda çalınır; ama bir geçişte
+//! gelen olan şarkı hızlandırılmış kalır (bkz. TASARIM.md 3. bölüm), sonraki geçişte giden o olur.
+//! Bu yüzden giden şarkının girdisi hızına göre ölçeklenir ([`scale_for_speed`]) ve plan motora
+//! şarkı zamanına çevrilerek verilir ([`EnginePlan::from_plan`]).
+//!
+//! Motor planı olduğu gibi yapar, yeniden değerlendirmez: güvenlik kuralları planlayıcıdadır.
+//! Yalnızca saçma girdiyi (sonlu olmayan sayı, aşırı hız, pencere yok) reddeder.
+
+use crate::audio::transition_plan::{PlanInput, PlanSection, TransitionPlan, TransitionStyle};
+
+/// Motorun kabul ettiği en kısa örtüşme (saniye); planlayıcı en az 4 ölçü (≥ ~5 sn) verir.
+pub const MIN_OVERLAP_SECS: f64 = 1.0;
+/// Motorun kabul ettiği en uzun örtüşme (saniye). Planlı geçiş akıtılarak karıştırılır (bellek
+/// dilim kadar); sınır bellek değil, bir politikadır: planlayıcının varsayılanı
+/// ([`crate::audio::transition_plan::ENGINE_MAX_OVERLAP_SECS`], ≈ 41,7 sn) üstünde bir güvenlik payı.
+pub const MAX_OVERLAP_SECS: f64 = 60.0;
+/// Motorun kabul ettiği hız sapması (±): planlayıcı en çok %2 verir; fazlası bozuk plandır.
+pub const MAX_SPEED_DEVIATION: f64 = 0.05;
+
+// Derleme zamanı tutarlılık: planlayıcının varsayılan sınırı (bekletme kuyruğundan türer, 48 kHz
+// stereo varsayımıyla), planlı geçişin sınırının içinde; planlı geçiş akıtıldığı için sınırı bellek
+// değil politika belirler ve düz geçişin `MAX_SECONDS`'inden uzundur.
+const _: () = {
+    use crate::audio::crossfade::{MAX_HOLD_SAMPLES, MAX_SECONDS};
+    use crate::audio::transition_plan::ENGINE_MAX_OVERLAP_SECS;
+    assert!(ENGINE_MAX_OVERLAP_SECS <= MAX_OVERLAP_SECS);
+    assert!(ENGINE_MAX_OVERLAP_SECS * 48_000.0 * 2.0 <= MAX_HOLD_SAMPLES as f64 + 1.0);
+    assert!(MIN_OVERLAP_SECS < MAX_SECONDS as f64);
+    assert!(MAX_OVERLAP_SECS > MAX_SECONDS as f64);
+};
+
+/// Motora verilen plan. Zamanlar: giden/gelen şarkının **şarkı zamanı**; örtüşme **çalma zamanı**.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EnginePlan {
+    /// Giden şarkıda örtüşmenin başladığı an (şarkı saniyesi).
+    pub out_at_secs: f64,
+    /// Gelen şarkıda girilen an (şarkı saniyesi; gelenin normal hızındaki zamanı).
+    pub in_at_secs: f64,
+    /// Örtüşmenin süresi (çalma saniyesi).
+    pub overlap_secs: f64,
+    /// Gelen şarkının hızı (1 = normal; 1,02 = %2 hızlı).
+    pub speed: f64,
+}
+
+/// Bir şarkının akıştaki yerine göre geçişin penceresi (çıkış karesi, aygıt hızında).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    /// Pencerenin başı: şarkının ilk çıkış karesinden (`song_start_secs` anından) sayılır.
+    pub start: u64,
+    /// Pencerenin uzunluğu.
+    pub len: u64,
+}
+
+impl EnginePlan {
+    /// Planlayıcının planından. `out_speed`: giden şarkının çalma hızı; plan, giden şarkının girdisi
+    /// [`scale_for_speed`] ile ölçeklenerek yapıldıysa `out_at_secs` çalma zamanındadır ve şarkı
+    /// zamanına burada geri çevrilir. `Safe` planda ya da saçma değerlerde `None` (motor bekletmeli
+    /// düz geçişi yapar).
+    pub fn from_plan(plan: &TransitionPlan, out_speed: f64) -> Option<Self> {
+        if plan.style != TransitionStyle::Aligned {
+            return None;
+        }
+        let speed = plan.varispeed_ratio;
+        let engine = Self {
+            out_at_secs: plan.out_at_secs * out_speed,
+            in_at_secs: plan.in_at_secs,
+            overlap_secs: plan.overlap_secs,
+            speed,
+        };
+        let sane = [
+            engine.out_at_secs,
+            engine.in_at_secs,
+            engine.overlap_secs,
+            engine.speed,
+            out_speed,
+        ]
+        .iter()
+        .all(|x| x.is_finite())
+            && engine.out_at_secs >= 0.0
+            && engine.in_at_secs >= 0.0
+            && (MIN_OVERLAP_SECS..=MAX_OVERLAP_SECS).contains(&engine.overlap_secs)
+            && (engine.speed - 1.0).abs() <= MAX_SPEED_DEVIATION
+            && out_speed > 0.0;
+        sane.then_some(engine)
+    }
+
+    /// Giden şarkıdaki pencere. `song_start_secs`: şarkının dönüştürücüdeki ilk çıkış karesine denk
+    /// gelen şarkı zamanı (sarılmışsa sıfırdan farklı); `out_speed`: giden şarkının çalma hızı.
+    /// Çıkış noktası şarkının başlangıcından önceyse `None`.
+    pub fn window(&self, song_start_secs: f64, out_speed: f64, device_rate: u32) -> Option<Window> {
+        if !(out_speed.is_finite() && out_speed > 0.0) || self.out_at_secs < song_start_secs {
+            return None;
+        }
+        let rate = f64::from(device_rate);
+        let start = ((self.out_at_secs - song_start_secs) / out_speed * rate).round();
+        let len = (self.overlap_secs * rate).round();
+        (start.is_finite() && len >= 1.0).then_some(Window {
+            start: start as u64,
+            len: len as u64,
+        })
+    }
+
+    /// Gelen şarkıdan pencere boyunca tüketilen süre (şarkı saniyesi): `örtüşme · hız`.
+    pub fn consumed_secs(&self) -> f64 {
+        self.overlap_secs * self.speed
+    }
+}
+
+/// Giden şarkının girdisini çalma hızına göre ölçekler: bir şarkı `speed` kat hızlı çalınıyorsa
+/// tempo `speed` kat, zamanlar `1/speed` kat (çalma zamanı). Hız 1 ise girdi aynen.
+pub fn scale_for_speed(input: &PlanInput, speed: f64) -> PlanInput {
+    if !(speed.is_finite() && speed > 0.0) || (speed - 1.0).abs() < 1e-12 {
+        return input.clone();
+    }
+    let time = |t: f64| t / speed;
+    PlanInput {
+        bpm: input.bpm * speed,
+        downbeats: input.downbeats.iter().map(|&t| time(t)).collect(),
+        sections: input
+            .sections
+            .iter()
+            .map(|s| PlanSection {
+                start: time(s.start),
+                end: time(s.end),
+                energy: s.energy,
+            })
+            .collect(),
+        drops: input.drops.iter().map(|&t| time(t)).collect(),
+        duration_secs: time(input.duration_secs),
+        ..input.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::transition_plan::TransitionStyle;
+
+    fn plan(style: TransitionStyle) -> TransitionPlan {
+        TransitionPlan {
+            style,
+            out_at_secs: 100.0,
+            in_at_secs: 2.0,
+            bars: 16,
+            overlap_secs: 30.0,
+            varispeed_ratio: 1.01,
+            reason: String::new(),
+        }
+    }
+
+    #[test]
+    fn motor_sinirlari_planlayicinin_sinirindan_dar_degil() {
+        use crate::audio::transition_plan::{PlanConfig, ENGINE_MAX_OVERLAP_SECS};
+        // Planlayıcının varsayılan üst sınırı, motorun planlı örtüşme sınırının içinde.
+        assert!(PlanConfig::default().max_overlap_secs <= MAX_OVERLAP_SECS);
+        assert_eq!(
+            PlanConfig::default().max_overlap_secs,
+            ENGINE_MAX_OVERLAP_SECS
+        );
+    }
+
+    #[test]
+    fn guvenli_plan_motor_plani_olmaz_hizali_plan_olur() {
+        assert_eq!(
+            EnginePlan::from_plan(&plan(TransitionStyle::Safe), 1.0),
+            None
+        );
+        let engine = EnginePlan::from_plan(&plan(TransitionStyle::Aligned), 1.0).unwrap();
+        assert_eq!(engine.out_at_secs, 100.0);
+        assert_eq!(engine.in_at_secs, 2.0);
+        assert_eq!(engine.overlap_secs, 30.0);
+        assert_eq!(engine.speed, 1.01);
+        assert!((engine.consumed_secs() - 30.3).abs() < 1e-12);
+    }
+
+    #[test]
+    fn hizli_calan_gidenin_cikis_noktasi_sarki_zamanina_cevrilir() {
+        // Giden %2 hızlı çalıyor: planlayıcı çalma zamanında 100 sn dedi → şarkıda 102 sn.
+        let engine = EnginePlan::from_plan(&plan(TransitionStyle::Aligned), 1.02).unwrap();
+        assert!((engine.out_at_secs - 102.0).abs() < 1e-9);
+        // Pencere yine çalma zamanında 100 sn (şarkı başından): 102 / 1,02.
+        let window = engine.window(0.0, 1.02, 48_000).unwrap();
+        assert_eq!(window.start, 100 * 48_000);
+        assert_eq!(window.len, 30 * 48_000);
+    }
+
+    #[test]
+    fn pencere_sarilan_sarkinin_basindan_sayilir() {
+        let engine = EnginePlan::from_plan(&plan(TransitionStyle::Aligned), 1.0).unwrap();
+        let window = engine.window(40.0, 1.0, 44_100).unwrap();
+        assert_eq!(window.start, 60 * 44_100);
+        // Çıkış noktası şarkının başlangıcından önceyse pencere yok.
+        assert_eq!(engine.window(101.0, 1.0, 44_100), None);
+        assert_eq!(engine.window(0.0, 0.0, 44_100), None);
+        assert_eq!(engine.window(0.0, f64::NAN, 44_100), None);
+    }
+
+    #[test]
+    fn sacma_plan_reddedilir() {
+        let mut p = plan(TransitionStyle::Aligned);
+        p.overlap_secs = 0.2;
+        assert_eq!(EnginePlan::from_plan(&p, 1.0), None);
+        p.overlap_secs = 600.0;
+        assert_eq!(EnginePlan::from_plan(&p, 1.0), None);
+        let mut p = plan(TransitionStyle::Aligned);
+        p.varispeed_ratio = 1.2;
+        assert_eq!(EnginePlan::from_plan(&p, 1.0), None);
+        let mut p = plan(TransitionStyle::Aligned);
+        p.out_at_secs = f64::NAN;
+        assert_eq!(EnginePlan::from_plan(&p, 1.0), None);
+        let mut p = plan(TransitionStyle::Aligned);
+        p.in_at_secs = -1.0;
+        assert_eq!(EnginePlan::from_plan(&p, 1.0), None);
+        assert_eq!(
+            EnginePlan::from_plan(&plan(TransitionStyle::Aligned), 0.0),
+            None
+        );
+    }
+
+    #[test]
+    fn hiza_gore_olcekleme_tempoyu_carpar_zamani_boler() {
+        let input = PlanInput {
+            bpm: 120.0,
+            variable_tempo: false,
+            meter: 4,
+            aksak: false,
+            meter_confidence: 0.9,
+            downbeats: vec![1.0, 3.0],
+            sections: vec![PlanSection {
+                start: 0.0,
+                end: 100.0,
+                energy: 0.5,
+            }],
+            drops: vec![50.0],
+            duration_secs: 200.0,
+            lufs: Some(-9.0),
+            dj_ready: Some(true),
+            grid_residual_ms: Some(5.0),
+            bpm_rel_error: 1e-5,
+        };
+        assert_eq!(scale_for_speed(&input, 1.0), input);
+        let scaled = scale_for_speed(&input, 1.25);
+        assert!((scaled.bpm - 150.0).abs() < 1e-9);
+        assert!((scaled.downbeats[1] - 2.4).abs() < 1e-9);
+        assert!((scaled.sections[0].end - 80.0).abs() < 1e-9);
+        assert!((scaled.drops[0] - 40.0).abs() < 1e-9);
+        assert!((scaled.duration_secs - 160.0).abs() < 1e-9);
+        assert_eq!(scaled.meter, 4);
+        assert_eq!(scaled.dj_ready, Some(true));
+        assert_eq!(scaled.bpm_rel_error, 1e-5);
+    }
+}

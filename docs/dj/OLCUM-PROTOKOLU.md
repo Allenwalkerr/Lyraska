@@ -113,8 +113,17 @@ cargo run --release --example gecis_olcum -- /tmp/cift/giden.m4a /tmp/cift/gelen
   --kaynak-giden /tmp/cift/giden.wav --kaynak-gelen /tmp/cift/gelen.wav
 ```
 
-Diğer seçenekler: `--plan plan.json` (`{"lengthSecs": 10}`; giriş/çıkış noktası ve stil alanları P4'te dolar, bugün
-verilirse araç reddeder), `--aygit <Hz>` (48000), `--esitleme kapali`, `--once <sn>`, `--sonra <sn>` (ikisi de ≥ 3,5). Rapor JSON'dur
+Planlı geçiş (P4b): `--plan plan.json` (`{"lengthSecs": 10, "cueOutSecs": 19.6, "cueInSecs": 9.6, "overlapSecs": 12,
+"varispeed": 0.9841}`; nokta alanları ya hep birlikte ya hiç) ya da `--planli` (planı planlayıcı iki şarkının
+analizinden yapar; `Safe` ise `--sure` uzunluğunda düz geçiş; plan ve gerekçesi raporun `plan` alanında).
+Sentetik şarkılarda sonuç çifte bağlıdır: ölçü güveni (ölçü başı vurgusu yok) ve ızgara artığı BPM'e göre
+dalgalandığı için 120 ↔ 121 çifti hazır (`Aligned`), 120 ↔ 124 ve 120 ↔ 120 çiftlerinde gelen şarkı hazır değil (`Safe`).
+
+```sh
+cargo run --release --example gecis_olcum -- --sentetik --sentetik-sn 60 --sentetik-bpm 124,126 --plan plan.json
+```
+
+Diğer seçenekler: `--aygit <Hz>` (48000), `--esitleme kapali`, `--once <sn>`, `--sonra <sn>` (ikisi de ≥ 3,5). Rapor JSON'dur
 (`TransitionReport`, sürüm 1; alanlar yukarıdaki adlarla); `verdict` beş M2 hedefini geçti/kaldı olarak verir.
 
 CI'da `audio::crossfade::bench::sentetik_ciftte_m2_olcutleri_bilinen_degerlerle` küçük bir çiftte (6 + 6 sn, geçiş
@@ -191,6 +200,29 @@ yerlerinden gelir (0,25 ve 0,1 sn; P1 hizalamaz). 10 sn'lik (20 vuruş) geçişt
 farkı ≤ ~%0,2 olmalı; 60 sn'de ≤ ~%0,03 (yol haritası §3.7 ile uyumlu). Yani ≤ %2 tempo eşitleme (sahibinin kararı,
 7 Kasım 2026) ya da germe (P6) uzun geçişin ön koşuludur; yalnızca giriş noktası seçmek yetmez.
 
+### 4.4 Planlı geçiş (P4b; sentetik, 60 sn şarkılar, aygıt 48 kHz, eşitleme açık)
+
+`--plan plan.json` ile (giriş/çıkış noktası, örtüşme, hız); P1 ile aynı yoldan, üç plan:
+
+| Plan                                                  | Vuruş farkı %95 (bilinen) | En büyük | Yükseklik sıçraması | Tepe (dBTP) | Tık (gelen/giden) | Zaman tabanı (çalma ↔ çözücü) |
+| ----------------------------------------------------- | ------------------------- | -------- | ------------------- | ----------- | ----------------- | ----------------------------- |
+| 120 ↔ 120, çıkış 20,25 sn, giriş 10,1 sn, 8 sn, hız 1 | 1,8·10⁻¹² ms (16 çift)    | aynı     | 0,79 LU             | −1,71       | −183 / −108 dBFS  | giden ≈ 0, gelen 6·10⁻⁷ ms    |
+| 124 ↔ 126, 12 sn, hız 124/126 (varispeed)             | **0,015 ms** (24 çift)    | 0,015 ms | 1,006 LU            | −0,992      | −189 / −111 dBFS  | giden ≈ 0, gelen −0,008 ms    |
+| 124 ↔ 126, aynı noktalar, **varispeedsiz** (hız 1)    | 176,7 ms                  | 184,3 ms | 0,32 LU             | −2,21       | −189 / −111 dBFS  | giden ≈ 0, gelen 2·10⁻⁶ ms    |
+
+- Hedef (M2) vuruş farkı %95 ≤ 10 ms: planlı ve varispeedli geçiş 0,015 ms (hedefin ~700 de biri); aynı noktalar hız
+  eşitlemesiz 177 ms, yani varispeed'in işe yaradığının kanıtı (4.3'teki doğrusal kayma). Giriş/çıkış noktaları planın
+  zamanında: ölçüm, giden şarkıdaki çıkış karesi ile gelendeki giriş karesi 2 kareden fazla ayrışırsa "plan uygulanmadı"
+  diye reddeder; örtüşme 12,000005 sn (plan 12 sn), "çalan şarkı" ortada (11. saniye).
+- **Hedefi tutmayanlar (dürüst):** varispeedli satırda yükseklik sıçraması 1,006 LU (hedef ≤ 1) ve tepe −0,992 dBTP
+  (hedef ≤ −1,0; sınırlayıcı payı 0,008 dB). Neden: sentetik şarkılar aynı davul sentezini kullanır; vuruşlar hizalı
+  olunca iki davul aynı anda gelir ve eş fazlı toplanır (bas çakışması +3,8…+4,3 dB, eşit güçlü eğrinin ilintisiz
+  kuramı +3 dB'dir). Gerçek şarkılarda davullar ilintisizdir; sorun bas takasıyla (P5) çözülür. Testler bu iki sınıra
+  küçük pay koyar (yükseklik ≤ 1,1 LU, tepe ≤ −0,95 dBTP); aynı tempo satırı hedefi tutar (0,79 LU, −1,71 dBTP).
+- Bas çakışması üç satırda da hedefin dışında (+3,8…+4,3 dB, düz karışımda beklenen); P5'in konusu.
+- Testler: `audio::crossfade::bench` `planli_gecis_ayni_tempoda_vurusu_hizalar`,
+  `planli_gecis_varispeedle_farkli_tempoyu_hizalar`; `audio::player` `planli_gecis_*`.
+
 ## 5. Bulgular (düzeltmesi ayrı iş)
 
 1. **Zaman tabanı farkı yok** (4.2). Opus'taki 0,15 ms ve taşma korumasının 1,5 ms'si bilinen, küçük, iki şarkıya eşit.
@@ -210,5 +242,5 @@ farkı ≤ ~%0,2 olmalı; 60 sn'de ≤ ~%0,03 (yol haritası §3.7 ile uyumlu). 
 - Bas ölçütü payların karışımdaki (eğrili) düzeyini kullanır; süzgeçli stillerde (P5, P7) de geçerlidir (payların
   çalınışı aynı yoldan). Tık ölçüsü düzgün sinüste tek örneklik kaymayı tepelerde kısmen kazançla açıklayabilir; kaymayı
   ayrıca `blendVsSolo` ölçer.
-- Plan bugün yalnızca uzunluktur; P4 giriş/çıkış noktası ve ölçü cinsinden uzunluk getirince `TransitionPlan`'ın
-  `cueOutSecs`, `cueInSecs`, `style` alanları dolar.
+- Plan P4b ile yalnızca uzunluk değildir: `cueOutSecs`, `cueInSecs`, `overlapSecs`, `varispeed` (hepsi birlikte) planlı
+  geçişi ölçer; hiçbiri yoksa P1'in düz geçişi (`lengthSecs`).

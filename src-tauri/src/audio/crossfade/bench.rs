@@ -27,6 +27,7 @@ use super::measure::{
     BEAT_P95_TARGET_MS, CLICK_TARGET_DBFS, LOUDNESS_JUMP_TARGET_LU, RESIDUAL_WINDOW_FRAMES,
     TRUE_PEAK_TARGET_DBTP,
 };
+use super::planned::{EnginePlan, MAX_OVERLAP_SECS, MAX_SPEED_DEVIATION, MIN_OVERLAP_SECS};
 use super::synthetic::write_wav_f32;
 use super::MAX_SECONDS;
 use crate::analysis::evaluate::BEAT_TOLERANCE;
@@ -35,6 +36,7 @@ use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::loudness::{short_term_loudness, Loudness};
 use crate::audio::player::offline::{render_offline, OfflineRender, OfflineRequest};
 use crate::audio::render::FADE_SECONDS;
+use crate::audio::transition_plan::{PlanInput, TransitionPlan as PlannerPlan};
 use crate::audio::{AudioError, Sample};
 
 /// Raporun biçim sürümü.
@@ -58,13 +60,74 @@ pub struct TransitionPlan {
     pub length_secs: u8,
     #[serde(default)]
     pub style: TransitionStyle,
-    /// Gidenin çıkış noktası (şarkı zamanı, saniye). Motor henüz desteklemiyor (P4): yalnızca
-    /// `None`.
+    /// Gidenin çıkış noktası (şarkı zamanı, saniye): planlı geçiş (P4b). `cue_in_secs` ve
+    /// `overlap_secs` ile birlikte verilir; üçü de `None` ise düz geçiş (`length_secs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cue_out_secs: Option<f64>,
-    /// Gelenin giriş noktası (şarkı zamanı, saniye). Motor henüz desteklemiyor (P4).
+    /// Gelenin giriş noktası (şarkı zamanı, saniye): planlı geçiş.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cue_in_secs: Option<f64>,
+    /// Planlı geçişin örtüşme süresi (çalma saniyesi).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlap_secs: Option<f64>,
+    /// Gelen şarkının hızı (varispeed; 1 = değişmez). Yalnızca planlı geçişte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub varispeed: Option<f64>,
+    /// Planın gerekçesi (planlayıcıdan; bilgi).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl TransitionPlan {
+    /// Planlayıcının planından ölçüm planı. `Safe` planda noktalar boş kalır (P1'in düz geçişi,
+    /// `safe_length_secs` uzunluğunda); gerekçe her durumda yazılır. Oynatıcıdaki gibi
+    /// [`EnginePlan::from_plan`]ın reddettiği saçma plan da `Safe` sayılır.
+    pub fn from_planner(plan: &PlannerPlan, safe_length_secs: u8) -> Self {
+        let engine = EnginePlan::from_plan(plan, 1.0);
+        Self {
+            length_secs: safe_length_secs,
+            style: TransitionStyle::EqualPower,
+            cue_out_secs: engine.map(|e| e.out_at_secs),
+            cue_in_secs: engine.map(|e| e.in_at_secs),
+            overlap_secs: engine.map(|e| e.overlap_secs),
+            varispeed: engine.map(|e| e.speed),
+            reason: Some(plan.reason.clone()),
+        }
+    }
+
+    /// Planlı geçişin motor planı; düz geçişse `None`. Yarım plan (yalnızca bir nokta) hatadır.
+    fn engine(&self) -> Result<Option<EnginePlan>, MeasureError> {
+        match (self.cue_out_secs, self.cue_in_secs, self.overlap_secs) {
+            (None, None, None) => Ok(None),
+            (Some(out_at_secs), Some(in_at_secs), Some(overlap_secs)) => {
+                let speed = self.varispeed.unwrap_or(1.0);
+                let plan = EnginePlan {
+                    out_at_secs,
+                    in_at_secs,
+                    overlap_secs,
+                    speed,
+                };
+                let sane = [out_at_secs, in_at_secs, overlap_secs, speed]
+                    .iter()
+                    .all(|x| x.is_finite())
+                    && out_at_secs >= 0.0
+                    && in_at_secs >= 0.0
+                    && (MIN_OVERLAP_SECS..=MAX_OVERLAP_SECS).contains(&overlap_secs)
+                    && (speed - 1.0).abs() <= MAX_SPEED_DEVIATION;
+                if sane {
+                    Ok(Some(plan))
+                } else {
+                    Err(MeasureError::Plan(
+                        "planlı geçişin noktaları, süresi ya da hızı geçersiz".to_owned(),
+                    ))
+                }
+            }
+            _ => Err(MeasureError::Plan(
+                "planlı geçiş için çıkış noktası, giriş noktası ve örtüşme süresi birlikte verilmeli"
+                    .to_owned(),
+            )),
+        }
+    }
 }
 
 /// Geçiş stili.
@@ -118,6 +181,8 @@ pub struct Side {
     pub known_beats: Option<Vec<f64>>,
     /// Kayıpsız kaynak (ör. sıkıştırılmış dosyanın WAV aslı): kodlayıcı ön boşluğunun denetimi.
     pub reference: Option<PathBuf>,
+    /// Planlayıcının girdisi (analizden; planlı geçişi planlayıcıya yaptırmak için).
+    pub plan_input: Option<PlanInput>,
 }
 
 /// Şarkının analizi (programın analiziyle aynı yol: `analysis::spectrogram`).
@@ -126,6 +191,9 @@ pub struct SongAnalysis {
     pub beats: Option<Vec<f64>>,
     pub bpm: Option<f64>,
     pub loudness: Option<Loudness>,
+    /// Planlayıcının girdisi (şarkı haritası ve ızgara hazırsa): programın oynatıcısının
+    /// kullandığıyla aynı ([`PlanInput::from_analysis`]).
+    pub plan_input: Option<PlanInput>,
 }
 
 /// Şarkıyı programın analiziyle çözümler (`net`: ritim modeli; yoksa klasik izleyici).
@@ -134,10 +202,22 @@ pub fn analyze_song(path: &Path, net: Option<NetRun>) -> Result<SongAnalysis, Au
     let spectrogram = Spectrogram::new();
     analyze_source_with(&mut decoder, &spectrogram, &mut || {}, net);
     let grid = spectrogram.beat_grid();
+    let loudness = spectrogram.measured_loudness().flatten();
+    let duration = decoder.info().duration_secs.unwrap_or(0.0);
+    let plan_input = match (spectrogram.song_map(), grid.as_ref()) {
+        (Some(map), Some(grid)) => Some(PlanInput::from_analysis(
+            &map,
+            grid,
+            duration,
+            loudness.map(|l| l.integrated_lufs),
+        )),
+        _ => None,
+    };
     Ok(SongAnalysis {
         beats: grid.as_ref().map(|g| g.beats.clone()),
         bpm: grid.map(|g| g.bpm),
-        loudness: spectrogram.measured_loudness().flatten(),
+        loudness,
+        plan_input,
     })
 }
 
@@ -390,11 +470,7 @@ pub fn measure_transition(
     options: &MeasureOptions,
     work_dir: &Path,
 ) -> Result<TransitionReport, MeasureError> {
-    if plan.cue_out_secs.is_some() || plan.cue_in_secs.is_some() {
-        return Err(MeasureError::Plan(
-            "giriş/çıkış noktası motorda henüz yok (yol haritası P4)".to_owned(),
-        ));
-    }
+    let engine = plan.engine()?;
     if plan.length_secs == 0 || plan.length_secs > MAX_SECONDS {
         return Err(MeasureError::Plan(format!(
             "geçiş 1 ile {MAX_SECONDS} sn arasında olmalı"
@@ -408,25 +484,42 @@ pub fn measure_transition(
     }
     let rate = options.device_rate;
     let dev = f64::from(rate);
-    let length = f64::from(plan.length_secs);
+    // Örtüşmenin süresi (çalma saniyesi): planlı geçişte plandan, düz geçişte ayardan.
+    let length = engine.map_or(f64::from(plan.length_secs), |e| e.overlap_secs);
+    let speed = engine.map_or(1.0, |e| e.speed);
 
     // Gidenin uzunluğu; çalma örtüşmeden `pre_roll` önce başlar (oynatıcının sarmasıyla).
     let counted = decode(&outgoing.path, 0, 0)?;
     let a_rate = f64::from(counted.info.sample_rate);
     let a_secs = counted.frames as f64 / a_rate;
-    let start_secs = (a_secs - length - options.pre_roll_secs).max(0.0);
-    let limit = ((a_secs - start_secs + options.post_roll_secs) * dev).ceil() as usize;
-    let request = |first: &Path, next: Option<&Path>, first_l, next_l| OfflineRequest {
-        first: first.to_path_buf(),
-        next: next.map(Path::to_path_buf),
-        start_secs: 0.0,
-        device_rate: rate,
-        crossfade_secs: plan.length_secs,
-        normalize: options.normalize,
-        first_loudness: first_l,
-        next_loudness: next_l,
-        max_frames: Some(limit),
+    let start_secs = match engine {
+        Some(e) => (e.out_at_secs - options.pre_roll_secs).max(0.0),
+        None => (a_secs - length - options.pre_roll_secs).max(0.0),
     };
+    let limit = match engine {
+        Some(e) => (e.out_at_secs - start_secs + e.overlap_secs + options.post_roll_secs) * dev,
+        None => (a_secs - start_secs + options.post_roll_secs) * dev,
+    }
+    .ceil() as usize;
+    // `plan_shift`: ilk şarkının dosyasındaki 0, gerçek giden şarkının hangi zamanına denk gelir
+    // (payların sessiz kopyası gidenin `start_secs`'inden başlar).
+    let request =
+        |first: &Path, next: Option<&Path>, first_l, next_l, plan_shift: f64| OfflineRequest {
+            first: first.to_path_buf(),
+            next: next.map(Path::to_path_buf),
+            start_secs: 0.0,
+            device_rate: rate,
+            crossfade_secs: plan.length_secs,
+            normalize: options.normalize,
+            first_loudness: first_l,
+            next_loudness: next_l,
+            max_frames: Some(limit),
+            plan: engine.map(|e| EnginePlan {
+                out_at_secs: e.out_at_secs - plan_shift,
+                ..e
+            }),
+            first_speed: 1.0,
+        };
     let (la, lb) = (outgoing.loudness, incoming.loudness);
     let from_start = |mut r: OfflineRequest| {
         r.start_secs = start_secs;
@@ -437,6 +530,7 @@ pub fn measure_transition(
         Some(&incoming.path),
         la,
         lb,
+        0.0,
     )))?;
     let channels = mix.channels;
     let a_seg =
@@ -450,7 +544,9 @@ pub fn measure_transition(
     )?;
     let b_info = Decoder::open(&incoming.path)?.info().clone();
     let b_rate = f64::from(b_info.sample_rate);
-    let b_keep = ((length + options.post_roll_secs + 2.0) * b_rate).ceil() as usize;
+    let in_at = engine.map_or(0.0, |e| e.in_at_secs);
+    let b_keep =
+        (((in_at + (length + options.post_roll_secs) * speed) + 2.0) * b_rate).ceil() as usize;
     let b = decode(&incoming.path, 0, b_keep)?;
 
     let summary = |d: &Decoded, side: &Side| SongSummary {
@@ -489,8 +585,12 @@ pub fn measure_transition(
     };
 
     // Tek başına çalınışlar ve zaman tabanı (çözülen örneklere göre).
-    let a_solo = render_offline(&from_start(request(&outgoing.path, None, la, None)))?;
-    let mut b_request = request(&incoming.path, None, lb, None);
+    let a_solo = render_offline(&from_start(request(&outgoing.path, None, la, None, 0.0)))?;
+    // Gelen tek başına: planlıysa giriş noktasından ve aynı hızla (payı onunla karşılaştırılır).
+    let mut b_request = request(&incoming.path, None, lb, None, 0.0);
+    b_request.plan = None;
+    b_request.start_secs = in_at;
+    b_request.first_speed = speed;
     b_request.max_frames = Some(((length + options.post_roll_secs + 1.0) * dev).ceil() as usize);
     let b_solo = render_offline(&b_request)?;
     report.time_base.outgoing.playback_vs_decoded = playback_vs_decoded(&a_solo, &a);
@@ -526,8 +626,15 @@ pub fn measure_transition(
         Some(&silent_b),
         la,
         lb,
+        0.0,
     )))?;
-    let only_b = render_offline(&request(&silent_a, Some(&incoming.path), la, lb))?;
+    let only_b = render_offline(&request(
+        &silent_a,
+        Some(&incoming.path),
+        la,
+        lb,
+        start_secs,
+    ))?;
     std::fs::remove_file(&silent_a).ok();
     std::fs::remove_file(&silent_b).ok();
     report.contributions_aligned = contributions_aligned(&mix, &only_a, &only_b);
@@ -540,8 +647,22 @@ pub fn measure_transition(
     }
 
     // Örtüşme (oynatıcının saatinde) ve tampondaki yeri (taşma korumasının gecikmesiyle).
-    let start = b_seg.output_frame(0.0);
-    let end = a_seg.output_frame(a.frames as f64 / a_rate);
+    let start = b_seg.output_frame(in_at);
+    let end = match engine {
+        Some(e) => a_seg.output_frame(e.out_at_secs) + e.overlap_secs * dev,
+        None => a_seg.output_frame(a.frames as f64 / a_rate),
+    };
+    if let Some(e) = engine {
+        // Planın uygulandığı doğrulanır: giden şarkıdaki çıkış noktası ile gelendeki giriş
+        // noktası aynı çıkış karesine denk gelmeli (aksi halde plan bırakılmış, bekletmeli düz
+        // geçiş yapılmış demektir).
+        let planned_start = a_seg.output_frame(e.out_at_secs);
+        if (planned_start - start).abs() > 2.0 {
+            return Err(MeasureError::Plan(format!(
+                "plan uygulanmadı: giden {planned_start:.1}. karede, gelen {start:.1}. karede başlıyor"
+            )));
+        }
+    }
     report.overlap = Some(OverlapSpan {
         start_secs: start / dev,
         end_secs: end / dev,
@@ -808,6 +929,9 @@ mod tests {
             style: TransitionStyle::EqualPower,
             cue_out_secs: None,
             cue_in_secs: None,
+            overlap_secs: None,
+            varispeed: None,
+            reason: None,
         };
         let options = MeasureOptions {
             normalize: false,
@@ -895,6 +1019,163 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
+    /// Sentetik çift, verilen tempolarla (giden, gelen).
+    fn synthetic_sides_bpm(seconds: f64, out_bpm: f64, in_bpm: f64) -> (Side, Side, PathBuf) {
+        let (mut a, mut b) = pair(seconds);
+        a.bpm = out_bpm;
+        b.bpm = in_bpm;
+        let dir = temp_path("gecis-planli").with_extension("");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (pa, pb) = (dir.join("giden.wav"), dir.join("gelen.wav"));
+        a.write_wav(&pa).unwrap();
+        b.write_wav(&pb).unwrap();
+        let side = |path: PathBuf, beats: Vec<f64>| Side {
+            path,
+            known_beats: Some(beats),
+            ..Side::default()
+        };
+        (side(pa, a.beat_times()), side(pb, b.beat_times()), dir)
+    }
+
+    fn planned(out_at: f64, in_at: f64, overlap: f64, speed: f64) -> TransitionPlan {
+        TransitionPlan {
+            length_secs: 10,
+            style: TransitionStyle::EqualPower,
+            cue_out_secs: Some(out_at),
+            cue_in_secs: Some(in_at),
+            overlap_secs: Some(overlap),
+            varispeed: Some(speed),
+            reason: None,
+        }
+    }
+
+    /// Planlı geçişte M2: vuruş farkı %95 ≤ 10 ms, giriş/çıkış planın zamanında, tık yok,
+    /// ses yüksekliği sıçraması ≤ 1 LU. Dönen rapor ek denetimler için.
+    fn assert_planned_m2(
+        out_bpm: f64,
+        in_bpm: f64,
+        plan: &TransitionPlan,
+        seconds: f64,
+        max_lu: f64,
+    ) -> TransitionReport {
+        let (mut outgoing, mut incoming, dir) = synthetic_sides_bpm(seconds, out_bpm, in_bpm);
+        // Eşitleme açık (programdaki gibi): şarkıların ölçülen ses yüksekliği hedefe çekilir.
+        for side in [&mut outgoing, &mut incoming] {
+            side.loudness = analyze_song(&side.path, None).unwrap().loudness;
+            assert!(side.loudness.is_some());
+        }
+        let options = MeasureOptions {
+            normalize: true,
+            post_roll_secs: 3.5,
+            ..MeasureOptions::default()
+        };
+        let r = measure_transition(&outgoing, &incoming, plan, &options, &dir).unwrap();
+        std::fs::remove_dir_all(dir).ok();
+        let overlap_secs = plan.overlap_secs.unwrap();
+        assert!(r.blended && r.contributions_aligned, "{r:?}");
+        // Giriş/çıkış: örtüşme, gidenin çıkış noktasında başlar ve planın süresi kadar sürer;
+        // gelen şarkı giriş noktasından girer (ölçüm, ikisi aynı karede değilse zaten reddeder).
+        let overlap = r.overlap.clone().unwrap();
+        assert!(
+            (overlap.length_secs - overlap_secs).abs() < 1e-3,
+            "{overlap:?}"
+        );
+        assert!((overlap.switch_secs - overlap.start_secs - overlap_secs / 2.0).abs() < 1e-3);
+        // Vuruş farkı: bilinen vuruşlarla.
+        let beats = r.beats.known.clone().unwrap();
+        assert!(beats.pairs >= 8, "{beats:?}");
+        assert!(beats.p95_ms <= BEAT_P95_TARGET_MS, "{beats:?}");
+        assert_eq!(r.verdict.beat_p95, Some(true));
+        // Tık yok, ses yüksekliği sıçraması sınırda, tepe güvenli.
+        let click = r.click.clone().unwrap();
+        assert!(
+            click.outgoing_residual_dbfs <= CLICK_TARGET_DBFS,
+            "{click:?}"
+        );
+        assert!(
+            click.incoming_residual_dbfs <= CLICK_TARGET_DBFS,
+            "{click:?}"
+        );
+        assert_eq!(r.verdict.click, Some(true));
+        let loudness = r.loudness.clone().unwrap();
+        // Hizalı vuruşta iki sentetik şarkının davulu (aynı sentez) aynı anda gelir ve eş fazlı
+        // toplanır; kısa süreli yükseklik hedefin biraz üstüne çıkabilir (bkz. OLCUM-PROTOKOLU,
+        // planlı geçiş). Burada sınır `max_lu`.
+        assert!(loudness.max_deviation_lu <= max_lu, "{loudness:?}");
+        // Eş fazlı davullar taşma korumasını devreye sokar; sınırlayıcı −1 dBTP'ye 0,05 dB payla
+        // oturur (ölçüm: −0,992; bkz. OLCUM-PROTOKOLU).
+        let peak = r.true_peak.overlap_dbtp.unwrap();
+        assert!(peak <= TRUE_PEAK_TARGET_DBTP + 0.05, "{:?}", r.true_peak);
+        // Zaman tabanı: çalma ↔ çözücü farkı yok (varispeed'de de).
+        for base in [&r.time_base.outgoing, &r.time_base.incoming] {
+            let played = base.playback_vs_decoded.unwrap();
+            assert!(
+                played.ms.abs() < 0.05 && played.correlation > 0.9,
+                "{base:?}"
+            );
+        }
+        r
+    }
+
+    #[test]
+    fn planli_gecis_ayni_tempoda_vurusu_hizalar() {
+        // 120 ↔ 120 BPM: çıkış 20,25 sn (giden vuruşu), giriş 10,1 sn (gelen vuruşu), 8 sn örtüşme.
+        assert_planned_m2(
+            120.0,
+            120.0,
+            &planned(20.25, 10.1, 8.0, 1.0),
+            40.0,
+            LOUDNESS_JUMP_TARGET_LU,
+        );
+    }
+
+    #[test]
+    fn planli_gecis_varispeedle_farkli_tempoyu_hizalar() {
+        // 124 ↔ 126 BPM: gelen 124/126 hızla çalınır. Giriş, gelenin 20. vuruşu (0,1 + 20·60/126).
+        let speed = 124.0 / 126.0;
+        let in_at = 0.1 + 20.0 * 60.0 / 126.0;
+        let out_at = 0.25 + 40.0 * 60.0 / 124.0;
+        assert_planned_m2(
+            124.0,
+            126.0,
+            &planned(out_at, in_at, 12.0, speed),
+            60.0,
+            1.1,
+        );
+        // Aynı çift varispeedsiz kayar (hız eşitlemenin gerçekten çalıştığının kanıtı).
+        let (outgoing, incoming, dir) = synthetic_sides_bpm(60.0, 124.0, 126.0);
+        let options = MeasureOptions {
+            normalize: false,
+            post_roll_secs: 3.5,
+            ..MeasureOptions::default()
+        };
+        let r = measure_transition(
+            &outgoing,
+            &incoming,
+            &planned(out_at, in_at, 12.0, 1.0),
+            &options,
+            &dir,
+        )
+        .unwrap();
+        std::fs::remove_dir_all(dir).ok();
+        assert_eq!(r.verdict.beat_p95, Some(false));
+    }
+
+    #[test]
+    fn planli_gecis_hizlandirilan_gelen_sarkiyi_da_hizalar() {
+        // 126 ↔ 124 BPM: gelen 126/124 (> 1) hızla çalınır; giriş gelenin 20. vuruşu (0,1 + 20·60/124).
+        let speed = 126.0 / 124.0;
+        let in_at = 0.1 + 20.0 * 60.0 / 124.0;
+        let out_at = 0.25 + 40.0 * 60.0 / 126.0;
+        assert_planned_m2(
+            126.0,
+            124.0,
+            &planned(out_at, in_at, 12.0, speed),
+            60.0,
+            1.1,
+        );
+    }
+
     #[test]
     fn paylarin_hizasi_sinir_karelerine_bakar() {
         let segment = |first_output_frame, start_frame| OfflineSegment {
@@ -942,6 +1223,9 @@ mod tests {
             style: TransitionStyle::EqualPower,
             cue_out_secs: None,
             cue_in_secs: None,
+            overlap_secs: None,
+            varispeed: None,
+            reason: None,
         };
         let options = MeasureOptions {
             normalize: true,
@@ -985,6 +1269,9 @@ mod tests {
             style: TransitionStyle::EqualPower,
             cue_out_secs: None,
             cue_in_secs: None,
+            overlap_secs: None,
+            varispeed: None,
+            reason: None,
         };
         let dir = std::env::temp_dir();
         for (pre, post) in [(1.0, 5.0), (5.0, 1.0), (3.4, 5.0), (5.0, f64::NAN)] {
@@ -1013,6 +1300,9 @@ mod tests {
             style: TransitionStyle::EqualPower,
             cue_out_secs: Some(30.0),
             cue_in_secs: None,
+            overlap_secs: None,
+            varispeed: None,
+            reason: None,
         };
         let refused = |plan: &TransitionPlan| {
             matches!(

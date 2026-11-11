@@ -42,6 +42,7 @@ fn test_segment() -> Segment {
         first_output_frame: 0,
         start_frame: 0,
         rate_ratio: 1.0,
+        speed: 1.0,
     }
 }
 
@@ -3728,7 +3729,9 @@ impl DeviceRateGuard {
 }
 
 impl Drop for DeviceRateGuard {
-    fn drop(&mut self) {}
+    fn drop(&mut self) {
+        output::simulated::set_device_rate(None);
+    }
 }
 
 /// `a` yüklenir, sıradaki olarak `b` bildirilir ve `a`'nın bitmesi beklenir.
@@ -3815,14 +3818,23 @@ fn siradaki_yoksa_ya_da_acilamazsa_cekirdek_acmaz_ve_donmez() {
 fn bosluksuz_gecisle_zaten_calinan_siradaki_yeniden_acilmaz() {
     // Boşluksuz geçiş B'yi akışa ekledi, arayüz henüz C'yi bildirmedi (yoklama yavaş) ve B bitti:
     // oynatıcıdaki `next_path` hâlâ B. Çekirdek B'yi baştan çaldırmamalı.
+    // Yarışsız kurulum: şarkılar 2 saniyelik halka tampondan uzun (4 sn) ve duraklatılmış açılır;
+    // tampon dolunca çözme bekler, sıradaki bildirilmeden dosyanın sonuna varamaz. Yoksa kısa şarkı
+    // tampona tamamen sığıp çözme sıradakinden önce biter, oturum biter (yük altında, Windows CI).
     let _rate = DeviceRateGuard::set(48_000);
-    let a = ramp_song("oto-bg-a.wav");
-    let b = ramp_song("oto-bg-b.wav");
+    let song = |name: &str| {
+        let path = temp_path(name);
+        write_wav(&path, 8_000, 1, 32_000, |frame, _| frame as f64 / 32_000.0);
+        path
+    };
+    let a = song("oto-bg-a.wav");
+    let b = song("oto-bg-b.wav");
     let player = Mutex::new(Player::new());
     {
         let mut p = player.lock().unwrap();
-        p.load(&a, true).unwrap();
+        p.load(&a, false).unwrap();
         p.set_next(Some(b.clone()));
+        p.play().unwrap();
     }
     assert!(wait_until(
         || player.lock().unwrap().status().gapless_count == 1
@@ -3926,6 +3938,350 @@ fn cekirdek_acisi_siradakini_tuketir_ayni_sarki_art_arda_tekrarlanmaz() {
     ));
     assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Idle);
     assert_eq!(player.lock().unwrap().status().gapless_count, 1);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+// --- Planlı geçiş (P4b): çıkış noktası, giriş noktası, hız ---
+
+/// `decode_with`, ama oynatıcı `songs[0]` → `songs[1]` için `plan`ı da vermiş gibi.
+fn decode_planned(
+    songs: &[&Path],
+    rate: u32,
+    controls: RenderControls,
+    plan: Option<crate::audio::crossfade::planned::EnginePlan>,
+    plan_for: Option<(&Path, &Path)>,
+) -> (Vec<Sample>, Arc<SharedState>) {
+    let decoder = Decoder::open(songs[0]).unwrap();
+    let info = decoder.info().clone();
+    let converter = Converter::new(info.sample_rate, info.channels, rate, 2).unwrap();
+    let spec = OutputSpec {
+        sample_rate: rate,
+        channels: 2,
+        mode: OutputMode::Shared,
+    };
+    let (producer, mut consumer) = RingBuffer::<Sample>::new(4_096);
+    let shared = Arc::new(SharedState::new(false, test_segment(), controls));
+    shared.set_next(songs.get(1).map(|p| p.to_path_buf()));
+    if let Some(plan) = plan {
+        let (from, to) = plan_for.unwrap_or((songs[0], songs[1]));
+        shared.set_next_plan(Some(super::session::NextPlan {
+            from: from.to_path_buf(),
+            to: to.to_path_buf(),
+            plan,
+        }));
+    }
+    let thread_shared = Arc::clone(&shared);
+    let handle = std::thread::spawn(move || {
+        decode_loop(decoder, converter, spec, producer, &thread_shared, None)
+    });
+    let mut received = Vec::new();
+    while !(shared.decode_done.load(Ordering::Acquire) && consumer.is_empty()) {
+        match consumer.pop() {
+            Ok(sample) => received.push(sample),
+            Err(_) => std::thread::yield_now(),
+        }
+    }
+    handle.join().unwrap();
+    (received, shared)
+}
+
+fn engine_plan(
+    out_at_secs: f64,
+    in_at_secs: f64,
+    overlap_secs: f64,
+    speed: f64,
+) -> crate::audio::crossfade::planned::EnginePlan {
+    crate::audio::crossfade::planned::EnginePlan {
+        out_at_secs,
+        in_at_secs,
+        overlap_secs,
+        speed,
+    }
+}
+
+#[test]
+fn planli_gecis_cikis_ve_giris_noktasindan_esit_gucle_karisir() {
+    // A: 3 sn, B: 2,5 sn (8 kHz). Plan: A'nın 1. saniyesinden itibaren 1 sn, B'nin 0,5. saniyesinden.
+    let a = tone_song("planli-a.wav", 440.0, 24_000);
+    let b = tone_song("planli-b.wav", 660.0, 20_000);
+    let (xa, xb) = (decoded(&a), decoded(&b));
+    let plan = engine_plan(1.0, 0.5, 1.0, 1.0);
+    let (received, shared) =
+        decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    // A'nın 1. saniyesine kadar aynen, 1 sn karışım, sonra B'nin 1,5. saniyesinden sonu.
+    let mut expected = xa[..8_000 * 2].to_vec();
+    crate::audio::crossfade::mix(
+        &xa[8_000 * 2..16_000 * 2],
+        &xb[4_000 * 2..12_000 * 2],
+        2,
+        4_000,
+        1.0,
+        &mut expected,
+    );
+    expected.extend_from_slice(&xb[12_000 * 2..]);
+    assert_eq!(received.len(), expected.len());
+    let worst = worst_difference(&received, &expected);
+    assert!(worst < 1e-12, "planlı karışım eğriden {worst} sapıyor");
+    // Giden şarkının kalanı atıldı: toplam = 1 sn + 1 sn + B'nin kalan 1 sn'si.
+    assert_eq!(received.len(), 24_000 * 2);
+    // "Çalan şarkı" geçişin ortasında B olur; konumu giriş noktasından sayılır.
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments.len(), 2);
+    assert_eq!(segments[1].first_output_frame, 8_000 + 4_000);
+    assert_eq!(segments[1].start_frame, 4_000 + 4_000);
+    assert_eq!(segments[1].speed, 1.0);
+    assert!(shared.controls.levels.is_blended(1));
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn planli_gecis_gelen_sarkiyi_hizla_calar_konum_sarki_zamaninda_kalir() {
+    let a = tone_song("planli-hiz-a.wav", 440.0, 40_000);
+    let b = tone_song("planli-hiz-b.wav", 660.0, 40_000);
+    let speed = 1.01;
+    let plan = engine_plan(1.0, 0.5, 2.0, speed);
+    let (received, shared) =
+        decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments.len(), 2);
+    // Gelen şarkı hızla çalınır: bir çıkış karesi `hız` şarkı karesi. Konum şarkı zamanında:
+    // giriş noktası + geçişin yarısı (8 000 çıkış karesi) · hız.
+    assert_eq!(segments[1].speed, speed);
+    assert!((segments[1].rate_ratio - speed).abs() < 1e-12);
+    assert_eq!(
+        segments[1].start_frame,
+        4_000 + (8_000.0 * speed).round() as u64
+    );
+    // B'nin kalanı hızla çalınır: 5 sn'lik B, giriş 0,5 sn + 2 sn·1,01 tüketildi, kalan
+    // (5 − 0,5 − 2,02) / 1,01 sn. Toplam çıkış = 1 sn + 2 sn + kalan.
+    let remaining = (40_000.0 - 4_000.0 - 16_000.0 * speed) / speed;
+    let total = 8_000.0 + 16_000.0 + remaining;
+    assert!(
+        (received.len() as f64 / 2.0 - total).abs() < 32.0,
+        "{} kare, beklenen {total}",
+        received.len() / 2
+    );
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn planli_gecis_kapaliyken_ve_baska_cift_icin_planda_akis_degismez() {
+    let a = tone_song("planli-kapali-a.wav", 440.0, 24_000);
+    let b = tone_song("planli-kapali-b.wav", 660.0, 20_000);
+    let c = tone_song("planli-kapali-c.wav", 880.0, 20_000);
+    let plan = engine_plan(1.0, 0.5, 1.0, 1.0);
+    // Geçiş kapalı (0 sn): plan olsa da akış iki şarkının art arda örnekleri.
+    let mut expected = decoded(&a);
+    expected.extend(decoded(&b));
+    let (received, shared) =
+        decode_planned(&[&a, &b], 8_000, crossfading(0, false), Some(plan), None);
+    assert!(
+        received == expected,
+        "geçiş kapalıyken plan akışı değiştirdi"
+    );
+    assert!(!shared.controls.levels.is_blended(1));
+    // Plan başka bir çift (a → c) için yazılmış: bu çift (a → b) P1'in düz geçişini yapar.
+    let (plain, _) = decode_with(&[&a, &b], 8_000, crossfading(1, false), None);
+    let (received, _) = decode_planned(
+        &[&a, &b],
+        8_000,
+        crossfading(1, false),
+        Some(plan),
+        Some((&a, &c)),
+    );
+    assert!(received == plain, "başka çiftin planı geçişi değiştirdi");
+    for path in [a, b, c] {
+        std::fs::remove_file(path).ok();
+    }
+}
+
+#[test]
+fn planli_gecis_albumun_sirasiyla_sonrakinde_yapilmaz() {
+    let a = tone_song("planli-album-a.wav", 440.0, 24_000);
+    let b = tone_song("planli-album-b.wav", 660.0, 20_000);
+    tag_wav(&a, "Kesintisiz Albüm", 1);
+    tag_wav(&b, "Kesintisiz Albüm", 2);
+    let mut expected = decoded(&a);
+    expected.extend(decoded(&b));
+    let plan = engine_plan(1.0, 0.5, 1.0, 1.0);
+    let (received, shared) =
+        decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    assert!(
+        received == expected,
+        "albüm sırasında planlı geçiş yapılmamalı"
+    );
+    assert!(!shared.controls.levels.is_blended(1));
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn planli_gecis_giden_sarki_pencere_bitmeden_biterse_sessizlikle_tamamlanir() {
+    // A 1,5 sn; plan A'nın 1. saniyesinden 1 sn: pencere A'dan 0,5 sn taşar.
+    let a = tone_song("planli-kisa-a.wav", 440.0, 12_000);
+    let b = tone_song("planli-kisa-b.wav", 660.0, 24_000);
+    let plan = engine_plan(1.0, 0.0, 1.0, 1.0);
+    let (received, shared) =
+        decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    // 1 sn A + 1 sn karışım + B'nin kalan 2 sn'si.
+    assert_eq!(received.len(), (8_000 + 8_000 + 16_000) * 2);
+    assert!(shared.controls.levels.is_blended(1));
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn planli_gecis_pencere_baslamadan_birakilirsa_bekletmeli_gecis_tam_yapilir() {
+    // Plan A'nın 10. saniyesini ister ama A 3 sn: dosya pencere başlamadan biter, plan bırakılır.
+    // P1'in bekletmeli düz geçişi, planın hiç olmadığı akışla aynı olmalı (kuyruk boşaltılmamış).
+    let a = tone_song("planli-birak-a.wav", 440.0, 24_000);
+    let b = tone_song("planli-birak-b.wav", 660.0, 20_000);
+    let plan = engine_plan(10.0, 0.0, 1.0, 1.0);
+    let (plain, plain_shared) = decode_with(&[&a, &b], 8_000, crossfading(1, false), None);
+    assert!(plain_shared.controls.levels.is_blended(1), "düz geçiş var");
+    let (received, shared) =
+        decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    assert!(shared.controls.levels.is_blended(1), "P1 geçişi yapılmalı");
+    assert_eq!(received.len(), plain.len());
+    let worst = worst_difference(&received, &plain);
+    assert!(worst < 1e-12, "bırakılan plan düz geçişi bozdu: {worst}");
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn oynatici_planli_gecisi_yalniz_gecis_aciksa_ve_iki_analiz_hazirsa_hesaplar() {
+    output::simulated::set_device_rate(Some(48_000));
+    // Vuruşlu sentetik çift (ızgara ve harita çıkar).
+    let (sa, sb) = crate::audio::crossfade::synthetic::pair(30.0);
+    let (a, b) = (temp_path("planli-oyn-a.wav"), temp_path("planli-oyn-b.wav"));
+    sa.write_wav(&a).unwrap();
+    sb.write_wav(&b).unwrap();
+    let mut player = Player::new();
+    player.load(&a, false).unwrap();
+    player.set_next(Some(b.clone()));
+    let (first, second) = (
+        Arc::clone(&player.analysis.as_ref().unwrap().spectrogram),
+        Arc::clone(&player.next_analysis.as_ref().unwrap().spectrogram),
+    );
+    assert!(wait_until(|| first.is_done() && second.is_done()));
+    // Geçiş kapalı: plan hesaplanmaz.
+    player.status();
+    assert!(player.planned_for.is_none());
+    // Geçiş açık ve iki analiz hazır: girdiler kaydedilir (sinüs şarkıda ızgara DJ'e hazır
+    // değildir, plan `Safe` olur: çözme iş parçacığına plan verilmez, bekletmeli geçiş kalır).
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    player.status();
+    assert!(player.planned_for.is_some());
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    assert!(shared.next_plan_for(&a, &b).is_none());
+    // Sıradaki değişince plan yeniden hesaplanır; sıra yoksa girdiler boşalır.
+    player.set_next(None);
+    player.status();
+    assert!(player.planned_for.is_none());
+    player.stop().unwrap();
+    reset_device();
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn oynatici_hizalanabilir_ciftte_hizalanmis_plan_uretir_ve_cozme_uygular() {
+    output::simulated::set_device_rate(Some(48_000));
+    // 120 → 121 BPM, 90 sn: gelen şarkı hazır, planlayıcı `Aligned` plan verir (hız ≈ 120/121).
+    let (sa, mut sb) = crate::audio::crossfade::synthetic::pair(90.0);
+    sb.bpm = 121.0;
+    let (a, b) = (
+        temp_path("planli-uctan-uca-a.wav"),
+        temp_path("planli-uctan-uca-b.wav"),
+    );
+    sa.write_wav(&a).unwrap();
+    sb.write_wav(&b).unwrap();
+    let mut player = Player::new();
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    // Duraklatılmış açılır: çözme halka tampon dolunca bekler, plan pencereden önce gelir
+    // (yük altında da yarış yok).
+    player.load(&a, false).unwrap();
+    player.set_next(Some(b.clone()));
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    // Durum sorgusu planı hesaplayıp çözme iş parçacığına verir.
+    assert!(wait_until(|| {
+        player.status();
+        shared.next_plan_for(&a, &b).is_some()
+    }));
+    let plan = shared.next_plan_for(&a, &b).unwrap();
+    assert!((plan.out_at_secs - 49.75).abs() < 0.5, "{plan:?}");
+    assert!(plan.in_at_secs < 0.5, "{plan:?}");
+    assert!((plan.overlap_secs - 32.0).abs() < 1.0, "{plan:?}");
+    assert!((plan.speed - 120.0 / 121.0).abs() < 1e-3, "{plan:?}");
+    player.play().unwrap();
+    // Çözme iş parçacığı planı uygular: ikinci segment pencerenin ortasında başlar.
+    assert!(wait_until(|| shared.segments.lock().unwrap().len() == 2));
+    let segments = shared.segments.lock().unwrap().clone();
+    let start = (plan.out_at_secs * 48_000.0).round() as u64;
+    let len = (plan.overlap_secs * 48_000.0).round() as u64;
+    assert_eq!(segments[1].first_output_frame, start + len / 2);
+    assert_eq!(segments[1].speed, plan.speed);
+    assert!((segments[1].rate_ratio - 44_100.0 * plan.speed / 48_000.0).abs() < 1e-12);
+    assert!(shared.controls.levels.is_blended(1));
+    // Çalan şarkı B olur; konum şarkı zamanında ilerler (giriş noktası + yarım örtüşme · hız).
+    let mut position = 0.0;
+    assert!(wait_until(|| {
+        let status = player.status();
+        position = status.position_secs;
+        status.track.is_some_and(|t| t.path == b)
+    }));
+    let expected = plan.in_at_secs + plan.overlap_secs / 2.0 * plan.speed;
+    assert!(
+        position >= expected - 0.01 && position < expected + 2.0,
+        "konum {position}, beklenen ≈ {expected}"
+    );
+    player.stop().unwrap();
+    reset_device();
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn oynatici_plani_ice_aktarilan_harita_degisince_yeniler() {
+    output::simulated::set_device_rate(Some(48_000));
+    let (sa, sb) = crate::audio::crossfade::synthetic::pair(30.0);
+    let (a, b) = (
+        temp_path("planli-harita-a.wav"),
+        temp_path("planli-harita-b.wav"),
+    );
+    sa.write_wav(&a).unwrap();
+    sb.write_wav(&b).unwrap();
+    let mut player = Player::new();
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    player.load(&a, false).unwrap();
+    player.set_next(Some(b.clone()));
+    let first = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+    let second = Arc::clone(&player.next_analysis.as_ref().unwrap().spectrogram);
+    assert!(wait_until(|| first.is_done() && second.is_done()));
+    player.status();
+    let before = player.planned_for.clone();
+    assert!(before.is_some());
+    // Aynı girdilerle durum sorgusu planı değiştirmez.
+    player.status();
+    assert_eq!(player.planned_for, before);
+    // Sıradaki şarkıya içe aktarılan harita uygulanınca (ritim sürümü artmaz) plan yenilenir.
+    let (grid, map) = (
+        second.beat_grid().unwrap().as_ref().clone(),
+        second.song_map().unwrap().as_ref().clone(),
+    );
+    second.set_imported(grid, map, None);
+    player.status();
+    assert_ne!(player.planned_for, before, "içe aktarma planı yenilemedi");
+    let applied = player.planned_for.clone();
+    second.clear_imported();
+    player.status();
+    assert_ne!(player.planned_for, applied, "kaldırma planı yenilemedi");
+    player.stop().unwrap();
+    reset_device();
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }

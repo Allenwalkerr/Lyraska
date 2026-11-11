@@ -23,12 +23,19 @@
 //! Bellek: bekletilen son ve gelen şarkının başı çözme iş parçacığında, ihtiyaç oldukça ayrılır
 //! (gerçek zamanlı yol değil); her biri en çok [`MAX_HOLD_SAMPLES`] örnektir.
 //!
+//! Planlı geçiş (yol haritası P4b): planlayıcının ([`crate::audio::transition_plan`]) planı motora
+//! [`planned::EnginePlan`] olarak verilir; giden şarkı planın çıkış noktasından, gelen şarkı
+//! giriş noktasından (seek) ve gerekirse hız oranıyla (varispeed) örtüşme boyunca **akıtılarak**
+//! karıştırılır (bekletme kuyruğu yok, bellek dilim kadar). Plan yoksa ya da `Safe` ise yukarıdaki
+//! bekletmeli düz geçiş aynen çalışır. Ayrıntı: `docs/arastirma/akilli-gecis/TASARIM.md` 3. bölüm.
+//!
 //! Geçişin ölçümü (yol haritası P2): [`measure`] saf hesaplar, [`bench`] ölçüm tezgâhı (oynatıcının
 //! gerçek yolundan çevrimdışı çalma), [`synthetic`] vuruşları bilinen sentetik şarkılar. Ses yoluna
 //! dokunmazlar; protokol `docs/dj/OLCUM-PROTOKOLU.md`.
 
 pub mod bench;
 pub mod measure;
+pub mod planned;
 pub mod synthetic;
 
 use std::collections::VecDeque;
@@ -120,14 +127,31 @@ pub fn mix_in_place(
     switch: usize,
     ratio: f64,
 ) {
+    let len = outgoing.len() / channels.max(1);
+    mix_range(outgoing, incoming, channels, 0, len, switch, ratio);
+}
+
+/// Geçişin bir parçasını karıştırır (planlı geçişte akıtılarak): `outgoing`, `len` karelik
+/// geçişin `offset`. karesinden başlayan dilimdir; eğri ve `switch` geçişin başından sayılır.
+/// `incoming` aynı dilime denk gelen gelen şarkı karesidir (kısaysa sonrası sessizlik). Parçalara
+/// bölünmüş karışım, tek parçalı [`mix_in_place`] ile bit bit aynıdır.
+pub fn mix_range(
+    outgoing: &mut [Sample],
+    incoming: &[Sample],
+    channels: usize,
+    offset: usize,
+    len: usize,
+    switch: usize,
+    ratio: f64,
+) {
     let channels = channels.max(1);
-    let len = outgoing.len() / channels;
     let ratio = if ratio.is_finite() && ratio > 0.0 {
         ratio
     } else {
         1.0
     };
-    for (index, frame) in outgoing.chunks_exact_mut(channels).enumerate() {
+    for (local, frame) in outgoing.chunks_exact_mut(channels).enumerate() {
+        let index = offset + local;
         let (fade_out, fade_in) = gains(index, len);
         let (fade_out, fade_in) = if index < switch {
             (fade_out, fade_in * ratio)
@@ -136,7 +160,7 @@ pub fn mix_in_place(
         };
         for (channel, value) in frame.iter_mut().enumerate() {
             let entering = incoming
-                .get(index * channels + channel)
+                .get(local * channels + channel)
                 .copied()
                 .unwrap_or(0.0);
             *value = *value * fade_out + entering * fade_in;
