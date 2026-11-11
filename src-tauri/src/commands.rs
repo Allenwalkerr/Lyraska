@@ -109,6 +109,19 @@ impl PlayerState {
     }
 }
 
+/// Programın kapanışındaki ortak adımlar: ses durur, son dinleme yazılır, tarama ve analiz iş
+/// parçacıkları durur (`lib.rs`, `RunEvent::Exit`; yedekten geri yüklemenin yeniden başlatması).
+pub fn prepare_exit(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    // Ses önce durur: kapanış sırasında aygıtta yarım arabellek kalmasın.
+    stop_on_exit(&app.state::<PlayerState>());
+    // Oynatıcı kapanırken son dinlemeyi kanala bıraktı; kuyruk veritabanına yazılır.
+    app.state::<ListeningState>().finish();
+    app.state::<LibraryState>().shutdown();
+    app.state::<BackgroundState>().shutdown();
+    app.state::<LyricsState>().shutdown();
+}
+
 /// Program kapanırken oynatıcıyı kapatır (`lib.rs`, `RunEvent::Exit`).
 pub fn stop_on_exit(player: &PlayerState) {
     if let Ok(mut player) = player.0.lock() {
@@ -180,6 +193,9 @@ impl LyricsState {
 
 /// Büyük, yeniden üretilebilir verinin klasörü (Windows'ta Local; bulunamadıysa neden).
 pub struct BigDataDir(pub Result<PathBuf, String>);
+
+/// Küçük, kullanıcıya ait verinin klasörü (Windows'ta Roaming; bulunamadıysa neden).
+pub struct RoamingDataDir(pub Result<PathBuf, String>);
 
 /// Tauri'nin yönettiği dinleme günlüğü yazıcısı (kütüphane açılamadıysa yok).
 pub struct ListeningState(pub Option<ListeningWriter>);
@@ -980,6 +996,124 @@ pub async fn playlist_export(
         Ok(Some(target.to_string_lossy().into_owned()))
     })
     .await
+}
+
+/// Yedek alındı: dosyanın yolu ve içeriğin özeti.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct BackupCreated {
+    pub path: String,
+    pub summary: crate::backup::BackupSummary,
+}
+
+/// Kullanıcı verisinin yedeğini kullanıcının seçtiği tek dosyaya yazar (yerel; ağ yok). Kaydedilen
+/// dosya ve özeti döner; kullanıcı vazgeçtiyse `null`. `file_name` yalnızca önerilen addır.
+#[tauri::command]
+pub async fn backup_create(
+    file_name: Option<String>,
+    app: tauri::AppHandle,
+    library: State<'_, LibraryState>,
+    big: State<'_, BigDataDir>,
+    roaming: State<'_, RoamingDataDir>,
+) -> Result<Option<BackupCreated>, String> {
+    let dirs = backup_dirs(&big, &roaming)?;
+    let suggested = file_name
+        .filter(|name| {
+            name.strip_suffix(&format!(".{}", crate::backup::FILE_EXTENSION))
+                .is_some_and(crate::backup::container::valid_file_name)
+        })
+        .unwrap_or_else(|| crate::backup::suggested_name(crate::backup::unix_now()));
+    let Some(target) = ask_save_path(
+        app,
+        "Yedeği kaydet",
+        suggested,
+        ("Lyraska yedeği", crate::backup::FILE_EXTENSION),
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    // Veritabanı tek okuma işleminde okunur (çalma sürerken yazılan geçmişle yarışmaz).
+    let data = library.run(|service| service.export_user_data()).await?;
+    blocking(move || {
+        let summary = crate::backup::create(&target, &dirs, &data).map_err(reported)?;
+        Ok(Some(BackupCreated {
+            path: target.display().to_string(),
+            summary,
+        }))
+    })
+    .await
+}
+
+/// Yedek dosyasını baştan sona denetler ve içeriğini özetler (hiçbir şey değişmez). Geri yükleme
+/// onayında gösterilir; bozuk, elle değiştirilmiş ya da daha yeni sürümün yedeği açık hatayla döner.
+#[tauri::command]
+pub async fn backup_inspect(file: PathBuf) -> Result<crate::backup::BackupSummary, String> {
+    blocking(move || {
+        crate::backup::open_verified(&file)
+            .map(|verified| verified.summary)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Yedeği geri yüklemek üzere hazırlar ve programı yeniden başlatır: veri dosyaları açılışın en
+/// başında, hiçbir şey açılmadan değiştirilir; önce mevcut verinin otomatik yedeği alınır.
+#[tauri::command]
+pub async fn backup_restore(
+    file: PathBuf,
+    app: tauri::AppHandle,
+    big: State<'_, BigDataDir>,
+) -> Result<(), String> {
+    let dir = big.0.clone()?;
+    blocking({
+        let dir = dir.clone();
+        move || {
+            crate::backup::stage(&file, &dir)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        }
+    })
+    .await?;
+    // Yeniden başlatma `RunEvent::Exit`'i çalıştırmaz: kapanış adımları burada yapılır.
+    blocking(move || {
+        prepare_exit(&app);
+        crate::data_dirs::end_session(&dir);
+        app.restart()
+    })
+    .await
+}
+
+/// Geri yüklemenin sonucu (program yeniden açılınca); yalnızca bir kez döner.
+#[tauri::command]
+pub async fn backup_restore_report(
+    big: State<'_, BigDataDir>,
+) -> Result<Option<crate::backup::RestoreReport>, String> {
+    let dir = big.0.clone()?;
+    blocking(move || Ok(crate::backup::take_report(&dir))).await
+}
+
+/// Geri yüklemeden önce alınan otomatik yedeklerin klasörünü dosya gezgininde açar.
+#[tauri::command]
+pub async fn backup_open_auto_folder(big: State<'_, BigDataDir>) -> Result<(), String> {
+    let dir = big.0.clone()?.join(crate::backup::AUTO_DIR);
+    blocking(move || {
+        std::fs::create_dir_all(&dir).map_err(|e| reported(format!("Klasör açılamadı: {e}")))?;
+        crate::file_manager::open_folder(&dir)
+            .map_err(|e| reported(format!("Klasör açılamadı: {e}")))
+    })
+    .await
+}
+
+fn backup_dirs(
+    big: &BigDataDir,
+    roaming: &RoamingDataDir,
+) -> Result<crate::data_dirs::DataDirs, String> {
+    Ok(crate::data_dirs::DataDirs {
+        roaming: roaming.0.clone()?,
+        big: big.0.clone()?,
+    })
 }
 
 /// `.m3u8`/`.m3u` dosyasından yeni liste kurar; şarkılar bu bilgisayarın kütüphanesinde aranır.
