@@ -42,7 +42,8 @@ Görselleri şarkıyı **önceden bilen**, tamamen **çevrimdışı** çalışan
   kör test (ABX).
 - Nostalji modları (eski araba teybi, VU ibreleri vb.) **özgün tasarımdır**.
   **Pioneer adı, logosu, yazı tipi veya herhangi bir varlığı asla kullanılmaz**; başka markaların da.
-- Program hiçbir zaman internete bağlanmak zorunda değildir. Telemetri yoktur. Tek ağ isteği: kullanıcı Sözler
+- Program hiçbir zaman internete bağlanmak zorunda değildir. Telemetri yoktur. Dinleme geçmişi (hangi şarkı ne
+  kadar dinlendi; otomatik seçim için) yalnızca bu bilgisayarda `library.sqlite3` içinde durur, Ayarlar'dan silinir. Tek ağ isteği: kullanıcı Sözler
   panelinde "Sözü internette ara"ya basınca LRCLIB'e sanatçı ve şarkı adı (etiket yoksa temizlenmiş dosya adı); bağlantının
   kendisi IP adresini ve sürümlü User-Agent'ı taşır, Windows sertifika iptalini sorabilir (proje sahibinin kararı, 7 Kasım 2026).
 
@@ -74,7 +75,7 @@ lyraska/
 │   │                         # ayarlar; her panel ve sahne bir ErrorBoundary içinde: hata yalnızca o bölümü kapatır).
 │   │                         # Klasik sahneler SkyScene, HighwayScene, DriveScene, VuScene (VuMeter), SpectrumView
 │   │                         # (DotMatrix, SpectrumDemo karşılama gösterisi); paneller LibraryPanel (AlbumGrid albüm ızgarası, AlbumPage albüm sayfası: kapak, Çal, albüm sırasıyla şarkılar, ArtistGrid sanatçı levhaları, ArtistPage sanatçı sayfası: levha, albümler, şarkılar, TrackTable sayfaların şarkı listesi, SkyView gökyüzü: ton ve tempoya göre yıldızlar, PlaylistGrid ve PlaylistPage çalma listeleri, PlaylistCover kapak ya da kolaj, AddToPlaylist "Listeye ekle" menüsü, RevealButton şarkı satırında "dosya konumunu aç", SongCoverMenu şarkı satırında kapak seçme, songCoverContext onun işlemleri), EqualizerPanel
-│   │                         # (CrossfeedStrip, ParametricEq), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AbxPanel, SettingsPanel;
+│   │                         # (CrossfeedStrip, ParametricEq), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AbxPanel, SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme);
 │   │                         # Dock alttaki cam (şerit, süre, çalma düğmeleri), DropOverlay sürükle-bırak, FlashWarning ilk açılışta ışığa duyarlılık uyarısı, Marquee kayan
 │   │                         # yazı, icons simgeler
 │   ├── hooks/                # usePlayer (oynatıcı: aç, çal, sar), usePlayback (oynatıcı + çalma sırası), useLibrary,
@@ -145,13 +146,15 @@ lyraska/
 │   │   │                     #   aygıt değişimi); normalization.rs eşitleme (−14 LUFS); bit_perfect.rs özel mod
 │   │   │                     #   kararı, sinyal yolu; controls.rs EQ, kulaklık, crossfeed ayarları; track_analysis.rs
 │   │   │                     #   çalan/sıradaki şarkının analizi; song_maps.rs harita dışa/içe aktarma; visuals.rs
-│   │   │                     #   görsel verisi, dalga, ince spektrum; blind_test.rs kör test; offline.rs çevrimdışı çalma (ölçüm araçları); tests.rs testler
+│   │   │                     #   görsel verisi, dalga, ince spektrum; blind_test.rs kör test; listening.rs dinleme günlüğünün çalma tarafı (geçişleri ve
+│   │   │                     #   boşluksuz geçişleri izler, biten dinlemeyi kanala bırakır; DB'ye yazmaz); offline.rs çevrimdışı çalma (ölçüm araçları); tests.rs ve listening_tests.rs testler
 │   │   ├── library/          # Müzik kütüphanesi (SQLite, uygulama veri klasöründe)
 │   │   │   ├── db.rs         #   kaynak (klasör ya da tek şarkı) ve şarkı tabloları, Türkçe arama, BPM
 │   │   │   ├── scan.rs       #   paralel etiket okuma, değişmeyeni atlama, silineni çıkarma
 │   │   │   ├── playlist_file.rs # çalma listesini taşıma: .m3u8 yazma/okuma, şarkıyı yol/etiket/dosya adıyla bulma
 │   │   │   ├── playlists.rs  #   çalma listeleri: ad, sıra (yolla; aynı şarkı iki kez olabilir), kolaj için albümler
 │   │   │   ├── covers.rs     #   kullanıcının albüme ve çalma listesine seçtiği kapaklar, "Kendi resmin" arka planı (hareketli resim en çok 600 kare / 50 milyon piksel; veri klasöründe `kapaklar/`; müzik dosyalarına dokunulmaz)
+│   │   │   ├── listening.rs  #   dinleme günlüğü (`plays`: süre, bitiş nedeni, bağlam, saat; yalnızca yerel, Ayarlar'dan silinir; yazıcı iş parçacığı `lyraska-dinleme`)
 │   │   │   ├── user_lyrics.rs #  kullanıcının yapıştırıp düzenlediği sözler (veri klasöründe `sozler/`; müzik dosyasına dokunulmaz; her zaman önce)
 │   │   │   ├── lyrics_online.rs # sözü internette arama: programın ağa çıkan tek dosyası; yalnızca "Sözü internette ara"yla, yalnızca LRCLIB (sanatçı + ad ya da temiz dosya adı), yönlendirmesiz, yalnızca commands.rs çağırır, süre ±5 sn eşleşme, bulunan taslağa (kaydı kullanıcı yapar)
 │   │   │   ├── service.rs    #   arka plan taraması; komutların kullandığı katman

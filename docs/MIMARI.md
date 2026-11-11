@@ -36,6 +36,7 @@ PlayerScreen ── usePlayback ── invoke ──▶ commands.rs (ince) ─�
 | Hızlı ölçüm                                                 | Yalnızca ses yüksekliği (EBU R128), FFT'siz                                     | İlk sesten önce bitsin diye ayrı ve hızlı                   |
 | Arka plan analizi                                           | Kütüphaneyi düşük öncelikle analiz eder                                         | Çalan → sıradaki → geri kalan                               |
 | Şarkı sırası (`player/auto_advance.rs`, `lyraska-sira`)     | Şarkı boşluksuz geçilemeden bittiyse sıradakini açar, arayüze olay yollar       | Bitişten 1,5 sn sonra; ses çıkışına dokunmaz; kilit kısa    |
+| Dinleme günlüğü (`library/listening.rs`)                    | Oynatıcının bıraktığı biten dinlemeleri veritabanına yazar (`lyraska-dinleme`)  | Oynatıcı kilidi altında DB işi yok                          |
 | Kütüphane taraması                                          | Klasörleri tarar, etiketleri okur                                               | Değişmeyeni atlar                                           |
 | Kör test besleme (`abx.rs`)                                 | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar                      | Gerçek zamanlı değil; çıkış işlemsiz yoldan                 |
 | Klasör izleme (`library/watch.rs`)                          | Eklenen/silinen şarkıyı görür, yalnızca o alt klasörü taratır                   | 2 sn sessizlik bekler; kaybolan kökü arar                   |
@@ -547,18 +548,26 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
 | İşaretler                                           | `isaretler/*.json`                                                    | Dosyada `format` alanı                                                              |
 | İçe aktarılan şarkı haritaları                      | `haritalar/*.json`                                                    | Biçim sürümü (`map_file::VERSION`); şarkı dosyası değişince uygulanmaz              |
 | Hata günlüğü                                        | `logs/lyraska.log` (yerel veri klasörü)                               | 1 MB'ta bir yedeklenir                                                              |
+| Dinleme geçmişi                                     | `library.sqlite3`, `plays` ve `play_tracks` (göç 14)                  | Göç adımıyla; **yeniden üretilemez**; Ayarlar'dan silinir; yerel                    |
 | Çalma listeleri                                     | `library.sqlite3`, `playlists` ve `playlist_entries`                  | Göç adımlarıyla; `.m3u8` ile dışa/içe aktarılır                                     |
 | Söz modelinin emisyonları ve zamanlanmış sözler     | `library.sqlite3`, `lyrics_emissions` ve `lyrics_alignments` (göç 10) | Model ya da söz değişince yeniden hesaplanır (yeniden üretilebilir)                 |
 | Kullanıcının sözleri                                | `sozler/` (yerel veri klasörü)                                        | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı yazdı)                |
 | Kullanıcının kapakları ve "Kendi resmin" arka planı | `kapaklar/` (yerel veri klasörü)                                      | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı seçti)                |
 | Söz paketi (model dosyası)                          | `soz-paketi/` (yerel veri klasörü)                                    | Boyut ve SHA-256 denetimli; yeniden kurulabilir                                     |
 
+**Dinleme günlüğü (gizlilik):** Lyraska her dinlemeyi (şarkının yolu, başlangıç anı ve yerel saat farkı, duyulan
+süre, nasıl bittiği ve başladığı, sıranın karışık olup olmadığı, bir önceki şarkı) yalnızca bu bilgisayarda,
+`library.sqlite3` içinde saklar; ağa hiçbir şey gitmez (telemetri yok). Otomatik DJ seçimi bundan öğrenecek.
+Ayarlar'daki "Dinleme geçmişini sil" düğmesi (onaydan sonra) bütün kayıtları siler; silinen içerik dosyada
+kalmasın diye `secure_delete` açılır ve yazma günlüğü boşaltılır. Şarkı kütüphaneden çıkınca geçmişi silinmez, dosya
+taşınırsa eski yolun geçmişi sahipsiz kalır (seçici kullanmaz). Program çökerse çalmakta olan dinleme yazılmaz.
+
 Windows'ta iki veri klasörü vardır; adları program kimliğidir (`tauri.conf.json` `identifier`; eski hesap adını
 taşır, değişirse kullanıcı verisi kaybolur): gezici `%APPDATA%\io.github.gozlemesevdalisi.lyraska` (ayarlar,
 işaretler, haritalar: küçük, kullanıcıya ait, **yeniden üretilemez**) ve makineye özgü
 `%LOCALAPPDATA%\io.github.gozlemesevdalisi.lyraska` (kütüphane + analiz önbelleği, günlükler: büyük, yeniden
 üretilebilir; silinirse müzik klasörleri yeniden eklenir). **Dikkat** (11 Kasım 2026'da belgelendi): aynı Local
-klasörde kullanıcının yeniden üretilemeyen verisi de var: çalma listeleri (`library.sqlite3` içinde), `sozler/` ve
+klasörde kullanıcının yeniden üretilemeyen verisi de var: çalma listeleri (`library.sqlite3` içinde), dinleme geçmişi (aynı dosya, `plays`), `sozler/` ve
 `kapaklar/`. Local klasörü silmek bunları da siler; yedekleme ya da taşıma için ayrı iş açıktır. `npm run check:docs` belgelerdeki klasör adlarını
 kimlikle karşılaştırır. Eski sürümlerin gezici klasöre yazdığı kütüphane ilk açılışta bir kez taşınır (`data_dirs.rs`);
 taşınamazsa eski yer kullanılır.
@@ -660,6 +669,9 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | "Önceki" ve açılırken yapılan seçim çalma sırasını bozmaz                                                                                          | `src/hooks/usePlayback.test.ts`                                                                                                                                 |
 | Etiket okuma kuralı değişince eski kayıtlar yeniden okunur                                                                                         | `library::db` `TAGS_VERSION`, göç 4 ve tarama testleri                                                                                                          |
 | Izgara uydurması 60 sn'de ≤ 2 ms kayar; değişken tempoda ve aksakta "DJ'e hazır" kapalı; artık doğru; ritim sürümü artınca şarkı çözülmez          | `analysis::grid_fit` testleri, `analysis::cache` testi `ritim_surumu_bir_geriden_…`, `analysis::spectrogram` testi `ritim_izgara_uydurmasini_…`                 |
+| Dinleme günlüğü: bitiş nedeni ve duyulan süre doğru; sarma, duraklatma, kör test dinlemeyi bölmez                                                  | `audio::player` testleri `listening_tests` (sanal çıkış) ve `listening` saf testleri                                                                            |
+| Dinleme günlüğü boşluksuz ve çekirdeğin arayüzsüz geçişinde de yazılır; kilit altında DB işi yok                                                   | `audio::player` testleri `bosluksuz_gecis_iki_…`, `cekirdegin_kendiliginden_…`; yazıcı iş parçacığı                                                             |
+| Dinleme günlüğü yılda < 1 MB, yalnızca yerel, tek komutla silinir, kütüphaneye dokunmaz                                                            | `library::listening` `yilda_en_cok_bir_megabayt`, `sifirlama_…`; `storage` `dinleme_gunlugu_…`; `ListeningSettings`                                             |
 | Boşluksuz geçilemeyen şarkı sonunda sıradakini çekirdek arayüzsüz açar; çift/döngü yok                                                             | `audio::player` testleri `bosluksuz_olmayan_gecis_…`, `siradaki_yoksa_ya_da_…`, `bosluksuz_gecisle_zaten_…`; `usePlayback` "zamanlayıcıları yavaşlamış pencere" |
 
 ## Nasıl eklenir?
