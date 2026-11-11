@@ -196,7 +196,7 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
 
 ## Faz 4 — Görsel kütüphane, kütüphane ve şarkı sözleri (18 Ocak – 28 Şubat 2027)
 
-- [x] Özgün sahneler (0.0.57'de 15; bugün 12: beş klasik, galeride altı, "Kendi resmin"): beş klasik sahneye on sahnelik galeri eklendi: gece denizi, bulutsu, ışık tüneli,
+- [x] Özgün sahneler (0.0.57'de 15; bugün 13: beş klasik, galeride altı, "Kendi resmin" ve MilkDrop): beş klasik sahneye on sahnelik galeri eklendi: gece denizi, bulutsu, ışık tüneli,
       ateşböcekleri, kaleydoskop, ipek şeritler, sarmal gökada, kum tepeleri, yağmurlu cam, kristal ağ. Ortak
       gölgelendirici çatısı: sahne yalnızca biçimi çizer, parlaklık gece göğünün
       hız sınırlı hesabından tek çarpanla gelir; her sahne gerçek tarayıcıda parlama sınırıyla denetlenir.
@@ -292,6 +292,10 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       bilgisayarında yerel paket olarak kullanılabilir ve harmanlanabilir. Ölçü aleti (#226, BSS Eval v4) hazır;
       MUSDB18-HQ'da HTDemucs, SCNet, BS-RoFormer karşılaştırması sürüyor. Klasik yedek: HRPS (#222).
       Sözlerin sese oturtulması buna bağlı değil (ölçüldü: ayrıştırma Türkçe setlerde fark getirmiyor)
+- [ ] **Yedekle / geri yükle** (11 Kasım 2026 taraması): çalma listeleri, dinleme geçmişi, `sozler/` ve `kapaklar/`
+      yerel veri klasöründe ve yedeği yok (`MIMARI.md` "Dikkat"); tek düğmeyle dışa/içe aktarma
+- [ ] **Günlük kullanım** (sahibinin kararı, 11 Kasım 2026; Otomatik DJ ile paralel): medya tuşları, kapatıp
+      açınca sıranın ve konumun korunması, dosya ilişkilendirmesi ("Birlikte aç"), "Sıradakine ekle"
 - [ ] Sistem sesi modu (bilgisayarda çalan her sesi görselleştirme)
 - [ ] Video dışa aktarma
 - [ ] Oda ışıkları entegrasyonu
@@ -317,9 +321,9 @@ germe; **bit-perfect modda geçiş yok** (sıra seçilir, şarkılar boşluksuz 
 - [x] Bas takası (P5, #265): planlı geçişte alçak raf takası. Gerçek şarkı çiftinde kör tercih ölçülmedi (sahibinin
       bilgisayarında, en sonda). Sırada: P6 zaman germe (ön çalışma yolda), P7 yankı/süzgeç, P8 Görsel Yönetmen.
 
-- [ ] İki desteli çalma: iki şarkı ayrı çözülür ve karıştırılır (parça 1'de çözme tarafında); tempo eşitleme ses iş
+- [x] (P1, #255) İki desteli çalma: iki şarkı ayrı çözülür ve karıştırılır (parça 1'de çözme tarafında); tempo eşitleme ses iş
       parçacığında değil çözme tarafında yapılır; boşluksuz çalma ayrı mod olarak bozulmadan kalır
-- [ ] Geçiş planlayıcı: giden şarkının son cümlesi ile gelenin ilk cümlesi (8/16/32 ölçü) hizalanır; geçiş
+- [x] (P4a/P4b, #264) Geçiş planlayıcı: giden şarkının son cümlesi ile gelenin ilk cümlesi (8/16/32 ölçü) hizalanır; geçiş
       uzunluğu ölçü cinsinden
 - [ ] Ses yüksekliği eşitleme (EBU R128; altyapı var: geçişte iki şarkı kendi Parça/Albüm/Akıllı kazancıyla, #253 ve
       #255) ve ton uyumu uyarısı (engellemez)
@@ -343,7 +347,7 @@ Faz 6'da sırayı kullanıcı seçer; burada **sırayı program seçer**, geçi�
 için ölçülmüş kanıt bulunamadı, kullanıcının seçtiği hedef olur).
 
 Durum (11 Kasım 2026): S1 dinleme günlüğü yapıldı (#269: yerel, silinebilir; seçim kararları S-K1…S-K6,
-`docs/dj/SECIM-ARASTIRMASI.md` §8); S2 tür/yıl etiketi açık PR (#271). Yolda: beğen düğmesi, S4 sessiz seçici, F6
+`docs/dj/SECIM-ARASTIRMASI.md` §8); S2 tür/yıl etiketi yapıldı (#271). Yolda: beğen düğmesi, S4 sessiz seçici, F6
 Otomatik DJ paneli (v1). Sırada S3 tını vektörü karnesi. Aşağıdaki maddeler henüz bitmedi.
 
 - [ ] Kullanıcı bir başlangıç (şarkı, albüm, çalma listesi ya da kütüphanenin bir kısmı) ve isteğe bağlı süre ya da

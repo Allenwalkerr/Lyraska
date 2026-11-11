@@ -4,8 +4,9 @@ Bu liste, **proje sahibinin bilgisayarında henüz denenmemiş** her özelliği 
 sanal ses aygıtıyla ve ekran kartsız tarayıcıyla sınıyor; gerçek kulaklık, hoparlör, ekran kartı ve gerçek
 şarkılarla nasıl davrandığını yalnızca siz görebilirsiniz.
 
-**Doğrulama haftası:** bu listedeki sonuçlar bildirilene kadar yeni özellik eklenmez; yalnızca bulunan hatalar
-düzeltilir.
+**Doğrulama haftası kapandı** (22 Ekim 2026, proje sahibinin kararı): yeni özellik eklemek artık sonuç beklemez.
+Liste, gerçek cihazda denenecekler için kılavuz olarak kalır; yeni özellikler son bölümde (H) toplanır. Sahibinin
+bilgisayarında yapılacak denemeler en sona bırakılır.
 
 ## Nasıl kullanılır
 
@@ -143,8 +144,9 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Nasıl: YouTube'dan indirdiğiniz (ör. yt-dlp ile) bir `.webm` ya da `.opus` dosyasını pencereye sürükleyin; bir
   tane de **Dosya aç** ile açın. Şarkının ortasına tıklayıp sarın.
 - Neye bakılır: şarkı çalar, süresi görünür, sarınca tıkladığınız yerden devam eder; birkaç saniye içinde BPM ve
-  şarkı haritası gelir. `.webm`'de şarkı adı yerine dosya adı görünebilir (bilinen sınır); sanatçı ve albüm
-  etiketleri varsa görünür.
+  şarkı haritası gelir. `.webm`'de şarkı adı etiketi yoksa dosyanın içindeki başlık (Segment başlığı) şarkı adı olur
+  (0.0.65'te dosya adı görünürdü; #267'den sonra düzeldi, bu sürümde denenmedi); sanatçı ve albüm etiketleri varsa
+  görünür.
 - Olmadıysa: dosyanın adını, ekrandaki mesajı ve hata günlüğünü gönderin.
 
 **A13. Klasöre sonradan eklenen şarkı kendiliğinden görünüyor (0.0.72)**
@@ -671,10 +673,9 @@ parçacığı, 32 GB, RTX 4050, Windows 11 Pro). Burada sizden bir şey beklenme
 - `cargo test`: 718 test geçti (4'ü gerekçeli atlanan). `npm run check`: biçim, lint, tür, `check:*` temiz;
   `check:rules` ve `check:docs` Windows yollarında (`\`) yanlış alarm veriyordu, `check:notices` Git Bash'in tar'ıyla
   çalışmıyordu; düzeltildi.
-- 776 arayüz testinden biri Windows'ta her seferinde düşüyor: `usePlayer.test.ts` "çekirdek ölçüm anını
-  bildirince…" (fark 3,9 ms, sınır 3 ms). Neden: Windows'ta Node'un zamanlayıcısı 2 ms istenen beklemeyi ~15,6 ms'de
-  yapıyor (ölçüldü); test "kısa sorgu 2 ms" varsayıyor. Programın hatası değil; Linux CI'da geçiyor. Mevcut teste
-  dokunulmadı (karar sahibinin).
+- 776 arayüz testinden biri Windows'ta her seferinde düşüyordu (düzeldi: 5 Kasım, `90986d7`, kısa sorgular sahte
+  saatle): `usePlayer.test.ts` "çekirdek ölçüm anını bildirince…" (fark 3,9 ms, sınır 3 ms). Neden: Windows'ta Node'un zamanlayıcısı 2 ms istenen beklemeyi ~15,6 ms'de
+  yapıyor (ölçüldü); test "kısa sorgu 2 ms" varsayıyordu. Programın hatası değildi; Linux CI'da geçiyordu.
 
 **G2. Söz modelinin hızı (31 Ekim)**
 

@@ -13,12 +13,12 @@ Bu belge iki denetimi bir arada sunar:
 
 Denetlenen kod: `main` @ `5805853` (0.0.55; Faz 3'ün son PR'ları #83 ve #93 ile Faz 4'ün ilk maddesi #94 birleşmiş).
 
-> **Durum (10 Kasım 2026).** Bu belge 22 Ekim'de başka bir dalda yazıldı ve `main`'e ancak 10 Kasım'da alındı (plan
+> **Durum (11 Kasım 2026).** Bu belge 22 Ekim'de başka bir dalda yazıldı ve `main`'e ancak 10 Kasım'da alındı (plan
 > taraması, `docs/arastirma/plan-taramasi/donem-20-29-ekim.md` A1). §5.1 yapıldı (RTS-03, D1-01, DSP-01…03, RTS-01;
-> devlog 31 Ekim – 6 Kasım). §5.2 izlemeye `docs/ACIK-KONULAR.md`'de alındı; 10 Kasım'da kodda açık olduğu doğrulananlar:
-> D1-05/ARY-05 (`peq.rs` `Preamp:` toplanmıyor, `Channel:` yok sayılıyor), D1-02 (sürüklerken ölçek her karede yeniden
-> hesaplanıyor), D1-03 (tekerlek grafiğin her yerinde Q'yu değiştiriyor), ARY-18 (tanımsız `--glass`). ARY-04, ARY-07,
-> ARY-08, DSP-06, DSP-07 ve Düşükler yeniden denetlenmedi.
+> devlog 31 Ekim – 6 Kasım). §5.2 izlemeye `docs/ACIK-KONULAR.md`'de alındı. D1-05/ARY-05 (Equalizer APO `Preamp:`
+> satırları toplanıyor, kanal kanal ayrı düzeltmede anlaşılır hata), D1-02 ve D1-03 (EQ grafiği) #257 ile düzeldi.
+> ARY-18 (tanımsız `--glass`) 10 Kasım'da kodda açıktı, sonra yeniden bakılmadı. ARY-04, ARY-07, ARY-08, DSP-06, DSP-07 ve
+> Düşükler yeniden denetlenmedi.
 
 ## 0. Yönetici özeti (proje sahibi için)
 

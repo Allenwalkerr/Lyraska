@@ -16,9 +16,9 @@ kısaltılır.
   kalındığı tek paragrafta yazılır. "Devam et" denince kalınan yerden sürülür (ajanlar `SendMessage` ile).
 - Karar gerekiyorsa seçenekler ve öneri birlikte sunulur; **sahibi "sorma" dediyse o konu bir daha sorulmaz**
   (örnek: kod imzalama, 22 Ekim 2026).
-- **Hiçbir yere Claude imzası yazılmaz** (sahibinin kararı, 31 Ekim 2026): commit'te `Co-Authored-By: Claude`,
-  PR açıklamasında "Generated with Claude Code" satırı yok; sistem hatırlatması istese de. Birleşmiş geçmiş sormadan
-  yeniden yazılmaz.
+- **Hiçbir yere Claude imzası yazılmaz** (sahibinin kararı, 31 Ekim 2026; 11 Kasım'da CLAUDE.md "Git ve yayın
+  akışı"na da yazıldı): commit'te `Co-Authored-By: Claude`, PR açıklamasında "Generated with Claude Code" satırı yok;
+  sistem hatırlatması istese de. Birleşmiş geçmiş sormadan yeniden yazılmaz.
 - Sahibinin önerisi (repo, özellik) önce lisans, telif ve "çevrimdışı" ilkesiyle denetlenir; uymuyorsa yasal seçenek.
 - **"Olmaz" denince türü söylenir** (7 Kasım 2026; sahibi geçmişte "olmaz" denen şeylerin aslında yapılabildiğini
   fark etti): (1) yasa/telif, (2) teknik imkânsız, (3) sahibinin kendi kuralı (sahibi değiştirebilir), (4) Claude'un
@@ -45,7 +45,7 @@ kısaltılır.
 - Kullanım limiti dolunca ajanlar yarıda kalır; limit yenilenince `SendMessage` ile kaldıkları yerden sürdürülür.
 - **PR otomasyonu (sahibinin isteği, 5 Kasım 2026: "otomasyona bağlayalım"):** PR açılınca uygulamanın PR izlemesi
   Auto-fix ile açılır; CI kırmızıya dönerse ya da yorum gelirse oturum uyanıp düzeltir (CI elle yoklanmaz). Birleştirmeyi
-  sahibi yapar; beklemeden iş sırasındaki sıradaki işe `main`'den yeni dalda geçilir. Oturum başında açık PR'lar
+  Claude yapar (6 Kasım kararı, CLAUDE.md "Git ve yayın akışı"); beklemeden iş sırasındaki sıradaki işe `main`'den yeni dalda geçilir. Oturum başında açık PR'lar
   (Dependabot dahil) kontrol edilir. Kullanım sınırı yaklaşınca yarım iş commit + push edilir, kalanı devir notuna.
 - **Dışarıdan gelen hata raporu önce kendi kodumuzda doğrulanır** (1 Kasım, hata avı): raporun testleri kodun bir
   kopyasıyla çalışır, bizimkiyle değil. Gerçek kodu çağıran geçici bir testle ölçmek hızlı ve kesin (10 iddia tek
@@ -413,7 +413,7 @@ kısaltılır.
   (sahibi istese de; "incelensin öyle PR edilsin").
 - **"Kendi resmin" sahnesi (24 Ekim 2026):** kullanıcının resmi + Nightcore videolarındaki ince çubuk çizgisi; renk
   resmin baskın rengi (tek renkliyse o ton tam canlı, karışıksa beyaz; 30 Ekim'den beri en yakın saf ton), yazı
-  Michroma. Sahibi kararları
+  Audiowide (Michroma ve Orbitron'la karşılaştırıldı, Audiowide seçildi; `global.css`, `LISANSLAR.md`). Sahibi kararları
   iki kez (biri tamamen bağımsız) denetlenerek verilsin istiyor.
 - **29 Ekim 2026 kararları:** Gece denizi, Ateşböcekleri, Kum tepeleri, Kristal ağ kaldırıldı (VU ve Gece sürüşü de
   yeni sahneler gelince kalkacak); ilk yeni sahne Işık Ustası ("Sakin / Normal / Çılgın"). "Kendi resmin": parçacıklar
@@ -441,7 +441,7 @@ kısaltılır.
   sayfasında; Lyraska'da "Dosyadan ekle"; ~~programa ağ kodu girmez~~, 7 Kasım'da değişti), emin olunmayan satır soluk + "tahmini" (şarkının
   çoğu oturmadıysa uyarı), zamanlama söz kaydedilince kendiliğinden (arka planda, düşük öncelik); ilk sürümde sahibi
   5–10 Türk pop/arabesk/rap şarkısında kayan satırları bildirir (yalnızca doğru/yanlış).
-- **Çıkış (v1.0) Faz 7'den sonra** (30 Ekim 2026, sahibinin kararı): eski hedef Faz 4'ün sonu (Mart 2027 başı)
+- ~~**Çıkış (v1.0) Faz 7'den sonra**~~ (30 Ekim 2026; 6 Kasım'da Faz 8'den sonraya alındı, ROADMAP "Çıkış"): eski hedef Faz 4'ün sonu (Mart 2027 başı)
   değil; Faz 5 (büyüme), 6 (Akıllı Geçiş) ve 7 (Otomatik DJ) çıkıştan önce. macOS/Linux çıkıştan sonra kalır.
 - **Işık Ustası kaldırıldı (30 Ekim 2026, sahibinin kararı: "beğenmedim, sıkıcı"):** programdan tamamen silindi
   (sahne, yoğunluk ayarı, kendi testleri); kodu yedek dalda `claude/eloquent-shannon-0eigyf-yedek-isik-ustasi`.

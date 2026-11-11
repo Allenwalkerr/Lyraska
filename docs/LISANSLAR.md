@@ -62,6 +62,17 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   Fontsource'un dosyalarını değiştirmeden kullanır (kalınlık CSS ile, dosyaya dokunmadan).
 - **Lisans metni:** `public/lisanslar/Audiowide-OFL-1.1.txt`.
 
+## Martian Mono yazı tipi
+
+- **Ne için:** kütüphanede şarkı adları (şarkı satırları; proje sahibinin seçimi, `--font-songs`).
+- **Kaynak:** The Martian Mono Project Authors (Evil Martians), <https://github.com/evilmartians/mono>
+- **Paket:** `@fontsource-variable/martian-mono` 5.3.0 (`standard.css`). Dosyalar programın içine paketlenir;
+  çalışırken internete bağlanılmaz.
+- **Lisans:** SIL Open Font License 1.1 (OFL-1.1); paketin `package.json` lisans alanı OFL-1.1. Telif satırı
+  ("Copyright 2020 The Martian Mono Project Authors") "Reserved Font Name" bildirmiyor; Lyraska dosyaları
+  değiştirmeden kullanır.
+- **Lisans metni:** `public/lisanslar/MartianMono-OFL-1.1.txt`.
+
 ## Yıldız atlası: HYG kataloğu ve Stellarium takımyıldız çizgileri
 
 - **Ne için:** Sanatçılar görünümünde her sanatçının "basılı yıldız atlası levhası" (adı gökyüzünde sabit bir yere
