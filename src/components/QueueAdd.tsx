@@ -10,7 +10,7 @@ import type { LibraryTrack } from "../lib/backend";
 export function QueueRowButtons({ track }: { track: LibraryTrack }) {
   const actions = useContext(QueueContext);
   if (!actions) return null;
-  const button = (place: "next" | "last", label: string, icon: ReactNode) => (
+  const button = (place: "next" | "last", label: string, key: string, icon: ReactNode) => (
     <button
       type="button"
       className="library__enqueue"
@@ -20,15 +20,15 @@ export function QueueRowButtons({ track }: { track: LibraryTrack }) {
         actions.add([track.path], place);
       }}
       aria-label={`${label}: ${track.title}`}
-      title={label}
+      title={`${label} (${key})`}
     >
       {icon}
     </button>
   );
   return (
     <>
-      {button("next", "Sıradakine ekle", <QueueNextIcon />)}
-      {button("last", "Sıranın sonuna ekle", <QueueEndIcon />)}
+      {button("next", "Sıradakine ekle", "Q", <QueueNextIcon />)}
+      {button("last", "Sıranın sonuna ekle", "Shift+Q", <QueueEndIcon />)}
     </>
   );
 }

@@ -34,6 +34,7 @@
   --glass-blur: 18px;
   --well: rgba(0, 0, 0, 0.28);
   --panel-edge: rgba(255, 255, 255, 0.1);
+  --hover-wash: rgba(255, 255, 255, 0.1);
   --aurora: #46f0a6;
   /* Vega'nın mavimsi beyazı (Lyra'nın en parlak yıldızı, A0): sözlerin ışığı, lir teli, yıldızlar. */
   --vega: #cad7ff;
@@ -5933,7 +5934,7 @@ kbd {
 .library__enqueue:hover,
 .library__enqueue:focus-visible {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--hover-wash);
   outline: none;
 }
 
@@ -5942,10 +5943,6 @@ kbd {
   margin: 0;
   font-size: 12px;
   color: var(--ink-2);
-}
-
-.library__queue-notice:empty {
-  display: none;
 }
 
 /* Şarkı satırındaki kapak menüsü: düğme "dosya konumunu aç"ın yanında, aynı görünümde; seçenekler
