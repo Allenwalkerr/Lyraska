@@ -396,7 +396,10 @@ Görsel güvenlik (zorunlu):
   derse birleştirme durur. Birleştirmeden önce `main` ile çakışma ve yeniden çekme denetlenir.
 - `main` her güncellendiğinde "Test sürümü" iş akışı Windows kurulum dosyasını derler ve
   `test-surumu` Release'ini yeniler. Sabit link yukarıda.
-- Sürüm numarası `package.json` içindedir; `src-tauri/Cargo.toml` ile aynı tutulur.
+- Sürüm numarası: `package.json` içindeki sürüm bir **tabandır** (`0.1.0`; `src-tauri/Cargo.toml` ile aynı tutulur,
+  elle artırılmaz). Test sürümü derlemesi yama numarasını main'deki commit sayısıyla yazar (`scripts/surum-yaz.mjs`,
+  ör. `0.1.944`; depoya geri yazılmaz). Sahibi programda **Ayarlar → Program**'da bu sayıyı görür; yeni main commit'i
+  hep daha büyük sürüm demektir. Taban yalnızca büyük kilometre taşında (`0.2.0`) elle değişir.
 
 ## Oturum sonu: devir notu
 
