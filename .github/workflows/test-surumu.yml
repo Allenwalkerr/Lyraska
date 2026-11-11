@@ -60,9 +60,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Olayın taşıdığı commit (workflow_run.head_sha) değil, deponun varsayılan dalı (main) alınır:
+      # Scorecard "Dangerous-Workflow" (#15, 10 Kasım 2026). Yukarıdaki if zaten yalnızca bu deponun main
+      # push'una izin veriyordu; bu iş yalnızca modeli hazırlar ve çıkan dosyanın SHA-256'sı hem burada
+      # hem derlemede (scripts/ritim-modeli-denetle.sh) denetlenir, main bu arada ilerlese de yanlış model
+      # kuruluma giremez.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - name: Modeli hazırla
         run: scripts/ritim-modeli.sh "$RUNNER_TEMP/ritim-modeli/ritim-modeli.onnx"

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { DEFAULT_PARAMETRIC } from "../lib/parametric";
 import type { PlaybackStatus, TrackInfo } from "../lib/backend";
 import { marqueeWindow } from "./Marquee";
 import { ArtistGrid } from "./ArtistGrid";
@@ -3339,6 +3340,52 @@ describe("parametrik ekolayzer", () => {
     expect(lastSent()?.bands).toHaveLength(6);
     expect(lastSent()?.bands[5]).toMatchObject({ kind: "peaking", gainDb: -6 });
     expect(within(panel).getByRole("button", { name: /^Bant 6:/ })).toHaveClass("is-selected");
+  });
+
+  it("sürüklerken grafiğin ölçeği değişmez: 1 piksellik hareket kazancı sıçratmaz (DENETIM-3 D1-02)", async () => {
+    const panel = await openParametric();
+    const plot = panel.querySelector(".peq__plot") as HTMLDivElement;
+    plot.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 1000, height: 320, right: 1000, bottom: 320 }) as DOMRect;
+    const node = within(panel).getByRole("button", { name: /^Bant 2:/ });
+    await act(async () =>
+      fireEvent.pointerDown(node, { button: 0, clientX: 300, clientY: 160, pointerId: 1 }),
+    );
+    const gains: number[] = [];
+    // ±18 dB ölçekte 160 pikseli 18 dB; 12 → 4 piksel kazancı 16,7 → 17,6 dB'e çıkarır (eski
+    // davranışta ±17'yi geçince ölçek ±24'e büyüyor, kazanç tek pikselde ~6 dB sıçrıyordu).
+    for (let y = 12; y >= 4; y--) {
+      await act(async () =>
+        fireEvent.pointerMove(node, { clientX: 300, clientY: y, pointerId: 1 }),
+      );
+      gains.push(lastSent()?.bands[1]?.gainDb ?? Number.NaN);
+    }
+    const steps = gains.slice(1).map((g, i) => Math.abs(g - gains[i]!));
+    expect(Math.max(...steps)).toBeLessThan(1);
+    await act(async () => fireEvent.pointerUp(node, { pointerId: 1 }));
+  });
+
+  it("tekerlek yalnızca bir düğümün üstündeyken onun Q'sunu değiştirir; grafiğin boş yeri sayfayı kaydırır (DENETIM-3 D1-03)", async () => {
+    const panel = await openParametric();
+    const plot = panel.querySelector(".peq__plot") as HTMLDivElement;
+    // Panel açılınca henüz bir şey gönderilmedi: başlangıç değerleri varsayılan ayardan.
+    const before = (lastSent() ?? DEFAULT_PARAMETRIC).bands.map((b) => b.q);
+    const sent = backend.setParametric.mock.calls.length;
+    const empty = new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true });
+    act(() => {
+      plot.dispatchEvent(empty);
+    });
+    expect(empty.defaultPrevented).toBe(false);
+    expect(backend.setParametric.mock.calls.length).toBe(sent);
+    const node = within(panel).getByRole("button", { name: /^Bant 3:/ });
+    const onNode = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
+    await act(async () => {
+      node.dispatchEvent(onNode);
+    });
+    expect(onNode.defaultPrevented).toBe(true);
+    const after = lastSent()?.bands.map((b) => b.q) ?? [];
+    expect(after[2]).toBeGreaterThan(before[2] ?? Infinity);
+    expect(after.filter((_, i) => i !== 2)).toEqual(before.filter((_, i) => i !== 2));
   });
 
   it("A/B karşılaştırma ekolayzersiz ve eşit yükseklikte dinletir; dosyadan yükler ve kaydeder", async () => {
