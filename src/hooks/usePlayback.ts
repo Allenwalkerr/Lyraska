@@ -47,12 +47,6 @@ function saveShuffle(value: boolean) {
  */
 export type EnqueueResult = "queued" | "started" | "none";
 
-/**
- * Sıradaki şarkı çekirdeğe bildirilmişse ve çalan şarkının bitmesine bu kadar saniye kaldıysa,
- * çekirdek onu çoktan açmış olabilir (şarkı bitmeden ~2 sn önce); eklemeler onun arkasına girer.
- */
-export const ANNOUNCED_WINDOW_SECONDS = 3;
-
 export interface PlaybackSetup {
   /** Karışık sıranın rastgele kaynağı (testlerde tohumlu). */
   random?: RandomSource;
@@ -261,12 +255,14 @@ export function usePlayback(
     },
     [playQueue, shuffle, setShuffle, random],
   );
+  // Çekirdek sıradakini aldı ama henüz duyulmuyor (`status.takenNext`): sıranın bir sonraki şarkısı.
+  const coreHasUpcoming = upcoming !== null && (status.takenNext ?? null) === upcoming;
   const toggleShuffle = () => {
     const on = !shuffle;
     setShuffle(on);
-    // Çalan şarkı yerinde kalır (yeniden açılmaz); yalnızca sıradakiler değişir. Çekirdeğe
-    // bildirilmiş sıradaki şarkı yerinde kalır: çekirdek onu çoktan açmış olabilir.
-    if (queueActive) setQueue(withShuffle(activeQueue, on, random, upcoming !== null));
+    // Çalan şarkı yerinde kalır (yeniden açılmaz); yalnızca sıradakiler değişir. Çekirdeğin
+    // sıradaki olarak aldığı ama henüz duyulmayan şarkı yerinde kalır: akışta zaten var.
+    if (queueActive) setQueue(withShuffle(activeQueue, on, random, coreHasUpcoming));
   };
   const enqueue = (paths: string[], place: EnqueuePlace): EnqueueResult => {
     if (paths.length === 0) return "none";
@@ -280,12 +276,9 @@ export function usePlayback(
       playQueue(queueFrom(paths, paths[0]!));
       return "started";
     }
-    const duration = status.track?.durationSecs ?? null;
-    const announced =
-      place === "next" &&
-      upcoming !== null &&
-      duration !== null &&
-      duration - player.positionNow() < ANNOUNCED_WINDOW_SECONDS;
+    // Çekirdek sıradakini çoktan aldıysa eklenenler onun arkasına girer (aksi halde sıra çekirdekten
+    // ayrılır ve çalma durur).
+    const announced = place === "next" && coreHasUpcoming;
     setQueue(enqueueInQueue(activeQueue, paths, place, announced));
     return "queued";
   };

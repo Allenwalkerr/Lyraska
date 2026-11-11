@@ -11,6 +11,8 @@ const backend = vi.hoisted(() => ({
   current: null as string | null,
   opened: [] as string[],
   next: [] as (string | null)[],
+  /** Çekirdeğin alıp henüz çalmadığı sıradaki (`takenNext`). */
+  taken: null as string | null,
   albumPaths: [] as string[],
 }));
 
@@ -37,6 +39,7 @@ const status = (): PlaybackStatus => ({
   error: null,
   bpm: null,
   output: null,
+  ...(backend.taken === null ? {} : { takenNext: backend.taken }),
 });
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -162,6 +165,11 @@ describe("karışık çal", () => {
 
     const toggle = screen.getByRole("button", { name: "Karışık çal", pressed: false });
     expect(toggle).toHaveAttribute("title", "Karışık çal: kapalı (S)");
+    // Çekirdek sıradakini (2) şarkı bitmeden aldı.
+    backend.taken = ALBUM_PATHS[1]!;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
     await act(async () => fireEvent.click(toggle));
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     // Çalan şarkı yerinde kalır (yeniden açılmaz). Çekirdeğe bildirilmiş sıradaki (2) de
@@ -185,6 +193,10 @@ describe("karışık çal", () => {
 
     // Kapatınca asıl sıraya dönülür; bildirilmiş sıradaki şarkı yerinde kalır.
     const announced = expected[3]!;
+    backend.taken = announced;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
     await act(async () => fireEvent.click(toggle));
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     await waitFor(() => expect(backend.next.at(-1)).toBe(announced));

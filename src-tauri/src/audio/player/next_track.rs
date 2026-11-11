@@ -272,21 +272,26 @@ impl SharedState {
                 .is_some_and(|index| index + 1 >= segments)
     }
 
-    /// `path` çözme iş parçacığının en son aldığı şarkı mı ve henüz duyulmadı mı (açılıyor ya da
-    /// akışa eklendi ama "çalan şarkı" olmadı)?
-    pub(super) fn taken_unheard(&self, path: &Path) -> bool {
-        if !self
+    /// Çözme iş parçacığının en son aldığı şarkı, henüz duyulmadıysa (açılıyor ya da akışa eklendi
+    /// ama "çalan şarkı" olmadı). `last_taken` duyulduktan sonra da durur; duyulup duyulmadığına
+    /// `next_attaching` (henüz akışa eklenmedi) ve çalan bölümün sırası bakar.
+    pub(super) fn unheard_taken(&self) -> Option<PathBuf> {
+        let taken = self
             .last_taken
             .lock()
-            .is_ok_and(|taken| taken.as_deref() == Some(path))
-        {
-            return false;
-        }
+            .ok()
+            .and_then(|taken| taken.clone())?;
         let segments = self.segments.lock().map_or(0, |segments| segments.len());
-        self.next_attaching.load(Ordering::Acquire)
+        let unheard = self.next_attaching.load(Ordering::Acquire)
             || self
                 .now_playing_index()
-                .is_some_and(|index| index + 1 < segments)
+                .is_some_and(|index| index + 1 < segments);
+        unheard.then_some(taken)
+    }
+
+    /// `path` çözme iş parçacığının en son aldığı şarkı mı ve henüz duyulmadı mı?
+    pub(super) fn taken_unheard(&self, path: &Path) -> bool {
+        self.unheard_taken().as_deref() == Some(path)
     }
 
     /// `path` oturumun son şarkısı mı ve boşluksuz geçişle akışa eklenip (çözme iş parçacığının son
