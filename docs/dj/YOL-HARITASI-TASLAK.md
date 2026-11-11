@@ -238,6 +238,8 @@ D, I-047/48)**.
   kaçınılmaz **(H:** 0,3 BPM/128 × 30 sn ≈ 70 ms; 10 ms için 10/30 000 ≈ %0,033; düzeltme: taslakta "%0,3" yazıyordu,
   on kat hatalıydı)) hizalı geçiş uzunluğu tempo farkına göre otomatik kısalır (uzunluk ≤
   10 ms / (|Δtempo|/tempo)).
+- **P4a yapıldı (11 Kasım 2026):** saf planlayıcı `audio/transition_plan.rs` (ses yok, motor bağlı değil); kurallar ve
+  eşik gerekçeleri `docs/arastirma/akilli-gecis/TASARIM.md` "2. bölüm: planlayıcı". Motor bağlantısı P4b.
 - **Makine:** bulut (kod, sentetik); sahibinin bilgisayarı (gerçek çiftler, kulak).
 - **PR:** 4–5: (1) planlayıcı + testler (ses yok); (2) motor: S'ten kuyruk + giriş noktasından açma; (3) varispeed
   (onay sonrası); (4) şarkı çifti başına elle düzeltme + "geçişi dinle" önizlemesi (ayrı oturumda aynı `blend`);

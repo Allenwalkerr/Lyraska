@@ -121,6 +121,7 @@ lyraska/
 │   │   │   ├── biquad.rs     #   ikinci dereceden süzgeçler: sekiz tür; RBJ ve analog eğriye eşlenmiş tasarım
 │   │   │   ├── crossfade.rs  #   akıllı geçiş (Faz 6, 1. bölüm): eşit güçlü üst üste binme, albüm sırası kuralı, şarkı sonunu bekleten kuyruk (karıştırma çözme iş parçacığında)
 │   │   │   │                 #   crossfade/: geçişin ölçümü (P2): measure.rs vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık; bench.rs ölçüm tezgâhı; synthetic.rs vuruşları bilinen sentetik şarkılar
+│   │   │   ├── transition_plan.rs # akıllı geçiş planlayıcısı (P4a, saf hesap; motor bağlantısı P4b): iki şarkının özetinden (`PlanInput`) geçiş türü (güvenli / hizalı), giden şarkıda cümle başı, gelende giriş, ölçü, varispeed oranı ve Türkçe gerekçe
 │   │   │   ├── crossfeed.rs  #   crossfeed: orta/yan biçimi, orta ses bit bit aynı, yan ses hiçbir frekansta yükselmez
 │   │   │   ├── loudness.rs   #   EBU R128 ses yüksekliği (LUFS) ve gerçek tepe (dBTP) ölçümü
 │   │   │   ├── normalize.rs  #   çalarken eşitleme (−14 LUFS) ve ekolayzerin boşluğa göre taşma koruması

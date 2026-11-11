@@ -187,3 +187,43 @@ Ses iş parçacığı her karede **tek** bir "çalan şarkının" eşitleme kaza
   eklenecek bir "geçiş planı" ile gelir (bugün tek global ayar).
 - Açık: geçiş stilleri (bas takası, yankılı çıkış) `crossfade::mix_in_place`'in yerine geçen süzgeçli karıştırıcılar;
   "geçişi dinle" önizlemesi aynı `blend`'i ayrı bir oturumda çalar.
+
+## 2. bölüm: planlayıcı (P4a, yapıldı; motor bağlantısı P4b'de)
+
+`audio/transition_plan.rs` saf bir hesaptır: ses yoluna, çözme iş parçacığına ve analize dokunmaz. Girdisi iki
+şarkının küçük özeti (`PlanInput`: tempo, değişken tempo, ölçü ve güveni, aksak mı, ölçü başları, bölümler, güvenli
+droplar, süre, LUFS); `PlanInput::from_analysis(&SongMap, &BeatGrid, süre, lufs)` bugünkü analizden doldurur. P3a'nın
+(ızgara uydurma) "DJ'e hazır" bayrağı ve uydurma artığı için `dj_ready: Option<bool>` ve `grid_residual_ms`
+alanları ayrıldı: `None` engellemez, `Some(false)` planı `Safe` yapar. Çıktı `TransitionPlan { style, out_at_secs,
+in_at_secs, bars, overlap_secs, varispeed_ratio, reason }`; `pitch_cents()` perde kaymasını verir. Aynı girdi aynı planı
+verir.
+
+**Sıra ve kurallar** (`plan_transition`):
+
+1. **Güvenlik → `Safe`** (5 sn düz geçiş; P1 motoru): analiz eksik; `dj_ready == Some(false)`; değişken tempo; aksak
+   ölçü; ölçü 4 değil; ölçü güveni < 0,5; tempo farkı > %8. Tempo farkı oktavdan bağımsızdır: gelenin tempo oranı
+   `giden / (gelen · 2^round(log2(giden / gelen)))` (70 ↔ 140 uyumlu). %8 eşiği Raveform ölçümünden (B1): ardışık
+   çiftlerin %93,8'inin özgün tempo farkı %8'in altında; ötesi zaman germe (P6) işi. Her iki şarkıya da uygulanır.
+2. **Varispeed**: fark ≤ %2 ise gelen şarkı giden şarkının temposuna çekilir (`varispeed_ratio` = oran; perde en
+   çok 1200·log2(1,02) ≈ 34 sent, sahibinin 7 Kasım kararı), vuruş kayması kalmaz. Fark < 10⁻⁴ ise oran tam 1.
+   `PlanConfig::allow_varispeed = false` ile kapatılabilir.
+3. **Kayma sınırı** (varispeed uygulanmadığında: fark > %2 ya da ayar kapalı): iki şarkının vuruşları örtüşme boyunca
+   en çok 10 ms ayrışabilir, yani **örtüşme süresi ≤ 0,010 sn / |Δtempo/tempo|**. Uzunluk 16 → 8 → 4 ölçüden bu sınıra
+   sığan ilkidir; 4 ölçü bile sığmazsa `Safe`. Sayılarla: %2,1 farkta sınır 0,48 sn, 4 ölçü ise ≥ 6 sn; yani varispeed'siz
+   hizalı geçiş ancak fark ≈ %0,04'ün altında mümkün (124 BPM'de 8 ölçü 15,5 sn için fark ≤ %0,065). Varispeed
+   açıkken %2'nin üstü pratikte hep `Safe`; çaresi P6.
+4. **Hizalı geçiş**: uzunluk 16 ölçü (B1: ortanca örtüşme 16,5 ölçü), sığmazsa 8, en az 4 (giden şarkının ölçüsüyle;
+   örtüşme saniyesi `bars · 240 / BPM`, ≤ 60 sn). **Giden şarkıdan çıkış** = ölçü başlarından cümle başı (ilk ölçü
+   başından sayılan 8 ölçünün katı), şarkının ilk yarısından sonra, örtüşme şarkı bitmeden sığacak. Puan: bölüm sınırı
+   +3 (`Section` başlangıcı yarım ölçü içinde), sınırın öncesindeki bölümde güvenli drop varsa +2 ("drop sonrası"),
+   çıkış bölümü (son bölüm ve enerjisi öncekilerin ortalamasından düşük) +2, 32 ölçülük katı +1 / 16'lık +0,5, şarkıdaki
+   konum (0..1; eşit puanda daha geç). B1: giden şarkı çıkışı drop sonu %35, outro %28, cooldown %21. **Gelende giriş** =
+   ilk ölçü başı (B1: intro %42, buildup %24); gelen şarkıdan tüketilen süre (`örtüşme · varispeed`) şarkıya sığmalı.
+5. Her karar kısa Türkçe `reason` taşır ("124 → 126 BPM, %1,6 hız eşitleme (27,8 sent), 16 ölçü, drop sonrası";
+   güvenli geçişte "Kısa güvenli geçiş: …nedeni").
+
+**Bilinen sınırlar:** bölüm türü (intro/outro) analizde yok, çıkış bölümü enerjiden çıkarılır; gelen şarkının girişi
+bugün hep ilk ölçü başı (sessiz giriş kırpma, buildup seçimi ileride); motor bugün en çok 10 sn geçiş kabul eder
+(`crossfade::MAX_SECONDS`), 16 ölçülük örtüşme P4b'de motorun bekletme sınırını (`MAX_HOLD_SAMPLES`) genişletmeyi
+gerektirir. Motor bağlantısı (`set_next`'e plan, S'den kuyruk, `next.seek`, `Segment.start_frame`, varispeed için
+yeniden örnekleme) P4b'dir.

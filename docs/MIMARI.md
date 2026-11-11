@@ -122,6 +122,10 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     pay, iki tek başına çalınış) ve M2 ölçütleri (vuruş farkı, bas çakışması, kısa süreli LUFS sıçraması, dBTP, tık)
     ile zaman tabanı ölçülür. Ses yoluna dokunmaz. Araç `examples/gecis_olcum.rs`; protokol ve ilk sonuçlar
     `docs/dj/OLCUM-PROTOKOLU.md`.
+  - **Planlayıcı** (P4a; `audio/transition_plan.rs`, saf hesap, motora bağlı değil): `PlanInput` (tempo, ölçü, bölüm,
+    drop, süre) → `TransitionPlan`: güvenlik kuralı (değişken tempo, ölçü güveni < 0,5, aksak/4/4 değil, tempo farkı
+    oktavdan bağımsız > %8) → `Safe`; yoksa cümle başından 16 (8, 4) ölçülük hizalı geçiş, tempo farkı ≤ %2 ise
+    varispeed oranı. Testler: `audio::transition_plan`.
   - İlk ses, ölçüm (ya da ilk 5 saniyeden erken tahmin) için en fazla 0,15 sn bekler (sessizlik yazılır, şarkı
     yerinde durur); önbellekteki şarkıda ve sarmada beklenmez. Ölçüm yetişmezse tipik bir kayıt (−10 LUFS)
     varsayılır, ölçüm gelince 1,5 sn'de yavaşça düzelir.
