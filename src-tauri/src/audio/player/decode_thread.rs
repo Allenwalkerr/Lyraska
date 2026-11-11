@@ -10,6 +10,7 @@ use std::sync::Arc;
 use rtrb::Producer;
 
 use super::next_track::{attach_blend, attach_next, open_next};
+use super::planned_blend::{Fed, PlannedBlend, SongClock};
 use super::session::{SharedState, DECODE_IDLE, PREFILL_SECONDS};
 use crate::analysis::spectrogram::Spectrogram;
 use crate::audio::crossfade::{album_order, overlap_for_incoming, TailHold};
@@ -55,6 +56,11 @@ pub(super) fn decode_loop(
     // Son karışımın bittiği kare: sonraki geçiş bundan önce başlamaz (kısa şarkının girişi ve
     // çıkışı üst üste binmez).
     let mut mixed_until = 0u64;
+    // Planlı geçiş (P4b): çözülen şarkının saati (hangi şarkı karesi hangi çıkış karesine denk
+    // gelir), dönüştürücünün şimdiye kadar verdiği çıkış karesi ve üstlenilen plan.
+    let mut clock = first_clock(shared);
+    let mut produced = 0u64;
+    let mut planned: Option<PlannedBlend> = None;
     // Çözücü dosyanın sonuna vardı (sıradaki beklenirken yeniden okunmaz).
     let mut ended = false;
     // Sıradaki beklenirken halka tamponda en az bu kadar örnek tutulur (bekletilen son azar azar
@@ -112,6 +118,12 @@ pub(super) fn decode_loop(
                 decoder = next;
                 converter = next_converter;
                 converter_origin = first;
+                clock = SongClock {
+                    out_start: 0,
+                    start_secs: 0.0,
+                    speed: 1.0,
+                };
+                produced = 0;
                 finished = false;
                 exhausted = false;
                 ended = false;
@@ -122,6 +134,25 @@ pub(super) fn decode_loop(
             if keep == 0 {
                 // Geçiş kapatıldı: kuyruk boşalınca belleği bırakılır.
                 tail.trim(0);
+            }
+            // Planlı geçiş: çözülen şarkı için plan varsa ve çıkış noktası daha önündeyse bekletme
+            // kuyruğu bırakılır, pencere akıtılarak karıştırılır (bekletmeli düz geçiş yalnızca
+            // plan yokken / `Safe` iken).
+            if planned.is_none() && keep > 0 && !exhausted && !ended {
+                planned = PlannedBlend::adopt(
+                    shared,
+                    spec,
+                    decoder.info(),
+                    clock,
+                    converter_origin,
+                    produced,
+                    mixed_until,
+                );
+                if planned.is_some() {
+                    // Bekletilenler pencereden öncedir: sırayla halka tampona gider.
+                    tail.take(&mut pending);
+                    continue;
+                }
             }
             let chunk = if exhausted || ended {
                 Ok(None)
@@ -135,6 +166,8 @@ pub(super) fn decode_loop(
             // içinde kalanlar da alınır.
             let converted = match chunk {
                 Ok(Some(chunk)) => converter.process(chunk),
+                // Dosya, planlı pencere bitmeden bitti: dönüştürücünün kalanı pencereye verilir.
+                Ok(None) if planned.is_some() => converter.finish(),
                 Ok(None) => match open_next(shared, spec) {
                     // Akıllı geçiş: şarkının bekletilen sonu sıradakinin başıyla üst üste biner.
                     // Albüm sırasında yapılmaz (kesintisiz albüm boşluksuz kalır). Geçişten kısa
@@ -166,6 +199,12 @@ pub(super) fn decode_loop(
                                 decoder = next;
                                 converter = blended.converter;
                                 converter_origin = blended.origin;
+                                produced = blended.produced;
+                                clock = SongClock {
+                                    out_start: 0,
+                                    start_secs: 0.0,
+                                    speed: 1.0,
+                                };
                                 exhausted = blended.exhausted;
                                 mixed_until = blended.mixed_until;
                                 ended = false;
@@ -188,6 +227,11 @@ pub(super) fn decode_loop(
                     {
                         let first = converter_origin + converter.input_end_frame();
                         attach_next(shared, spec, next.info().clone(), first);
+                        clock = SongClock {
+                            out_start: converter.input_end_frame(),
+                            start_secs: 0.0,
+                            speed: 1.0,
+                        };
                         decoder = next;
                         ended = false;
                         continue;
@@ -223,7 +267,67 @@ pub(super) fn decode_loop(
                 }
             };
             match converted {
-                Ok(samples) => tail.push(samples, keep, &mut pending),
+                Ok(samples) => {
+                    let frames = (samples.len() / channels) as u64;
+                    let Some(plan) = planned.as_mut() else {
+                        tail.push(samples, keep, &mut pending);
+                        produced += frames;
+                        continue;
+                    };
+                    let mut fed = plan.feed(
+                        shared,
+                        spec,
+                        converter_origin,
+                        produced,
+                        samples,
+                        &mut pending,
+                    );
+                    produced += frames;
+                    // Dosya pencere bitmeden bitti: karışım başladıysa kalan pencere sessizlikle
+                    // (gelen şarkı kendi payıyla) tamamlanır; başlamadıysa plan bırakılır.
+                    if ended && matches!(fed, Ok(Fed::Continue)) {
+                        if plan.started() {
+                            let missing = plan.window_end().saturating_sub(produced);
+                            let silence = vec![0.0; missing as usize * channels];
+                            fed = plan.feed(
+                                shared,
+                                spec,
+                                converter_origin,
+                                produced,
+                                &silence,
+                                &mut pending,
+                            );
+                            produced += missing;
+                        } else {
+                            fed = Ok(Fed::Aborted);
+                        }
+                    }
+                    match fed {
+                        Ok(Fed::Continue) => {}
+                        Ok(Fed::Aborted) => planned = None,
+                        Ok(Fed::Done(handover)) => {
+                            planned = None;
+                            produced = handover.len + (handover.leftover.len() / channels) as u64;
+                            converter_origin = handover.stream_start;
+                            mixed_until = handover.stream_start + handover.len;
+                            clock = SongClock {
+                                out_start: 0,
+                                start_secs: handover.seek_frame as f64
+                                    / f64::from(handover.decoder.info().sample_rate.max(1)),
+                                speed: handover.speed,
+                            };
+                            exhausted = handover.exhausted;
+                            ended = false;
+                            decoder = handover.decoder;
+                            converter = handover.converter;
+                            tail.push(&handover.leftover, keep, &mut pending);
+                        }
+                        Err(error) => {
+                            shared.fail(error.to_string());
+                            break;
+                        }
+                    }
+                }
                 Err(error) => {
                     shared.fail(error.to_string());
                     break;
@@ -257,6 +361,25 @@ pub(super) fn decode_loop(
     shared.waveform.write(&tap);
     shared.prefilled.store(true, Ordering::Release);
     shared.decode_done.store(true, Ordering::Release);
+}
+
+/// Oturumun ilk şarkısının saati: sarılmışsa başlangıç noktası şarkı zamanında yazılıdır.
+fn first_clock(shared: &SharedState) -> SongClock {
+    let (start_frame, rate, speed) = shared
+        .segments
+        .lock()
+        .ok()
+        .and_then(|segments| {
+            segments
+                .last()
+                .map(|s| (s.start_frame, s.info.sample_rate, s.speed))
+        })
+        .unwrap_or((0, 1, 1.0));
+    SongClock {
+        out_start: 0,
+        start_secs: start_frame as f64 / f64::from(rate.max(1)),
+        speed,
+    }
 }
 
 /// Sıradaki şarkı beklenirken halka tamponda tutulan ses (saniye): çözme iş parçacığının
@@ -300,6 +423,8 @@ struct Blended {
     exhausted: bool,
     /// Karışımın bittiği kare.
     mixed_until: u64,
+    /// Gelen şarkının dönüştürücüsünün şimdiye kadar verdiği çıkış karesi.
+    produced: u64,
 }
 
 /// Geçişin yeri: giden şarkı akışta `end` karesinde biter; geçiş `floor` karesinden önce
@@ -375,11 +500,12 @@ fn blend(
             origin: end,
             exhausted,
             mixed_until: end,
+            produced: (incoming.len() / channels) as u64,
         });
     }
     let start = end - len as u64;
     let switch = start + (len / 2) as u64;
-    attach_blend(shared, spec, info.clone(), start, switch);
+    attach_blend(shared, spec, info.clone(), start, switch, 0, 1.0);
     let ratio = blend_ratio(shared, &info.path);
     let split = (len * channels).min(incoming.len());
     tail.blend_last(len, channels, &incoming[..split], len / 2, ratio, pending);
@@ -389,6 +515,7 @@ fn blend(
         origin: start,
         exhausted,
         mixed_until: end,
+        produced: (incoming.len() / channels) as u64,
     })
 }
 
@@ -399,7 +526,7 @@ fn blend(
 /// albüm kazancı uygulanıyorsa albüm değeri de (oynatıcı sıradakininkini önceden bulur,
 /// `AlbumGains`). Oran tabloya da yazılır: ses iş parçacığı "çalan şarkı" değişirken kazancı tam
 /// bununla çarpar.
-fn blend_ratio(shared: &SharedState, path: &Path) -> f64 {
+pub(super) fn blend_ratio(shared: &SharedState, path: &Path) -> f64 {
     let levels = &shared.controls.levels;
     let incoming = levels.count().saturating_sub(1);
     let outgoing = incoming.saturating_sub(1);

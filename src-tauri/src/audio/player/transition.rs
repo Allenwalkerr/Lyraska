@@ -514,6 +514,7 @@ impl Player {
                 let info = session.info.clone();
                 gate.settled(&session.shared);
                 self.session = Some(session);
+                self.planned_for = None;
                 self.share_next_analysis();
                 self.refresh_parametric_rate();
                 Ok(info)

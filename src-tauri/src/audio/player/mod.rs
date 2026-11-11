@@ -19,6 +19,7 @@
 //! - `decode_thread`: çözme iş parçacığı (halka tamponu doldurur)
 //! - `next_track`: boşluksuz geçiş (sıradaki şarkı)
 //! - `auto_advance`: boşluksuz olmayan şarkı sonunda çekirdeğin sıradakini arayüzsüz açması
+//! - `planned_blend`: planlı geçiş (giden şarkıdan çıkış noktası, gelende giriş noktası ve hız)
 //! - `transition`: oturum geçişi (aç, sar, durdur, aygıt değişimi; kilit dışında hazırlık)
 //! - `normalization`: ses yüksekliği eşitlemesi (−14 LUFS) ve taşma boşluğu
 //! - `bit_perfect`: özel mod kararı, sinyal yolu, çalma seçenekleri
@@ -53,6 +54,7 @@ mod decode_thread;
 mod next_track;
 mod normalization;
 pub mod offline;
+mod planned_blend;
 mod session;
 mod song_maps;
 mod track_analysis;
@@ -205,6 +207,8 @@ pub struct Player {
     device_recoveries: u8,
     /// Bulunmuş albüm değerleri (albüm modu): yeni oturumlar ilk şarkınınkini buradan alır.
     album_gains: Arc<crate::audio::normalize::AlbumGains>,
+    /// Planlı geçişin son hesaplandığı girdiler ([`Player::refresh_plan`]).
+    planned_for: Option<next_track::PlanKey>,
 }
 
 impl Player {
@@ -321,6 +325,7 @@ impl Player {
     }
 
     pub fn status(&mut self) -> PlaybackStatus {
+        self.refresh_plan();
         let level = self.current_level();
         match &self.session {
             Some(session) => {
