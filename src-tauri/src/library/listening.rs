@@ -31,6 +31,9 @@ use super::db::Library;
 use super::service::LibraryService;
 use super::LibraryError;
 
+/// Silmeden sonra WAL boşaltması meşgulse en çok bu kadar denenir (50 ms arayla).
+const CHECKPOINT_TRIES: u32 = 5;
+
 /// Bu süreden (saniye) kısa dinlenip kullanıcı eliyle bırakılan şarkı "atlandı" sayılır
 /// (araştırma §1.1: Spotify'ın atlama yığılması ilk saniyelerde).
 pub const SKIP_SECS: f64 = 30.0;
@@ -56,6 +59,9 @@ pub enum EndReason {
     Closed = 6,
     /// Çalma devam edemedi (aygıt ya da dosya hatası).
     Failed = 7,
+    /// Planlı (akıllı) geçişle bitti: giden şarkı çıkış noktasında karışıma girdi, sonuna kadar
+    /// çalmadı. Kullanıcı atlamadı; ne kadar dinlendiğine `verdict`'te "tam" şartıyla bakılır.
+    Planned = 8,
 }
 
 impl EndReason {
@@ -72,6 +78,7 @@ impl EndReason {
             5 => Self::Stopped,
             6 => Self::Closed,
             7 => Self::Failed,
+            8 => Self::Planned,
             _ => return None,
         })
     }
@@ -183,15 +190,16 @@ pub enum Verdict {
     Neutral,
 }
 
-/// Dinlemeyi yorumlar: sonuna kadar çalan, yarısından fazlası ya da 4 dakikadan fazlası
-/// dinlenen tam sayılır; ilk 30 saniyede kullanıcı eliyle bırakılan (Sonraki, Önceki, başka
-/// şarkı) atlama sayılır. Durdurma, program kapanışı ve hata atlama değildir.
+/// Dinlemeyi yorumlar: şarkının yarısı (en çok 4 dakika) dinlendiyse tam sayılır, bitiş nedeni ne
+/// olursa olsun; "sonuna kadar" demek tek başına yetmez (son 2 saniyeye sarıp bitirmek tam dinleme
+/// değildir). İlk 30 saniyede kullanıcı eliyle bırakılan (Sonraki, Önceki, başka şarkı) atlama
+/// sayılır. Durdurma, program kapanışı ve hata atlama değildir.
 pub fn verdict(heard_ms: i64, duration_ms: Option<i64>, end: EndReason) -> Verdict {
     let heard = heard_ms as f64 / 1000.0;
-    let long_enough = duration_ms
-        .filter(|&d| d > 0)
-        .is_some_and(|d| heard >= FULL_FRACTION * d as f64 / 1000.0);
-    if end == EndReason::Completed || long_enough || heard >= FULL_SECS {
+    let needed = duration_ms.filter(|&d| d > 0).map_or(FULL_SECS, |d| {
+        (FULL_FRACTION * d as f64 / 1000.0).min(FULL_SECS)
+    });
+    if heard >= needed {
         return Verdict::Full;
     }
     let by_user = matches!(
@@ -284,8 +292,26 @@ impl Library {
         let restore = conn.execute_batch("PRAGMA secure_delete = OFF;");
         result?;
         restore?;
-        // WAL kipinde (bellek içi veritabanında) sonuç satırı döner; yoksayılır.
-        let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+        // Başka bir bağlantı (analiz önbelleği, tarama) o anda okuyorsa boşaltma "meşgul" döner: kısa
+        // aralıkla birkaç kez denenir. Olmazsa kayıtlar silinmiştir (tablolar boş, sayfalar sıfırlandı);
+        // yalnızca WAL dosyasındaki eski kopya bir sonraki otomatik boşaltmada gider.
+        for attempt in 0..CHECKPOINT_TRIES {
+            // Bellek içi veritabanında satır dönmez; hata yoksayılır.
+            let busy = conn
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                    row.get::<_, i64>(0)
+                })
+                .unwrap_or(0);
+            if busy == 0 {
+                return Ok(());
+            }
+            if attempt + 1 < CHECKPOINT_TRIES {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
+        crate::diagnostics::info(
+            "Dinleme geçmişi silindi; yazma günlüğü (WAL) meşguldü, eski kopya bir sonraki otomatik boşaltmada temizlenecek",
+        );
         Ok(())
     }
 
@@ -430,7 +456,7 @@ mod tests {
 
     #[test]
     fn kodlar_gidis_donus_ayni() {
-        for code in 1..=7 {
+        for code in 1..=8 {
             assert_eq!(EndReason::from_code(code).unwrap().code(), code);
         }
         for code in 1..=5 {
@@ -440,7 +466,7 @@ mod tests {
             assert_eq!(ListenSource::from_code(code).unwrap().code(), code);
         }
         assert!(EndReason::from_code(0).is_none());
-        assert!(EndReason::from_code(8).is_none());
+        assert!(EndReason::from_code(9).is_none());
         assert!(StartReason::from_code(6).is_none());
         assert!(ListenSource::from_code(4).is_none());
     }
@@ -448,8 +474,17 @@ mod tests {
     #[test]
     fn yorum_tam_atlama_ve_notr() {
         let long = Some(200_000);
-        // Sonuna kadar: tam, süre ne olursa olsun.
-        assert_eq!(verdict(1_000, long, EndReason::Completed), Verdict::Full);
+        // Sonuna kadar ama yalnızca sonu dinlendi (son 2 sn'ye sarıldı): tam değil.
+        assert_eq!(verdict(2_000, long, EndReason::Completed), Verdict::Neutral);
+        assert_eq!(verdict(100_000, long, EndReason::Completed), Verdict::Full);
+        // Planlı geçişte giden şarkı aynı süre şartıyla değerlendirilir.
+        assert_eq!(verdict(2_000, long, EndReason::Planned), Verdict::Neutral);
+        assert_eq!(verdict(150_000, long, EndReason::Planned), Verdict::Full);
+        // Uzun şarkıda eşik 4 dakikayı aşmaz.
+        assert_eq!(
+            verdict(240_000, Some(900_000), EndReason::Completed),
+            Verdict::Full
+        );
         // Yarısı: tam. Yarıdan azı ve 30 sn üstü: nötr.
         assert_eq!(verdict(100_000, long, EndReason::Skipped), Verdict::Full);
         assert_eq!(verdict(99_000, long, EndReason::Skipped), Verdict::Neutral);
@@ -594,6 +629,35 @@ mod tests {
             .record_play(&record("/muzik/a.flac", 1_000, EndReason::Completed))
             .unwrap();
         assert_eq!(library.listening_count().unwrap(), 1);
+    }
+
+    #[test]
+    fn sifirlama_silinen_yolu_dosyada_birakmaz() {
+        let dir = std::env::temp_dir().join(format!("lyraska-sil-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("library.sqlite3");
+        let _ = std::fs::remove_file(&file);
+        let library = Library::open(&file).unwrap();
+        let secret = "D:/Gizli Klasör/benzersiz-yol-ZQXJ-7731.flac";
+        library
+            .record_play(&record(secret, 5_000, EndReason::Skipped))
+            .unwrap();
+        // Silmeden önce yol gerçekten dosyalarda (WAL'da ya da ana dosyada).
+        let contains = |name: &str| {
+            std::fs::read(dir.join(name))
+                .map(|bytes| {
+                    bytes
+                        .windows(secret.len())
+                        .any(|window| window == secret.as_bytes())
+                })
+                .unwrap_or(false)
+        };
+        assert!(contains("library.sqlite3") || contains("library.sqlite3-wal"));
+        library.clear_listening().unwrap();
+        assert!(!contains("library.sqlite3"), "ana dosyada kaldı");
+        assert!(!contains("library.sqlite3-wal"), "WAL'da kaldı");
+        drop(library);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

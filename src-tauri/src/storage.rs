@@ -248,7 +248,7 @@ UPDATE tracks SET tags_version = 0
 /// şişirirdi): yazma tek iş parçacığında ve nadirdir (şarkı başına bir kez), birkaç bin satırı
 /// taramak milisaniyedir. Kodlar `library::listening` içindeki enum'lardır: `end_reason` 1 sonuna kadar,
 /// 2 atlandı (Sonraki), 3 geri (Önceki), 4 başka şarkı seçildi, 5 durduruldu, 6 program kapandı,
-/// 7 hata; `start_reason` 1 seçildi, 2 Sonraki, 3 Önceki, 4 sıra kendiliğinden ilerledi,
+/// 7 hata, 8 planlı geçişle bitti; `start_reason` 1 seçildi, 2 Sonraki, 3 Önceki, 4 sıra kendiliğinden ilerledi,
 /// 5 durmuş şarkı yeniden başladı; `source` 1 sıralı, 2 karışık, 3 tek şarkı (NULL: bilinmiyor).
 /// `tz_offset` yerel saatin UTC'den farkı (dakika; kayıt anının kuralıyla, yaz saati dahil).
 /// `feedback` açık beğen (1) / beğenme (-1); NULL: hiç sorulmadı (arayüz düğmesi sonraki iş).
