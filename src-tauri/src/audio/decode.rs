@@ -697,8 +697,15 @@ fn read_tags(format: &mut dyn FormatReader, matroska: bool) -> Tags {
                     tags.disc_number = u32::try_from(*n).ok().filter(|&n| n > 0);
                 }
                 // Tür: bütün çerçeveler toplanır; eski tip ID3v1 türü yalnızca başka tür yoksa.
+                // symphonia ID3v2 türünü ayrıştırırken "(13)(17)"yi "(17)"ye indirir; ham değer varsa o
+                // kullanılır (numaralar ve çok türlü değerler `tag_meta`da çözülür). MP4 `gnre` gibi
+                // ham değeri metin olmayanlar için symphonia'nın verdiği ad kalır.
                 Some(StandardTag::Genre(v)) if !(legacy && !tags.genres.is_empty()) => {
-                    tags.genres.push(v.to_string());
+                    let raw = match &tag.raw.value {
+                        symphonia::core::meta::RawValue::String(raw) => raw.to_string(),
+                        _ => v.to_string(),
+                    };
+                    tags.genres.push(raw);
                 }
                 _ => {}
             }
