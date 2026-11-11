@@ -13,8 +13,7 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
    #226; MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve harman karşılaştırması sürüyor (SDR + başlangıç F1 +
    zarf), sonra kazananın yolu (tract ya da RTX 4050 için GPU: sahibine sorulur). HRPS (#222) klasik yedek.
 3. **Otomatik DJ** (Faz 6–7; `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim `SECIM-ARASTIRMASI.md`, geçiş
-   `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5 ve S1 (dinleme günlüğü) birleşti; S2 (tür/yıl etiketi) açık PR
-   #271. Yolda: beğen düğmesi, S4 sessiz seçici, F6 Otomatik DJ paneli (v1), P6 zaman germe ön çalışması (öneri:
+   `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5, S1 (dinleme günlüğü) ve S2 (tür/yıl etiketi, #271) birleşti. Yolda: beğen düğmesi, S4 sessiz seçici, F6 Otomatik DJ paneli (v1), P6 zaman germe ön çalışması (öneri:
    signalsmith-stretch). Sırada: S3 tını vektörü karnesi (GTZAN), P7 yankı/süzgeç. Sonra Sahneler v2 (yeni sahne önce
    seçenek + önizlemeyle sorulur), en son Faz 8 karnesi; v1.0 çıtası Faz 8'den sonra (6 Kasım).
 4. En son: drop v2, karar **B** (ikisi programda, varsayılan eski, İşaretle'de yan yana; sahibinin işaretiyle seçim;
@@ -38,21 +37,23 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 
 - Söz kayması (sahibi, 7 Kasım): Sean Paul – Mad Love'da satırlar kayıyor, panel "çoğu oturmadı" diyor (82 satır, çok
   tekrar eden "Watch the tempo"). Ses dosyası elimde yok.
-- Güvenlik uyarıları (Scorecard): SAST (CodeQL eklendi), Branch-Protection (sahibinin kuralı) ve Pinned-Dependencies
-  (#13, #14: söz hizalama betiğinin `pip install`'ları karmalı istek dosyasından) bir sonraki taramada kapanmalı;
-  Code-Review, Binary-Artifacts "Won't fix"; Maintained zamanla kapanır; Vulnerabilities (Linux'a özgü GTK), Fuzzing,
-  CII-Best-Practices sonra.
+- Güvenlik uyarıları (Scorecard): SAST, Branch-Protection ve Pinned-Dependencies (#13, #14) sonraki taramada kapanmalı;
+  Code-Review, Binary-Artifacts "Won't fix"; Vulnerabilities (Linux'a özgü GTK), Fuzzing, CII-Best-Practices sonra.
 - Sahne denetimi yavaş Windows CI'da ara sıra düşüyor (`ERR_CONNECTION_REFUSED`, iki kez; #220'den beri adres yazıyor).
-- Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; bitti: biquad, bass, structure, abx, lyrics_text,
-  gapless, lyrics_align; sırada decode, tempo, beats); eskimiş 4 yedek dal sahibine soruluyor.
-- Genel tarama (#228): ritim ölçülü (`ritim-olcum/`); kalan ton, bölüm, sözler (`SENTEZ.md` §5); ritimde açık:
-  parça parça ölçü, küçük bulgular (`devlog/2026-11-07.md`).
-- Kanal sırası (`iddia-denetimi/LISTE.md` 11): ALAC düzeldi; kalan iki nadir (yolda): FLAC kanal maskesi etiketi
-  okunmuyor, CAF `Custom` kanal düzeni yok sayılıyor (`decode.rs`).
-- Kütüphane renk düzeyi sorusu cevapsız (`docs/arastirma/kutuphane-arastirma.md`). Veri: çalma listeleri, `sozler/`, `kapaklar/` Local klasörde önbellekle yan yana; yedek yok (`MIMARI.md`).
-- Köy işi (656 şarkı, 1 Kasım; `examples/koy_isi.rs`; kapak temizliği de açık): yarım tempo düzeldi (#171, #173);
-  açık: Armin, Discobitch, DnB/Skillet 2×, ölçü güveni şarkıların yarısında < 0,5. Söz "oturmadı" hükmü ölçüldü
-  (≈ %87 doğru; eşik gevşetmek yanlış kabulü artırıyor, değişmedi). Sayılar `docs/arastirma/koy-isi/`.
-- Drop (sahibi, 23 Ekim): sentetik ölçümle iyileşti (`docs/arastirma/drop/`), sahibinin şarkılarıyla doğrulanacak
-  (A15). "Dubstep 128" üretilemedi. Açık (öncelikli): maksumda, Türk pop'unda, swing'li hip-hop'ta ve breakbeat'te
-  yanlış aksak (2+3, 3+2) bulunuyor, tempo yarıya düşüyor (`meter.rs`).
+- Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; sırada decode, tempo, beats).
+- Genel tarama (#228): kalan ton, bölüm, sözler (`SENTEZ.md` §5); ritimde parça parça ölçü (`devlog/2026-11-07.md`).
+- Kanal sırası (`iddia-denetimi/LISTE.md` 11): kalan iki nadir (yolda): FLAC kanal maskesi etiketi, CAF `Custom` düzeni.
+- Kütüphane renk düzeyi sorusu cevapsız (`docs/arastirma/kutuphane-arastirma.md`).
+- Köy işi (656 şarkı; `docs/arastirma/koy-isi/`): açık: Armin, Discobitch, DnB/Skillet 2×, ölçü güveni şarkıların
+  yarısında < 0,5; kapak temizliği. Söz "oturmadı" hükmü ≈ %87 doğru, eşik değişmedi.
+- Drop (sahibi, 23 Ekim): sahibinin şarkılarıyla doğrulanacak (A15). Açık (öncelikli): maksumda, Türk pop'unda,
+  swing'li hip-hop'ta ve breakbeat'te yanlış aksak (2+3, 3+2), tempo yarıya düşüyor (`meter.rs`).
+
+## Unutulmuş işler (11 Kasım taraması; ayrıntı `docs/arastirma/belge-taramasi/`)
+
+- Yedekle/geri yükle (çalma listeleri, `sozler/`, `kapaklar/`, geçmiş; README uyarıyor); günlük kullanım: medya tuşları,
+  sıra ve konumun korunması, "Birlikte aç", "Sıradakine ekle" (Otomatik DJ ile paralel, sahibi 11 Kasım).
+- Kör geçiş testi aracı (M4a); karneler: ton, yapı, DJ'e hazır, tını (S3). Sürüm numarası her test sürümünde artsın (sahibi 11 Kasım; nasıl yapılacağı ayrı iş); eski `mutasyon-*`/`-yedek-*`
+  dallarından içeriği `main`'de olanlar silinecek.
+- Faz 0 Orta bulguları: KAP-03 izin kapısı, BEL-01 indirme linki, YAY-01/02 kurulum CI'da açılmıyor, CODEOWNERS;
+  `indexing_slicing` kuralı; oturum içi sarma gecikmesi (N10) hâlâ şikâyet mi.
