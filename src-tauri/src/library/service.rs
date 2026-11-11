@@ -212,6 +212,28 @@ impl LibraryService {
             .map_err(|_| LibraryError::Database(rusqlite::Error::InvalidQuery))
     }
 
+    /// Biten bir dinlemeyi günlüğe yazar.
+    pub fn record_play(
+        &self,
+        record: &crate::library::listening::PlayRecord,
+    ) -> Result<i64, LibraryError> {
+        self.lock()?.record_play(record)
+    }
+
+    pub fn listening_count(&self) -> Result<u64, LibraryError> {
+        self.lock()?.listening_count()
+    }
+
+    pub fn clear_listening(&self) -> Result<(), LibraryError> {
+        self.lock()?.clear_listening()
+    }
+
+    pub fn listening_summaries(
+        &self,
+    ) -> Result<Vec<crate::library::listening::TrackListening>, LibraryError> {
+        self.lock()?.listening_summaries()
+    }
+
     pub fn status(&self) -> Result<LibraryStatus, LibraryError> {
         let lib = self.lock()?;
         Ok(LibraryStatus {

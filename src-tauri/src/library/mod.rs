@@ -5,6 +5,7 @@
 //!
 //! Kütüphaneye "kaynak" eklenir: bir klasör (alt klasörleriyle birlikte) ya da
 //! tek bir şarkı dosyası. İkisi de aynı şekilde taranır, güncellenir ve çıkarılır.
+//! - [`listening`]: dinleme günlüğü (hangi şarkı ne kadar dinlendi, nasıl bitti; yalnızca yerel, silinebilir).
 //! - [`covers`]: kullanıcının albümlere seçtiği kapaklar (veri klasöründe; müzik dosyalarına dokunulmaz).
 //! - [`user_lyrics`]: kullanıcının yapıştırıp düzenlediği şarkı sözleri (veri klasöründe `sozler/`).
 //! - [`lyrics_online`]: sözü internette (LRCLIB) arama; programın ağa çıkan tek yeri, yalnızca kullanıcı
@@ -18,6 +19,7 @@
 
 pub mod covers;
 pub mod db;
+pub mod listening;
 pub mod lyrics_online;
 pub mod playlist_file;
 pub mod playlists;

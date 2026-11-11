@@ -238,8 +238,43 @@ UPDATE tracks SET tags_version = 0
     OR lower(path) LIKE '%.mkv' OR lower(path) LIKE '%.opus';
 ";
 
+/// 15: dinleme günlüğü ([`crate::library::listening`]). Önbellek değil, kullanıcının verisi:
+/// bozulan analiz önbelleğiyle birlikte boşaltılmaz (`CACHE_OBJECTS`'te yok). Şarkılar yoluyla
+/// tutulur, `tracks` tablosuna bağlanmaz (çalma listeleriyle aynı kural, bkz. V8): şarkı kütüphaneden
+/// çıksa da geçmişi durur, disk geri takılınca sürer; dosya taşınır ya da adı değişirse eski yolun
+/// geçmişi sahipsiz kalır (seçici yalnızca `tracks`'te bulunan yolları kullanır). Yol her kayıtta
+/// yinelenmesin diye `play_tracks`'te bir kez durur (yılda < 1 MB hedefi); `plays` yalnızca küçük
+/// tamsayılar taşır. `play_tracks.path` için dizin yoktur (ikinci yol kopyası dosyayı ~%40
+/// şişirirdi): yazma tek iş parçacığında ve nadirdir (şarkı başına bir kez), birkaç bin satırı
+/// taramak milisaniyedir. Kodlar `library::listening` içindeki enum'lardır: `end_reason` 1 sonuna kadar,
+/// 2 atlandı (Sonraki), 3 geri (Önceki), 4 başka şarkı seçildi, 5 durduruldu, 6 program kapandı,
+/// 7 hata; `start_reason` 1 seçildi, 2 Sonraki, 3 Önceki, 4 sıra kendiliğinden ilerledi,
+/// 5 durmuş şarkı yeniden başladı; `source` 1 sıralı, 2 karışık, 3 tek şarkı (NULL: bilinmiyor).
+/// `tz_offset` yerel saatin UTC'den farkı (dakika; kayıt anının kuralıyla, yaz saati dahil).
+/// `feedback` açık beğen (1) / beğenme (-1); NULL: hiç sorulmadı (arayüz düğmesi sonraki iş).
+const V15: &str = "
+CREATE TABLE IF NOT EXISTS play_tracks (
+    id   INTEGER PRIMARY KEY,
+    path TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS plays (
+    id           INTEGER PRIMARY KEY,
+    track        INTEGER NOT NULL REFERENCES play_tracks(id),
+    prev_track   INTEGER REFERENCES play_tracks(id),
+    started_at   INTEGER NOT NULL,
+    tz_offset    INTEGER NOT NULL,
+    duration_ms  INTEGER,
+    heard_ms     INTEGER NOT NULL,
+    end_reason   INTEGER NOT NULL,
+    start_reason INTEGER NOT NULL,
+    source       INTEGER,
+    sought       INTEGER NOT NULL DEFAULT 0,
+    feedback     INTEGER
+);
+";
+
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15];
 
 /// Bu sürümün bildiği en yeni şema.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -443,7 +478,7 @@ mod tests {
         migrate(&mut conn).unwrap();
         assert_eq!(version(&conn), SCHEMA_VERSION);
         // V8: çalma listeleri; `sqlite_sequence` listelerin AUTOINCREMENT sayacı (SQLite'ın kendi tablosu).
-        // V9: söz modelinin emisyonları. V10: otomatik zamanlanan sözler.
+        // V9: söz modelinin emisyonları. V10: otomatik zamanlanan sözler. V15: dinleme günlüğü.
         assert_eq!(
             tables(&conn),
             [
@@ -451,8 +486,10 @@ mod tests {
                 "folders",
                 "lyrics_alignments",
                 "lyrics_emissions",
+                "play_tracks",
                 "playlist_entries",
                 "playlists",
+                "plays",
                 "sqlite_sequence",
                 "tracks"
             ]
@@ -1193,5 +1230,86 @@ CREATE TABLE IF NOT EXISTS analyses (
         let conn = Connection::open(&path).unwrap();
         assert_eq!(version(&conn), SCHEMA_VERSION);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn dinleme_gunlugu_eski_dosyaya_eklenir_kutuphane_ve_analizlere_dokunmaz() {
+        // 14. adımın veritabanı: şarkı ve analizi var, günlük tabloları yok.
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..14]).unwrap();
+        assert!(!exists(&conn, "plays").unwrap());
+        add_track(&conn, "C:/Müzik/a.flac");
+        conn.execute(
+            "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                 onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                 key_version)
+             VALUES ('C:/Müzik/a.flac', 1, 1, 6, 0, x'', x'', x'', 2, 9, 1, 1, 1)",
+            [],
+        )
+        .unwrap();
+        let migrated = migrate(&mut conn).unwrap();
+        assert_eq!(version(&conn), SCHEMA_VERSION);
+        assert!(!migrated.cache_rebuilt);
+        assert_eq!(count(&conn, "tracks"), 1);
+        assert_eq!(count(&conn, "analyses"), 1);
+        assert_eq!(count(&conn, "plays"), 0);
+        assert_eq!(count(&conn, "play_tracks"), 0);
+        // Sütunlar belgelenen gibi.
+        let names: Vec<String> = columns(&conn, "plays")
+            .unwrap()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "id",
+                "track",
+                "prev_track",
+                "started_at",
+                "tz_offset",
+                "duration_ms",
+                "heard_ms",
+                "end_reason",
+                "start_reason",
+                "source",
+                "sought",
+                "feedback"
+            ]
+        );
+    }
+
+    #[test]
+    fn dinleme_gunlugu_onbellek_yeniden_kurulurken_silinmez() {
+        // Günlük kullanıcının verisidir, önbellek değil: bozulan analiz tablosunun yeniden
+        // kurulması geçmişi götürmemeli.
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO play_tracks (id, path) VALUES (1, 'C:/Müzik/a.flac');
+             INSERT INTO plays (track, started_at, tz_offset, heard_ms, end_reason, start_reason)
+             VALUES (1, 1700000000, 180, 1000, 1, 1);
+             DROP TRIGGER analyses_follow_tracks; DROP TABLE analyses;",
+        )
+        .unwrap();
+        let migrated = migrate(&mut conn).unwrap();
+        assert!(migrated.cache_rebuilt);
+        assert_eq!(count(&conn, "plays"), 1);
+        assert_eq!(count(&conn, "play_tracks"), 1);
+    }
+
+    #[test]
+    fn dinleme_gunlugu_sarki_silinince_silinmez() {
+        // Şarkılar yoluyla tutulur ve `tracks`'e bağlı değildir (bkz. 15. adım).
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        add_track(&conn, "C:/Müzik/a.flac");
+        conn.execute_batch(
+            "INSERT INTO play_tracks (id, path) VALUES (1, 'C:/Müzik/a.flac');
+             INSERT INTO plays (track, started_at, tz_offset, heard_ms, end_reason, start_reason)
+             VALUES (1, 1700000000, 180, 1000, 1, 1);
+             DELETE FROM tracks;",
+        )
+        .unwrap();
+        assert_eq!(count(&conn, "plays"), 1);
     }
 }
