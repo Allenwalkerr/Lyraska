@@ -506,10 +506,13 @@ kısaltılır.
 - **Kalan DENETIM-3 bulguları sona** (10 Kasım 2026; sahibi: "sonradan bizi uğraştırmayacaksa proje ilerlemeye devam
   etsin, en son yaparız"): sesi bozan D1-05 ve EQ grafiği D1-02/D1-03 düzeltildi; ARY-04/07/08/18, DSP-06/07 ve Düşükler
   birbirinden ve geçiş/DJ işinden bağımsız, sona bırakıldı.
-- **Alt ajanlar: dört Sonnet, orta düzey** (11 Kasım 2026; sahibi önce "1 tane", sonra "2 tane sonnet orta", aynı gün
-  "toplam 4 tane alt sonnet orta ajanı çalıştırarak projeye devam et"): ajan işleri (kod, inceleme, araştırma) aynı anda en çok dört ajanla, `model: sonnet`,
-  `effort: medium`. Fable ya da daha fazla ajan ancak sahibi isterse. İki ajan aynı `target/` klasörünü paylaşır
-  (cargo kilidiyle sıraya girer); disk izlenir.
+- **Alt ajanlar: altı Sonnet, orta düzey** (11 Kasım 2026; sahibi önce "1 tane", sonra "2", sonra "4", en son altı
+  tane sonnet orta ajan): ajan işleri (kod, inceleme, araştırma) aynı anda en çok altı ajanla, `model: sonnet`,
+  `effort: medium`. Fable ya da daha fazla ajan ancak sahibi isterse. Ajanlar aynı `target/` klasörünü paylaşır
+  (cargo kilidiyle sıraya girer; en çok 2 Rust ajanı kuralı, §4); disk izlenir.
+- **Sahibinin bilgisayarında denenecekler en sona** (11 Kasım 2026; sahibi: "benim bilgisayarımda denenecekleri her
+  şey bittiğinde yapacağız"): gerçek cihaz denemeleri (DOGRULAMA), Y1/Y2 yerel oturum, kör testler ve Faz 8 ölçümleri
+  bulut işleri bitene kadar beklenir; proje bunlar için durmaz, sahibine sürekli sorulmaz.
 - **GitHub'da otomatik PR incelemesi kurulmaz** (11 Kasım 2026; sahibi başka deposundaki Claude incelemesini sordu,
   önce "her PR'da, API olmasın" dedi, sonra vazgeçti: "büyük değişikliklerde bağımsız inceleme zaten yapılıyor ve işe
   yarıyor; haftalık sınırı ana işe saklarız, sınır sorunu kalmayınca yeniden bakarız"). Kurulursa: abonelik anahtarı
