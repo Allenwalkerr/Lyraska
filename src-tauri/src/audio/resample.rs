@@ -9,21 +9,33 @@
 //! Tek kanallı (mono) şarkılar iki kanala çoğaltılır: Windows'un mono akışı
 //! hangi hoparlöre vereceği aygıta göre değişir.
 //!
+//! Hız (varispeed): akıllı geçişte gelen şarkı, giden şarkının temposuna ≤ %2 oranında hızlandırılıp
+//! yavaşlatılabilir ([`Converter::with_speed`]). Şarkı, hızıyla çarpılmış bir örnekleme hızında
+//! okunur gibi aygıtın hızına çevrilir (perde de aynı oranda kayar). Oran tam sayı hızlarla
+//! ifade edilemeyeceğinden (FFT boyutu patlar) bu durumda rubato'nun sinc ara değerleyicisi
+//! (`Async`, keyfi oran) kullanılır; hız 1 iken eski FFT yolu aynen sürer.
+//!
 //! Çözücü iş parçacığında çalışır (gerçek zamanlı değil); bellek ayırabilir.
 
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
-use rubato::{Fft, FixedSync, Indexing, Resampler, WindowFunction};
+use rubato::{
+    Async, Fft, FixedAsync, FixedSync, Indexing, Resampler, SincInterpolationParameters,
+    WindowFunction,
+};
 
 use super::{AudioError, Sample};
 
 /// Yeniden örnekleyicinin işlediği blok (giriş karesi).
 const CHUNK_FRAMES: usize = 2048;
+/// Hızlı (varispeed) dönüşümde sinc süzgecinin uzunluğu: 256, rubato'nun önerdiği başlangıç;
+/// otomatik kesim, pencerenin yan lobu kadar yansıma bırakır.
+const SPEED_SINC_LEN: usize = 256;
 
 /// Şarkı biçiminden aygıt biçimine dönüştürücü.
 pub struct Converter {
     channels_in: usize,
     channels_out: usize,
-    resampler: Option<Fft<Sample>>,
+    resampler: Option<Box<dyn Resampler<Sample>>>,
     /// Yeniden örnekleyiciye verilmeyi bekleyen (kanal çevrilmiş) giriş.
     input: Vec<Sample>,
     /// Bir bloğun çıktısı.
@@ -36,7 +48,10 @@ pub struct Converter {
     frames_in: u64,
     frames_out: u64,
     rate_in: u32,
-    rate_out: u32,
+    /// Çıkış karesi / giriş karesi (hız dahil): `rate_out / (rate_in · speed)`.
+    ratio: f64,
+    /// Hız uygulanıyor mu (1'den farklı)?
+    sped: bool,
 }
 
 impl Converter {
@@ -46,10 +61,43 @@ impl Converter {
         rate_out: u32,
         channels_out: usize,
     ) -> Result<Self, AudioError> {
-        let resampler = if rate_in == rate_out {
+        Self::with_speed(rate_in, channels_in, rate_out, channels_out, 1.0)
+    }
+
+    /// [`Self::new`] ile aynı, ama şarkı `speed` kat hızlı çalınır (1,02: %2 hızlı ve perde ≈ 34
+    /// sent yukarıda). `speed` 1'e çok yakınsa (< 1e-9) ya da geçersizse hız uygulanmaz. Çıkışın
+    /// `i`. karesi şarkının `i · speed · rate_in / rate_out`. karesine denk gelir.
+    pub fn with_speed(
+        rate_in: u32,
+        channels_in: usize,
+        rate_out: u32,
+        channels_out: usize,
+        speed: f64,
+    ) -> Result<Self, AudioError> {
+        let speed = if speed.is_finite() && speed > 0.0 && (speed - 1.0).abs() >= 1e-9 {
+            speed
+        } else {
+            1.0
+        };
+        let ratio = f64::from(rate_out) / (f64::from(rate_in) * speed);
+        let resampler: Option<Box<dyn Resampler<Sample>>> = if speed != 1.0 {
+            let params =
+                SincInterpolationParameters::new(SPEED_SINC_LEN, WindowFunction::BlackmanHarris2);
+            Some(Box::new(
+                Async::<Sample>::new_sinc(
+                    ratio,
+                    1.0,
+                    &params,
+                    CHUNK_FRAMES,
+                    channels_out.max(1),
+                    FixedAsync::Input,
+                )
+                .map_err(|e| AudioError::Output(format!("yeniden örnekleyici kurulamadı: {e}")))?,
+            ))
+        } else if rate_in == rate_out {
             None
         } else {
-            Some(
+            Some(Box::new(
                 Fft::<Sample>::new_custom(
                     rate_in as usize,
                     rate_out as usize,
@@ -60,7 +108,7 @@ impl Converter {
                     FixedSync::Input,
                 )
                 .map_err(|e| AudioError::Output(format!("yeniden örnekleyici kurulamadı: {e}")))?,
-            )
+            ))
         };
         let delay_left = resampler.as_ref().map_or(0, |r| r.output_delay());
         Ok(Self {
@@ -74,7 +122,8 @@ impl Converter {
             frames_in: 0,
             frames_out: 0,
             rate_in,
-            rate_out,
+            ratio,
+            sped: speed != 1.0,
         })
     }
 
@@ -88,9 +137,10 @@ impl Converter {
     }
 
     /// Sıradaki şarkı bu dönüştürücüden kesintisiz geçebilir mi (aynı hız ve kanal sayısı)?
-    /// Geçebiliyorsa iki şarkı tek bir akış gibi dönüştürülür: sınırda dalga kopmaz.
+    /// Geçebiliyorsa iki şarkı tek bir akış gibi dönüştürülür: sınırda dalga kopmaz. Hızlı
+    /// (varispeed) dönüştürücü bir sonraki şarkıya geçmez: o şarkı kendi hızında çalınır.
     pub fn continues(&self, rate_in: u32, channels_in: usize) -> bool {
-        self.rate_in == rate_in && self.channels_in == channels_in.max(1)
+        !self.sped && self.rate_in == rate_in && self.channels_in == channels_in.max(1)
     }
 
     /// Şimdiye kadar verilen girişin aygıt hızındaki uzunluğu (kare, dönüştürücünün ilk
@@ -100,7 +150,7 @@ impl Converter {
         if self.resampler.is_none() {
             return self.frames_in;
         }
-        (self.frames_in as f64 * f64::from(self.rate_out) / f64::from(self.rate_in)).round() as u64
+        (self.frames_in as f64 * self.ratio).round() as u64
     }
 
     /// Bir dilim şarkı örneğini dönüştürür; hazır çıktıyı döndürür (boş olabilir).
@@ -133,9 +183,7 @@ impl Converter {
             return Ok(());
         };
         let channels = self.channels_out;
-        let expected_total = (self.frames_in as f64 * f64::from(self.rate_out)
-            / f64::from(self.rate_in))
-        .round() as u64;
+        let expected_total = (self.frames_in as f64 * self.ratio).round() as u64;
         loop {
             let need = resampler.input_frames_next();
             let available = self.input.len() / channels;
@@ -314,5 +362,80 @@ mod tests {
             (peak as i64 - to as i64 / 2).abs() <= 1,
             "darbe {peak}. örnekte"
         );
+    }
+
+    #[test]
+    fn hizli_donusum_sureyi_tonu_ve_konumu_hiz_kadar_kaydirir() {
+        for (from, to, speed) in [
+            (44_100u32, 48_000u32, 1.02),
+            (48_000, 48_000, 0.98),
+            (44_100, 44_100, 1.0163),
+        ] {
+            let freq = 2000.0;
+            let input = sine(freq, from, from as usize * 3);
+            let mut converter = Converter::with_speed(from, 1, to, 1, speed).unwrap();
+            let out = convert_all(&mut converter, &input, 1000);
+            let ratio = f64::from(to) / (f64::from(from) * speed);
+            let expected = (input.len() as f64 * ratio).round() as usize;
+            assert_eq!(out.len(), expected, "{from}→{to} ×{speed}: süre");
+            // Ton hız kadar kayar: perde = frekans × hız.
+            let middle = &out[to as usize / 2..out.len() - to as usize / 2];
+            let (amplitude, noise_db) = fit(middle, freq * speed, to);
+            assert!(
+                (20.0 * (amplitude / 0.5).log10()).abs() < 0.1,
+                "{from}→{to} ×{speed}: genlik {amplitude}"
+            );
+            assert!(
+                noise_db < -90.0,
+                "{from}→{to} ×{speed}: bozulma {noise_db:.1} dB"
+            );
+        }
+    }
+
+    #[test]
+    fn hizli_donusumde_darbe_hiza_gore_yerinde() {
+        // Girişte 1,5. saniyedeki darbe çıkışta 1,5 / hız saniyesinde (konum şarkı zamanı kalır).
+        let (from, to, speed) = (44_100u32, 48_000u32, 1.02);
+        let mut input = vec![0.0; from as usize * 3];
+        input[from as usize * 3 / 2] = 1.0;
+        let mut converter = Converter::with_speed(from, 1, to, 1, speed).unwrap();
+        let out = convert_all(&mut converter, &input, 777);
+        let peak = out
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+            .unwrap()
+            .0;
+        let want = 1.5 / speed * f64::from(to);
+        assert!(
+            (peak as f64 - want).abs() <= 1.5,
+            "darbe {peak}, beklenen {want}"
+        );
+        assert_eq!(converter.input_end_frame(), out.len() as u64);
+    }
+
+    #[test]
+    fn hizli_donusturucu_sonrakine_gecmez_hiz_bir_eski_yolu_kullanir() {
+        let plain = Converter::with_speed(44_100, 2, 48_000, 2, 1.0).unwrap();
+        assert!(plain.continues(44_100, 2));
+        let sped = Converter::with_speed(44_100, 2, 48_000, 2, 1.01).unwrap();
+        assert!(!sped.continues(44_100, 2));
+        // Geçersiz hız yok sayılır.
+        assert!(Converter::with_speed(44_100, 2, 48_000, 2, f64::NAN)
+            .unwrap()
+            .continues(44_100, 2));
+        // Hız 1 iken çıktı `new` ile bit bit aynı.
+        let input = sine(500.0, 44_100, 20_000);
+        let a = convert_all(
+            &mut Converter::new(44_100, 1, 48_000, 1).unwrap(),
+            &input,
+            999,
+        );
+        let b = convert_all(
+            &mut Converter::with_speed(44_100, 1, 48_000, 1, 1.0).unwrap(),
+            &input,
+            999,
+        );
+        assert_eq!(a, b);
     }
 }
