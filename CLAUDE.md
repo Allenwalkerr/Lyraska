@@ -75,7 +75,7 @@ lyraska/
 │   │                         # ayarlar; her panel ve sahne bir ErrorBoundary içinde: hata yalnızca o bölümü kapatır).
 │   │                         # Klasik sahneler SkyScene, HighwayScene, DriveScene, VuScene (VuMeter), SpectrumView
 │   │                         # (DotMatrix, SpectrumDemo karşılama gösterisi); paneller LibraryPanel (AlbumGrid albüm ızgarası, AlbumPage albüm sayfası: kapak, Çal, albüm sırasıyla şarkılar, ArtistGrid sanatçı levhaları, ArtistPage sanatçı sayfası: levha, albümler, şarkılar, TrackTable sayfaların şarkı listesi, SkyView gökyüzü: ton ve tempoya göre yıldızlar, PlaylistGrid ve PlaylistPage çalma listeleri, PlaylistCover kapak ya da kolaj, AddToPlaylist "Listeye ekle" menüsü, RevealButton şarkı satırında "dosya konumunu aç", SongCoverMenu şarkı satırında kapak seçme, songCoverContext onun işlemleri), EqualizerPanel
-│   │                         # (CrossfeedStrip, ParametricEq), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AbxPanel, SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme);
+│   │                         # (CrossfeedStrip, ParametricEq), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AbxPanel, SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme; BackupSettings: yedekle ve yedekten geri yükle);
 │   │                         # Dock alttaki cam (şerit, süre, çalma düğmeleri), DropOverlay sürükle-bırak, FlashWarning ilk açılışta ışığa duyarlılık uyarısı, Marquee kayan
 │   │                         # yazı, icons simgeler
 │   ├── hooks/                # usePlayer (oynatıcı: aç, çal, sar), usePlayback (oynatıcı + çalma sırası), useLibrary,
@@ -165,6 +165,7 @@ lyraska/
 │   │   │                     #   sessizlik; yazılan dosya bitene kadar beklenir); kaybolan kök 2 dk'da bir aranır, 30 dk'da bir izleme yenileme + tam tarama
 │   │   ├── data_dirs.rs      # veri klasörleri (Roaming küçük, Local büyük; eskiyi bir kez taşır), tek örnek kilidi
 │   │   ├── atomic_file.rs    # bölünmez dosya yazma (geçici dosya + sync_all + ad değiştirme): ayarlar, işaretler
+│   │   ├── backup/           # Kullanıcı verisinin yedeği ve geri yüklemesi (Ayarlar → Yedek): mod.rs yedek alma, doğrulama, açılışta geri yükleme (`apply_pending`, öncesinde otomatik yedek), ayrıntı MIMARI.md; container.rs tek dosya kabı (girdi başına deflate + SHA-256, sonda manifest, boyut sınırları, yol kaçışı ve zip bombası reddi); userdata.rs çalma listeleri ve dinleme geçmişi (tek okuma işleminde dışa, tek işlemde içe; yollar etiketle eşlenir, eşlenemeyen kalır ve kütüphane taranınca yeniden denenir); tests.rs
 │   │   ├── file_manager.rs   # dosya gezginini açma (günlük, işaret klasörü); Windows'ta dosyayı seçili gösterir
 │   │   ├── milkdrop/         # MilkDrop sahnesi: kullanıcının .milk klasörü (listeleme, yalnızca o klasörden açma);
 │   │   │                     # parse.rs: .milk → Butterchurn JSON (program preset içermez); shader.rs: HLSL → GLSL
