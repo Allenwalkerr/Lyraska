@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AutoDjControls } from "../hooks/useAutoDj";
 import {
   CURVES,
@@ -57,6 +57,33 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
   const { options, setOptions, set, busy, replacing, error } = autoDj;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const working = busy || replacing !== null;
+  // Öneri ya da değiştirme sonucu gelince odağın gideceği yer: değiştirilen satırın "Değiştir"i
+  // (satır yeniden oluşsa da) ya da set özeti. Hata olursa odak olduğu yerde kalır.
+  const pendingFocus = useRef<{ kind: "replace"; index: number } | { kind: "summary" } | null>(
+    null,
+  );
+  const replaceButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const summary = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target || !set) return;
+    pendingFocus.current = null;
+    if (target.kind === "summary") summary.current?.focus();
+    else replaceButtons.current[target.index]?.focus();
+  }, [set]);
+  useEffect(() => {
+    if (error) pendingFocus.current = null;
+  }, [error]);
+  const suggest = () => {
+    if (working) return;
+    pendingFocus.current = { kind: "summary" };
+    void autoDj.suggest();
+  };
+  const replace = (index: number) => {
+    if (working) return;
+    pendingFocus.current = { kind: "replace", index };
+    void autoDj.replace(index);
+  };
   const curve = CURVES.find((c) => c.id === options.curve) ?? CURVES[0]!;
 
   const toggleOpen = (path: string) =>
@@ -184,9 +211,11 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
           <button
             type="button"
             className="hw-button hw-button--primary"
-            disabled={!available || working}
+            aria-disabled={!available || working}
             aria-busy={busy}
-            onClick={() => void autoDj.suggest()}
+            onClick={() => {
+              if (available) suggest();
+            }}
           >
             {busy ? "Hazırlanıyor…" : set ? "Yeniden öner" : "Set öner"}
           </button>
@@ -203,7 +232,7 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
 
         {set && (
           <div className="autodj__set">
-            <p className="autodj__summary" role="status">
+            <p className="autodj__summary" role="status" tabIndex={-1} ref={summary}>
               {replacing !== null ? "Adım değiştiriliyor…" : setSummary(set)}
             </p>
             <ol className="autodj__list" aria-label="Önerilen set">
@@ -251,8 +280,10 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
                           className={`chip chip--button${step.locked ? " is-selected" : ""}`}
                           aria-pressed={step.locked}
                           aria-label={`Kilitle: ${step.title}`}
-                          disabled={working}
-                          onClick={() => autoDj.toggleLock(index)}
+                          aria-disabled={working}
+                          onClick={() => {
+                            if (!working) autoDj.toggleLock(index);
+                          }}
                         >
                           {step.locked ? "Kilitli" : "Kilitle"}
                         </button>
@@ -260,8 +291,13 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
                           type="button"
                           className="chip chip--button"
                           aria-label={`Değiştir: ${step.title}`}
-                          disabled={step.locked || working}
-                          onClick={() => void autoDj.replace(index)}
+                          aria-disabled={step.locked || working}
+                          ref={(el) => {
+                            replaceButtons.current[index] = el;
+                          }}
+                          onClick={() => {
+                            if (!step.locked) replace(index);
+                          }}
                         >
                           Değiştir
                         </button>
@@ -285,14 +321,19 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
               <button
                 type="button"
                 className="hw-button hw-button--primary"
-                disabled={!available || working || set.steps.length === 0}
-                onClick={() => onPlay(set.steps.map((s) => s.path))}
+                aria-disabled={!available || working || set.steps.length === 0}
+                onClick={() => {
+                  if (available && !working && set.steps.length > 0) {
+                    onPlay(set.steps.map((s) => s.path));
+                  }
+                }}
               >
                 Seti çal
               </button>
             </div>
             <p className="sync__caption">
-              Set sırayla çalınır; şarkılar arasındaki geçiş çalma ayarlarınıza göre yapılır.
+              Set sırayla çalınır ve karışık çalmayı kapatır; şarkılar arasındaki geçiş çalma
+              ayarlarınıza göre yapılır.
             </p>
           </div>
         )}

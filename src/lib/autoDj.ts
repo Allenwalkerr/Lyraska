@@ -93,6 +93,14 @@ export function buildRequest(
   };
 }
 
+/**
+ * "Adımı değiştir" isteği: başlangıç gönderilmez (set ilk adımı zaten taşır; çalan şarkı setin
+ * başka bir şarkısına geçmiş olabilir) ve kilitler mevcut setten gelir.
+ */
+export function buildReplaceRequest(options: AutoDjOptions): DjRequest {
+  return { ...buildRequest(options, null, null), start: null };
+}
+
 /** "Adımı değiştir" isteğinde geri gönderilen mevcut set. */
 export function stepRefs(set: DjSet): DjStepRef[] {
   return set.steps.map((s) => ({ path: s.path, locked: s.locked }));

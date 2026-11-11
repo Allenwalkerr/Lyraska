@@ -78,9 +78,9 @@ const backend = vi.hoisted(() => ({
   infoStackFails: false,
   /** Kütüphane panelinin kaç kez çizildiği (her karede yeniden çizilmemeli). */
   libraryPanelRenders: 0,
-  /** Kör test: süren testin durumu ve dosya seçicinin vereceği yollar. */
   /** Otomatik DJ: çekirdeğin önereceği set (yoksa hata verir). */
   djSet: null as import("../lib/backend").DjSet | null,
+  /** Kör test: süren testin durumu ve dosya seçicinin vereceği yollar. */
   abx: null as import("../lib/backend").AbxStatus | null,
   abxPicks: [] as string[],
   /** Parametrik ekolayzer: çekirdeğe giden ayarlar, karşılaştırma, dosya işlemleri. */
@@ -406,12 +406,12 @@ vi.mock("../lib/backend", async (importOriginal) => {
       backend.headphone = null;
       return actual.NO_HEADPHONE;
     },
-    // Kör test, gerçek çekirdek gibi: başlarken çalan oturum kapanır, bitince şarkı kaldığı
-    // yerde duraklatılmış geri gelir.
     djSuggest: async () => {
       if (!backend.djSet) throw new Error("Set kurmak için şarkıların analizi bitmeli.");
       return backend.djSet;
     },
+    // Kör test, gerçek çekirdek gibi: başlarken çalan oturum kapanır, bitince şarkı kaldığı
+    // yerde duraklatılmış geri gelir.
     pickAbxFile: async () => backend.abxPicks.shift() ?? null,
     abxStatus: async () => backend.abx ?? actual.ABX_INACTIVE,
     abxStart: async () => {
@@ -922,7 +922,7 @@ describe("kütüphane", () => {
     await act(async () => backend.drag!.onDrop(["C:\\Eski Kayıt.wma"]));
     const notice = await screen.findByText("Bu dosya türü desteklenmiyor: Eski Kayıt.wma");
     expect(notice).toHaveClass("is-problem");
-    expect(backend.open).not.toHaveBeenCalled();
+    expect(backend.open.mock.calls).toEqual([]);
   });
 
   it("sürükle-bırak dinlenemezse nedeni hata günlüğüne yazılır", async () => {
@@ -1165,7 +1165,7 @@ describe("kütüphane", () => {
       "false",
     );
     await act(async () => fireEvent.keyDown(list, { key: "Enter" }));
-    expect(backend.open).not.toHaveBeenCalled();
+    expect(backend.open.mock.calls).toEqual([]);
     // Ok tuşuyla seçip Enter: ilk (tek) şarkı çalar.
     await act(async () => fireEvent.keyDown(list, { key: "ArrowDown" }));
     await act(async () => fireEvent.keyDown(list, { key: "Enter" }));
@@ -1365,7 +1365,7 @@ describe("kütüphane", () => {
     const remove = within(row as HTMLElement).getByRole("button", { name: /Kütüphaneden çıkar/ });
     backend.open.mockClear();
     await act(async () => fireEvent.keyDown(remove, { key: "Enter" }));
-    expect(backend.open).not.toHaveBeenCalled();
+    expect(backend.open.mock.calls).toEqual([]);
   });
 
   it("albümler görünümü: kapak ızgarası; albüme tıklayınca albüm sayfası açılır, oradan baştan çalar", async () => {
@@ -1427,7 +1427,7 @@ describe("kütüphane", () => {
     expect(backend.albumTracks).toHaveBeenCalledTimes(1);
     expect(backend.albumTracks).toHaveBeenCalledWith("Kelimeler", "Şebnem Ferah");
     expect(screen.getAllByRole("heading", { level: 3, name: "Kelimeler" })).toHaveLength(1);
-    expect(backend.open).not.toHaveBeenCalled();
+    expect(backend.open.mock.calls).toEqual([]);
     // "Çal" albümü baştan çalar; çift tık albümü iki kez başlatmaz.
     const playAll = await screen.findByRole("button", { name: "Albümü çal" });
     await waitFor(() => expect(playAll).toBeEnabled());
@@ -1920,7 +1920,7 @@ describe("kütüphane", () => {
     render(<App />);
     const page = await openArtistPage();
     // Kart çalmaz; odak sayfanın başlığında.
-    expect(backend.open).not.toHaveBeenCalled();
+    expect(backend.open.mock.calls).toEqual([]);
     expect(screen.getByRole("heading", { level: 3, name: "Şebnem Ferah" })).toHaveFocus();
     expect(page.querySelector(".artist-page__plate")).not.toBeNull();
     expect(await within(page).findByText(/^α \d\dh\d\dm · δ [+−]\d\d°$/)).toBeInTheDocument();
@@ -3013,6 +3013,47 @@ describe("Otomatik DJ", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Seti çal" })));
     await waitFor(() => expect(backend.open).toHaveBeenLastCalledWith(c));
     await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(b));
+  });
+
+  it("çalan şarkı setin ilk şarkısıysa 'Seti çal' onu yeniden açmaz, ikincisi sıradaki olur", async () => {
+    backend.desktop = true;
+    backend.library = library;
+    backend.tracks = [song(1, "Birinci Şarkı"), song(2, "İkinci Şarkı"), song(3, "Üçüncü Şarkı")];
+    const [a, b, c] = backend.tracks.map((t) => t.path);
+    backend.status = { ...playing, track: { ...playing.track!, path: a!, durationSecs: 200 } };
+    backend.djSet = {
+      seed: 1,
+      steps: [a!, b!, c!].map((path, position) => ({
+        position,
+        path,
+        title: `Set ${position + 1}`,
+        artist: null,
+        bpm: 120,
+        key: null,
+        durationSecs: 200,
+        explanation: "deneme",
+        locked: false,
+        hardPair: false,
+        discovery: false,
+      })),
+      totalSecs: 600,
+      hardPairs: 0,
+      notes: [],
+    };
+    render(<App />);
+    await screen.findByText("Birinci Şarkı");
+    backend.pick.mockResolvedValue(a);
+    const openButton = screen.getByRole("button", { name: /Dosya aç/ });
+    await waitFor(() => expect(openButton).toBeEnabled());
+    await act(async () => fireEvent.click(openButton));
+    await screen.findByRole("heading", { level: 1, name: "Gece Otoyolu" });
+    backend.open.mockClear();
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Otomatik DJ" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Set öner" })));
+    await screen.findByRole("list", { name: "Önerilen set" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Seti çal" })));
+    await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(b));
+    expect(backend.open.mock.calls).toEqual([]);
   });
 
   it("çekirdek hata verirse panel anlaşılır mesajı gösterir", async () => {

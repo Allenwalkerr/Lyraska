@@ -152,8 +152,14 @@ describe("Otomatik DJ paneli", () => {
     expect(lock).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(lock);
     expect(lock).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Değiştir: Şarkı 2" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Değiştir: Şarkı 1" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Değiştir: Şarkı 2" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Değiştir: Şarkı 1" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Yeniden öner" }));
     await waitFor(() => expect(backend.suggest).toHaveBeenCalledTimes(2));
@@ -202,7 +208,7 @@ describe("Otomatik DJ paneli", () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "Set öner" }));
     const busy = await screen.findByRole("button", { name: "Hazırlanıyor…" });
-    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
     expect(busy).toHaveAttribute("aria-busy", "true");
     finish(djSet([step(0)]));
     await screen.findByRole("list", { name: "Önerilen set" });
@@ -234,7 +240,10 @@ describe("Otomatik DJ paneli", () => {
 
   it("masaüstü dışında öneri istenemez", () => {
     render(<Harness available={false} />);
-    expect(screen.getByRole("button", { name: "Set öner" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Set öner" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(screen.getByText(/yalnızca masaüstü programında/)).toBeInTheDocument();
   });
 
@@ -247,5 +256,75 @@ describe("Otomatik DJ paneli", () => {
     expect(screen.getByText("keşif")).toBeInTheDocument();
     expect(screen.getAllByText("zor geçiş").length).toBeGreaterThan(0);
     expect(screen.getByRole("status")).toHaveTextContent("1 zor geçiş");
+  });
+  it("çalan şarkı sonradan değişse de 'Değiştir' başlangıç göndermez (set ilk adımı zaten taşır)", async () => {
+    backend.replace.mockResolvedValue(djSet([step(0), step(1), step(2)]));
+    const { rerender } = render(<Harness currentPath="/a.flac" />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Çalan şarkıdan başla/ }));
+    await suggest();
+    expect(backend.suggest.mock.calls[0]![0].start).toBe("/a.flac");
+    // "Seti çal" sonrası çalan şarkı setin başka bir şarkısına geçti.
+    rerender(<Harness currentPath="/b.flac" />);
+    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 2" }));
+    await waitFor(() => expect(backend.replace).toHaveBeenCalledTimes(1));
+    expect(backend.replace.mock.calls[0]![0].start).toBeNull();
+  });
+
+  it("meşgulken tıklamalar yok sayılır; düğme odağı kaybetmez (aria-disabled)", async () => {
+    render(<Harness />);
+    await suggest();
+    let finish: (set: DjSet) => void = () => {};
+    backend.replace.mockReturnValue(new Promise<DjSet>((resolve) => (finish = resolve)));
+    const first = screen.getByRole("button", { name: "Değiştir: Şarkı 1" });
+    first.focus();
+    fireEvent.click(first);
+    expect(first).toHaveFocus();
+    expect(first).not.toBeDisabled();
+    expect(first).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yeniden öner" }));
+    expect(backend.replace).toHaveBeenCalledTimes(1);
+    expect(backend.suggest).toHaveBeenCalledTimes(1);
+    finish(djSet([step(0, { title: "Yeni" }), step(1), step(2)]));
+    await screen.findByText("Yeni");
+  });
+
+  it("'Değiştir' sonrası odak aynı sıradaki 'Değiştir' düğmesine döner", async () => {
+    render(<Harness />);
+    await suggest();
+    backend.replace.mockResolvedValue(
+      djSet([step(0), step(1, { path: "/m/9.flac", title: "Yeni Şarkı" }), step(2)]),
+    );
+    const old = screen.getByRole("button", { name: "Değiştir: Şarkı 2" });
+    old.focus();
+    fireEvent.click(old);
+    await screen.findByText("Yeni Şarkı");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Değiştir: Yeni Şarkı" })).toHaveFocus(),
+    );
+  });
+
+  it("öneri gelince odak set özetine gider", async () => {
+    render(<Harness />);
+    await suggest();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+  });
+
+  it("alt yazı 'Seti çal'ın karışık çalmayı kapattığını söyler", async () => {
+    render(<Harness />);
+    await suggest();
+    expect(screen.getByText(/karışık çalmayı kapatır/)).toBeInTheDocument();
+  });
+
+  it("başka uygun şarkı yoksa mesaj gelir, set olduğu gibi kalır", async () => {
+    render(<Harness />);
+    await suggest();
+    backend.replace.mockRejectedValue(
+      "Bu adım için başka uygun şarkı bulunamadı; set olduğu gibi kaldı.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 2" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("set olduğu gibi kaldı");
+    expect(screen.getAllByRole("button", { name: /^Değiştir: / })).toHaveLength(3);
+    expect(screen.getByText("Şarkı 2")).toBeInTheDocument();
   });
 });

@@ -5386,7 +5386,7 @@ kbd {
   gap: 6px;
 }
 
-.autodj__buttons .chip--button:disabled {
+.autodj__buttons .chip--button[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
 }
@@ -6453,4 +6453,14 @@ kbd {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 6px;
+}
+
+.autodj .hw-button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.autodj__summary:focus-visible {
+  outline: 2px solid var(--vfd);
+  outline-offset: 2px;
 }

@@ -141,6 +141,32 @@ describe("çalma sırası", () => {
     expect(backend.next.at(-1)).toBe("B");
   });
 
+  it("set çalınırken ilk şarkı zaten çalıyorsa yeniden açılmaz; yalnızca sıra kurulur", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["Z"], "Z"));
+    await finishOpen("Z");
+    act(() => result.current.playList(["Z", "A"], "Z", "shuffled"));
+    await finishOpen("Z");
+    expect(result.current.shuffle).toBe(true);
+
+    act(() => result.current.playSet(["Z", "B", "C"]));
+    expect(backend.opens).toHaveLength(0);
+    expect(result.current.shuffle).toBe(false);
+    expect(result.current.queueLabel).toBe("1 / 3");
+    expect(result.current.upcoming).toBe("B");
+    expect(backend.next.at(-1)).toBe("B");
+  });
+
+  it("set çalınırken ilk şarkı çalan değilse ilk şarkı açılır", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["Z"], "Z"));
+    await finishOpen("Z");
+    act(() => result.current.playSet(["A", "B", "C"]));
+    await finishOpen("A");
+    expect(result.current.queueLabel).toBe("1 / 3");
+    expect(result.current.upcoming).toBe("B");
+  });
+
   it("listede çalanın hemen öncesindeki şarkı seçilince de sıra o şarkıdadır (#51)", async () => {
     const { result } = renderHook(() => usePlayback(["flac"]));
     act(() => result.current.playList(["X", "A", "Y"], "A"));

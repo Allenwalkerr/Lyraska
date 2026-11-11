@@ -201,7 +201,10 @@ export function PlayerScreen() {
     );
   // Otomatik DJ: seti sırayla çalar (karışık çalma kapanır; sıra setin sırasıdır).
   const autoDj = useAutoDj(statusPath);
-  const playSet = (paths: string[]) => playAndReveal(paths, paths[0], "ordered");
+  const playSet = (paths: string[]) => {
+    playback.playSet(paths);
+    closeDrawer();
+  };
   const drop = useDropToLibrary(
     library.addDropped,
     useCallback((tracks: string[]) => playAndReveal(tracks, tracks[0]!), [playAndReveal]),

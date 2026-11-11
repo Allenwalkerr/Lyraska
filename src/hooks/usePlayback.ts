@@ -52,6 +52,11 @@ export interface PlaybackControls {
    * `startIndex`: başlanan satırın sırası (aynı şarkı listede iki kez olabilir).
    */
   playList: (paths: string[], start?: string, order?: PlayOrder, startIndex?: number) => void;
+  /**
+   * Hazır bir seti (Otomatik DJ) düz sırayla çalar; karışık çalma kapanır. Setin ilk şarkısı zaten
+   * çalıyorsa yeniden açılmaz (kesinti olmaz): yalnızca sıra kurulur ve ikinci şarkı sıradaki olur.
+   */
+  playSet: (paths: string[]) => void;
   /** Karışık çal açık mı (düğmenin durumu; program yeniden açılınca hatırlanır). */
   shuffle: boolean;
   /** Karışık çalı açar/kapatır; çalan sıra da hemen karışır ya da asıl sırasına döner. */
@@ -240,6 +245,16 @@ export function usePlayback(
     },
     [playQueue, shuffle, setShuffle, random],
   );
+  const playSet = (paths: string[]) => {
+    const first = paths[0];
+    if (first === undefined) return;
+    if (status.track?.path === first && status.state !== "ended") {
+      setShuffle(false);
+      setQueue(queueFrom(paths, first));
+      return;
+    }
+    playList(paths, first, "ordered");
+  };
   const toggleShuffle = () => {
     const on = !shuffle;
     setShuffle(on);
@@ -261,6 +276,7 @@ export function usePlayback(
   return {
     player,
     playList,
+    playSet,
     shuffle,
     toggleShuffle,
     next,
