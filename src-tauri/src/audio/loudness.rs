@@ -413,11 +413,86 @@ impl LoudnessMeter {
     }
 }
 
+/// Kısa süreli ses yüksekliğinin penceresi (saniye; EBU R128 "S", Tech 3341).
+pub const SHORT_TERM_WINDOW_SECS: f64 = 3.0;
+/// Kısa süreli ses yüksekliğinin adımı (saniye; Tech 3341 en az 10 Hz ister).
+pub const SHORT_TERM_HOP_SECS: f64 = 0.1;
+
+/// Kısa süreli ses yüksekliği (LUFS; EBU R128 / Tech 3341 "S"): K-ağırlıklı, kanal ağırlıklı
+/// ortalama kare, 3 sn'lik dikdörtgen pencere, 100 ms adım, kapısız. `i`. değer
+/// `[i·0,1 sn, i·0,1 + 3 sn)` penceresidir (ilki sesin 3. saniyesinde biter); 3 sn'den kısa
+/// seste boş. Sessiz pencere `−∞`. `samples` kanalları iç içe; kanal ağırlıkları kanal
+/// sayısının varsayılan düzeninden ([`channel_weights`]).
+pub fn short_term_loudness(samples: &[Sample], channels: usize, sample_rate: u32) -> Vec<f64> {
+    let channels = channels.max(1);
+    let rate = f64::from(sample_rate.max(1));
+    let hop = ((rate * SHORT_TERM_HOP_SECS).round() as usize).max(1);
+    let per_window = (SHORT_TERM_WINDOW_SECS / SHORT_TERM_HOP_SECS).round() as usize;
+    let weights = channel_weights(channels, None);
+    let mut filters = vec![k_weighting(rate); channels];
+    // 100 ms'lik alt blokların ağırlıklı kare toplamları.
+    let mut blocks = Vec::with_capacity(samples.len() / channels / hop + 1);
+    let (mut sum, mut frames) = (0.0, 0usize);
+    for frame in samples.chunks_exact(channels) {
+        for ((&x, [shelf, highpass]), weight) in frame.iter().zip(&mut filters).zip(&weights) {
+            let x = if x.is_finite() { x } else { 0.0 };
+            let y = highpass.process(shelf.process(x));
+            sum += weight * y * y;
+        }
+        frames += 1;
+        if frames == hop {
+            blocks.push(sum);
+            sum = 0.0;
+            frames = 0;
+        }
+    }
+    blocks
+        .windows(per_window)
+        .map(|w| OFFSET_DB + 10.0 * (w.iter().sum::<f64>() / (per_window * hop) as f64).log10())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const RATE: u32 = 48_000;
+
+    #[test]
+    fn kisa_sureli_yukseklik_ebu_3341_sinusu_ve_dikdortgen_pencere() {
+        // Tech 3341 durum 1 ve 2: iki kanalda 1 kHz, −23 ve −33 dBFS sinüs → S = −23 ve −33 LUFS
+        // (±0,1). Ardından 2 sn sessizlik: 3 sn'lik dikdörtgen pencerede sesin payı p iken
+        // yükseklik 10·log10(p) kadar düşer.
+        let mut samples = Vec::new();
+        for (db, secs) in [(-23.0, 5.0), (-33.0, 5.0)] {
+            let amp = 10f64.powf(db / 20.0);
+            let start = samples.len() / 2;
+            for n in 0..(secs * f64::from(RATE)) as usize {
+                let v = amp * (2.0 * PI * 1000.0 * (start + n) as f64 / f64::from(RATE)).sin();
+                samples.extend([v, v]);
+            }
+        }
+        samples.extend(vec![0.0; 2 * 2 * RATE as usize]);
+        let series = short_term_loudness(&samples, 2, RATE);
+        // 12 sn ses, 100 ms adım: 120 − 30 + 1 pencere.
+        assert_eq!(series.len(), 91);
+        // [0, 3) … [2, 5): tamamen −23; [5, 8) … [7, 10): tamamen −33.
+        for value in &series[..=20] {
+            assert!((value + 23.0).abs() < 0.1, "{value}");
+        }
+        for value in &series[50..=70] {
+            assert!((value + 33.0).abs() < 0.1, "{value}");
+        }
+        // Son pencere [9, 12): 1 sn −33, 2 sn sessizlik.
+        let last = series[90];
+        let want = -33.0 + 10.0 * (1.0f64 / 3.0).log10();
+        assert!((last - want).abs() < 0.1, "{last} != {want}");
+        // 3 sn'den kısa ses: pencere yok; sessizlik −∞.
+        assert!(short_term_loudness(&samples[..2 * 48_000], 2, RATE).is_empty());
+        let silent = short_term_loudness(&vec![0.0; 2 * 4 * 48_000], 2, RATE);
+        assert_eq!(silent.len(), 11);
+        assert!(silent.iter().all(|v| *v == f64::NEG_INFINITY));
+    }
 
     /// `parts`: (saniye, dBFS) bölümleri; her bölüm 1 kHz sinüs, `channels` kanalda aynı.
     fn measure(rate: u32, channels: usize, freq: f64, parts: &[(f64, f64)]) -> Loudness {
