@@ -818,7 +818,8 @@ mod tests {
             .unwrap()
             .map(Result::unwrap)
             .collect();
-        // Yalnızca 7 ve 8 kanallı ALAC yeniden ölçülür; 5.1 ALAC ve FLAC'a dokunulmaz.
+        // 7 ve 8 kanallı ALAC yeniden ölçülür (göç 13); 5.1 ALAC'a dokunulmaz. Çok kanallı FLAC'ı göç 17
+        // sıfırlar (FLAC maskesi etiketi; kendi testi aşağıda), 13 değil.
         let row = |path: &str, loudness| (path.to_owned(), loudness, 9);
         assert_eq!(
             rows,
@@ -826,7 +827,7 @@ mod tests {
                 row("alac-5.1", 1),
                 row("alac-6.1", 0),
                 row("alac-7.1", 0),
-                row("flac-7.1", 1)
+                row("flac-7.1", 0)
             ]
         );
     }
