@@ -4171,6 +4171,37 @@ fn planli_gecis_bas_takasi_yalniz_pencerede_ve_yalniz_acikken_calisir() {
     std::fs::remove_file(b).ok();
 }
 
+// Planlı geçişte gelen şarkı karışımın başında akışa girer ama "çalan şarkı" karışımın ortasında
+// (`first_output_frame = switch_frame`) olur: `taken_next` ortaya kadar B'yi gösterir, sonra boşalır.
+// Duyulan kare elle sürülür (durumdan bağımsız, zamanlamaya bağlı değil).
+#[test]
+fn planli_gecis_taken_next_karisimin_ortasina_kadar_gorunur() {
+    let a = tone_song("planli-taken-a.wav", 440.0, 40_000);
+    let b = tone_song("planli-taken-b.wav", 660.0, 40_000);
+    let plan = engine_plan(1.0, 0.5, 2.0, 1.0);
+    let (_, shared) = decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments.len(), 2);
+    let switch = segments[1].first_output_frame;
+    assert!(switch > 1);
+    // Karışımın ilk yarısında (ve öncesinde) B alınmış ama duyulmuyor.
+    for heard in [0, switch / 2, switch - 1] {
+        shared.output_heard.store(heard, Ordering::SeqCst);
+        assert_eq!(
+            shared.unheard_taken().as_deref(),
+            Some(b.as_path()),
+            "kare {heard}"
+        );
+    }
+    // Orta noktadan sonra B çalan şarkıdır: boşalır.
+    for heard in [switch, switch + 1_000] {
+        shared.output_heard.store(heard, Ordering::SeqCst);
+        assert_eq!(shared.unheard_taken(), None, "kare {heard}");
+    }
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
 #[test]
 fn planli_gecis_gelen_sarkiyi_hizla_calar_konum_sarki_zamaninda_kalir() {
     let a = tone_song("planli-hiz-a.wav", 440.0, 40_000);
