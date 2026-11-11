@@ -4438,18 +4438,6 @@ fn akilli_gecis_kipinde_hizalanabilir_cift_planli_gecis_yapar() {
     std::fs::remove_file(b).ok();
 }
 
-/// Koşul sağlanana kadar `secs` saniyeye kadar bekler (analiz yükü altında 5 sn yetmeyebilir).
-fn wait_until_within(secs: u64, mut condition: impl FnMut() -> bool) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(secs);
-    while Instant::now() < deadline {
-        if condition() {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    false
-}
-
 fn smart_options() -> super::super::PlaybackOptions {
     super::super::PlaybackOptions {
         smart_transition: true,
@@ -4485,18 +4473,15 @@ fn oynatici_akilli_gecis_hizalanabilir_ciftte_planli_gecis_yapar() {
     player.load(&a, false).unwrap();
     player.set_next(Some(b.clone()));
     let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
-    assert!(wait_until_within(60, || {
+    assert!(wait_until_state(|| {
         player.status();
         shared.next_plan_for(&a, &b).is_some()
     }));
     let plan = shared.next_plan_for(&a, &b).unwrap();
     player.play().unwrap();
-    assert!(wait_until_within(60, || shared
-        .segments
-        .lock()
-        .unwrap()
-        .len()
-        == 2));
+    assert!(wait_until_state(
+        || shared.segments.lock().unwrap().len() == 2
+    ));
     let segments = shared.segments.lock().unwrap().clone();
     let start = (plan.out_at_secs * 48_000.0).round() as u64;
     let len = (plan.overlap_secs * 48_000.0).round() as u64;
@@ -4520,7 +4505,7 @@ fn oynatici_akilli_gecis_hizalanamayan_ciftte_bosluksuz_surer() {
     player.load(&a, true).unwrap();
     player.set_next(Some(b.clone()));
     let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
-    assert!(wait_until_within(30, || {
+    assert!(wait_until_state(|| {
         player.status();
         shared.segments.lock().unwrap().len() == 2
     }));
@@ -4529,6 +4514,53 @@ fn oynatici_akilli_gecis_hizalanamayan_ciftte_bosluksuz_surer() {
     assert!(!shared.controls.levels.is_blended(1));
     player.stop().unwrap();
     reset_device();
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn akilli_gecis_kapatilinca_ustlenilmis_plan_da_bosluksuz_surer() {
+    // Plan çözme iş parçacığınca üstlenildikten sonra kullanıcı düğmeyi kapatır: pencere başında
+    // ayar yeniden denetlenir, o tek geçiş de planlı olmaz.
+    let a = tone_song("akilli-kapanir-a.wav", 440.0, 80_000);
+    let b = tone_song("akilli-kapanir-b.wav", 660.0, 20_000);
+    let mut expected = decoded(&a);
+    expected.extend(decoded(&b));
+    let controls = planned_only();
+    let crossfade = Arc::clone(&controls.crossfade);
+    let decoder = Decoder::open(&a).unwrap();
+    let converter = Converter::new(8_000, 2, 8_000, 2).unwrap();
+    let spec = OutputSpec {
+        sample_rate: 8_000,
+        channels: 2,
+        mode: OutputMode::Shared,
+    };
+    let (producer, mut consumer) = RingBuffer::<Sample>::new(4_096);
+    let shared = Arc::new(SharedState::new(false, test_segment(), controls));
+    shared.set_next(Some(b.clone()));
+    shared.set_next_plan(Some(super::session::NextPlan {
+        from: a.clone(),
+        to: b.clone(),
+        plan: engine_plan(8.0, 0.5, 1.0, 1.0),
+    }));
+    let thread_shared = Arc::clone(&shared);
+    let handle = std::thread::spawn(move || {
+        decode_loop(decoder, converter, spec, producer, &thread_shared, None)
+    });
+    let mut received = Vec::new();
+    while !(shared.decode_done.load(Ordering::Acquire) && consumer.is_empty()) {
+        if received.len() == 1_000 {
+            // Çözme halka tamponla sınırlı: pencere (8. saniye) çok ilerde.
+            crossfade.set_planned_only(false);
+        }
+        match consumer.pop() {
+            Ok(sample) => received.push(sample),
+            Err(_) => std::thread::yield_now(),
+        }
+    }
+    handle.join().unwrap();
+    assert!(received == expected, "kapatılınca plan uygulanmamalı");
+    assert!(!shared.controls.levels.is_blended(1));
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }
