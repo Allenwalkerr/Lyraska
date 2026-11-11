@@ -687,6 +687,112 @@ parçacığı, 32 GB, RTX 4050, Windows 11 Pro). Burada sizden bir şey beklenme
 
 ---
 
+## H. Son haftalarda eklenenler (11 Kasım 2026'da yazıldı)
+
+Bu maddeler koddaki düğme ve yazılara bakılarak yazıldı; henüz hiçbiri gerçek cihazda denenmedi. Sürüm numarası uzun süre
+0.0.99'da kaldığı için "hangi sürümde" yazılmadı: **en son test sürümünü** kurun. Bu bölüm de "sahibinin
+bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
+
+**H1. Albümler, Sanatçılar ve Listeler sayfaları**
+
+- Nasıl: **Kütüphane**'yi açın; üstteki **Şarkılar / Albümler / Sanatçılar / Gökyüzü / Listeler** düğmelerinden
+  (Ctrl+1…5) Albümler'e geçin, bir albüme tıklayın. Sonra Sanatçılar'da bir sanatçıya tıklayın.
+- Neye bakılır: albüm sayfasında büyük kapak, ad, sanatçı, **Çal** (albüm sırasıyla) ve **Karışık çal**; şarkıya çift
+  tıklayınca o şarkıdan başlar. Sanatçı sayfasında yıldız atlası levhası, albümleri ve şarkıları görünür. Bir şarkı
+  satırındaki dosya simgesi (**Dosya konumunu aç**) Dosya Gezgini'nde o dosyayı seçili gösterir. "← " düğmesi ızgaraya
+  döner, **Esc** önce aramayı sonra açık sayfayı kapatır.
+- Olmadıysa: hangi sayfada, ne yazdığını (ekran görüntüsüyle) yazın.
+
+**H2. Gökyüzü görünümü**
+
+- Nasıl: Kütüphane → **Gökyüzü**.
+- Neye bakılır: şarkılar yıldız olarak görünür (konum ve renk şarkının tonuna ve temposuna göre); üzerine gelince
+  künye çıkar, tıklayınca şarkı çalar. Hareket ve parlama yoktur. Henüz analizi bitmemiş şarkılar eksik olabilir.
+- Olmadıysa: kaç şarkınız olduğunu ve neyin görünmediğini yazın.
+
+**H3. Çalma listeleri ve .m3u8**
+
+- Nasıl: Kütüphane → **Listeler** → **Yeni liste**, adını yazın. Bir albüm/sanatçı sayfasında ya da şarkı listesinde
+  **+ Listeye ekle** ile şarkı ekleyin (aynı şarkı iki kez eklenebilir). Listenin sayfasında **Çal** ve **Karışık çal**'ı
+  deneyin; menüden **Başka bilgisayara aktar (.m3u8)…** ile dosya kaydedin, sonra **Listeler → İçe aktar** ile aynı
+  dosyayı geri alın.
+- Neye bakılır: liste kapanıp açılınca ve program yeniden başlayınca duruyor. İçe aktarmada "12 şarkının 10 tanesi
+  bulundu" gibi bir özet çıkar; bulunamayanlar listelenir. Başka bilgisayara götürdüyseniz şarkılar o bilgisayarın
+  kütüphanesinde varsa bulunur.
+- Olmadıysa: özet yazısını ve hata günlüğünü gönderin.
+
+**H4. Kapak seçme (albüm, liste, şarkı)**
+
+- Nasıl: Bir albüm ya da liste sayfasında menüden **Kapak seç…**; bir resim seçin. Şarkı satırındaki kapak menüsünden
+  bir şarkıya özel kapak seçin, sonra aynı menüden kaldırın.
+- Neye bakılır: seçtiğiniz kapak ızgarada ve sayfada görünür, program yeniden başlayınca durur; kaldırınca şarkının
+  kendi kapağına dönülür. Müzik dosyasına dokunulmaz (kapak Lyraska'nın klasöründe saklanır). Kapağı olmayan albüm için
+  baskı kapak çizilir.
+- Olmadıysa: resmin türünü (jpg/png) ve ne gördüğünüzü yazın.
+
+**H5. Söz paketi ve sözlerin sese kendiliğinden oturması**
+
+- Nasıl: önce test sürümü sayfasından **Söz paketi** dosyasını (366 MB) indirin. Sözler panelinde zamansız bir söz
+  yapıştırıp **Kaydet**'e basın (ya da zamansız sözlü bir şarkı açın); panelde **Söz paketini ekle…** düğmesi çıkarsa
+  dosyayı seçin.
+- Neye bakılır: "Söz paketi eklendi" yazar; sözler şarkıya oturtulurken panelde "arka planda; birkaç dakika sürebilir"
+  yazar, bitince "kendiliğinden oturtuldu". Emin olunmayan satırlar **soluk ve tahmini** gösterilir. Sözlerin çoğu
+  şarkıya uymuyorsa (başka şarkının sözü) panel bunu söyler. Sözü düzeltip kaydedince yeniden denenir. Kaç şarkıda,
+  kaç satırın yanlış kaydığını yazın (en az 5–10 Türkçe şarkı).
+- Olmadıysa: panelin yazdığı mesajı ve hata günlüğünü gönderin. Paket olmadan program çalışmaya devam etmeli.
+
+**H6. Sözü internette ara**
+
+- Nasıl: bir şarkı çalarken Sözler panelinde **Sözü internette ara**'ya basın (düğmenin üstüne gelince ne gönderildiği
+  yazar).
+- Neye bakılır: yalnızca bu düğmeye basınca internete çıkılır (LRCLIB). Bulunursa söz kutuya **kaydedilmeden**
+  konur ve "LRCLIB'de bulundu … Doğruysa Kaydet'e basın" yazar; bulunamazsa "Bu şarkının sözü bulunamadı". Kutuda
+  değişiklik varsa önce onay sorar. Bağlantı olmadan basarsanız anlaşılır bir hata çıkmalı.
+- Olmadıysa: şarkının adını ve çıkan yazıyı gönderin.
+
+**H7. Ritim modeli (Beat This) ve Türk aksağı**
+
+- Nasıl: kurulum dosyasıyla gelen ritim modeli, şarkılar yeniden analiz edilince kullanılır (kütüphaneyi bir kez
+  yeniden analiz ettirmeniz gerekebilir). 9/8, 7/8 gibi Türk aksak ölçülü ve maksum şarkılar açın.
+- Neye bakılır: BPM sütunu ve şeritteki ölçü başları şarkıyla uyumlu mu; aksak şarkıda ölçü sayısı tutarlı mı. Bu
+  madde bilgisayarınızın hızını da ölçer: kütüphane analizi çok yavaşladıysa yazın.
+- Olmadıysa: şarkı adı ve gördüğünüz BPM ile gerçek tempoyu yazın. (Modelin açıkça kullanıldığını gösteren bir yazı
+  arayüzde aramadım; doğrulamadım.)
+
+**H8. Ses yüksekliği kapsamı: Akıllı / Albüm / Parça**
+
+- Nasıl: **Ayarlar → Ses yüksekliği eşitleme** açıkken Akıllı, Albüm ve Parça seçeneklerini deneyin; önce bir albümü
+  sırasıyla, sonra karışık çalın.
+- Neye bakılır: **Akıllı** albümü sırasıyla çalarken albümün şarkıları arasındaki ses farkını korur (tek kazanç),
+  karışık çalarken her şarkıyı ayrı ayarlar. **Albüm** karışık çalarken de albüm kazancını kullanır. **Parça** her
+  şarkıyı aynı yüksekliğe getirir. Şarkı geçerken yükseklik sıçramamalı.
+- Olmadıysa: hangi kapsamda hangi iki şarkı arasında fark duyduğunuzu yazın.
+
+**H9. "Kendi resmin" sözlerinin ayarları**
+
+- Nasıl: sahne olarak **Kendi resmin**'i seçin, bir resim verin, sözlü bir şarkı çalın. Sahne ayarlarında **Boyut**,
+  **Yer** (Başlığın altında / Üstte; üstteyse yükseklik), **Renk** (hazır renkler ve özel renk) ve **Zemin**
+  (Otomatik / Kapalı) seçeneklerini deneyin.
+- Neye bakılır: söz yazısı ayarlara göre değişir; Otomatik zemin yazının arkasını resmin o bölgesine göre
+  koyulaştırır, açık renkli resimde de okunur. Ayarlar program yeniden açılınca durur.
+- Olmadıysa: resmi (açık/koyu) ve hangi ayarda okunmadığını yazın.
+
+**H10. Planlı geçiş ve bas takası (arayüzde düğmesi yok)**
+
+- Durum: sahibinin kararıyla (7 Kasım) "düz geçiş" kullanıcıya sunulmaz; planlı geçiş ve bas takası motorda var ama
+  Ayarlar'da açan bir düğme **bulamadım** (geçiş süresi ayarı kodda var, varsayılan 0 = kapalı). Bu yüzden elle denemek
+  mümkün değil; doğrulamadım.
+- Ne zaman denenecek: gerçek şarkı çiftlerinde `examples/gecis_olcum.rs` ile ve kör tercihle (20 çiftte 12'den azsa
+  bas takası varsayılan olmaz); `docs/dj/YEREL-OTURUM.md` ve `ACIK-KONULAR.md`'ye bakın.
+
+**H11. Tür ve yıl etiketi**
+
+- Durum: şarkıların tür ve yıl etiketi kütüphane veritabanına okunuyor (Otomatik DJ'in seçimi için), ama arayüzde
+  görünmüyor (şarkı listesinde sütun aramadım). Şu an elle denenecek bir şey yok; kütüphaneyi yeniden tarayınca
+  program hata vermeden çalışmalı, hepsi bu. Doğrulamadım.
+
+---
+
 ## Bildirdikleriniz
 
 Sonuçları bana yazdıkça buraya işlenir.
