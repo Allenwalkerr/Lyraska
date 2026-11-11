@@ -209,6 +209,41 @@ impl SharedState {
         )
     }
 
+    /// Oturumda `from` sırasından `until` sırasına kadar (ikincisi hariç) tamamen duyulmuş şarkılar
+    /// ve `until` sırasındaki şarkının oturumdaki ilk konumu (dinleme günlüğü için). Bir şarkının
+    /// duyulan aralığı kendi ilk konumundan, sonrakinin başladığı çıkış karesine kadardır: planlı
+    /// geçişte giden şarkı çıkış noktasında biter.
+    pub(super) fn passed_segments(&self, from: usize, until: usize) -> (Vec<PassedSegment>, f64) {
+        let Ok(segments) = self.segments.lock() else {
+            return (Vec::new(), 0.0);
+        };
+        let secs =
+            |frames: f64, segment: &Segment| frames / f64::from(segment.info.sample_rate.max(1));
+        let passed = (from..until)
+            .filter_map(|i| Some((segments.get(i)?, segments.get(i + 1)?)))
+            .map(|(segment, next)| {
+                let from_secs = secs(segment.start_frame as f64, segment);
+                let output_frames = next
+                    .first_output_frame
+                    .saturating_sub(segment.first_output_frame);
+                let mut to_secs =
+                    from_secs + secs(output_frames as f64 * segment.rate_ratio, segment);
+                if let Some(duration) = segment.info.duration_secs {
+                    to_secs = to_secs.min(duration);
+                }
+                PassedSegment {
+                    info: segment.info.clone(),
+                    from_secs,
+                    to_secs,
+                }
+            })
+            .collect();
+        let first = segments
+            .get(until)
+            .map_or(0.0, |segment| secs(segment.start_frame as f64, segment));
+        (passed, first)
+    }
+
     /// İlk hatayı kaydeder (sonrakiler genellikle ilkinin sonucudur).
     pub fn fail(&self, message: String) {
         if let Ok(mut error) = self.error.lock() {
@@ -222,6 +257,14 @@ impl SharedState {
     pub fn error(&self) -> Option<String> {
         self.error.lock().ok().and_then(|e| e.clone())
     }
+}
+
+/// Oturumda tamamen duyulup geçilmiş bir şarkı ve duyulan aralığı (şarkı saniyesi).
+#[derive(Debug, Clone)]
+pub(super) struct PassedSegment {
+    pub(super) info: TrackInfo,
+    pub(super) from_secs: f64,
+    pub(super) to_secs: f64,
 }
 
 /// Bir şarkı çifti için motora verilen plan ([`SharedState::next_plan`]).

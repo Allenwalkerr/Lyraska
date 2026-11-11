@@ -299,6 +299,15 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   yazar). Aygıt hiç açılamıyorsa program takılmaz: açılamayan şarkıyı atlayıp sıradakini dener, hata yazısı çıkar,
   "Sonraki" ve **Çal** çalışmaya devam eder. Ne olduğunu ve kaç saniye sessizlik olduğunu yazın.
 
+**B12d. Dinleme geçmişi (otomatik DJ seçimi S1)**
+
+- Nasıl: birkaç şarkıyı farklı biçimde dinleyin: biri sonuna kadar, biri ilk 10 saniyede **Sonraki**, biri ortada
+  **Durdur**; bir kez de pencereyi küçültüp şarkının kendiliğinden bir sonrakine geçmesini bekleyin. Sonra
+  **Ayarlar → Dinleme geçmişi**'ne bakın; **Dinleme geçmişini sil**'e basıp onay sorusunu görün ve onaylayın.
+- Neye bakılır: kayıt sayısı dinlediğiniz şarkı sayısı kadar artar (0,5 sn'den kısa açılışlar sayılmaz); silince
+  sayı 0 olur ve program çalmaya devam eder. Geçmiş yalnızca bilgisayarınızda durur, hiçbir yere gönderilmez.
+  Sayının doğru olup olmadığını ve silmenin çalışıp çalışmadığını yazın.
+
 **B13. Kulaklık takınca ses kulaklığa geçer (SES-01, 0.0.52)**
 
 - Nasıl: hoparlörden şarkı çalarken 3,5 mm kulaklık takın (ya da Bluetooth kulaklık bağlayın). Sonra kulaklığı

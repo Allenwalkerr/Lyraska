@@ -310,6 +310,8 @@ impl Player {
         let seq = self.transition_seq;
         self.gate.begin(seq);
         let old = self.retire_session();
+        // Dinleme günlüğü: eski dinleme biter (ya da sarmada sürer), yenisi takılınca başlar.
+        self.listening_transition(seq, path, autoplay, start_secs, old.as_ref());
         let mut pending = PendingTransition {
             seq,
             path: path.to_path_buf(),
@@ -513,6 +515,7 @@ impl Player {
                 }
                 let info = session.info.clone();
                 gate.settled(&session.shared);
+                self.listen.on_installed(seq, &info);
                 self.session = Some(session);
                 self.planned_for = None;
                 self.share_next_analysis();
@@ -521,6 +524,7 @@ impl Player {
             }
             Err(error) => {
                 self.last_error = Some(error.to_string());
+                self.listen.on_install_failed(seq);
                 Err(error)
             }
         }
@@ -580,6 +584,7 @@ impl Player {
             }
             _ => {
                 session.shared.paused.store(false, Ordering::Release);
+                self.listening_resumed();
                 None
             }
         }

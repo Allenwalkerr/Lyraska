@@ -17,6 +17,7 @@
 //!
 //! - `session`: oturum, iş parçacıkları, halka tampon, paylaşılan durum
 //! - `decode_thread`: çözme iş parçacığı (halka tamponu doldurur)
+//! - `listening`: dinleme günlüğünün çalma tarafı (geçişleri ve boşluksuz geçişleri izler, biten dinlemeyi kanala bırakır)
 //! - `next_track`: boşluksuz geçiş (sıradaki şarkı)
 //! - `auto_advance`: boşluksuz olmayan şarkı sonunda çekirdeğin sıradakini arayüzsüz açması
 //! - `planned_blend`: planlı geçiş (giden şarkıdan çıkış noktası, gelende giriş noktası ve hız)
@@ -45,12 +46,14 @@ use super::normalize::LoudnessControl;
 use super::peq::{HeadphoneSettings, ParametricSettings, PeqControl};
 use super::AudioError;
 use crate::analysis::spectrogram::BANDS;
+use crate::library::listening::EndReason;
 
 mod auto_advance;
 mod bit_perfect;
 mod blind_test;
 mod controls;
 mod decode_thread;
+mod listening;
 mod next_track;
 mod normalization;
 pub mod offline;
@@ -209,6 +212,8 @@ pub struct Player {
     album_gains: Arc<crate::audio::normalize::AlbumGains>,
     /// Planlı geçişin son hesaplandığı girdiler ([`Player::refresh_plan`]).
     planned_for: Option<next_track::PlanKey>,
+    /// Dinleme günlüğü: geçişleri izler, biten dinlemeyi kanala bırakır (veritabanına yazmaz).
+    listen: listening::ListenTracker,
 }
 
 impl Player {
@@ -273,6 +278,10 @@ impl Player {
     pub fn shutdown(&mut self) {
         self.shut_down = true;
         self.abx = None;
+        // Dinleme, ses kısılmadan önceki konumla biter; gönderici bırakılır ki günlük yazıcısı
+        // kuyruğu boşaltıp bitebilsin.
+        self.listening_closed(EndReason::Closed);
+        self.listen.close_sink();
         self.close_session();
     }
 
@@ -286,8 +295,12 @@ impl Player {
 
     /// Duraklatır (ses ~10 ms içinde yumuşakça kısılır).
     pub fn pause(&mut self) {
+        // Önce boşluksuz sınır yakalanır: duraklatma bayrağı yazıldıktan sonra yakalanan yeni şarkı
+        // "duraklatılmış" başlar ve duyulan ilk süresi kaybolurdu.
+        self.sync_listening();
         if let Some(session) = &self.session {
             session.shared.paused.store(true, Ordering::Release);
+            self.listening_paused();
         }
     }
 
@@ -330,6 +343,7 @@ impl Player {
     }
 
     pub fn status(&mut self) -> PlaybackStatus {
+        self.sync_listening();
         self.refresh_plan();
         let level = self.current_level();
         match &self.session {
@@ -381,3 +395,6 @@ impl Player {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod listening_tests;

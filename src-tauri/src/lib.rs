@@ -153,6 +153,17 @@ pub fn run() {
                 }
                 Err(error) => diagnostics::error(&format!("Kütüphane açılamadı: {error}")),
             }
+            // Dinleme günlüğü: oynatıcı biten dinlemeyi kanala bırakır, ayrı iş parçacığı yazar
+            // (oynatıcının kilidi altında veritabanı işi yapılmaz).
+            let listening = service
+                .as_ref()
+                .ok()
+                .and_then(|service| library::listening::ListeningWriter::start(service.clone()));
+            if let Some(sender) = listening.as_ref().and_then(|writer| writer.sender()) {
+                app.state::<commands::PlayerState>()
+                    .set_listening_sink(sender);
+            }
+            app.manage(commands::ListeningState(listening));
             app.manage(commands::LibraryState::new(service));
 
             // Şarkı haritası önbelleği kütüphaneyle aynı veritabanında; kütüphane arka
@@ -327,6 +338,8 @@ pub fn run() {
             commands::equalizer_get,
             commands::equalizer_set,
             commands::set_next_track,
+            commands::listening_count,
+            commands::clear_listening,
             commands::log_frontend_error,
             commands::open_log,
             commands::annotation_get,
@@ -386,6 +399,8 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             // Ses önce durur: kapanış sırasında aygıtta yarım arabellek kalmasın.
             commands::stop_on_exit(&app.state::<commands::PlayerState>());
+            // Oynatıcı kapanırken son dinlemeyi kanala bıraktı; kuyruk veritabanına yazılır.
+            app.state::<commands::ListeningState>().finish();
             app.state::<commands::LibraryState>().shutdown();
             app.state::<commands::BackgroundState>().shutdown();
             app.state::<commands::LyricsState>().shutdown();
