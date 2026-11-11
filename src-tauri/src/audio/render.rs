@@ -418,6 +418,7 @@ mod tests {
         use crate::audio::crossfeed::CrossfeedSettings;
         use crate::audio::eq::{EqSettings, BANDS};
         use crate::audio::peq::{FilterKind, HeadphoneProfile, PeqControl, PeqFilter};
+        use crate::audio::LoudnessScope;
 
         // Hazırlık (burada ayırma serbest).
         let rate = 48_000;
@@ -532,6 +533,12 @@ mod tests {
             ..boosted
         };
 
+        // Hazırlık: albüm ölçümü (burada ayırma serbest).
+        let album_loud = |lufs: f64, peak: f64| crate::audio::loudness::Loudness {
+            integrated_lufs: lufs,
+            true_peak_dbtp: peak,
+        };
+
         let info = allocation_counter::measure(|| {
             for block in 0..250 {
                 match block {
@@ -552,6 +559,49 @@ mod tests {
                         levels.begin_blend(140 * 480);
                         levels.set_blend_ratio(2, 2.0);
                     }
+                    // Albüm kazancı: albüm kipi, albüm ses yüksekliği ve kapsam (Parça/Albüm/Akıllı)
+                    // çalarken değişir; oynatıcı her değişimde `set_album_mode(album_active())` yazar.
+                    // Ses iş parçacığı yalnızca bu atomikleri okur (`TrackLevels::level` albüm dalı).
+                    20 => {
+                        levels.set_album_loudness(0, album_loud(-11.0, -2.0));
+                        loudness.set_scope(LoudnessScope::Album);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    30 => {
+                        loudness.set_scope(LoudnessScope::Smart);
+                        loudness.set_album_in_order(true);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    55 => {
+                        loudness.set_scope(LoudnessScope::Track);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    65 => {
+                        loudness.set_scope(LoudnessScope::Album);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    72 => levels.set_album_loudness(1, album_loud(-9.0, -0.5)),
+                    // Geçişin ikinci sınırı (akıllı geçiş, albüm kazancıyla): üst üste binen şarkının
+                    // albüm değeri sınırdan sonra gelir.
+                    160 => {
+                        levels.begin_blend(155 * 480);
+                        levels.set_blend_ratio(3, 0.5);
+                        levels.set_album_loudness(2, album_loud(-12.0, -3.0));
+                    }
+                    165 => levels.set_album_loudness(3, album_loud(-7.0, 0.0)),
+                    170 => {
+                        // Sıra albüm sırasından çıkınca akıllı kapsam albümsüz kazanca döner.
+                        loudness.set_scope(LoudnessScope::Smart);
+                        loudness.set_album_in_order(false);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    // Boşluksuz geçiş, albüm kipi açıkken ve yeni şarkının albümü bilinmezken.
+                    180 => {
+                        loudness.set_scope(LoudnessScope::Album);
+                        levels.set_album_mode(loudness.album_active());
+                        levels.begin_track(175 * 480);
+                    }
+                    190 => levels.set_album_loudness(4, album_loud(-10.0, -1.0)),
                     75 => levels.set_bass_peaks(
                         1,
                         &crate::audio::bass::BassPeaks {
