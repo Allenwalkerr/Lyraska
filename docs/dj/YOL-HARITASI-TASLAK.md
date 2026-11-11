@@ -1,5 +1,7 @@
 # Akıllı Geçiş ve Otomatik DJ — bağımsız yol haritası (taslak, 7 Kasım 2026)
 
+> **Güncelleme (11 Kasım 2026).** Bu belge 7 Kasım taslağıdır; P1–P5, F1, S1 ve S2 sonradan yapıldı (güncel durum `ROADMAP.md` Faz 6–7 ve `ACIK-KONULAR.md`). §2'deki "P1 çalışma kopyasında, incelenmedi", §3.1'deki "B1 sürüyor, `veri/` boş" ve §9'daki "İlk 10 PR" sırası artık geçmişte kaldı.
+
 > Bağımsız planlamacı (Fable modeli) yazdı; oturumu yöneten Claude görüşünü vermedi. Oturum yöneticisinin
 > denetiminde bir hesap hatası düzeltildi (germesiz hizalı geçişte tempo farkı eşiği %0,3 değil ~%0,03; §3.7, §8).
 > Görev kitabının Aşama E'sindeki kesin yol haritası (`YOL-HARITASI-DJ.md`) B ve C sonuçlarından sonra yazılır.

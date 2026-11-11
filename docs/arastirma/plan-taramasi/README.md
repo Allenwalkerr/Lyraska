@@ -1,5 +1,7 @@
 # Gözden kaçan plan ve yöntem taraması (7 Kasım 2026)
 
+> **Güncelleme (11 Kasım 2026).** Bu tarama 7 Kasım durumunu anlatır. Sonradan kapananlar: A1 (düz geçiş düğmeleri; düz geçiş zaten kullanıcıya sunulmuyor), öncelik 1 (Equalizer APO `Preamp:`, #257), 5 (U2, #263), 6 (bellek testi, #261). Güncel iş sırası `docs/ACIK-KONULAR.md`'dedir.
+
 Neden: DJ araştırmasının yöntem belgesi (`docs/gorev/20-BOLUM-II-DJ.md`) vardı ama işe başlarken atlanmıştı. Proje
 sahibi, 6–7 Kasım işlerinde de buna benzer, önceden yazılmış ama uyulmamış plan olup olmadığını sordu. Bir ajan bütün
 belgeleri taradı (yalnızca okuma, her bulgu dosya:satır ile); oturum yöneticisi iki bulguyu ayrıca doğruladı (A1

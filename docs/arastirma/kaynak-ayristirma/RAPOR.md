@@ -1,5 +1,7 @@
 # Kaynak ayrıştırma: hazır modellerin lisans araştırması
 
+> **Güncelleme (11 Kasım 2026).** §8'deki "A. Spleeter 4 kanal + klasik yedek (önerilen)" ve "D. Demucs/RoFormer … alınmaz" 6 Kasım 2026 kararıyla aşıldı: Demucs, RoFormer ve benzeri modeller yalnızca sahibinin bilgisayarında yerel paket olarak serbesttir (`CLAUDE.md` "Yerel model paketleri"; `ROADMAP.md` Faz 5).
+
 Tarih: 6 Kasım 2026. Soru: davul / bas / vokal / diğer ayrıştıran **hazır eğitilmiş** bir model, GPL-3.0-only ve
 ticari kullanılabilir bir programla (Lyraska) dağıtılabilir ya da program tarafından indirilebilir mi? Proje kuralı
 (CLAUDE.md "Lisans kuralları", `src-tauri/deny.toml`, BILGI-BIRIKIMI §6): AGPL yok, ticari kullanımı yasaklayan hiçbir

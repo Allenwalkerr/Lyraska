@@ -1,5 +1,7 @@
 # Sahibinin bilgisayarındaki Claude oturumu için iş tanımı (7 Kasım 2026)
 
+> **Güncelleme (11 Kasım 2026).** Y2'deki DJ sayısı bu belgede "36", ZANAAT K0'da "20", `YOL-HARITASI-TASLAK.md`'de "8 + 12" diye geçiyor; tek sayı henüz seçilmedi. Y3–Y7, WASAPI Raw −100 dB ölçümü ve ton karnesi sesleri bu belgede yazılı değil (`arastirma/belge-taramasi/ARASTIRMA-BELGELERI.md` §5).
+
 Bu dosya, proje sahibinin kendi bilgisayarında açılan Claude Code oturumuna verilen işi anlatır. Bulut oturumu kod,
 inceleme ve PR işlerini yürütür; bu oturum yalnızca **o bilgisayarda yapılabilen ağır ölçümleri** yapar. Plan:
 [YOL-HARITASI-TASLAK.md](YOL-HARITASI-TASLAK.md) §4 "Makine iş bölümü".
