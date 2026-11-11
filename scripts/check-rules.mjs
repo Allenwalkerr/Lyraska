@@ -11,11 +11,14 @@
 //   30 Ekim'deki "programa ağ kodu girmez" kararının yerine): kullanıcı "Sözü internette ara"ya basınca
 //   LRCLIB'e giden istek. Arayüz yine ağa çıkmaz; isteği çekirdek yapar.
 // - Tauri izinleri (capabilities) bilinen en dar listededir.
+// - CI iş akışları gevşetilmez (scripts/lib/workflows.mjs): `continue-on-error`, `|| true`, `if: false`,
+//   Clippy'de `-D warnings` eksikliği, süzülen testler, silinen iş/komut, fork/PR'a açık yayın kapısı.
 // Kullanım: npm run check:rules
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { networkProblems } from "./lib/network.mjs";
+import { workflowProblems } from "./lib/workflows.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 // Depo içi yol her zaman "/" ile (Windows'ta da kurallar aynı adlarla eşleşsin).
@@ -186,11 +189,25 @@ for (const file of ["ci.yml", "test-surumu.yml"]) {
   }
 }
 
+// CI iş akışları gevşetilemez: hatayı yutan kalıp, süzülen test, silinen iş/komut, açık yayın kapısı yok.
+// Kuralın kendisi scripts/lib/workflows.mjs (testleri workflows.test.mjs).
+const workflowsDir = join(ROOT, ".github/workflows");
+problems.push(
+  ...workflowProblems(
+    readdirSync(workflowsDir)
+      .filter((file) => file.endsWith(".yml"))
+      .map((file) => ({
+        path: `.github/workflows/${file}`,
+        text: readFileSync(join(workflowsDir, file), "utf8"),
+      })),
+  ),
+);
+
 if (problems.length > 0) {
   console.error(`Kural ihlali:\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
 console.log(
   "Kural denetimi tamam: unsafe yalnızca WASAPI'de, atlanan test yok, test adları doğru, " +
-    "arayüzde uzak adres yok, ağ kodu yalnızca söz aramasında, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda.",
+    "arayüzde uzak adres yok, ağ kodu yalnızca söz aramasında, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda, CI iş akışları gevşetilmemiş.",
 );
