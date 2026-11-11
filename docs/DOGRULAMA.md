@@ -686,6 +686,28 @@ parçacığı, 32 GB, RTX 4050, Windows 11 Pro). Burada sizden bir şey beklenme
 
 ---
 
+## H. Günlük kullanım
+
+**H1. Kapatıp açınca kaldığı yerden**
+
+- Nasıl: bir albümü ya da listeyi çalın (karışık da deneyin), şarkının ortasına sarın, programı kapatıp yeniden açın.
+- Neye bakılır: aynı şarkı **duraklatılmış** olarak yaklaşık kaldığı saniyede yüklenir (kendiliğinden çalmaz); "3 / 10"
+  gibi sıra yerinde; Sonraki ve Önceki sıradan devam eder; karışık çalıyorsanız sıra aynı. Çal'a basınca kaldığı yerden çalar.
+- Ayrıca: kapatmadan önce o albümden bir dosyayı silip açın: program açılır, o şarkı sıradan çıkar ve başlıkta tek satır
+  bilgi görünür. Görev yöneticisinden programı sonlandırırsanız en çok son 15 sn kaybolur.
+- Bildirin: kaldığı konum ne kadar şaştı; açılış yavaşladı mı.
+
+**H2. Medya tuşları ve Windows ses paneli**
+
+- Nasıl: bir şarkı çalarken başka bir programa geçin (Lyraska arka planda), klavyedeki Çal/Duraklat, Sonraki, Önceki
+  tuşlarına basın. Sonra Windows'un ses düzeyi paneline (hoparlör simgesine tıklayınca) ya da kilit ekranına bakın.
+- Neye bakılır: tuşlar Lyraska'yı yönetir (başka bir programın çalmasını değil); panelde şarkı adı, sanatçı ve kapak
+  görünür, panelin düğmeleri de çalışır; şarkı değişince panel güncellenir. Küçültülmüşken Sonraki'ye basınca
+  sıradaki şarkıya geçer.
+- Bildirin: panelde kapak ya da ad eksik mi; başka bir müzik programı açıksa tuş hangisine gidiyor.
+
+---
+
 ## Bildirdikleriniz
 
 Sonuçları bana yazdıkça buraya işlenir.

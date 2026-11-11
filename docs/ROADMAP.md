@@ -291,6 +291,8 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       bilgisayarında yerel paket olarak kullanılabilir ve harmanlanabilir. Ölçü aleti (#226, BSS Eval v4) hazır;
       MUSDB18-HQ'da HTDemucs, SCNet, BS-RoFormer karşılaştırması sürüyor. Klasik yedek: HRPS (#222).
       Sözlerin sese oturtulması buna bağlı değil (ölçüldü: ayrıştırma Türkçe setlerde fark getirmiyor)
+- [x] Kapatıp açınca kaldığı yerden (çalma sırası, çalan şarkı, konum; şarkı duraklatılmış yüklenir): `oturum.json`
+- [x] Klavyedeki medya tuşları ve Windows sistem medya kontrolleri (SMTC: şarkı adı, kapak, düğmeler; `souvlaki`)
 - [ ] Sistem sesi modu (bilgisayarda çalan her sesi görselleştirme)
 - [ ] Video dışa aktarma
 - [ ] Oda ışıkları entegrasyonu
