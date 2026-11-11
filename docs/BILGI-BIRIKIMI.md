@@ -523,3 +523,10 @@ kısaltılır.
   (4 sn) olur ve duraklatılmış açılır, sıradaki bildirilince çalınır; tampon dolunca çözme bekler, yarış kalkar.
 - **Ölçüm aracının hatası önce dışlanır** (11 Kasım): 126 ↔ 124 BPM'de 16 sn örtüşmedeki "tık" motorun değil ölçüm
   tezgâhının bir kare kaymış referansıydı. Kalıntı sabit tek kare gecikmeyse referans, ortada değişiyorsa motordur.
+- **Seçim kararları S-K1…S-K6** (11 Kasım 2026; sahibinin "vizyon kararlarını sen ver" yetkisiyle Claude, önerildiği
+  gibi): yerel ve silinebilir dinleme günlüğü (beğen düğmesi isteğe bağlı), hedef eğriyi kullanıcı seçer (varsayılan
+  yükselen tek tepe), önce kendi tını vektörünün karnesi, keşif %15, kör test 30 çift iki gün, öğrenen ağırlık
+  kapatılabilir ve açıklamalı. Ayrıntı `docs/dj/SECIM-ARASTIRMASI.md` §8.
+- **Dinleme günlüğünde "tam dinleme"** (S1, 11 Kasım): sona kadar çalmak tek başına yetmez; duyulan süre en az
+  min(sürenin yarısı, 4 dk) olmalı (sona sarıp bitirmek tarafsız). Akıllı geçişle biten şarkının ayrı kodu var; aynı
+  şarkıyı yeniden seçmek atlama sayılmaz; 10 dk'dan uzun boşluktan sonra "önceki şarkı" bağlamı yoktur.

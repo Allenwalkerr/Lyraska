@@ -3,7 +3,7 @@
 //! Otomatik DJ seçiminin (docs/dj/SECIM-ARASTIRMASI.md §7) örtük geri bildirimi: tam dinleme ve
 //! erken atlama oranı, tekrar cezası için son çalınma, ikili karşılaştırma için "A'dan sonra B
 //! dinlendi mi, atlandı mı". Yalnızca bu bilgisayarda, `library.sqlite3` içinde (`plays` ve
-//! `play_tracks`, bkz. `storage` 14. adım) durur; ağa hiçbir şey gitmez. Ayarlar panelinden
+//! `play_tracks`, bkz. `storage` 15. adım) durur; ağa hiçbir şey gitmez. Ayarlar panelinden
 //! tamamen silinir ([`Library::clear_listening`]).
 //!
 //! Kayıtları çalma tarafı üretir ([`crate::audio::player`]'ın dinleme izleyicisi); burada yalnızca

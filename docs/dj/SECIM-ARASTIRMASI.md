@@ -388,6 +388,12 @@ MuQ, Essentia (ticari olmayan). CLAP ağırlık lisansı netleşmeden programa g
 | S-K5 | Kör testin boyu                                  | 20 çift tek gün / 30 çift iki gün                                                                                              | **30 çift iki gün** (güç 0,89 vs 0,62)                |
 | S-K6 | Öğrenen ağırlık                                  | (a) hiç; (b) kapatılabilir, açıklaması görünür (öneri)                                                                         | **(b)**; 8 haftalık ölçümle kalır ya da kapanır       |
 
+**Kararlar (11 Kasım 2026; sahibi vizyon kararlarını Claude'a bıraktı: "halüsinasyon görmeden Lyraska'nın vizyonu için
+sen karar ver"):** altısı da önerildiği gibi. S-K1 (c): dinleme günlüğü yerel ve sıfırlanabilir, beğen/beğenme
+düğmeleri isteğe bağlı (S1 yapıldı: günlük ve silme; düğme sonra). S-K2 (b): kullanıcı seçer, varsayılan "yükselen
+tek tepe". S-K3 (b): önce kendi 32 bant vektörünün karnesi (S3), yerel paket gömmesi yalnızca karne yetmezse. S-K4:
+keşif %15, kaydırıcıyla. S-K5: 30 çift, iki gün. S-K6 (b): öğrenen ağırlık kapatılabilir, açıklaması görünür.
+
 ## 9. Bilmediklerim ve yanılabileceğim yerler
 
 | Konu                                                              | Neden bilmiyorum                                             | Etkisi                                | Nasıl kapanır                                               |
