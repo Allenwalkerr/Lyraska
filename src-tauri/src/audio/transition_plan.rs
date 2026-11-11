@@ -16,18 +16,23 @@
 //!    sınırı, drop sonrası ve çıkış bölümü tercih), gelende ilk ölçü başı; uzunluk 16 ölçü
 //!    (yoksa 8, en az 4).
 //! 3. **Varispeed**: tempo farkı ≤ %2 ise gelen şarkı giden şarkının temposuna çekilir (perde
-//!    ≈ 34 sent). Daha büyük farkta (ya da varispeed kapalıyken) örtüşme süresi ≤ 10 ms / fark
+//!    ≤ ~35 sent). Daha büyük farkta (ya da varispeed kapalıyken) örtüşme süresi ≤ 10 ms / fark
 //!    olmalıdır, yoksa vuruşlar 10 ms'den fazla kayar: uzunluk bu sınıra kısalır ya da `Safe`.
 
 use crate::analysis::beats::BeatGrid;
 use crate::analysis::structure::SongMap;
+use crate::audio::crossfade::MAX_HOLD_SAMPLES;
 
+/// Eşik karşılaştırmalarındaki kayan nokta payı: `102/100 − 1` tam %2 sayılmalı.
+const EPS: f64 = 1e-9;
 /// Bundan büyük tempo farkında (oktavdan bağımsız) geçiş `Safe` olur. Raveform'da (B1) ardışık
 /// çiftlerin %93,8'inin özgün tempo farkı %8'den azdır: eşik gerçek DJ davranışının büyük
 /// çoğunluğunu kapsar, ötesi zaman germe (P6) işidir.
 pub const MAX_TEMPO_DIFF: f64 = 0.08;
-/// Bu orana kadar fark varispeed ile kapatılır (sahibinin kararı, 7 Kasım 2026). Perde kayması
-/// en çok `1200 · log2(1,02)` ≈ 34,3 sent.
+/// Bu orana kadar fark varispeed ile kapatılır (sahibinin kararı, 7 Kasım 2026). Fark simetriktir
+/// (`max/min − 1`), oran ise gelenin hızıdır: en çok `1,02` ya da `1/1,02` → perde
+/// `1200 · log2(1,02)` ≈ ±34,3 sent (gelene göre bağıl hesapta oran 0,98'e inebilir, −35,0 sent;
+/// belge payı için sınır ≤ ~35 sent).
 pub const MAX_VARISPEED_DIFF: f64 = 0.02;
 /// Bundan küçük fark varispeed gerektirmez (oran tam 1 olur, yeniden örnekleme boşuna olmaz).
 const NEGLIGIBLE_DIFF: f64 = 1e-4;
@@ -45,8 +50,10 @@ const PHRASE_BARS: usize = 8;
 const BEATS_PER_BAR: f64 = 4.0;
 /// `Safe` geçişin süresi (saniye); P1 motorunun kabul ettiği en uzun süre (10 sn) içinde.
 pub const SAFE_SECONDS: f64 = 5.0;
-/// Hizalı geçiş en çok bu kadar sürer (saniye): çok yavaş şarkıda 16 ölçü bir dakikayı aşmasın.
-const MAX_OVERLAP_SECS: f64 = 60.0;
+/// Motorun bugün bekletebildiği en uzun örtüşme (saniye): `MAX_HOLD_SAMPLES` f64 örnek, stereo,
+/// en kötü durumda 48 kHz (≈ 41,7 sn; 44,1 kHz'de ≈ 45,4 sn). P4b bağlanırken motor sınırı
+/// genişletilirse bu değer `PlanConfig::max_overlap_secs` ile yükseltilir.
+pub const ENGINE_MAX_OVERLAP_SECS: f64 = MAX_HOLD_SAMPLES as f64 / 2.0 / 48_000.0;
 /// Giden şarkıda geçiş şarkının ilk yarısında başlamaz: şarkı en az yarısına kadar dinlenir.
 const MIN_OUT_FRACTION: f64 = 0.5;
 
@@ -158,26 +165,35 @@ impl TransitionPlan {
 }
 
 /// Planlayıcı ayarı.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanConfig {
     /// Küçük tempo farkını (≤ %2) hız eşitlemeyle kapat. Kapalıyken yalnızca vuruşların 10 ms'den
     /// fazla kaymayacağı kadar uzun geçiş yapılır.
     pub allow_varispeed: bool,
+    /// Motorun kaldırabileceği en uzun örtüşme (saniye); plan bunu aşmaz. Çok yavaş şarkıda
+    /// 16 ölçü bile bundan uzun olabilir: kısa seçenek denenir, hiçbiri sığmazsa `Safe`.
+    pub max_overlap_secs: f64,
 }
 
 impl Default for PlanConfig {
     fn default() -> Self {
         Self {
             allow_varispeed: true,
+            max_overlap_secs: ENGINE_MAX_OVERLAP_SECS,
         }
     }
 }
 
-/// Oktavdan bağımsız tempo ilişkisi: gelen şarkının giden şarkıya en yakın oktavdaki tempo
-/// oranı. `ratio` = gelenin çalınacağı hız (giden / gelen, oktav düzeltilmiş); fark = `|ratio − 1|`.
-fn tempo_ratio(out_bpm: f64, in_bpm: f64) -> f64 {
+/// Oktavdan bağımsız tempo ilişkisi: `(ratio, octave)`. `ratio` = gelenin çalınacağı hız
+/// (giden / gelen, en yakın oktava düzeltilmiş); `octave` = kaç oktav kaydırıldığı (0: yok).
+fn tempo_ratio(out_bpm: f64, in_bpm: f64) -> (f64, i32) {
     let octave = (out_bpm / in_bpm).log2().round();
-    out_bpm / (in_bpm * octave.exp2())
+    (out_bpm / (in_bpm * octave.exp2()), octave as i32)
+}
+
+/// Simetrik tempo farkı: `max/min − 1` (100→98 ile 98→100 aynı).
+fn symmetric_diff(ratio: f64) -> f64 {
+    ratio.max(1.0 / ratio) - 1.0
 }
 
 /// Türkçe sayı: virgüllü, en çok bir ondalık ("1,6"; tam sayıysa "126").
@@ -190,12 +206,22 @@ fn fmt_num(value: f64) -> String {
     }
 }
 
+fn valid_time(t: f64) -> bool {
+    t.is_finite() && t >= 0.0
+}
+
 fn valid_input(input: &PlanInput) -> bool {
     input.bpm.is_finite()
         && input.bpm > 0.0
         && input.duration_secs.is_finite()
         && input.duration_secs > 0.0
         && !input.downbeats.is_empty()
+        && input.downbeats.iter().all(|&t| valid_time(t))
+        && input
+            .sections
+            .iter()
+            .all(|s| valid_time(s.start) && valid_time(s.end) && s.end >= s.start)
+        && input.drops.iter().all(|&t| valid_time(t))
 }
 
 /// `Safe` plan: giden şarkının sonundan ve gelenin başından kısa geçiş.
@@ -325,9 +351,9 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
         return safe_plan(out, inc, reason);
     }
 
-    let ratio = tempo_ratio(out.bpm, inc.bpm);
-    let diff = (ratio - 1.0).abs();
-    if diff > MAX_TEMPO_DIFF {
+    let (ratio, octave) = tempo_ratio(out.bpm, inc.bpm);
+    let diff = symmetric_diff(ratio);
+    if diff > MAX_TEMPO_DIFF + EPS {
         return safe_plan(
             out,
             inc,
@@ -341,7 +367,7 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
 
     // Varispeed: fark ≤ %2 ise gelen şarkı giden şarkının temposuna çekilir, kayma kalmaz.
     let use_varispeed =
-        config.allow_varispeed && (NEGLIGIBLE_DIFF..=MAX_VARISPEED_DIFF).contains(&diff);
+        config.allow_varispeed && (NEGLIGIBLE_DIFF..=MAX_VARISPEED_DIFF + EPS).contains(&diff);
     let varispeed_ratio = if use_varispeed { ratio } else { 1.0 };
     // Varispeed'siz kalan tempo farkı: örtüşme boyunca vuruşlar bu oranda ayrışır.
     let residual = if use_varispeed { 0.0 } else { diff };
@@ -349,6 +375,11 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
         MAX_DRIFT_SECS / residual
     } else {
         f64::INFINITY
+    };
+    let engine_limit = if config.max_overlap_secs.is_finite() {
+        config.max_overlap_secs.max(0.0)
+    } else {
+        0.0
     };
 
     let bar_secs = BEATS_PER_BAR * 60.0 / out.bpm;
@@ -358,7 +389,7 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
     let mut last_reason = String::from("uygun cümle başı bulunamadı");
     for bars in BAR_OPTIONS {
         let overlap = f64::from(bars) * bar_secs;
-        if overlap > MAX_OVERLAP_SECS {
+        if overlap > engine_limit {
             continue;
         }
         if overlap > max_overlap {
@@ -385,6 +416,10 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
             format!("{} → {} BPM, ", fmt_num(out.bpm), fmt_num(inc.bpm))
         };
         reason.push_str(&format!("{bars} ölçü, {}", point.tag));
+        if octave != 0 {
+            // Gelenin ölçüsü iki kat uzun/kısa: cümle hizası yalnızca ilk ölçü başında tutar.
+            reason.push_str(" (yarım/çift tempo eşleşmesi)");
+        }
         return TransitionPlan {
             style: TransitionStyle::Aligned,
             out_at_secs: point.at,
@@ -577,6 +612,7 @@ mod tests {
         // 8 ölçü 15,5 sn (olur).
         let off = PlanConfig {
             allow_varispeed: false,
+            ..PlanConfig::default()
         };
         let p = plan_transition(&song(124.0, 128), &song(124.05, 128), off);
         assert_eq!(p.style, TransitionStyle::Aligned, "{}", p.reason);
@@ -593,6 +629,7 @@ mod tests {
     fn varispeed_kapaliyken_buyuk_fark_safe_olur() {
         let off = PlanConfig {
             allow_varispeed: false,
+            ..PlanConfig::default()
         };
         let p = plan_transition(&song(124.0, 128), &song(126.0, 128), off);
         assert_eq!(p.style, TransitionStyle::Safe);
@@ -601,9 +638,9 @@ mod tests {
 
     #[test]
     fn buyuk_tempo_farki_safe() {
-        let p = plan(&song(120.0, 128), &song(132.0, 128)); // gelene göre %9,1
+        let p = plan(&song(120.0, 128), &song(132.0, 128)); // simetrik: 132/120 − 1 = %10
         assert_eq!(p.style, TransitionStyle::Safe);
-        assert!(p.reason.contains("tempo farkı %9,1"), "{}", p.reason);
+        assert!(p.reason.contains("tempo farkı %10"), "{}", p.reason);
         // %8'in hemen altı: güvenlik kuralından geçer ama varispeed'siz kayma 10 ms'yi aşar → Safe.
         let q = plan(&song(120.0, 128), &song(129.4, 128));
         assert_eq!(q.style, TransitionStyle::Safe);
@@ -687,8 +724,198 @@ mod tests {
 
     #[test]
     fn deterministik() {
-        let (a, b) = (song(124.0, 128), song(125.0, 96));
-        assert_eq!(plan(&a, &b), plan(&a, &b));
+        // Aynı girdinin kopyası, her ayarda ve çeşitli çiftlerde birebir aynı planı verir.
+        let off = PlanConfig {
+            allow_varispeed: false,
+            ..PlanConfig::default()
+        };
+        for (x, y) in [(124.0, 125.0), (140.0, 70.0), (100.0, 130.0), (70.0, 71.0)] {
+            let (a, b) = (song(x, 128), song(y, 96));
+            for config in [PlanConfig::default(), off] {
+                assert_eq!(
+                    plan_transition(&a, &b, config),
+                    plan_transition(&a.clone(), &b.clone(), config)
+                );
+            }
+        }
+    }
+
+    fn is_tempo_block(p: &TransitionPlan) -> bool {
+        p.style == TransitionStyle::Safe && p.reason.contains("(en çok %8)")
+    }
+
+    #[test]
+    fn tempo_farki_simetrik() {
+        // 100→98 ile 98→100 aynı fark (%2,04) ve aynı karar: varispeed dışı, kayma kuralıyla Safe.
+        for (a, b) in [(100.0, 98.0), (98.0, 100.0)] {
+            let p = plan(&song(a, 128), &song(b, 128));
+            assert_eq!(p.style, TransitionStyle::Safe, "{a}→{b}: {}", p.reason);
+            assert_eq!(p.varispeed_ratio, 1.0);
+            assert!(p.reason.contains("%2"), "{}", p.reason);
+        }
+        // %1,93: iki yönde de varispeed.
+        for (a, b) in [(100.0, 98.1), (98.1, 100.0)] {
+            let p = plan(&song(a, 128), &song(b, 128));
+            assert_eq!(p.style, TransitionStyle::Aligned, "{a}→{b}: {}", p.reason);
+            assert!((p.varispeed_ratio - a / b).abs() < 1e-12);
+        }
+        // %8'in üstü (108,1 / 100): iki yönde de tempo farkından Safe, aynı gerekçe.
+        let (x, y) = (
+            plan(&song(100.0, 128), &song(108.1, 128)),
+            plan(&song(108.1, 128), &song(100.0, 128)),
+        );
+        assert!(
+            is_tempo_block(&x) && is_tempo_block(&y),
+            "{} / {}",
+            x.reason,
+            y.reason
+        );
+        assert!(x.reason.contains("%8,1") && y.reason.contains("%8,1"));
+    }
+
+    #[test]
+    fn tam_sinirlar_kayan_noktaya_takilmaz() {
+        // Tam %2: iki yönde varispeed (102/100 − 1 = 0,020000000000000018 olsa da).
+        for (a, b) in [(100.0, 102.0), (102.0, 100.0)] {
+            let p = plan(&song(a, 128), &song(b, 128));
+            assert_eq!(p.style, TransitionStyle::Aligned, "{a}→{b}: {}", p.reason);
+            assert!((p.varispeed_ratio - a / b).abs() < 1e-12);
+            assert!(p.pitch_cents().abs() <= 35.0);
+        }
+        // %2'nin hemen üstü: varispeed yok.
+        for (a, b) in [(100.0, 102.01), (102.01, 100.0)] {
+            let p = plan(&song(a, 128), &song(b, 128));
+            assert_eq!(p.varispeed_ratio, 1.0, "{a}→{b}");
+            assert_eq!(p.style, TransitionStyle::Safe);
+        }
+        // Tam %8: güvenlik kuralından geçer (Safe yalnızca 10 ms kaymasından); hemen üstü tempo
+        // farkından Safe.
+        for (a, b) in [(100.0, 108.0), (108.0, 100.0)] {
+            let p = plan(&song(a, 128), &song(b, 128));
+            assert_eq!(p.style, TransitionStyle::Safe);
+            assert!(!is_tempo_block(&p), "{a}→{b}: {}", p.reason);
+            assert!(p.reason.contains("10 ms"), "{}", p.reason);
+        }
+        for (a, b) in [(100.0, 108.01), (108.01, 100.0)] {
+            assert!(
+                is_tempo_block(&plan(&song(a, 128), &song(b, 128))),
+                "{a}→{b}"
+            );
+        }
+    }
+
+    #[test]
+    fn perde_siniri_iki_yonde() {
+        for (a, b) in [
+            (100.0, 102.0),
+            (102.0, 100.0),
+            (124.0, 126.0),
+            (126.0, 124.0),
+        ] {
+            let c = plan(&song(a, 128), &song(b, 128)).pitch_cents();
+            assert!(c.abs() <= 35.0 && c.abs() > 0.0, "{a}→{b}: {c}");
+            assert_eq!(c < 0.0, a < b, "{a}→{b}: {c}");
+        }
+    }
+
+    #[test]
+    fn yuzde_sekiz_alti_guvenlik_kuralindan_gecer() {
+        // %7,9 fark: tempo kuralı Safe demez; Safe'in nedeni 10 ms kaymasıdır.
+        let p = plan(&song(100.0, 128), &song(107.9, 128));
+        assert_eq!(p.style, TransitionStyle::Safe);
+        assert!(!is_tempo_block(&p), "{}", p.reason);
+        assert!(p.reason.contains("10 ms"), "{}", p.reason);
+    }
+
+    #[test]
+    fn uc_ikiye_oran_safe() {
+        for (a, b) in [(120.0, 180.0), (180.0, 120.0)] {
+            let p = plan(&song(a, 128), &song(b, 128));
+            assert!(is_tempo_block(&p), "{a}→{b}: {}", p.reason);
+        }
+    }
+
+    #[test]
+    fn varispeed_oraninda_gelenden_tuketilen_sure_sarkiya_sigar() {
+        // Giden 102 BPM, gelen 100 BPM: oran 1,02 → gelenden 16 ölçülük örtüşme 16 · 2,4 sn
+        // tüketir. 15 ölçülük gelen şarkıya 16 ölçü sığmaz (8'e düşer), 17 ölçülüğe sığar.
+        let out = song(102.0, 128);
+        let short = song(100.0, 15);
+        let p = plan(&out, &short);
+        assert_eq!(p.bars, 8, "{}", p.reason);
+        assert!(p.varispeed_ratio > 1.0);
+        let long = song(100.0, 17);
+        let q = plan(&out, &long);
+        assert_eq!(q.bars, 16, "{}", q.reason);
+        for (plan, inc) in [(&p, &short), (&q, &long)] {
+            let used = plan.in_at_secs + plan.overlap_secs * plan.varispeed_ratio;
+            assert!(used <= inc.duration_secs + 1e-9, "{used}");
+        }
+    }
+
+    #[test]
+    fn bozuk_zamanlar_safe_olur() {
+        let base = song(124.0, 128);
+        let mut nan_first = base.clone();
+        nan_first.downbeats[0] = f64::NAN;
+        let mut negative = base.clone();
+        negative.downbeats[0] = -1.0;
+        let mut inf = base.clone();
+        inf.downbeats[10] = f64::INFINITY;
+        let mut section = base.clone();
+        section.sections[0].start = f64::NAN;
+        let mut reversed = base.clone();
+        reversed.sections[1].end = reversed.sections[1].start - 1.0;
+        let mut drop = base.clone();
+        drop.drops.push(-0.5);
+        for bad in [&nan_first, &negative, &inf, &section, &reversed, &drop] {
+            for p in [plan(bad, &base), plan(&base, bad)] {
+                assert_eq!(p.style, TransitionStyle::Safe, "{}", p.reason);
+                assert!(p.reason.contains("eksik"), "{}", p.reason);
+                assert!(p.out_at_secs.is_finite() && p.in_at_secs.is_finite());
+                assert!(p.overlap_secs.is_finite() && p.varispeed_ratio.is_finite());
+            }
+        }
+    }
+
+    #[test]
+    fn oktav_eslesmesi_gerekcede_belirtilir() {
+        for (a, b) in [(140.0, 70.0), (70.0, 140.0)] {
+            let p = plan(&song(a, 160), &song(b, 160));
+            assert_eq!(p.style, TransitionStyle::Aligned, "{}", p.reason);
+            assert!(p.reason.contains("yarım/çift tempo"), "{}", p.reason);
+        }
+        let same = plan(&song(124.0, 128), &song(124.0, 128));
+        assert!(!same.reason.contains("yarım/çift"), "{}", same.reason);
+    }
+
+    #[test]
+    fn motor_siniri_asilmaz() {
+        // 70 BPM'de 16 ölçü 54,9 sn: varsayılan motor sınırında (≈ 41,7 sn) 8 ölçüye düşer.
+        let (out, inc) = (song(70.0, 128), song(70.0, 128));
+        let p = plan(&out, &inc);
+        assert_eq!(p.bars, 8, "{}", p.reason);
+        assert!(p.overlap_secs <= ENGINE_MAX_OVERLAP_SECS);
+        // Daha dar sınır daha kısa, çok dar sınır Safe; geniş sınır 16 ölçü.
+        let with = |max_overlap_secs| PlanConfig {
+            max_overlap_secs,
+            ..PlanConfig::default()
+        };
+        let q = plan_transition(&out, &inc, with(20.0));
+        assert_eq!(q.bars, 4, "{}", q.reason);
+        assert!(q.overlap_secs <= 20.0);
+        assert_eq!(
+            plan_transition(&out, &inc, with(5.0)).style,
+            TransitionStyle::Safe
+        );
+        assert_eq!(plan_transition(&out, &inc, with(60.0)).bars, 16);
+        // Geçersiz sınır (NaN) hizalı plan üretmez.
+        assert_eq!(
+            plan_transition(&out, &inc, with(f64::NAN)).style,
+            TransitionStyle::Safe
+        );
+        // Varsayılan sınır motorun bekletme sınırından türer.
+        assert!((ENGINE_MAX_OVERLAP_SECS - 41.666).abs() < 0.01);
     }
 
     #[test]

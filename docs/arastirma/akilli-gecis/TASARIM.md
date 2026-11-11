@@ -205,7 +205,7 @@ verir.
    `giden / (gelen · 2^round(log2(giden / gelen)))` (70 ↔ 140 uyumlu). %8 eşiği Raveform ölçümünden (B1): ardışık
    çiftlerin %93,8'inin özgün tempo farkı %8'in altında; ötesi zaman germe (P6) işi. Her iki şarkıya da uygulanır.
 2. **Varispeed**: fark ≤ %2 ise gelen şarkı giden şarkının temposuna çekilir (`varispeed_ratio` = oran; perde en
-   çok 1200·log2(1,02) ≈ 34 sent, sahibinin 7 Kasım kararı), vuruş kayması kalmaz. Fark < 10⁻⁴ ise oran tam 1.
+   çok 1200·log2(1,02) ≈ 34,3 sent (belgede ≤ ~35 sent), sahibinin 7 Kasım kararı), vuruş kayması kalmaz. Fark < 10⁻⁴ ise oran tam 1.
    `PlanConfig::allow_varispeed = false` ile kapatılabilir.
 3. **Kayma sınırı** (varispeed uygulanmadığında: fark > %2 ya da ayar kapalı): iki şarkının vuruşları örtüşme boyunca
    en çok 10 ms ayrışabilir, yani **örtüşme süresi ≤ 0,010 sn / |Δtempo/tempo|**. Uzunluk 16 → 8 → 4 ölçüden bu sınıra
@@ -222,7 +222,11 @@ verir.
 5. Her karar kısa Türkçe `reason` taşır ("124 → 126 BPM, %1,6 hız eşitleme (27,8 sent), 16 ölçü, drop sonrası";
    güvenli geçişte "Kısa güvenli geçiş: …nedeni").
 
-**Bilinen sınırlar:** bölüm türü (intro/outro) analizde yok, çıkış bölümü enerjiden çıkarılır; gelen şarkının girişi
+**Bilinen sınırlar:** tempo farkı simetriktir (`max/min − 1`, oktav düzeltmesinden sonra; eşiklerde 1e-9 kayan nokta payı);
+oktav eşleşmesinde (140↔70) gelenin ölçüsü iki kat uzun/kısa olduğundan cümle hizası yalnızca ilk ölçü başında tutar
+(`reason`'a "yarım/çift tempo eşleşmesi" yazılır); planın en uzun örtüşmesi `PlanConfig.max_overlap_secs` ile sınırlıdır
+(varsayılan motorun bekletme sınırından, ≈ 41,7 sn); bozuk (NaN, negatif) zaman girdisi `Safe`'e düşer; ızgara tempo
+kesinliği (0,1 BPM yuvarlama) P3a'ya (`bpm_exact`) bağlıdır; bölüm türü (intro/outro) analizde yok, çıkış bölümü enerjiden çıkarılır; gelen şarkının girişi
 bugün hep ilk ölçü başı (sessiz giriş kırpma, buildup seçimi ileride); motor bugün en çok 10 sn geçiş kabul eder
 (`crossfade::MAX_SECONDS`), 16 ölçülük örtüşme P4b'de motorun bekletme sınırını (`MAX_HOLD_SAMPLES`) genişletmeyi
 gerektirir. Motor bağlantısı (`set_next`'e plan, S'den kuyruk, `next.seek`, `Segment.start_frame`, varispeed için
