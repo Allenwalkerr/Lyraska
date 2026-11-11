@@ -344,6 +344,19 @@ export function listeningCount(): Promise<number> {
   return invoke<number>("listening_count");
 }
 
+/** Şarkının geçerli açık geri bildirimi: 1 beğen, -1 beğenme, `null` yok. */
+export function trackFeedback(path: string): Promise<number | null> {
+  return invoke<number | null>("track_feedback", { path });
+}
+
+/**
+ * Şarkıya geri bildirim yazar (1 beğen, -1 beğenme, 0 geri al). `false`: şarkının günlükte hiç
+ * dinlemesi yok, bir şey yazılmadı.
+ */
+export function setTrackFeedback(path: string, value: -1 | 0 | 1): Promise<boolean> {
+  return invoke<boolean>("set_track_feedback", { path, value });
+}
+
 /** Bütün dinleme geçmişini siler. */
 export function clearListening(): Promise<void> {
   return invoke<void>("clear_listening");

@@ -750,6 +750,42 @@ pub async fn listening_count(library: State<'_, LibraryState>) -> Result<u32, St
         .await
 }
 
+/// Şarkıya açık geri bildirim yazar: 1 beğen, -1 beğenme, 0 geri al. Şarkı şu an çalıyorsa
+/// (duraklatılmış dahil) çalan dinlemeye, değilse günlükteki en son dinlemesine yazılır; günlükte
+/// hiç dinlemesi yoksa sessizce hiçbir şey olmaz (`false`).
+#[tauri::command]
+pub async fn set_track_feedback(
+    path: PathBuf,
+    value: i8,
+    player: State<'_, PlayerState>,
+    library: State<'_, LibraryState>,
+) -> Result<bool, String> {
+    let value = value.signum();
+    if player.lock()?.set_listening_feedback(&path, value) {
+        return Ok(true);
+    }
+    let path = path.to_string_lossy().into_owned();
+    library
+        .run(move |service| service.set_last_feedback(&path, value).map_err(reported))
+        .await
+}
+
+/// Şarkının geçerli geri bildirimi: 1 beğen, -1 beğenme, `null` yok (hiç verilmedi ya da geri alındı).
+#[tauri::command]
+pub async fn track_feedback(
+    path: PathBuf,
+    player: State<'_, PlayerState>,
+    library: State<'_, LibraryState>,
+) -> Result<Option<i8>, String> {
+    if let Some(value) = player.lock()?.listening_feedback(&path) {
+        return Ok(Some(value).filter(|&v| v != 0));
+    }
+    let path = path.to_string_lossy().into_owned();
+    library
+        .run(move |service| service.track_feedback(&path).map_err(reported))
+        .await
+}
+
 /// Bütün dinleme geçmişini siler (Ayarlar'da onay sorulduktan sonra).
 #[tauri::command]
 pub async fn clear_listening(library: State<'_, LibraryState>) -> Result<(), String> {
