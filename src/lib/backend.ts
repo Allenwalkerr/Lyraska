@@ -43,6 +43,9 @@ import type { LibraryArtist } from "./bindings/LibraryArtist";
 import type { LibraryTrack } from "./bindings/LibraryTrack";
 import type { Playlist } from "./bindings/Playlist";
 import type { PlaylistImport } from "./bindings/PlaylistImport";
+import { parseMediaPayload } from "./mediaKeys";
+import type { RestoredSession } from "./bindings/RestoredSession";
+import type { SavedSession } from "./bindings/SavedSession";
 import type { LyricLine } from "./bindings/LyricLine";
 import type { LyricWord } from "./bindings/LyricWord";
 import type { Lyrics } from "./bindings/Lyrics";
@@ -108,6 +111,8 @@ export type {
   LibraryTrack,
   Playlist,
   PlaylistImport,
+  RestoredSession,
+  SavedSession,
   LyricLine,
   LyricWord,
   Lyrics,
@@ -960,6 +965,59 @@ export async function onLyricsAligned(handler: (path: string) => void): Promise<
   if (!isTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<string>(LYRICS_ALIGNED_EVENT, (event) => handler(event.payload));
+}
+
+/**
+ * Kaldığı yerden sürdürme: kayıtlı oturum (sıra, çalan şarkı, konum). Dosyası bulunmayan şarkılar
+ * çekirdekte sıradan çıkarılır (`removed` sayısı); kayıt yoksa ya da tarayıcı önizlemesinde `null`.
+ */
+export async function sessionLoad(): Promise<RestoredSession | null> {
+  if (!isTauri()) return null;
+  return invoke<RestoredSession | null>("session_load");
+}
+
+/** Yalnızca konumu yazar (küçük dosya; sıra yazılmaz). Şarkı kayıttaki çalan şarkı değilse yok sayılır. */
+export async function sessionSavePosition(path: string, positionSecs: number): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("session_save_position", { path, positionSecs });
+}
+
+/** Çalma sırasını ve konumu yazar (bölünmez; bozuk dosya bırakmaz). Yalnızca sıra değişince. */
+export async function sessionSave(session: SavedSession): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("session_save", { session });
+}
+
+/**
+ * Şarkıyı **duraklatılmış** olarak verilen saniyede yükler (kendiliğinden çalmaz). `false`: bu arada
+ * başka bir şarkı açılmıştı, dokunulmadı.
+ */
+export async function sessionRestoreTrack(path: string, startSecs: number): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("session_restore_track", { path, startSecs });
+}
+
+/** Çekirdeğin, medya tuşuna ya da Windows medya kontrollerine basılınca gönderdiği olay. */
+export const MEDIA_BUTTON_EVENT = "medya-dugmesi";
+
+/** Windows'un bildirdiği medya düğmesi (`media_keys.rs`: `MediaButton::payload`). */
+export type MediaButton =
+  "play" | "pause" | "toggle" | "next" | "previous" | "stop" | "seekForward" | "seekBackward";
+
+/** Medya olayı: bir düğme ya da panelin ilerleme çubuğundan istenen konum (saniye). */
+export type MediaInput = MediaButton | { seekTo: number };
+
+/**
+ * Klavyedeki medya tuşlarına ya da Windows medya kontrollerine (ses düzeyi paneli) basılınca haber
+ * verir; program arka plandayken de gelir. Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
+ */
+export async function onMediaButton(handler: (input: MediaInput) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<string>(MEDIA_BUTTON_EVENT, (event) => {
+    const input = parseMediaPayload(event.payload);
+    if (input) handler(input);
+  });
 }
 
 /**
