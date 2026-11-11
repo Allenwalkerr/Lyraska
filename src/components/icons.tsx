@@ -60,6 +60,42 @@ export function NextIcon() {
   );
 }
 
+/** Beğen: yukarı bakan başparmak. */
+export function ThumbUpIcon() {
+  return (
+    <svg
+      {...base}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Z" />
+      <path d="M7 10l4-7a2 2 0 0 1 2.2 2.6L12.4 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7" />
+    </svg>
+  );
+}
+
+/** Beğenme: aşağı bakan başparmak. */
+export function ThumbDownIcon() {
+  return (
+    <svg
+      {...base}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <g transform="translate(0 24) scale(1 -1)">
+        <path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Z" />
+        <path d="M7 10l4-7a2 2 0 0 1 2.2 2.6L12.4 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7" />
+      </g>
+    </svg>
+  );
+}
+
 /** Karışık çal: kesişen iki ok. */
 export function ShuffleIcon() {
   return (

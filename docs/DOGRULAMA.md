@@ -308,6 +308,14 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   sayı 0 olur ve program çalmaya devam eder. Geçmiş yalnızca bilgisayarınızda durur, hiçbir yere gönderilmez.
   Sayının doğru olup olmadığını ve silmenin çalışıp çalışmadığını yazın.
 
+**B12e. Beğen / beğenme düğmesi (S1; B12d'deki dinleme geçmişi maddesine ek)**
+
+- Nasıl: bir şarkı çalarken çalma düğmelerinin yanındaki başparmak düğmelerinden **Beğen**'e basın; düğme renklenir.
+  Aynı düğmeye tekrar basın (geri alınır), sonra **Beğenme**'ye basın, başka şarkıya geçip geri dönün. Sinema
+  görünümünde (boşta) düğmeler diğer düğmelerle birlikte gizlenir.
+- Neye bakılır: yalnızca seçilen düğme renkli kalır; şarkıya geri dönünce son seçiminiz görünür; başka şarkıya
+  taşınmaz. Şimdilik yalnızca kaydedilir (otomatik DJ henüz yok). **Dinleme geçmişini sil** seçimleri de siler.
+
 **B13. Kulaklık takınca ses kulaklığa geçer (SES-01, 0.0.52)**
 
 - Nasıl: hoparlörden şarkı çalarken 3,5 mm kulaklık takın (ya da Bluetooth kulaklık bağlayın). Sonra kulaklığı

@@ -353,7 +353,7 @@ export function trackFeedback(path: string): Promise<number | null> {
  * Şarkıya geri bildirim yazar (1 beğen, -1 beğenme, 0 geri al). `false`: şarkının günlükte hiç
  * dinlemesi yok, bir şey yazılmadı.
  */
-export function setTrackFeedback(path: string, value: -1 | 0 | 1): Promise<boolean> {
+export function setTrackFeedback(path: string, value: number): Promise<boolean> {
   return invoke<boolean>("set_track_feedback", { path, value });
 }
 

@@ -339,30 +339,30 @@ fn sarki_hizi_aygit_hizindan_farkliyken_gecen_sarkinin_suresi_dogru() {
     output::simulated::set_device_rate(None);
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
+}
 
-    #[test]
-    fn geri_bildirim_calan_dinlemenin_kaydina_yazilir_sonrakine_gecmez() {
-        output::simulated::set_device_rate(Some(48_000));
-        let a = song("dinleme-begen-a.wav", 300);
-        let b = song("dinleme-begen-b.wav", 300);
-        let (mut player, rx) = logged_player();
-        player.load(&a, true).unwrap();
-        assert!(wait_until(|| position(&mut player) > 1.0));
-        assert!(player.set_listening_feedback(&a, 1));
-        assert_eq!(player.listening_feedback(&a), Some(1));
-        // Çalmayan şarkıya yazılamaz.
-        assert!(!player.set_listening_feedback(&b, 1));
+#[test]
+fn geri_bildirim_calan_dinlemenin_kaydina_yazilir_sonrakine_gecmez() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = song("dinleme-begen-a.wav", 300);
+    let b = song("dinleme-begen-b.wav", 300);
+    let (mut player, rx) = logged_player();
+    player.load(&a, true).unwrap();
+    assert!(wait_until(|| position(&mut player) > 1.0));
+    assert!(player.set_listening_feedback(&a, 1));
+    assert_eq!(player.listening_feedback(&a), Some(1));
+    // Çalmayan şarkıya yazılamaz.
+    assert!(!player.set_listening_feedback(&b, 1));
 
-        player.load(&b, true).unwrap();
-        assert!(wait_until(|| position(&mut player) > 1.0));
-        assert_eq!(player.listening_feedback(&b), None);
-        player.shutdown();
-        let records = drain(&rx);
-        assert_eq!(records.len(), 2, "{records:?}");
-        assert_eq!(records[0].feedback, Some(1));
-        assert_eq!(records[1].feedback, None);
-        output::simulated::set_device_rate(None);
-        std::fs::remove_file(a).ok();
-        std::fs::remove_file(b).ok();
-    }
+    player.load(&b, true).unwrap();
+    assert!(wait_until(|| position(&mut player) > 1.0));
+    assert_eq!(player.listening_feedback(&b), None);
+    player.shutdown();
+    let records = drain(&rx);
+    assert_eq!(records.len(), 2, "{records:?}");
+    assert_eq!(records[0].feedback, Some(1));
+    assert_eq!(records[1].feedback, None);
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
 }
