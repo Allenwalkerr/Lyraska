@@ -925,6 +925,38 @@ export async function onLyricsAligned(handler: (path: string) => void): Promise<
   return listen<string>(LYRICS_ALIGNED_EVENT, (event) => handler(event.payload));
 }
 
+/**
+ * Çekirdeğin, boşluksuz geçilemeyen şarkı sonunda sıradaki şarkıyı kendisi açınca gönderdiği olay
+ * (`lib.rs`: PLAYBACK_ADVANCED_EVENT).
+ */
+export const PLAYBACK_ADVANCED_EVENT = "calma-ilerledi";
+
+/**
+ * Çekirdek sıradaki şarkıya kendiliğinden geçince haber verir. Küçültülmüş pencerede WebView
+ * zamanlayıcıları yavaşlar (yoklama saniyede bire, sonra dakikada bire iner); olay zamanlayıcıya
+ * bağlı değildir. Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
+ */
+export async function onPlaybackAdvanced(handler: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen(PLAYBACK_ADVANCED_EVENT, () => handler());
+}
+
+/**
+ * Çekirdeğin sıradakini açmaya çalışırken eski oturumu kapatıp açamadığında gönderdiği olay
+ * (`lib.rs`: PLAYBACK_ADVANCE_FAILED_EVENT). Yük: açılamayan şarkının yolu.
+ */
+export const PLAYBACK_ADVANCE_FAILED_EVENT = "calma-ilerleyemedi";
+
+/** Çekirdek sıradakini açamayınca haber verir (çalan şarkı kalmadı; arayüz sıradakine geçer). */
+export async function onPlaybackAdvanceFailed(
+  handler: (path: string) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<string>(PLAYBACK_ADVANCE_FAILED_EVENT, (event) => handler(event.payload));
+}
+
 /** Pencereye dosya sürükleme olaylarını dinleyen işlevler. */
 export interface DragDropHandlers {
   /** Dosyalar pencerenin üstüne geldi (`true`) ya da gitti/bırakıldı (`false`). */

@@ -58,6 +58,14 @@ pub struct Prepared {
     outcome: Outcome,
 }
 
+impl Prepared {
+    /// Takılırsa gerçekten oturum olur mu? (Daha yeni bir geçiş başladıysa ya da hazırlık eskidiyse
+    /// hayır: o durumda `install` yalnızca şarkının bilgisini döndürür.)
+    pub(super) fn is_current(&self, transition_seq: u64) -> bool {
+        self.seq == transition_seq && !matches!(self.outcome, Outcome::Superseded(_))
+    }
+}
+
 /// Hazırlığın sonucu.
 enum Outcome {
     Started(Session),

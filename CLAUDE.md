@@ -138,7 +138,8 @@ lyraska/
 │   │   │   ├── spectrum.rs   #   "Kendi resmin" çubukları: aynı kopyadan 200 çubuk, 20 Hz – 2 kHz doğrusal, 4096 örnek Hann, doğrusal genlik
 │   │   │   └── player/       #   oynatıcı: mod.rs genel yüz (Player, durum özeti); session.rs oturum, iş parçacıkları,
 │   │   │                     #   halka tampon (rtrb), paylaşılan durum; decode_thread.rs çözme iş parçacığı;
-│   │   │                     #   next_track.rs boşluksuz geçiş; transition.rs oturum geçişi (kilit dışında hazırlık,
+│   │   │                     #   next_track.rs boşluksuz geçiş; auto_advance.rs boşluksuz olmayan şarkı sonunda çekirdeğin sıradakini arayüzsüz
+│   │   │                     #   açması (ayrı iş parçacığı, `lyraska-sira`); transition.rs oturum geçişi (kilit dışında hazırlık,
 │   │   │                     #   aygıt değişimi); normalization.rs eşitleme (−14 LUFS); bit_perfect.rs özel mod
 │   │   │                     #   kararı, sinyal yolu; controls.rs EQ, kulaklık, crossfeed ayarları; track_analysis.rs
 │   │   │                     #   çalan/sıradaki şarkının analizi; song_maps.rs harita dışa/içe aktarma; visuals.rs

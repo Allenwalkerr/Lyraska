@@ -278,6 +278,27 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Neye bakılır: program özel modu açmaz; "şarkı 24 bit, aygıt özel modda en çok 16 bit kabul ediyor; bit-perfect
   yerine paylaşımlı yol kullanıldı" benzeri bir açıklama yazar. Ses normal çalar.
 
+**B12b. Küçültülmüş pencerede şarkılar arası sessizlik (DENETIM U2)**
+
+- Önce: farklı örnekleme hızlı iki FLAC (ör. 44,1 kHz ve 96 kHz) ya da kanal sayısı farklı iki şarkı; ikisi de
+  kısa olabilir ama her biri en az 1 dk olsun. **Ayarlar → Bit-perfect** açık.
+- Nasıl: iki şarkıyı art arda sıraya koyup ilkini çalın, hemen **pencereyi küçültün** ve en az 5 dk bekleyin
+  (tek şarkı 5 dk'dan kısaysa listeyi tekrarlayan 3-4 şarkıyla uzatın). Bir şarkıdan ötekine geçişte ses aralarını
+  telefon kronometresiyle ölçün; sonra pencereyi açıp sıranın doğru yerde olduğuna ve "Sıradaki"nin güncellendiğine
+  bakın.
+- Neye bakılır: şarkılar arasındaki sessizlik **yaklaşık 2 saniye** (bitiş + 1,5 sn bekleme + aygıt açılışı) olmalı,
+  eskisi gibi 1 dakikaya varmamalı. Pencere açıkken (küçültülmeden) geçiş eskisi gibi hızlı kalmalı ve şarkı iki kez
+  başlamamalı. Süreyi ve (varsa) şarkının başında tekrar/kesinti duyup duymadığınızı yazın.
+
+**B12c. Bit-perfect'te aygıt meşgulken şarkı geçişi (DENETIM U2)**
+
+- Önce: B12b'deki gibi farklı örnekleme hızlı iki FLAC, art arda sırada; **Bit-perfect** açık. İlk şarkı bitmeden
+  başka bir programı (ör. özel modu isteyen bir çalar) aygıtı özel modda tutacak biçimde açın.
+- Nasıl: ilk şarkının bitmesini bekleyin; pencere açık da olsun, küçültülmüş de olsun deneyin.
+- Neye bakılır: ses bir kesinti sonrası paylaşımlı yoldan sürer ("başka bir program" açıklaması Sesin yolu'nda
+  yazar). Aygıt hiç açılamıyorsa program takılmaz: açılamayan şarkıyı atlayıp sıradakini dener, hata yazısı çıkar,
+  "Sonraki" ve **Çal** çalışmaya devam eder. Ne olduğunu ve kaç saniye sessizlik olduğunu yazın.
+
 **B13. Kulaklık takınca ses kulaklığa geçer (SES-01, 0.0.52)**
 
 - Nasıl: hoparlörden şarkı çalarken 3,5 mm kulaklık takın (ya da Bluetooth kulaklık bağlayın). Sonra kulaklığı

@@ -18,6 +18,7 @@
 //! - `session`: oturum, iş parçacıkları, halka tampon, paylaşılan durum
 //! - `decode_thread`: çözme iş parçacığı (halka tamponu doldurur)
 //! - `next_track`: boşluksuz geçiş (sıradaki şarkı)
+//! - `auto_advance`: boşluksuz olmayan şarkı sonunda çekirdeğin sıradakini arayüzsüz açması
 //! - `transition`: oturum geçişi (aç, sar, durdur, aygıt değişimi; kilit dışında hazırlık)
 //! - `normalization`: ses yüksekliği eşitlemesi (−14 LUFS) ve taşma boşluğu
 //! - `bit_perfect`: özel mod kararı, sinyal yolu, çalma seçenekleri
@@ -44,6 +45,7 @@ use super::peq::{HeadphoneSettings, ParametricSettings, PeqControl};
 use super::AudioError;
 use crate::analysis::spectrogram::BANDS;
 
+mod auto_advance;
 mod bit_perfect;
 mod blind_test;
 mod controls;
@@ -57,6 +59,7 @@ mod track_analysis;
 mod transition;
 mod visuals;
 
+pub use auto_advance::{advance_ended, Advance};
 use session::Session;
 pub use session::SharedState;
 pub(crate) use session::{wait_for_fade_out, wait_for_prefill, FADE_OUT_TIMEOUT};
@@ -151,6 +154,10 @@ pub struct Player {
     /// Boşluksuz geçiş için sıradaki şarkı ve önceden başlatılan analizi.
     next_path: Option<PathBuf>,
     next_analysis: Option<Analysis>,
+    /// Biten oturumun izlenmesi: çekirdek sıradakini arayüzsüz açar (`auto_advance`).
+    advance_watch: Option<auto_advance::AdvanceWatch>,
+    /// Program kapanıyor: çekirdek artık kendiliğinden şarkı açmaz.
+    shut_down: bool,
     /// Kapanan oturumlarda duyulan boşluksuz geçişler ([`PlaybackStatus::gapless_count`]).
     gapless_base: u64,
     /// Son açma girişimi başarısız olduysa nedeni.
@@ -255,6 +262,7 @@ impl Player {
     /// Program kapanırken: ses yumuşakça kısılır, oturum ve kör test kapanır, ses aygıtı bırakılır
     /// (süreç sonlanırken aygıtta yarım arabellek "tık"ı kalmasın).
     pub fn shutdown(&mut self) {
+        self.shut_down = true;
         self.abx = None;
         self.close_session();
     }
