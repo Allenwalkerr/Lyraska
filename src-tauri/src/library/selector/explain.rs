@@ -2,7 +2,8 @@
 //! anlayacağı cümleleri üretir: tempo farkı, ton komşuluğu, enerji hedefi, keşif, tercih.
 
 use super::score::{
-    key_score, tempo_relation, Hardness, KeyKind, PREF_MIN_OBS, QUIET_EDGE_SECS, TEMPO_FULL,
+    card_energy, key_score, tempo_relation, Hardness, KeyKind, PREF_MIN_OBS, QUIET_EDGE_SECS,
+    TEMPO_FULL,
 };
 use crate::library::feature_card::FeatureCard;
 
@@ -40,16 +41,27 @@ fn num(x: f64, decimals: usize) -> String {
 }
 
 fn tempo_piece(f: &Facts<'_>) -> Option<String> {
-    let b = f.cur.bpm?;
-    let Some(a) = f.prev.and_then(|p| p.bpm) else {
+    let b = f.cur.bpm.filter(|b| b.is_finite() && *b > 0.0)?;
+    let Some(a) = f
+        .prev
+        .and_then(|p| p.bpm)
+        .filter(|a| a.is_finite() && *a > 0.0)
+    else {
         return Some(format!("{} BPM", num(b, 0)));
     };
     let (rel, octave) = tempo_relation(Some(a), Some(b))?;
     let mut text = format!("tempo {} → {} BPM", num(a, 0), num(b, 0));
-    match octave {
-        0 => {}
-        o if o > 0 => text.push_str(" (iki katı, oktav sayılmaz)"),
-        _ => text.push_str(" (yarısı, oktav sayılmaz)"),
+    let label = match octave {
+        0 => None,
+        1 => Some("iki katı".to_owned()),
+        2 => Some("dört katı".to_owned()),
+        -1 => Some("yarısı".to_owned()),
+        -2 => Some("çeyreği".to_owned()),
+        o if o > 0 => Some(format!("{} katı", 1u64 << o.min(40))),
+        o => Some(format!("1/{}'i", 1u64 << (-o).min(40))),
+    };
+    if let Some(label) = label {
+        text.push_str(&format!(" ({label}, oktav sayılmaz)"));
     }
     if rel <= TEMPO_FULL {
         text.push_str(&format!(", uyumlu (fark %{})", num(rel * 100.0, 1)));
@@ -79,15 +91,11 @@ fn key_piece(f: &Facts<'_>) -> Option<String> {
 }
 
 fn energy_piece(f: &Facts<'_>) -> Option<String> {
-    let cur = f.cur.energy.as_ref()?.mean;
+    let cur = card_energy(f.cur)?;
     let target = num(f.target, 2);
-    Some(match f.prev.and_then(|p| p.energy.as_ref()) {
-        Some(prev) => format!(
-            "enerji {} → {} (hedef {target})",
-            num(f64::from(prev.mean), 2),
-            num(f64::from(cur), 2)
-        ),
-        None => format!("enerji {} (hedef {target})", num(f64::from(cur), 2)),
+    Some(match f.prev.and_then(card_energy) {
+        Some(prev) => format!("enerji {} → {} (hedef {target})", num(prev, 2), num(cur, 2)),
+        None => format!("enerji {} (hedef {target})", num(cur, 2)),
     })
 }
 
