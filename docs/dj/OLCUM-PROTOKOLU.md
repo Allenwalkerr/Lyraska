@@ -17,7 +17,8 @@ yerine işleyicinin 10 ms'lik blokları belleğe yazılır. Ses aygıtının ken
 `examples/ses_denemesi.rs`). Bit-perfect'te geçiş yapılmaz (karar, 7 Kasım 2026); araç paylaşımlı modu ölçer.
 
 Giden şarkı, örtüşmeden `önce` saniye (varsayılan 5) önce açılır (oynatıcının sarmasıyla aynı yol); çalma örtüşmenin
-sonundan `sonra` saniye (5) sonra durur. Aynı geçiş beş kez çalınır, hepsi aynı ayarla ve aynı ses yükseklikleriyle
+sonundan `sonra` saniye (5) sonra durur. İkisi de en az 3,5 sn olmalıdır (kısa süreli yükseklik 3 sn'lik pencere ister;
+daha azı araç tarafından reddedilir). Şarkı, `önce` kadar öncesi olmayacak kadar kısaysa yükseklik ölçülemez. Aynı geçiş beş kez çalınır, hepsi aynı ayarla ve aynı ses yükseklikleriyle
 (analizin ölçtüğü; eşitleme varsayılan açık):
 
 | #   | Çalınış                                        | Ne için                                 |
@@ -29,7 +30,11 @@ sonundan `sonra` saniye (5) sonra durur. Aynı geçiş beş kez çalınır, heps
 | 5   | gelen tek başına (baştan)                      | aynı                                    |
 
 Karıştırma doğrusal olduğundan `1 = 2 + 3` olmalıdır (taşma koruması devreye girmedikçe); rapor bunu ölçer
-(`click.linearityResidualDbfs`). Örtüşme `[S, E]` oynatıcının saatindedir (oturumun başından): `E` gidenin son
+(`click.linearityResidualDbfs`). Payların çalınışı karışımla aynı yerlere oturmazsa (`contributionsAligned: false`: çalan
+şarkının değiştiği kare ya da gelenin başlangıç karesi farklı, ya da geçiş yapılmadı) bas çakışması, tık, doğrusallık ve
+payların zaman tabanı **ölçülemedi** sayılır (`null`, hüküm `ölçülemedi`) ve rapora `warnings` yazılır; eski sayılar hükme
+girmez. Albüm sırasında ve bit-perfect'te (geçiş yapılmaz) çiftler `blended: false` ile çıkar ve bu ölçütlerin hepsi
+"ölçülemedi"dir. Örtüşme `[S, E]` oynatıcının saatindedir (oturumun başından): `E` gidenin son
 karesi, `S` gelenin ilk karesi, oynatıcının konum hesabıyla (`Segment`: `first_output_frame`, `start_frame`, oran).
 Şarkı zamanı `t`'nin çıkış karesi: `first_output_frame + (t · f_şarkı − start_frame) / (f_şarkı / f_aygıt)`.
 
@@ -38,7 +43,11 @@ karesi, `S` gelenin ilk karesi, oynatıcının konum hesabıyla (`Segment`: `fir
 **(1) Vuruş farkı** (ms; hedef **%95 ≤ 10 ms**). Her şarkının vuruşları (analizin `BeatGrid.beats`'i; sentetikte
 ayrıca bilinen vuruşlar) yukarıdaki hesapla çıkış zamanına taşınır; `[S, E]` içindekiler alınır. Eşleme bire birdir:
 birbirine en yakın iki vuruş çapadır, oradan iki yöne ardışık vuruşlar sırayla eşlenir (DJ'in vuruşları üst üste
-koyması). `d_k = t_gelen,k − t_giden,k`. Raporlanan: `max |d|`, %95 (en yakın sıra: `⌈0,95·n⌉`. değer), ilk ve son
+koyması). `d_k = t_gelen,k − t_giden,k`. Eşlemenin sınırları: (a) çapa tek bir çifttir (en küçük `|d|`); çapa yanlış
+seçilirse (ör. yarım/çift tempo çiftlerinde: 60 ↔ 120 BPM'de her ikinci vuruş eşleşir ama sıra tutmaz) bütün çiftler
+kayar; (b) bir tarafta tek bir vuruş kaçarsa (analiz hatası) çapadan sonraki bütün çiftler bir vuruş kayar ve `d` bir
+periyot sıçrar; (c) uçlarda duyulmayan (örtüşmenin kenarındaki, sesi kısılmış) vuruşlar da öbürleriyle eşit ağırlıktadır,
+%95 ve `max` onları da sayar. Raporlanan: `max |d|`, %95 (en yakın sıra: `⌈0,95·n⌉`. değer), ilk ve son
 `d`, yayılım `max d − min d`, kaydırmayla erişilebilecek en iyi en büyük fark `yayılım / 2` (`bestShiftMaxMs`: germesiz,
 yalnızca giriş noktasını kaydıran bir planlayıcının alt sınırı) ve eğim `Δd/vuruş` (en küçük kareler; iki temponun
 periyot farkı `60/BPM_gelen − 60/BPM_giden`). En yakın komşuya göre ölçmek kaymayı yarım periyotta "sarardı"; bire bir
@@ -55,7 +64,8 @@ hattı aynı anda çalmaz" kuralının sayısıdır.
 **(3) Kısa süreli ses yüksekliği sıçraması** (LU; hedef **≤ 1 LU**). EBU R128 / Tech 3341 kısa süreli yükseklik
 "S": K-ağırlıklı, kanal ağırlıklı ortalama kare, 3 sn dikdörtgen pencere, 100 ms adım, kapısız
 (`loudness::short_term_loudness`; Tech 3341 durum 1 ve 2 ile sınanır). Penceresi geçişle kesişen her pencere (bitişi
-`S` ile `E + 3 sn` arası) sayılır. `önce` = `S`'de biten pencere (yalnızca giden), `sonra` = `E + 3 sn`'de biten
+`S` ile `E + 3 sn` arası) sayılır. Dizi `E + 3 sn`'ye yetmiyorsa (çalma erken bitti) ya da `S`'den önce 3 sn yoksa ölçüm
+yoktur (`ölçülemedi`); `sonra` penceresi asla geçişin içine çekilmez. `önce` = `S`'de biten pencere (yalnızca giden), `sonra` = `E + 3 sn`'de biten
 (yalnızca gelen); `sapma = max |S_i − (önce + (sonra − önce)·(i − i₀)/(i₁ − i₀))|`. Geçişin getirdiği tümsek ya da
 çukurdur; iki şarkının düzey farkı (`sonra − önce`, eşitleme açıkken ≈ 0) ayrıca raporlanır.
 
@@ -64,7 +74,9 @@ hattı aynı anda çalmaz" kuralının sayısıdır.
 
 **(5) Tık / süreksizlik** (dBFS; hedef **≤ −90 dBFS**, 16 bitlik bir basamağın altı). Her şarkının karışımdaki payı
 kendi tek başına çalınışıyla karşılaştırılır (gelenin tek başına çalınışı `S` kadar kaydırılır): her 32 karelik
-pencerede bütün kanallara ortak doğrusal kazanç `g(n) = a + b·u` en küçük karelerle uydurulur; kalan
+pencerede bütün kanallara ortak doğrusal kazanç `g(n) = a + b·u` en küçük karelerle uydurulur (pencereler yarım pencere
+kaydırılarak üst üste biner; kazanç sıçraması bir pencerenin sınırına denk gelse de ötekinin ortasında kalır, birim
+testi `duzgun_kazanc_artigi_atlanan_ornegi_yakalar`); kalan
 `max |pay − g·tek|` tık ölçüsüdür. Eşit güçlü eğri, eşitlemenin orta noktadaki oranı, açılışın 10 ms'lik doğrusal
 geçişi pencere içinde doğrusaldır; atlanan/yinelenen örnek ve kazançtaki ani sıçrama kalır (birim testi
 `duzgun_kazanc_artigi_atlanan_ornegi_yakalar`). Gelenin tek başına çalınışının ilk 10 ms + 64 karesi (açılış geçişi)
@@ -92,7 +104,7 @@ cd src-tauri
 cargo run --release --example gecis_olcum -- giden.flac gelen.mp3 --sure 10 --cikti sonuc.json
 # Vuruşları bilinen sentetik çift (giden 48 kHz stereo 120 BPM, gelen 44,1 kHz mono 124 BPM):
 cargo run --release --example gecis_olcum -- --sentetik --sentetik-sn 30 --sure 10
-cargo run --release --example gecis_olcum -- --sentetik --sentetik-bpm 120,120.6 --sure 5
+cargo run --release --example gecis_olcum -- --sentetik --sentetik-bpm 120,120.6 --sure 5   # virgül çifti ayırır; ondalık nokta
 # Kodlayıcı ön boşluğu: çifti yaz, sıkıştır, aslıyla ölç
 cargo run --release --example gecis_olcum -- --sentetik --sentetik-yaz /tmp/cift
 ffmpeg -i /tmp/cift/giden.wav -c:a aac -b:a 192k /tmp/cift/giden.m4a   # gelen için de
@@ -102,12 +114,15 @@ cargo run --release --example gecis_olcum -- /tmp/cift/giden.m4a /tmp/cift/gelen
 ```
 
 Diğer seçenekler: `--plan plan.json` (`{"lengthSecs": 10}`; giriş/çıkış noktası ve stil alanları P4'te dolar, bugün
-verilirse araç reddeder), `--aygit <Hz>` (48000), `--esitleme kapali`, `--once <sn>`, `--sonra <sn>`. Rapor JSON'dur
+verilirse araç reddeder), `--aygit <Hz>` (48000), `--esitleme kapali`, `--once <sn>`, `--sonra <sn>` (ikisi de ≥ 3,5). Rapor JSON'dur
 (`TransitionReport`, sürüm 1; alanlar yukarıdaki adlarla); `verdict` beş M2 hedefini geçti/kaldı olarak verir.
 
 CI'da `audio::crossfade::bench::sentetik_ciftte_m2_olcutleri_bilinen_degerlerle` küçük bir çiftte (6 + 6 sn, geçiş
 2 sn, eşitleme kapalı) bütün ölçütleri bilinen değerlerle karşılaştırır: vuruş farkı üreteçten hesaplanan değere
-±1 ms, zaman tabanı ±0,02 ms, tık ≤ −90 dBFS, doğrusallık < −200 dBFS.
+±1 ms, zaman tabanı ±0,02 ms, tık ≤ −90 dBFS, doğrusallık < −200 dBFS, bas çakışması payların düzeylerinden
+hesaplanan kuramsal aşıma (`10·log10(1 + küçük/büyük)`, eşit paylarda +3,01 dB) ±0,6 dB ve en çok +3,11 dB.
+`esitleme_acikken_olcum_ayni_sonucu_verir` aynı ölçümü eşitleme açıkken (programın varsayılanı) yapar: iki şarkı
+−14 LUFS'a ±0,3, tık, doğrusallık ve zaman tabanı aynı sınırlarda.
 
 ## 4. Sonuçlar (11 Kasım 2026; sentetik, yerelde `--profile test` derlemesiyle)
 
@@ -122,7 +137,7 @@ Analiz klasik izleyiciyle (ritim modeli bu makinede kurulu değildi). Bütün sa
 | Bas çakışması                    | +3,42 dB (örtüşmenin 5,4. sn'sinde; iki pay −16,55 / −16,54 dB, karışım −13,11)                                    | ≤ +1 dB | kaldı |
 | Kısa süreli LUFS                 | önce −14,00, sonra −14,04; en büyük sapma 0,22 LU                                                                  | ≤ 1 LU  | geçti |
 | Gerçek tepe (örtüşme)            | −3,39 dBTP                                                                                                         | ≤ −1    | geçti |
-| Tık                              | giden −185,7, gelen −185,5 dBFS; doğrusallık kalanı 0 (−240)                                                       | ≤ −90   | geçti |
+| Tık                              | giden −185,6, gelen −185,5 dBFS; doğrusallık kalanı 0 (−240)                                                       | ≤ −90   | geçti |
 
 Bas: iki bas tonu (55 ve 82 Hz) ilintisizdir (+3,01 dB beklenir); fazlası iki şarkının 60 Hz kick'lerinin kısmen
 üst üste binmesinden. Düz eşit güçlü geçiş M2'nin vuruş ve bas hedeflerini tutmaz: beklenen sonuç, P4 (vuruş
@@ -130,11 +145,11 @@ hizalama, tempo eşitleme) ve P5 (bas takası) bunun için.
 
 ### 4.2 Zaman tabanı
 
-| Durum                                                    | `playbackVsDecoded` giden / gelen              | `blendVsSolo` giden / gelen | Not                                                       |
-| -------------------------------------------------------- | ---------------------------------------------- | --------------------------- | --------------------------------------------------------- |
-| WAV, aygıt 48 kHz (giden dönüştürülmez, gelen 44,1 → 48) | 0,000 / 0,000 ms                               | 0,000 / 0,000 ms            |                                                           |
-| WAV, aygıt 44,1 kHz (giden 48 → 44,1)                    | 0,011 / 0,000 ms                               | 0,000 / 0,000 ms            | 0,011 ms ≈ yarım örnek: ara değerin 20 kHz üstündeki payı |
-| Taşma koruması gecikmesi                                 | 1,50 ms (48 kHz'te 72 kare; 44,1 kHz'te 1,497) |                             | iki şarkıya eşit                                          |
+| Durum                                                    | `playbackVsDecoded` giden / gelen              | `blendVsSolo` giden / gelen | Not                                                                                    |
+| -------------------------------------------------------- | ---------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
+| WAV, aygıt 48 kHz (giden dönüştürülmez, gelen 44,1 → 48) | 0,000 / 0,000 ms                               | 0,000 / 0,000 ms            |                                                                                        |
+| WAV, aygıt 44,1 kHz (giden 48 → 44,1)                    | 0,011 / 0,000 ms                               | 0,000 / 0,000 ms            | 0,011 ms ≈ yarım örnek (olası neden: ara değerin 20 kHz üstündeki payı; araştırılmadı) |
+| Taşma koruması gecikmesi                                 | 1,50 ms (48 kHz'te 72 kare; 44,1 kHz'te 1,497) |                             | iki şarkıya eşit                                                                       |
 
 Kodlayıcı ön boşluğu (`decodedVsReference`, asıl 32 bit kayan noktalı WAV; ffmpeg 6.1.1):
 
@@ -149,10 +164,13 @@ Kodlayıcı ön boşluğu (`decodedVsReference`, asıl 32 bit kayan noktalı WAV
 Bütün biçimlerde `playbackVsDecoded` ve `blendVsSolo` 0,000 ms. Analizin vuruşları ↔ bilinen vuruşlar (WAV):
 giden ortalama −1,07 ms (en büyük 1,56; 60/60 eşleşti), gelen +0,25 ms (en büyük 3,81; 61/62 eşleşti, bkz. 5.2).
 
-**Sonuç: analizin zaman tabanı ile çalmanın zaman tabanı arasında ölçülebilir fark yok** (≤ 0,011 ms; analiz ve
-çalma aynı çözücüyü kullanır, dönüştürücünün gecikmesi atılır, gelenin `start_frame`'i doğru). Tek sabit fark taşma
-korumasının 1,5 ms'lik gecikmesidir (oynatıcının saati sesin 1,5 ms önündedir; iki şarkıya eşit). Opus'ta çözülen ses
-asıldan 7 örnek (0,15 ms) erken; zararsız, nedeni araştırılmadı (Opus ön atlamasının hesabı).
+**Sonuç: çözücü ↔ çalma arasında ölçülebilir fark yok** (≤ 0,011 ms; analiz ve çalma aynı çözücüyü kullanır,
+dönüştürücünün gecikmesi atılır, gelenin `start_frame`'i doğru). Bu, analizin **vuruşlarının** doğru yerde olduğu
+anlamına gelmez: analizin vuruşları bilinen vuruşlara göre ayrı bir zaman tabanı payı taşır (giden ortalama −1,07 ms, en
+büyük 1,56; gelen +0,25 ms, en büyük 3,81; yukarıdaki sayılar); bu pay analizin (ızgara, ilk kare konumlaması) hatasıdır,
+çalmanınki değil, 10 ms'lik hedefin bir bölümünü tek başına yer. Tek sabit çalma farkı taşma korumasının 1,5 ms'lik
+gecikmesidir (oynatıcının saati sesin 1,5 ms önündedir; iki şarkıya eşit). Opus'ta çözülen ses asıldan 7 örnek (0,15 ms)
+erken; zararsız, nedeni araştırılmadı (Opus ön atlamasının hesabı).
 
 ### 4.3 Germesiz geçiş 10 ms'yi tutmaz
 
