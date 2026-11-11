@@ -31,8 +31,9 @@ adaylarda (`wsola`, `timestretch`) C++ ve libclang sorunu yoktur.
 
 ## 2. Ölçüm düzeneği
 
-`src-tauri/examples/germe_olcum.rs` (yeni; yalnızca örnek, `[dev-dependencies]`: `signalsmith-stretch`, `wsola`,
-`timestretch` (varsayılan özellikler kapalı)). Girdi `audio::crossfade::synthetic` (SyntheticTrack: 55 Hz bas, 60 Hz
+`docs/arastirma/akilli-gecis/germe-olcum/` (ayrı, **workspace dışı** küçük paket; bağımlılıkları `signalsmith-stretch`,
+`wsola`, `timestretch` (varsayılan özellikler kapalı); ana pakete ve CI'a girmez, çünkü C++/bindgen derlemesi Windows CI'ı
+libclang yoksa kırar). Girdi `audio::crossfade::synthetic` (SyntheticTrack: 55 Hz bas, 60 Hz
 kick, tohumlu gürültü; 124 BPM, 40 sn, mono 44,1 kHz), ölçü `audio::crossfade::measure` (`beat_offsets`, `lag_frames`,
 `sample_at`). Karşılaştırma tabanı **varispeed** (Hermite yeniden örnekleme).
 
@@ -50,10 +51,20 @@ kick, tohumlu gürültü; 124 BPM, 40 sn, mono 44,1 kHz), ölçü `audio::crossf
   yani frekans ölçümü doğru. Varispeed'in kick şablonuyla ±1–2 ms'lik "gecikmesi" ölçüm yanlılığıdır (kick'in 60 Hz'i
   ±%6 kayıyor, şablon eşleşmiyor); keskin vuruşta (a2) 0,01 ms. Yani kick testinin ölçüm tabanı ≈ ±2 ms.
 
-Çalıştırma ve çıktı: `examples/germe_olcum.rs` başındaki yorum (aday kütüphaneleri `opt-level = 3` ile derlemek
-gerekir; yoksa debug'da dakikalarca sürer). Repo derlemesini büyütmemek için ben ölçümü, örneği aynen kullanan ayrı bir
-release kutusunda (`lyraska_lib` yerine yalnızca `synthetic.rs` ve `measure.rs`'i `#[path]` ile alan bir sarmalayıcı)
-çalıştırdım; kod aynıdır.
+### Nasıl çalıştırılır
+
+CI bu paketi **derlemez**. Elle, depo kökünden (libclang gerekir: Debian'da `libclang-dev`, Windows'ta LLVM):
+
+```text
+cd docs/arastirma/akilli-gecis/germe-olcum
+cargo run --release -- [vurus] [tik] [perde] [cpu]     # argümansız hepsi
+```
+
+Derleme release'te ≈ 15–35 sn (bulut). Hepsini çalıştırmak ≈ 2 dakika (çoğu `wsola`/`timestretch` CPU turları);
+`perde` tek başına birkaç saniye. **Hep `--release`**: debug'da aday kütüphaneler optimize edilmez ve ölçüm dakikalarca
+sürer. Derleme klasörü `target/` depoya girmez (`.gitignore`); diski dar makinede `CARGO_TARGET_DIR` ile ayrı bir yere
+verip işin bitince silin. `Cargo.lock` tekrarlanabilirlik için depoda. `lyraska_lib/` ana paketin `biquad.rs`,
+`crossfade/measure.rs` ve `synthetic.rs` dosyalarını `#[path]` ile aynen alan sarmalayıcıdır (ana paket derlenmez).
 
 ## 3. Sonuçlar
 

@@ -1,6 +1,6 @@
 //! Zaman germe adaylarının ölçümü (yol haritası P6 ön çalışması; araştırma aracı, programa girmez).
 //!
-//! Adaylar `[dev-dependencies]`'dedir (yalnızca bu örnek ve testler derler): `signalsmith-stretch`
+//! Adaylar bu paketin bağımlılığıdır (ana pakete girmez): `signalsmith-stretch`
 //! (MIT, C++), `wsola` (MIT, saf Rust), `timestretch` (MIT, saf Rust; iki kısıt kipi). Varispeed
 //! (Hermite yeniden örnekleme, perde oranla kayar) karşılaştırma tabanıdır. Girdi: projenin
 //! sentetik şarkıları (`audio::crossfade::synthetic`), ölçüler `audio::crossfade::measure`.
@@ -10,14 +10,13 @@
 //! sapması (sinüsün temel frekansı, sent), gecikme (sabit kayma, ms), işlemci (gerçek zamanın katı).
 //! İşlemci sayısı bulut makinesindedir, sahibinin işlemcisinde DEĞİL.
 //!
-//! Kullanım (aday kütüphaneleri hızlı derlemek için yalnızca onlar optimize edilir):
+//! Kullanım (bu dizinden; ayrıntı ve süre: ../GERME-ON-CALISMA.md, "Nasıl çalıştırılır"):
 //!
 //! ```text
-//! CARGO_PROFILE_DEV_PACKAGE_SIGNALSMITH_STRETCH_OPT_LEVEL=3 CARGO_PROFILE_DEV_PACKAGE_WSOLA_OPT_LEVEL=3 \
-//! CARGO_PROFILE_DEV_PACKAGE_TIMESTRETCH_CORE_OPT_LEVEL=3 CARGO_PROFILE_DEV_PACKAGE_TIMESTRETCH_OPT_LEVEL=3 \
-//! CARGO_PROFILE_DEV_PACKAGE_RUSTFFT_OPT_LEVEL=3 \
-//! cargo run --example germe_olcum [vurus] [tik] [perde] [cpu]
+//! cargo run --release -- [vurus] [tik] [perde] [cpu]
 //! ```
+//!
+//! Bu paket ana workspace'in dışındadır, CI derlemez. Debug derlemesi dakikalarca sürer: hep `--release`.
 
 use std::f64::consts::PI;
 use std::num::{NonZeroU16, NonZeroU32};

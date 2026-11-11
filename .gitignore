@@ -77,3 +77,6 @@ Thumbs.db
 
 # Araştırma betiklerinin Python önbelleği
 __pycache__/
+
+# Zaman germe ölçüm paketi (workspace dışı)
+docs/arastirma/akilli-gecis/germe-olcum/target/
