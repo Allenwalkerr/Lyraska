@@ -97,9 +97,9 @@ jobs:
         timeout-minutes: 15
         run: |
           apt_kur() {
-            local secenek="-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=3"
-            timeout -k 10 240 sudo apt-get $secenek update &&
-              timeout -k 10 480 sudo apt-get $secenek install -y \
+            local -a secenek=(-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=3)
+            timeout -k 10 240 sudo apt-get "${secenek[@]}" update &&
+              timeout -k 10 480 sudo apt-get "${secenek[@]}" install -y \
                 libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
           }
           if ! apt_kur; then
