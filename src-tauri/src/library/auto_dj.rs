@@ -97,6 +97,8 @@ impl Default for DjRequest {
 pub struct DjStepRef {
     pub path: String,
     pub locked: bool,
+    /// Bu adım keşif adımıydı (setteki değer geri gönderilir; değiştirmede önceki keşif adımları korunur).
+    pub discovery: bool,
 }
 
 /// Önerilen setin bir adımı.
@@ -321,7 +323,8 @@ pub fn replace(
     // Başlangıç yok sayılır: set ilk adımını zaten taşır (çalan şarkı sonradan değişmiş olabilir).
     let mut selection = selection(request, locks.clone(), fresh_seed, now)?;
     selection.start = None;
-    // Seçici yalnızca yolu, sırayı ve kilidi okur; puan ayrıntısı yeniden hesaplanır.
+    // Seçici yolu, sırayı, kilidi ve keşif işaretini okur (önceki keşif adımları korunur); puan
+    // ayrıntısı yeniden hesaplanır.
     let previous = SelectedSet {
         steps: current
             .iter()
@@ -332,7 +335,7 @@ pub fn replace(
                 explanation: String::new(),
                 parts: Default::default(),
                 hard_pair: false,
-                discovery: false,
+                discovery: s.discovery,
                 locked: s.locked,
             })
             .collect(),

@@ -3,4 +3,8 @@
 /**
  * Mevcut setin bir adımı: "adımı değiştir" isteğinde geri gelir.
  */
-export type DjStepRef = { path: string, locked: boolean, };
+export type DjStepRef = { path: string, locked: boolean, 
+/**
+ * Bu adım keşif adımıydı (setteki değer geri gönderilir; değiştirmede önceki keşif adımları korunur).
+ */
+discovery: boolean, };

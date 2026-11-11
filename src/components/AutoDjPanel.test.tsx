@@ -183,9 +183,9 @@ describe("Otomatik DJ paneli", () => {
     const [request, current, index] = backend.replace.mock.calls[0]!;
     expect(index).toBe(1);
     expect(current).toEqual([
-      { path: "/m/0.flac", locked: false },
-      { path: "/m/1.flac", locked: false },
-      { path: "/m/2.flac", locked: true },
+      { path: "/m/0.flac", locked: false, discovery: false },
+      { path: "/m/1.flac", locked: false, discovery: false },
+      { path: "/m/2.flac", locked: true, discovery: false },
     ]);
     expect(request).toMatchObject({ tracks: 12, curve: "singlePeak" });
     expect(screen.getByRole("button", { name: "Kilitle: Şarkı 3" })).toHaveAttribute(
@@ -326,5 +326,19 @@ describe("Otomatik DJ paneli", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("set olduğu gibi kaldı");
     expect(screen.getAllByRole("button", { name: /^Değiştir: / })).toHaveLength(3);
     expect(screen.getByText("Şarkı 2")).toBeInTheDocument();
+  });
+
+  it("'Değiştir' isteği setteki keşif işaretini çekirdeğe geri gönderir", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0, { discovery: true }), step(1), step(2)]));
+    render(<Harness />);
+    await suggest();
+    backend.replace.mockResolvedValue(djSet([step(0, { discovery: true }), step(1), step(2)]));
+    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 3" }));
+    await waitFor(() => expect(backend.replace).toHaveBeenCalledTimes(1));
+    expect(backend.replace.mock.calls[0]![1].map((s: DjStepRef) => s.discovery)).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 });
