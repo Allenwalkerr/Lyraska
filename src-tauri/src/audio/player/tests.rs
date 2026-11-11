@@ -202,6 +202,20 @@ fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
     false
 }
 
+/// Duruma bağlı bekleme: koşul gerçekleşene kadar bekler, 60 sn yalnızca "takıldı" sınırıdır.
+/// Analiz ve 50 kat hızlı sanal çıkışta uzun şarkı çalma CPU işidir; yük altında (paylaşılan makine,
+/// yavaş CI) 5 sn'yi aşabilir. Zamana değil duruma bağlı iddialar için (planlı geçiş testleri).
+fn wait_until_state(mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while Instant::now() < deadline {
+        if condition() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    false
+}
+
 /// Her karesi kendi zamanını taşıyan 2 saniyelik mono test şarkısı.
 fn ramp_song(name: &str) -> PathBuf {
     let path = temp_path(name);
@@ -4244,7 +4258,7 @@ fn oynatici_planli_gecisi_yalniz_gecis_aciksa_ve_iki_analiz_hazirsa_hesaplar() {
         Arc::clone(&player.analysis.as_ref().unwrap().spectrogram),
         Arc::clone(&player.next_analysis.as_ref().unwrap().spectrogram),
     );
-    assert!(wait_until(|| first.is_done() && second.is_done()));
+    assert!(wait_until_state(|| first.is_done() && second.is_done()));
     // Geçiş kapalı: plan hesaplanmaz.
     player.status();
     assert!(player.planned_for.is_none());
@@ -4280,12 +4294,14 @@ fn oynatici_hizalanabilir_ciftte_hizalanmis_plan_uretir_ve_cozme_uygular() {
     let mut player = Player::new();
     player.set_playback_options(crossfade_options(2)).unwrap();
     // Duraklatılmış açılır: çözme halka tampon dolunca bekler, plan pencereden önce gelir
-    // (yük altında da yarış yok).
+    // (yük altında da yarış yok). Bekleme koşulları duruma bağlıdır (`wait_until_state`): iki
+    // 90 sn şarkının analizi ve ~66 sn sesin çözülüp çalınması CPU işidir; tek çekirdekte 6 meşgul
+    // süreçle `wait_until`in 5 sn sınırı plan beklerken düşüyordu.
     player.load(&a, false).unwrap();
     player.set_next(Some(b.clone()));
     let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
     // Durum sorgusu planı hesaplayıp çözme iş parçacığına verir.
-    assert!(wait_until(|| {
+    assert!(wait_until_state(|| {
         player.status();
         shared.next_plan_for(&a, &b).is_some()
     }));
@@ -4296,7 +4312,9 @@ fn oynatici_hizalanabilir_ciftte_hizalanmis_plan_uretir_ve_cozme_uygular() {
     assert!((plan.speed - 120.0 / 121.0).abs() < 1e-3, "{plan:?}");
     player.play().unwrap();
     // Çözme iş parçacığı planı uygular: ikinci segment pencerenin ortasında başlar.
-    assert!(wait_until(|| shared.segments.lock().unwrap().len() == 2));
+    assert!(wait_until_state(
+        || shared.segments.lock().unwrap().len() == 2
+    ));
     let segments = shared.segments.lock().unwrap().clone();
     let start = (plan.out_at_secs * 48_000.0).round() as u64;
     let len = (plan.overlap_secs * 48_000.0).round() as u64;
@@ -4306,7 +4324,7 @@ fn oynatici_hizalanabilir_ciftte_hizalanmis_plan_uretir_ve_cozme_uygular() {
     assert!(shared.controls.levels.is_blended(1));
     // Çalan şarkı B olur; konum şarkı zamanında ilerler (giriş noktası + yarım örtüşme · hız).
     let mut position = 0.0;
-    assert!(wait_until(|| {
+    assert!(wait_until_state(|| {
         let status = player.status();
         position = status.position_secs;
         status.track.is_some_and(|t| t.path == b)
@@ -4338,7 +4356,7 @@ fn oynatici_plani_ice_aktarilan_harita_degisince_yeniler() {
     player.set_next(Some(b.clone()));
     let first = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
     let second = Arc::clone(&player.next_analysis.as_ref().unwrap().spectrogram);
-    assert!(wait_until(|| first.is_done() && second.is_done()));
+    assert!(wait_until_state(|| first.is_done() && second.is_done()));
     player.status();
     let before = player.planned_for.clone();
     assert!(before.is_some());
