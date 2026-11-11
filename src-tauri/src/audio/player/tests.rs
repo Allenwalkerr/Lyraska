@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use rtrb::RingBuffer;
 
+use super::auto_advance::start_next;
 use super::decode_thread::{decode_loop, hold_samples, recycle, PENDING_KEEP};
 use super::next_track::{attach_next, open_next};
 use super::session::{derive_state, unix_micros, Segment, RING_SECONDS};
@@ -3716,6 +3717,20 @@ fn gecisin_ilk_yarisinda_aygit_degisince_gecis_yeni_aygitta_tam_yapilir() {
 
 // ---- Boşluksuz olmayan şarkı sonu: çekirdek sıradakini arayüzsüz açar (DENETIM U2) ----
 
+/// Sanal aygıt hızını ayarlar, test bitince (assert düşse bile) sıfırlar.
+struct DeviceRateGuard;
+
+impl DeviceRateGuard {
+    fn set(rate: u32) -> Self {
+        output::simulated::set_device_rate(Some(rate));
+        Self
+    }
+}
+
+impl Drop for DeviceRateGuard {
+    fn drop(&mut self) {}
+}
+
 /// `a` yüklenir, sıradaki olarak `b` bildirilir ve `a`'nın bitmesi beklenir.
 fn load_and_wait_for_end(player: &Mutex<Player>, a: &Path, b: Option<&Path>) {
     {
@@ -3741,7 +3756,7 @@ fn bosluksuz_olmayan_gecis_arayuz_olmadan_siradakini_acar() {
     assert_eq!(player.lock().unwrap().status().track.unwrap().path, a);
 
     // Arayüz yok (ör. küçültülmüş pencerede zamanlayıcılar yavaş): çekirdek kendisi açar.
-    assert!(advance_ended(&player, Duration::ZERO));
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Started);
     let status = player.lock().unwrap().status();
     assert_eq!(status.track.unwrap().path, b);
     assert!(matches!(
@@ -3751,7 +3766,7 @@ fn bosluksuz_olmayan_gecis_arayuz_olmadan_siradakini_acar() {
     assert_eq!(status.gapless_count, 1, "arayüz geçişi sayaçtan anlar");
 
     // Sıradaki tüketildi: ikinci çağrı bir şey yapmaz.
-    assert!(!advance_ended(&player, Duration::ZERO));
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Idle);
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }
@@ -3765,7 +3780,10 @@ fn bosluksuz_olmayan_gecis_arayuze_sure_tanir() {
     load_and_wait_for_end(&player, &a, Some(&b));
 
     // Arayüz normalde bu sürede kendisi açar (250 ms yoklama): çekirdek araya girmez.
-    assert!(!advance_ended(&player, Duration::from_secs(30)));
+    assert_eq!(
+        advance_ended(&player, Duration::from_secs(30)),
+        Advance::Idle
+    );
     assert_eq!(player.lock().unwrap().status().track.unwrap().path, a);
     assert_eq!(player.lock().unwrap().state(), PlaybackState::Ended);
     std::fs::remove_file(a).ok();
@@ -3780,12 +3798,12 @@ fn siradaki_yoksa_ya_da_acilamazsa_cekirdek_acmaz_ve_donmez() {
     let player = Mutex::new(Player::new());
     load_and_wait_for_end(&player, &a, None);
     // Sıra yok: son şarkı bitti, çekirdek bir şey açmaz.
-    assert!(!advance_ended(&player, Duration::ZERO));
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Idle);
 
     // Sıradaki açılamıyor: oturum yerinde kalır, deneme yinelenmez.
     player.lock().unwrap().set_next(Some(bozuk.clone()));
-    assert!(!advance_ended(&player, Duration::ZERO));
-    assert!(!advance_ended(&player, Duration::ZERO));
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Idle);
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Idle);
     let status = player.lock().unwrap().status();
     assert_eq!(status.state, PlaybackState::Ended);
     assert_eq!(status.track.unwrap().path, a);
@@ -3797,7 +3815,7 @@ fn siradaki_yoksa_ya_da_acilamazsa_cekirdek_acmaz_ve_donmez() {
 fn bosluksuz_gecisle_zaten_calinan_siradaki_yeniden_acilmaz() {
     // Boşluksuz geçiş B'yi akışa ekledi, arayüz henüz C'yi bildirmedi (yoklama yavaş) ve B bitti:
     // oynatıcıdaki `next_path` hâlâ B. Çekirdek B'yi baştan çaldırmamalı.
-    output::simulated::set_device_rate(Some(48_000));
+    let _rate = DeviceRateGuard::set(48_000);
     let a = ramp_song("oto-bg-a.wav");
     let b = ramp_song("oto-bg-b.wav");
     let player = Mutex::new(Player::new());
@@ -3815,9 +3833,99 @@ fn bosluksuz_gecisle_zaten_calinan_siradaki_yeniden_acilmaz() {
     let status = player.lock().unwrap().status();
     assert_eq!(status.track.unwrap().path, b, "boşluksuz geçildi");
     assert_eq!(status.gapless_count, 1);
-    assert!(!advance_ended(&player, Duration::ZERO));
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Idle);
     assert_eq!(player.lock().unwrap().status().gapless_count, 1);
-    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+/// Üç kanallı şarkı: stereo akışa eklenemez, boşluksuz geçilmez.
+fn surround_song(name: &str) -> PathBuf {
+    let path = temp_path(name);
+    write_wav(&path, 8_000, 3, 16_000, |frame, _| frame as f64 / 16_000.0);
+    path
+}
+
+#[test]
+fn araya_girilen_cekirdek_gecisi_gapless_sayacini_artirmaz() {
+    let a = ramp_song("oto-ara-a.wav");
+    let b = surround_song("oto-ara-b.wav");
+    let c = ramp_song("oto-ara-c.wav");
+    let mut player = Player::new();
+    player.load(&a, true).unwrap();
+    player.set_next(Some(b.clone()));
+    assert!(wait_until(|| player.state() == PlaybackState::Ended));
+    let (seq, path) = player.auto_advance_target(Duration::ZERO).unwrap();
+    let transition = player.begin_auto_advance(seq, &path).unwrap();
+    // Hazırlık sürerken kullanıcı başka bir şarkı açar.
+    player.load(&c, true).unwrap();
+    let prepared = Player::prepare(transition);
+    player.install_auto_advance(prepared).unwrap();
+    let status = player.status();
+    assert_eq!(status.track.unwrap().path, c);
+    assert_eq!(status.gapless_count, 0, "çekirdek geçişi takılmadı");
+    for path in [a, b, c] {
+        std::fs::remove_file(path).ok();
+    }
+}
+
+#[test]
+fn cekirdek_acisi_basarisizsa_arayuze_bildirilir_ve_yinelenmez() {
+    let a = ramp_song("oto-hata-a.wav");
+    let yok = temp_path("oto-hata-yok.wav");
+    std::fs::remove_file(&yok).ok();
+    let player = Mutex::new(Player::new());
+    load_and_wait_for_end(&player, &a, Some(&yok));
+    let (seq, path) = player
+        .lock()
+        .unwrap()
+        .auto_advance_target(Duration::ZERO)
+        .unwrap();
+    // Dosya yoklamadan sonra kayboldu (ya da aygıt açılamadı): eski oturum kapandı, yenisi yok.
+    assert_eq!(start_next(&player, seq, path), Advance::Failed(yok.clone()));
+    let status = player.lock().unwrap().status();
+    assert_eq!(status.state, PlaybackState::Error);
+    assert_eq!(status.gapless_count, 0);
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Idle);
+    std::fs::remove_file(a).ok();
+}
+
+#[test]
+fn kapanista_cekirdek_yeni_oturum_acmaz() {
+    let a = ramp_song("oto-kapan-a.wav");
+    let b = surround_song("oto-kapan-b.wav");
+    let mut player = Player::new();
+    player.load(&a, true).unwrap();
+    player.set_next(Some(b.clone()));
+    assert!(wait_until(|| player.state() == PlaybackState::Ended));
+    let (seq, path) = player.auto_advance_target(Duration::ZERO).unwrap();
+    // Kapanış ilk adımdan önce geldi: hiçbir şey açılmaz.
+    let transition = player.begin_auto_advance(seq, &path).unwrap();
+    player.shutdown();
+    // Kapanış hazırlık sürerken geldi: takılan oturum hemen kapanır.
+    let prepared = Player::prepare(transition);
+    player.install_auto_advance(prepared).unwrap();
+    assert!(player.session.is_none());
+    assert!(player.begin_auto_advance(seq, &path).is_none());
+    assert!(player.auto_advance_target(Duration::ZERO).is_none());
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn cekirdek_acisi_siradakini_tuketir_ayni_sarki_art_arda_tekrarlanmaz() {
+    let a = ramp_song("oto-tuket-a.wav");
+    let b = surround_song("oto-tuket-b.wav");
+    let player = Mutex::new(Player::new());
+    load_and_wait_for_end(&player, &a, Some(&b));
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Started);
+    assert_eq!(player.lock().unwrap().next_path, None, "sıradaki tüketildi");
+    // B bitti; arayüz donmuş, yeni sıradaki bildirilmedi: B yeniden çalmaz.
+    assert!(wait_until(
+        || player.lock().unwrap().state() == PlaybackState::Ended
+    ));
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Idle);
+    assert_eq!(player.lock().unwrap().status().gapless_count, 1);
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }

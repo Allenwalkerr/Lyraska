@@ -33,6 +33,9 @@ use tauri::Manager;
 pub const LIBRARY_CHANGED_EVENT: &str = "kutuphane-degisti";
 /// Çekirdek, boşluksuz geçilemeyen şarkı sonunda sıradakini kendisi açtı (arayüz durumu hemen sorar).
 pub const PLAYBACK_ADVANCED_EVENT: &str = "calma-ilerledi";
+/// Çekirdek sıradakini açmaya çalışırken eski oturumu kapattı ama açamadı (aygıt meşgul ya da yok):
+/// çalan şarkı kalmadı. Yük: açılamayan şarkının yolu; arayüz sıradakine geçer.
+pub const PLAYBACK_ADVANCE_FAILED_EVENT: &str = "calma-ilerleyemedi";
 /// Şarkı bittikten sonra çekirdeğin sıradakini açmadan önce arayüze tanıdığı süre: sağlıklı
 /// arayüz (250 ms yoklama) kendisi açar; yavaşlamış arayüzün yerine çekirdek geçer.
 const AUTO_ADVANCE_GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
@@ -206,8 +209,19 @@ pub fn run() {
                     let advanced = advance_handle
                         .state::<commands::PlayerState>()
                         .advance_ended(AUTO_ADVANCE_GRACE);
-                    if advanced {
-                        let _ = tauri::Emitter::emit(&advance_handle, PLAYBACK_ADVANCED_EVENT, ());
+                    match advanced {
+                        audio::player::Advance::Idle => {}
+                        audio::player::Advance::Started => {
+                            let _ =
+                                tauri::Emitter::emit(&advance_handle, PLAYBACK_ADVANCED_EVENT, ());
+                        }
+                        audio::player::Advance::Failed(path) => {
+                            let _ = tauri::Emitter::emit(
+                                &advance_handle,
+                                PLAYBACK_ADVANCE_FAILED_EVENT,
+                                path.to_string_lossy().into_owned(),
+                            );
+                        }
                     }
                 });
 

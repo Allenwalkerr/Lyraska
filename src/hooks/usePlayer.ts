@@ -6,6 +6,7 @@ import {
   getAppInfo,
   getPlaybackStatus,
   isDesktop,
+  onPlaybackAdvanceFailed,
   onPlaybackAdvanced,
   openTrack,
   pickAudioFile,
@@ -76,6 +77,8 @@ const now = () => performance.now();
 export interface PlayerOptions {
   /** Şarkı sonuna kadar çalınınca bir kez çağrılır (sıradaki şarkıya geçmek için). */
   onEnded?: (status: PlaybackStatus) => void;
+  /** Çekirdek sıradakini açamadı ve çalan şarkı kalmadı (yük: açılamayan şarkı). */
+  onAdvanceFailed?: (path: string) => void;
 }
 
 export function usePlayer(extensions: string[], options: PlayerOptions = {}): PlayerControls {
@@ -97,6 +100,10 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
   useEffect(() => {
     onEnded.current = options.onEnded;
   }, [options.onEnded]);
+  const onAdvanceFailed = useRef(options.onAdvanceFailed);
+  useEffect(() => {
+    onAdvanceFailed.current = options.onAdvanceFailed;
+  }, [options.onAdvanceFailed]);
 
   /** Şu anki tahmini konum (saniye). */
   const positionNow = useCallback((at: number = now()) => {
@@ -318,6 +325,28 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
       })
       .catch(() => {
         /* Olay yoksa yoklama yetmeye devam eder. */
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [available, refresh]);
+
+  // Çekirdek sıradakini açamadıysa oturum kapanmıştır: durum `error` olur, `ended` görülmez ve
+  // şarkı yoksa yoklama durur. Arayüz bunu eski `openPath` reddi gibi ele alır (sıradakine geçer).
+  useEffect(() => {
+    if (!available) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    onPlaybackAdvanceFailed((path) => {
+      void refresh().then(() => onAdvanceFailed.current?.(path));
+    })
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {
+        /* Olay yoksa yalnızca bu bildirim kaybolur. */
       });
     return () => {
       cancelled = true;

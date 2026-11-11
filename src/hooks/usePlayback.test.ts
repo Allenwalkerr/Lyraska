@@ -24,6 +24,8 @@ const backend = vi.hoisted(() => ({
   session: 0,
   /** Arayüzün "çekirdek sıradakine geçti" olayına bağladığı işlev. */
   advanced: null as (() => void) | null,
+  /** Çekirdeğin "sıradakini açamadım" olayına bağladığı işlev. */
+  advanceFailed: null as ((path: string) => void) | null,
 }));
 
 const track = (path: string): TrackInfo => ({
@@ -87,6 +89,12 @@ vi.mock("../lib/backend", async (importOriginal) => {
         backend.advanced = null;
       };
     },
+    onPlaybackAdvanceFailed: async (handler: (path: string) => void) => {
+      backend.advanceFailed = handler;
+      return () => {
+        backend.advanceFailed = null;
+      };
+    },
     setNextTrack: async (path: string | null) => {
       backend.next.push(path);
     },
@@ -113,6 +121,7 @@ beforeEach(() => {
   backend.gapless = 0;
   backend.session = 0;
   backend.advanced = null;
+  backend.advanceFailed = null;
 });
 
 describe("çalma sırası", () => {
@@ -453,6 +462,28 @@ describe("zamanlayıcıları yavaşlamış pencere (küçültülmüş WebView, D
       });
       await finishOpen("B");
       expect(result.current.queueLabel).toBe("2 / 3");
+    } finally {
+      frozen.mockRestore();
+    }
+  });
+
+  it("çekirdek sıradakini açamayıp oturumu kapatırsa arayüz sonrakine geçer", async () => {
+    const frozen = freezePolling();
+    try {
+      const { result } = renderHook(() => usePlayback(["flac"]));
+      act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+      await finishOpen("A");
+      expect(backend.advanceFailed).not.toBeNull();
+      // Çekirdek A'yı kapattı, B'yi açamadı: çalan şarkı yok, durum hata; yoklama da durdu.
+      backend.current = null;
+      await act(async () => {
+        backend.advanceFailed?.("B");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await finishOpen("C");
+      expect(result.current.player.status.track?.path).toBe("C");
+      expect(result.current.queueLabel).toBe("3 / 3");
     } finally {
       frozen.mockRestore();
     }

@@ -144,7 +144,22 @@ export function usePlayback(
     [queue, playQueue, stalled, seen],
   );
 
-  const player = usePlayer(extensions, { onEnded });
+  // Çekirdek sıradakini açamadı (aygıt meşgul ya da yok): açılamayan şarkıda sıra durur ve
+  // bir sonrakine geçilir; `openPath` reddiyle aynı kural.
+  const onAdvanceFailed = useCallback(
+    (failed: string) => {
+      const current = followQueue(queue, failed);
+      if (currentPath(current) !== failed) return;
+      setQueue(current);
+      setRequested(failed);
+      setStalled(failed);
+      const next = nextInQueue(current);
+      if (next) playQueue(next, true);
+    },
+    [queue, playQueue],
+  );
+
+  const player = usePlayer(extensions, { onEnded, onAdvanceFailed });
   const { status } = player;
   const statusPath = status.track?.path ?? null;
   // Boşluksuz geçişte çekirdek sıradakine kendisi geçer: sıra buna göre ilerler. Yalnızca

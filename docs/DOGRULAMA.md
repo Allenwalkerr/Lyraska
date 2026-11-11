@@ -290,6 +290,15 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   eskisi gibi 1 dakikaya varmamalı. Pencere açıkken (küçültülmeden) geçiş eskisi gibi hızlı kalmalı ve şarkı iki kez
   başlamamalı. Süreyi ve (varsa) şarkının başında tekrar/kesinti duyup duymadığınızı yazın.
 
+**B12c. Bit-perfect'te aygıt meşgulken şarkı geçişi (DENETIM U2)**
+
+- Önce: B12b'deki gibi farklı örnekleme hızlı iki FLAC, art arda sırada; **Bit-perfect** açık. İlk şarkı bitmeden
+  başka bir programı (ör. özel modu isteyen bir çalar) aygıtı özel modda tutacak biçimde açın.
+- Nasıl: ilk şarkının bitmesini bekleyin; pencere açık da olsun, küçültülmüş de olsun deneyin.
+- Neye bakılır: ses bir kesinti sonrası paylaşımlı yoldan sürer ("başka bir program" açıklaması Sesin yolu'nda
+  yazar). Aygıt hiç açılamıyorsa program takılmaz: açılamayan şarkıyı atlayıp sıradakini dener, hata yazısı çıkar,
+  "Sonraki" ve **Çal** çalışmaya devam eder. Ne olduğunu ve kaç saniye sessizlik olduğunu yazın.
+
 **B13. Kulaklık takınca ses kulaklığa geçer (SES-01, 0.0.52)**
 
 - Nasıl: hoparlörden şarkı çalarken 3,5 mm kulaklık takın (ya da Bluetooth kulaklık bağlayın). Sonra kulaklığı

@@ -90,7 +90,7 @@ pub struct PlayerState(Mutex<Player>);
 
 impl PlayerState {
     /// Şarkı boşluksuz geçilemeden bittiyse sıradakini açar (bkz. `audio::player::advance_ended`).
-    pub fn advance_ended(&self, grace: std::time::Duration) -> bool {
+    pub fn advance_ended(&self, grace: std::time::Duration) -> crate::audio::player::Advance {
         crate::audio::player::advance_ended(&self.0, grace)
     }
 
