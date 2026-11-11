@@ -21,6 +21,7 @@ use symphonia::core::units::{Time, TimeBase};
 
 use super::gapless::{self, Trim};
 use super::matroska;
+use super::tag_meta::{clean_genres, parse_year, plausible_year};
 use super::{AudioError, Sample};
 
 /// Matroska tabanlı uzantılar (WebM dahil). Symphonia'nın Matroska okuyucusu paket süresini bilmediği
@@ -71,6 +72,15 @@ pub struct TrackInfo {
     pub album_artist: Option<String>,
     pub track_number: Option<u32>,
     pub disc_number: Option<u32>,
+    /// Tür(ler), temizlenmiş: "Pop; Rock" ([`super::tag_meta::clean_genres`]). Etiket yoksa `None`
+    /// (arayüze gönderilmez).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub genre: Option<String>,
+    /// Yıl (etiketteki tarihten; [`super::tag_meta::parse_year`]). Etiket yoksa `None` (gönderilmez).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub year: Option<u16>,
     /// Kodek adı (ör. "flac", "mp3").
     pub codec: String,
     pub sample_rate: u32,
@@ -398,6 +408,8 @@ impl Decoder {
             album_artist: tags.album_artist,
             track_number: tags.track_number,
             disc_number: tags.disc_number,
+            genre: clean_genres(tags.genres.iter().map(String::as_str)),
+            year: tags.year.map(|(_, year)| year),
             codec: decoder.codec_info().short_name.to_owned(),
             sample_rate,
             channels,
@@ -608,6 +620,26 @@ struct Tags {
     album_artist: Option<String>,
     track_number: Option<u32>,
     disc_number: Option<u32>,
+    /// Ham tür değerleri (her çerçeve ayrı); temizliği [`clean_genres`] yapar.
+    genres: Vec<String>,
+    /// Yıl ve nereden geldiği (küçük sıra daha güvenilir: özgün çıkış, kayıt, çıkış). Aynı sırada ilk
+    /// bulunan (en yeni etiket) kalır.
+    year: Option<(u8, u16)>,
+}
+
+/// Yılın kaynağı: özgün çıkış yılı (remaster'ın yeni tarihine üstündür), kayıt tarihi, çıkış tarihi.
+const YEAR_ORIGINAL: u8 = 0;
+const YEAR_RECORDING: u8 = 1;
+const YEAR_RELEASE: u8 = 2;
+
+impl Tags {
+    fn offer_year(&mut self, rank: u8, year: Option<u16>) {
+        if let Some(year) = year {
+            if self.year.is_none_or(|(best, _)| rank < best) {
+                self.year = Some((rank, year));
+            }
+        }
+    }
 }
 
 /// Etiketleri okur (ID3, Vorbis yorumları, MP4 vb.). Aynı etiket birden çok
@@ -664,11 +696,41 @@ fn read_tags(format: &mut dyn FormatReader, matroska: bool) -> Tags {
                 Some(StandardTag::DiscNumber(n)) if tags.disc_number.is_none() => {
                     tags.disc_number = u32::try_from(*n).ok().filter(|&n| n > 0);
                 }
+                // Tür: bütün çerçeveler toplanır; eski tip ID3v1 türü yalnızca başka tür yoksa.
+                Some(StandardTag::Genre(v)) if !(legacy && !tags.genres.is_empty()) => {
+                    tags.genres.push(v.to_string());
+                }
                 _ => {}
+            }
+            // Yıl. ID3v2.3'ün TDAT'ı tarih değil GGAA'dır: yıl sayılmaz. ID3v1 yılı yalnızca başka
+            // yıl yoksa.
+            if !(legacy && tags.year.is_some()) && !tag.raw.key.eq_ignore_ascii_case("TDAT") {
+                if let Some((rank, year)) = tag_year(tag.std.as_ref()) {
+                    tags.offer_year(rank, Some(year));
+                }
             }
         }
     }
     tags
+}
+
+/// Yıl taşıyan standart etiketin yılı ve kaynağı ([`YEAR_ORIGINAL`] …).
+fn tag_year(std: Option<&StandardTag>) -> Option<(u8, u16)> {
+    let from_number = |rank, y: &u16| plausible_year(*y).map(|y| (rank, y));
+    let from_text = |rank, v: &str| parse_year(v).map(|y| (rank, y));
+    match std? {
+        StandardTag::OriginalReleaseYear(y) | StandardTag::OriginalRecordingYear(y) => {
+            from_number(YEAR_ORIGINAL, y)
+        }
+        StandardTag::OriginalReleaseDate(v) | StandardTag::OriginalRecordingDate(v) => {
+            from_text(YEAR_ORIGINAL, v)
+        }
+        StandardTag::RecordingYear(y) => from_number(YEAR_RECORDING, y),
+        StandardTag::RecordingDate(v) => from_text(YEAR_RECORDING, v),
+        StandardTag::ReleaseYear(y) => from_number(YEAR_RELEASE, y),
+        StandardTag::ReleaseDate(v) => from_text(YEAR_RELEASE, v),
+        _ => None,
+    }
 }
 
 /// Matroska/WebM etiketleri. Etiketin düzeyi (hedefi) symphonia'nın ham adında önek olarak durur:
@@ -720,6 +782,8 @@ fn matroska_tags(raw: &[symphonia::core::meta::Tag], tags: &mut Tags) {
         disc_number: get(&["PART"], &["PART_NUMBER"])
             .or_else(|| get(&["ALBUM", "PART", "TRACK"], &["DISC", "DISCNUMBER"]))
             .and_then(|v| number(&v)),
+        genres: Vec::new(),
+        year: None,
     };
     tags.title = tags.title.take().or(found.title);
     tags.artist = tags.artist.take().or(found.artist);
@@ -727,6 +791,20 @@ fn matroska_tags(raw: &[symphonia::core::meta::Tag], tags: &mut Tags) {
     tags.album_artist = tags.album_artist.take().or(found.album_artist);
     tags.track_number = tags.track_number.or(found.track_number);
     tags.disc_number = tags.disc_number.or(found.disc_number);
+    // Tür ve yıl: symphonia GENRE'yi tanır ama hedefli anahtarı ("ALBUM@GENRE") ve düz DATE / YEAR'ı
+    // (ffmpeg ve yt-dlp'nin yazdığı) tanımaz. Aynı türü iki yoldan bulmak zararsız: yinelenen atılır.
+    for (_, key, value) in &values {
+        match key.as_str() {
+            "GENRE" => tags.genres.push((*value).to_owned()),
+            "DATE_RELEASED" | "DATE_RELEASE" => {
+                tags.offer_year(YEAR_RELEASE, parse_year(value));
+            }
+            "DATE" | "DATE_RECORDED" | "YEAR" => {
+                tags.offer_year(YEAR_RECORDING, parse_year(value));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// ID3v1 metni. Etiket kod sayfası belirtmez; symphonia baytları ISO-8859-1 sayar (her

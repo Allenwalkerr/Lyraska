@@ -387,3 +387,66 @@ fn webm_segment_basligi_etiket_yoksa_sarki_adi_olur() {
     let decoder = Decoder::open(&fixture("webm")).unwrap();
     assert_eq!(decoder.info().title.as_deref(), Some("Üç Ton"));
 }
+
+fn genre_fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name)
+}
+
+/// Dosyanın okunan türü ve yılı.
+fn genre_and_year(name: &str) -> (Option<String>, Option<u16>) {
+    let decoder = Decoder::open(&genre_fixture(name)).unwrap();
+    let info = decoder.info();
+    (info.genre.clone(), info.year)
+}
+
+#[test]
+fn tur_ve_yil_her_bicimde_okunur() {
+    // ID3v2.3: "(13)" numarası "Pop" olur; TYER 2019 yıl.
+    assert_eq!(
+        genre_and_year("tur-yil.mp3"),
+        (Some("Pop".to_owned()), Some(2019))
+    );
+    // TDAT tarih değil GGAA'dır ("1503" = 15 Mart): TYER'den önce gelse de yıl 1503 olmaz.
+    assert_eq!(genre_and_year("tur-yil-tdat.mp3"), (None, Some(2019)));
+    // FLAC / Vorbis yorumu: ";" ile iki tür; DATE 2011 (yeniden basım), ORIGINALDATE 1971: özgün
+    // çıkış yılı kazanır.
+    assert_eq!(
+        genre_and_year("tur-yil.flac"),
+        (Some("Pop; Rock".to_owned()), Some(1971))
+    );
+    // MP4: "/" ile iki tür; ©day tam tarih.
+    assert_eq!(
+        genre_and_year("tur-yil.m4a"),
+        (Some("Hip-Hop; Rap".to_owned()), Some(2005))
+    );
+    // Ogg Vorbis: küçük harfli Türkçe tür baş harfleri büyür; "05.03.1987" gün.ay.yıl yazımı.
+    assert_eq!(
+        genre_and_year("tur-yil.ogg"),
+        (Some("Türk Halk Müziği".to_owned()), Some(1987))
+    );
+    // Matroska/WebM: düz GENRE ve DATE (symphonia DATE'i tanımaz).
+    assert_eq!(
+        genre_and_year("tur-yil.webm"),
+        (Some("Electronic".to_owned()), Some(2020))
+    );
+}
+
+#[test]
+fn eski_tip_id3v1_tur_numarasi_ve_yili_okunur() {
+    // Yalnızca ID3v1 etiketi: tür numarası 13 ("Pop"), yıl "1999".
+    assert_eq!(
+        genre_and_year("tur-yil-v1.mp3"),
+        (Some("Pop".to_owned()), Some(1999))
+    );
+}
+
+#[test]
+fn etiketsiz_dosyada_tur_ve_yil_yoktur() {
+    for ext in FORMATS {
+        let decoder = Decoder::open(&fixture(ext)).unwrap();
+        let info = decoder.info();
+        assert_eq!((info.genre.clone(), info.year), (None, None), "{ext}");
+    }
+}

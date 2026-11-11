@@ -16,7 +16,9 @@ pub const MAX_RESULTS: usize = 50_000;
 /// Türkçe harfleri) artırılır ve bir göç adımı hangi kayıtların yeniden okunacağını işaretler
 /// (`tags_version` küçük olanlar): dosyalar değişmese de etiketleri bir kez yeniden okunur.
 /// 1: ID3v1 metni Windows-1254 / UTF-8 olarak okunuyor (göç 4).
-pub const TAGS_VERSION: i64 = 1;
+/// 2: tür ve yıl etiketi okunuyor (göç 16, [`crate::audio::tag_meta`]); bütün kütüphanenin yalnızca
+/// etiketleri bir kez yeniden okunur (analiz önbelleği olduğu gibi kalır).
+pub const TAGS_VERSION: i64 = 2;
 
 /// Kütüphanedeki bir kaynak: klasör ya da tek tek eklenmiş bir şarkı.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -368,9 +370,9 @@ impl Library {
             let mut insert = tx.prepare_cached(
                 "INSERT INTO tracks (folder_id, path, file_name, title, artist, album, album_artist,
                      track_number, disc_number, duration_secs, codec, sample_rate, channels,
-                     file_size, modified, sort_key, search, tags_version)
+                     file_size, modified, sort_key, search, tags_version, genre, year)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-                     ?18)
+                     ?18, ?19, ?20)
                  ON CONFLICT(path) DO UPDATE SET
                      folder_id = excluded.folder_id, file_name = excluded.file_name,
                      title = excluded.title, artist = excluded.artist, album = excluded.album,
@@ -379,7 +381,8 @@ impl Library {
                      codec = excluded.codec, sample_rate = excluded.sample_rate,
                      channels = excluded.channels, file_size = excluded.file_size,
                      modified = excluded.modified, sort_key = excluded.sort_key,
-                     search = excluded.search, tags_version = excluded.tags_version",
+                     search = excluded.search, tags_version = excluded.tags_version,
+                     genre = excluded.genre, year = excluded.year",
             )?;
             for (info, stamp) in upserts {
                 insert.execute(params![
@@ -401,6 +404,8 @@ impl Library {
                     sort_key(info),
                     search_text(info),
                     TAGS_VERSION,
+                    info.genre,
+                    info.year,
                 ])?;
             }
             let mut delete = tx.prepare_cached("DELETE FROM tracks WHERE path = ?1")?;
@@ -825,6 +830,8 @@ mod tests {
             album_artist: None,
             track_number: no,
             disc_number: None,
+            genre: None,
+            year: None,
             codec: "flac".to_owned(),
             sample_rate: 44_100,
             channels: 2,
