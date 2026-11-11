@@ -12,7 +12,7 @@
 //! kısa ömürlü bir çözme iş parçacığında çalışır.
 
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -156,32 +156,31 @@ pub fn render_offline(request: &OfflineRequest) -> Result<OfflineRender, AudioEr
     let latency_frames = renderer.latency_frames();
     let block = ((f64::from(spec.sample_rate) * BLOCK_SECONDS) as usize).max(1);
     let limit = request.max_frames.unwrap_or(usize::MAX);
-    let mut samples: Vec<Sample> = Vec::new();
-    let mut out = vec![0.0; block * channels];
-    let mut missing = 0usize;
-    loop {
-        let done = shared.decode_done.load(Ordering::Acquire);
-        let ready = consumer.slots() / channels;
-        if samples.len() / channels >= limit {
-            break;
-        }
-        if ready >= block || (done && ready > 0) {
-            let frames = ready.min(block);
-            let outcome = renderer.render(&mut consumer, &mut out[..frames * channels], false);
-            missing += outcome.frames_missing;
-            samples.extend_from_slice(&out[..frames * channels]);
-        } else if done {
-            break;
-        } else {
-            std::thread::sleep(WAIT);
-        }
-    }
+    let captured = capture(
+        &shared.decode_done,
+        &|| decode.is_finished(),
+        &mut renderer,
+        &mut consumer,
+        channels,
+        block,
+        limit,
+    );
+    let Captured {
+        mut samples,
+        missing,
+        died,
+    } = captured;
     shared.stop.store(true, Ordering::Release);
     decode
         .join()
         .map_err(|_| AudioError::Decode("çözme iş parçacığı çöktü".to_owned()))?;
     if let Some(error) = shared.error() {
         return Err(AudioError::Decode(error));
+    }
+    if died {
+        return Err(AudioError::Decode(
+            "çözme iş parçacığı bitti ama tamamlandığını bildirmedi".to_owned(),
+        ));
     }
     if missing > 0 {
         return Err(AudioError::Output(format!(
@@ -222,6 +221,60 @@ pub fn render_offline(request: &OfflineRequest) -> Result<OfflineRender, AudioEr
         segments,
         blended,
     })
+}
+
+/// [`capture`]'ın sonucu.
+struct Captured {
+    samples: Vec<Sample>,
+    /// İşleyicinin dolduramadığı kare sayısı.
+    missing: usize,
+    /// Çözme iş parçacığı "bitti" demeden sona erdi (çöktü ya da erken döndü).
+    died: bool,
+}
+
+/// İşleyiciyi halka tampon boşalana (ya da `limit` kareye) kadar 10 ms'lik bloklarla çalıştırır.
+/// `decode_done`: çözme iş parçacığının "bitti" bayrağı; `finished`: iş parçacığının kendisi
+/// bitti mi. İş parçacığı bayrağı kurmadan biterse (çökme) beklenmez: tamponda kalan veri
+/// boşaltılır ve `died` döner.
+fn capture(
+    decode_done: &AtomicBool,
+    finished: &dyn Fn() -> bool,
+    renderer: &mut Renderer,
+    consumer: &mut rtrb::Consumer<Sample>,
+    channels: usize,
+    block: usize,
+    limit: usize,
+) -> Captured {
+    let mut samples: Vec<Sample> = Vec::new();
+    let mut out = vec![0.0; block * channels];
+    let mut missing = 0usize;
+    let mut died = false;
+    loop {
+        // Önce iş parçacığına, sonra tampona bakılır: bitmişse yazdığı her şey görünür.
+        let ended = finished();
+        let done = decode_done.load(Ordering::Acquire);
+        let ready = consumer.slots() / channels;
+        if samples.len() / channels >= limit {
+            break;
+        }
+        let over = done || ended;
+        if ready >= block || (over && ready > 0) {
+            let frames = ready.min(block);
+            let outcome = renderer.render(consumer, &mut out[..frames * channels], false);
+            missing += outcome.frames_missing;
+            samples.extend_from_slice(&out[..frames * channels]);
+        } else if over {
+            died = !done;
+            break;
+        } else {
+            std::thread::sleep(WAIT);
+        }
+    }
+    Captured {
+        samples,
+        missing,
+        died,
+    }
 }
 
 /// Yalnızca ses yüksekliği ölçümünü taşıyan analiz (oynatıcının analizi bunu böyle verir).
@@ -278,6 +331,45 @@ mod tests {
         assert_eq!(render.segments.len(), 1);
         assert_eq!(render.segments[0].output_frame(0.5), 24_000.0);
         std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn olen_cozme_is_parcacigi_sonsuz_beklemez() {
+        // Çözme iş parçacığı "bitti" bayrağını kurmadan sona erdi (çökme): döngü beklemeden
+        // çıkar ve bunu bildirir; tamponda kalan veri yine de boşaltılır.
+        let controls = RenderControls::default();
+        let mut renderer = Renderer::new(2, 48_000, controls);
+        let (mut producer, mut consumer) = RingBuffer::<Sample>::new(48_000 * 2);
+        for _ in 0..(1_000 * 2) {
+            producer.push(0.25).unwrap();
+        }
+        let done = AtomicBool::new(false);
+        let started = std::time::Instant::now();
+        let captured = capture(
+            &done,
+            &|| true,
+            &mut renderer,
+            &mut consumer,
+            2,
+            480,
+            usize::MAX,
+        );
+        assert!(captured.died);
+        assert_eq!(captured.samples.len(), 1_000 * 2);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        // Bayrak kurulmuşsa (olağan bitiş) `died` yok.
+        let done = AtomicBool::new(true);
+        let (_producer, mut consumer) = RingBuffer::<Sample>::new(16);
+        let captured = capture(
+            &done,
+            &|| true,
+            &mut renderer,
+            &mut consumer,
+            2,
+            480,
+            usize::MAX,
+        );
+        assert!(!captured.died && captured.samples.is_empty());
     }
 
     #[test]
