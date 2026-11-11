@@ -489,3 +489,97 @@ describe("zamanlayıcıları yavaşlamış pencere (küçültülmüş WebView, D
     }
   });
 });
+
+describe("sıraya ekleme", () => {
+  it("sıradakine ekleme çekirdeğe yeni sıradakini bildirir (set_next)", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+    await finishOpen("A");
+    expect(backend.next.at(-1)).toBe("B");
+
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue(["X", "Y"], "next");
+    });
+    expect(outcome).toBe("queued");
+    expect(result.current.upcoming).toBe("X");
+    expect(backend.next.at(-1)).toBe("X");
+    expect(result.current.queueLabel).toBe("1 / 5");
+    expect(result.current.queue.paths).toEqual(["A", "X", "Y", "B", "C"]);
+  });
+
+  it("sona ekleme sıradakini değiştirmez, sayacı büyütür", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B"], "A", "ordered"));
+    await finishOpen("A");
+    const sent = backend.next.length;
+    act(() => {
+      result.current.enqueue(["Z"], "last");
+    });
+    expect(result.current.upcoming).toBe("B");
+    expect(backend.next.slice(sent)).toEqual([]);
+    expect(result.current.queue.paths).toEqual(["A", "B", "Z"]);
+    expect(result.current.queueLabel).toBe("1 / 3");
+  });
+
+  it("tek şarkılık sıranın sonuna ekleme sıradakini kurar", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A"], "A", "ordered"));
+    await finishOpen("A");
+    expect(result.current.upcoming).toBeNull();
+    act(() => {
+      result.current.enqueue(["Z"], "last");
+    });
+    expect(result.current.upcoming).toBe("Z");
+    expect(backend.next.at(-1)).toBe("Z");
+    expect(result.current.canNext).toBe(true);
+  });
+
+  it("karışık çalarken sıradakine eklenen şarkı hemen sonra gelir", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"], { random: seededRandom(3) }));
+    act(() => result.current.playList(["A", "B", "C", "D"], "A", "shuffled"));
+    await finishOpen("A");
+    act(() => {
+      result.current.enqueue(["X"], "next");
+    });
+    expect(result.current.upcoming).toBe("X");
+    expect(backend.next.at(-1)).toBe("X");
+    expect(result.current.queue.original).toBeDefined();
+  });
+
+  it("çalan sıra yoksa eklenenler sıra olur ve çalmaya başlar", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue(["P", "Q"], "next");
+    });
+    expect(outcome).toBe("started");
+    await finishOpen("P");
+    expect(result.current.upcoming).toBe("Q");
+  });
+
+  it("sırada olmayan çalan şarkı ('Dosya aç') kesilmez: eklenenler arkasından gelir", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => {
+      void result.current.player.openPath("SOLO");
+    });
+    await finishOpen("SOLO");
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue(["P"], "next");
+    });
+    expect(outcome).toBe("queued");
+    expect(backend.opens).toHaveLength(0);
+    expect(result.current.upcoming).toBe("P");
+    expect(backend.next.at(-1)).toBe("P");
+  });
+
+  it("boş ekleme hiçbir şey yapmaz", () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue([], "last");
+    });
+    expect(outcome).toBe("none");
+  });
+});
