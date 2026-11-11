@@ -96,6 +96,9 @@ pub struct Spectrogram {
     /// Ritim (ızgara, harita, koreografi) sonradan kaç kez yenilendi (ritim modeli gelince artar):
     /// arayüz şarkı haritasını buna bakarak yeniden ister.
     rhythm_revision: AtomicU64,
+    /// İçe aktarılan harita kaç kez uygulandı ya da kaldırıldı (ızgara ve harita değişir; ritim
+    /// sürümü artmaz): ızgaraya bakıp hesap yapanlar (geçiş planı) buna bakarak yeniler.
+    imported_revision: AtomicU64,
     /// Hazır kare sayısı.
     ready: AtomicUsize,
     done: AtomicBool,
@@ -125,6 +128,7 @@ impl Spectrogram {
             net: RwLock::new(None),
             net_pending: AtomicBool::new(false),
             rhythm_revision: AtomicU64::new(0),
+            imported_revision: AtomicU64::new(0),
             ready: AtomicUsize::new(0),
             done: AtomicBool::new(false),
             cancelled: AtomicBool::new(false),
@@ -150,6 +154,11 @@ impl Spectrogram {
     /// Ritmin sonradan yenilenme sayısı ([`Self::replace_rhythm`]).
     pub fn rhythm_revision(&self) -> u64 {
         self.rhythm_revision.load(Ordering::Acquire)
+    }
+
+    /// İçe aktarılan haritanın değişim sayısı (uygulama ve kaldırma).
+    pub fn imported_revision(&self) -> u64 {
+        self.imported_revision.load(Ordering::Acquire)
     }
 
     /// Analiz iptal edildi mi (bitmeden başka şarkı açıldı)?
@@ -390,6 +399,7 @@ impl Spectrogram {
             key,
             choreography,
         });
+        self.imported_revision.fetch_add(1, Ordering::AcqRel);
     }
 
     /// İçe aktarılan haritayı kaldırır: programın analizi geri gelir.
@@ -397,6 +407,7 @@ impl Spectrogram {
         if let Ok(mut imported) = self.imported.write() {
             *imported = None;
         }
+        self.imported_revision.fetch_add(1, Ordering::AcqRel);
     }
 
     /// İçe aktarılan harita uygulanmış mı?

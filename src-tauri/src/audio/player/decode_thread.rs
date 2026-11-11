@@ -148,11 +148,8 @@ pub(super) fn decode_loop(
                     produced,
                     mixed_until,
                 );
-                if planned.is_some() {
-                    // Bekletilenler pencereden öncedir: sırayla halka tampona gider.
-                    tail.take(&mut pending);
-                    continue;
-                }
+                // Bekletme kuyruğu pencere başına kadar yerinde kalır (pencere açılamazsa P1 tam
+                // kuyrukla devralır); pencereden önceki kareler de kuyruktan geçer.
             }
             let chunk = if exhausted || ended {
                 Ok(None)
@@ -280,6 +277,8 @@ pub(super) fn decode_loop(
                         converter_origin,
                         produced,
                         samples,
+                        &mut tail,
+                        keep,
                         &mut pending,
                     );
                     produced += frames;
@@ -295,6 +294,8 @@ pub(super) fn decode_loop(
                                 converter_origin,
                                 produced,
                                 &silence,
+                                &mut tail,
+                                keep,
                                 &mut pending,
                             );
                             produced += missing;

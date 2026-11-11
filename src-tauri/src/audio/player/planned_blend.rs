@@ -19,7 +19,7 @@ use super::decode_thread::blend_ratio;
 use super::next_track::{attach_blend, open_next};
 use super::session::SharedState;
 use crate::audio::crossfade::planned::{EnginePlan, Window};
-use crate::audio::crossfade::{album_order, mix_range};
+use crate::audio::crossfade::{album_order, mix_range, TailHold};
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::output::OutputSpec;
 use crate::audio::resample::Converter;
@@ -151,8 +151,14 @@ impl PlannedBlend {
     }
 
     /// Dönüştürücünün `produced`. çıkış karesinden başlayan `samples` karesini işler: pencereden
-    /// önceki kareler aynen, penceredekiler gelen şarkıyla karışmış olarak `out`'a yazılır;
-    /// pencerenin sonundan sonrası atılır. Pencere başına gelince gelen şarkı açılır.
+    /// önceki kareler bekletme kuyruğundan (`tail`, `keep` örnek) geçer, penceredekiler gelen
+    /// şarkıyla karışmış olarak `out`'a yazılır; pencerenin sonundan sonrası atılır. Pencere
+    /// başına gelince gelen şarkı açılır; **başarılırsa** kuyruk `out`'a boşaltılır, başarısız
+    /// olursa kuyruk dokunulmadan kalır ve bekletmeli düz geçiş (P1) tam kuyrukla devralır.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "çözme iş parçacığının tek çağrı noktası; bağlamı paketlemek yeni bir yapı gerektirir"
+    )]
     pub(super) fn feed(
         &mut self,
         shared: &SharedState,
@@ -160,6 +166,8 @@ impl PlannedBlend {
         converter_origin: u64,
         produced: u64,
         samples: &[Sample],
+        tail: &mut TailHold,
+        keep: usize,
         out: &mut Vec<Sample>,
     ) -> Result<Fed, AudioError> {
         let channels = self.channels;
@@ -171,15 +179,19 @@ impl PlannedBlend {
             .start
             .saturating_sub(produced)
             .min(frames as u64) as usize;
-        out.extend_from_slice(&samples[..pre * channels]);
+        tail.push(&samples[..pre * channels], keep, out);
         let mut done = pre;
         // 2. Penceredeki kareler.
         while done < frames && produced + (done as u64) < end {
             if self.mix.is_none() {
                 match self.begin(shared, spec, converter_origin + self.window.start)? {
-                    Some(mix) => self.mix = Some(mix),
+                    Some(mix) => {
+                        // Bekletilenler pencereden öncedir: sırayla `out`'a gider.
+                        tail.take(out);
+                        self.mix = Some(mix);
+                    }
                     None => {
-                        out.extend_from_slice(&samples[done * channels..frames * channels]);
+                        tail.push(&samples[done * channels..frames * channels], keep, out);
                         return Ok(Fed::Aborted);
                     }
                 }

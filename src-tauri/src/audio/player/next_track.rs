@@ -65,7 +65,15 @@ impl Player {
     /// yapar ve çözme iş parçacığına verir; hazır değilse ya da geçiş kapalıysa plan yoktur
     /// (bekletmeli düz geçiş). Durum sorgusunda çağrılır; girdiler değişmedikçe iş yapmaz.
     pub(super) fn refresh_plan(&mut self) {
-        let key = self.plan_key();
+        // Girdiler değişmediyse (çoğu çağrı) hiçbir şey kopyalanmaz.
+        let key = self.plan_parts(|parts| match parts {
+            None => Some(None),
+            Some(parts) if self.planned_for.as_ref().is_some_and(|k| k.matches(&parts)) => None,
+            Some(parts) => Some(Some(parts.to_key())),
+        });
+        let Some(key) = key else {
+            return;
+        };
         if key == self.planned_for {
             return;
         }
@@ -77,20 +85,25 @@ impl Player {
         session.shared.set_next_plan(plan);
     }
 
-    /// Planın girdileri: şarkı çifti, giden şarkının hızı ve iki analizin sürümü. Geçiş kapalıyken,
-    /// bit-perfect'te ya da analiz bitmediyse `None`.
-    fn plan_key(&self) -> Option<PlanKey> {
-        let session = self.session.as_ref()?;
-        if self.crossfade.seconds() == 0 || session.path.bit_perfect {
-            return None;
-        }
-        let (from, from_speed, from_duration) = {
-            let segments = session.shared.segments.lock().ok()?;
-            let last = segments.last()?;
-            (last.info.path.clone(), last.speed, last.info.duration_secs)
+    /// Planın girdileri (ödünç, kopyasız): şarkı çifti, giden şarkının hızı ve iki analizin
+    /// sürümleri. Geçiş kapalıyken, bit-perfect'te ya da analiz bitmediyse `None`.
+    fn plan_parts<R>(&self, f: impl FnOnce(Option<PlanParts<'_>>) -> R) -> R {
+        let Some(session) = self.session.as_ref() else {
+            return f(None);
         };
-        let to = self.next_path.clone()?;
-        let (a, b) = (self.analysis_for(&from)?, self.analysis_for(&to)?);
+        if self.crossfade.seconds() == 0 || session.path.bit_perfect {
+            return f(None);
+        }
+        let Ok(segments) = session.shared.segments.lock() else {
+            return f(None);
+        };
+        let (Some(last), Some(to)) = (segments.last(), self.next_path.as_deref()) else {
+            return f(None);
+        };
+        let from = last.info.path.as_path();
+        let (Some(a), Some(b)) = (self.analysis_for(from), self.analysis_for(to)) else {
+            return f(None);
+        };
         let ready = |a: &Analysis| {
             let s = &a.spectrogram;
             s.is_settled()
@@ -100,18 +113,21 @@ impl Player {
                 && s.measured_loudness().is_some()
         };
         if !ready(a) || !ready(b) {
-            return None;
+            return f(None);
         }
-        Some(PlanKey {
+        let revisions = |a: &Analysis| {
+            (
+                a.spectrogram.rhythm_revision(),
+                a.spectrogram.imported_revision(),
+            )
+        };
+        f(Some(PlanParts {
             from,
             to,
-            from_speed_bits: from_speed.to_bits(),
-            from_duration_bits: from_duration.map(f64::to_bits),
-            revisions: (
-                a.spectrogram.rhythm_revision(),
-                b.spectrogram.rhythm_revision(),
-            ),
-        })
+            from_speed_bits: last.speed.to_bits(),
+            from_duration_bits: last.info.duration_secs.map(f64::to_bits),
+            revisions: (revisions(a), revisions(b)),
+        }))
     }
 
     fn make_plan(&self, key: &PlanKey) -> Option<NextPlan> {
@@ -151,7 +167,39 @@ pub(super) struct PlanKey {
     to: PathBuf,
     from_speed_bits: u64,
     from_duration_bits: Option<u64>,
-    revisions: (u64, u64),
+    /// Her analiz için (ritim sürümü, içe aktarılan harita sürümü).
+    revisions: ((u64, u64), (u64, u64)),
+}
+
+/// [`PlanKey`]'in ödünç hali (her durum sorgusunda kopyasız karşılaştırmak için).
+struct PlanParts<'a> {
+    from: &'a Path,
+    to: &'a Path,
+    from_speed_bits: u64,
+    from_duration_bits: Option<u64>,
+    revisions: ((u64, u64), (u64, u64)),
+}
+
+impl PlanParts<'_> {
+    fn to_key(&self) -> PlanKey {
+        PlanKey {
+            from: self.from.to_path_buf(),
+            to: self.to.to_path_buf(),
+            from_speed_bits: self.from_speed_bits,
+            from_duration_bits: self.from_duration_bits,
+            revisions: self.revisions,
+        }
+    }
+}
+
+impl PlanKey {
+    fn matches(&self, parts: &PlanParts<'_>) -> bool {
+        self.from == parts.from
+            && self.to == parts.to
+            && self.from_speed_bits == parts.from_speed_bits
+            && self.from_duration_bits == parts.from_duration_bits
+            && self.revisions == parts.revisions
+    }
 }
 
 impl SharedState {

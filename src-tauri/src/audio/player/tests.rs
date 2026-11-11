@@ -4123,6 +4123,25 @@ fn planli_gecis_giden_sarki_pencere_bitmeden_biterse_sessizlikle_tamamlanir() {
 }
 
 #[test]
+fn planli_gecis_pencere_baslamadan_birakilirsa_bekletmeli_gecis_tam_yapilir() {
+    // Plan A'nın 10. saniyesini ister ama A 3 sn: dosya pencere başlamadan biter, plan bırakılır.
+    // P1'in bekletmeli düz geçişi, planın hiç olmadığı akışla aynı olmalı (kuyruk boşaltılmamış).
+    let a = tone_song("planli-birak-a.wav", 440.0, 24_000);
+    let b = tone_song("planli-birak-b.wav", 660.0, 20_000);
+    let plan = engine_plan(10.0, 0.0, 1.0, 1.0);
+    let (plain, plain_shared) = decode_with(&[&a, &b], 8_000, crossfading(1, false), None);
+    assert!(plain_shared.controls.levels.is_blended(1), "düz geçiş var");
+    let (received, shared) =
+        decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    assert!(shared.controls.levels.is_blended(1), "P1 geçişi yapılmalı");
+    assert_eq!(received.len(), plain.len());
+    let worst = worst_difference(&received, &plain);
+    assert!(worst < 1e-12, "bırakılan plan düz geçişi bozdu: {worst}");
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
 fn oynatici_planli_gecisi_yalniz_gecis_aciksa_ve_iki_analiz_hazirsa_hesaplar() {
     output::simulated::set_device_rate(Some(48_000));
     // Vuruşlu sentetik çift (ızgara ve harita çıkar).
@@ -4152,6 +4171,104 @@ fn oynatici_planli_gecisi_yalniz_gecis_aciksa_ve_iki_analiz_hazirsa_hesaplar() {
     player.set_next(None);
     player.status();
     assert!(player.planned_for.is_none());
+    player.stop().unwrap();
+    reset_device();
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn oynatici_hizalanabilir_ciftte_hizalanmis_plan_uretir_ve_cozme_uygular() {
+    output::simulated::set_device_rate(Some(48_000));
+    // 120 → 121 BPM, 90 sn: gelen şarkı hazır, planlayıcı `Aligned` plan verir (hız ≈ 120/121).
+    let (sa, mut sb) = crate::audio::crossfade::synthetic::pair(90.0);
+    sb.bpm = 121.0;
+    let (a, b) = (
+        temp_path("planli-uctan-uca-a.wav"),
+        temp_path("planli-uctan-uca-b.wav"),
+    );
+    sa.write_wav(&a).unwrap();
+    sb.write_wav(&b).unwrap();
+    let mut player = Player::new();
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    // Duraklatılmış açılır: çözme halka tampon dolunca bekler, plan pencereden önce gelir
+    // (yük altında da yarış yok).
+    player.load(&a, false).unwrap();
+    player.set_next(Some(b.clone()));
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    // Durum sorgusu planı hesaplayıp çözme iş parçacığına verir.
+    assert!(wait_until(|| {
+        player.status();
+        shared.next_plan_for(&a, &b).is_some()
+    }));
+    let plan = shared.next_plan_for(&a, &b).unwrap();
+    assert!((plan.out_at_secs - 49.75).abs() < 0.5, "{plan:?}");
+    assert!(plan.in_at_secs < 0.5, "{plan:?}");
+    assert!((plan.overlap_secs - 32.0).abs() < 1.0, "{plan:?}");
+    assert!((plan.speed - 120.0 / 121.0).abs() < 1e-3, "{plan:?}");
+    player.play().unwrap();
+    // Çözme iş parçacığı planı uygular: ikinci segment pencerenin ortasında başlar.
+    assert!(wait_until(|| shared.segments.lock().unwrap().len() == 2));
+    let segments = shared.segments.lock().unwrap().clone();
+    let start = (plan.out_at_secs * 48_000.0).round() as u64;
+    let len = (plan.overlap_secs * 48_000.0).round() as u64;
+    assert_eq!(segments[1].first_output_frame, start + len / 2);
+    assert_eq!(segments[1].speed, plan.speed);
+    assert!((segments[1].rate_ratio - 44_100.0 * plan.speed / 48_000.0).abs() < 1e-12);
+    assert!(shared.controls.levels.is_blended(1));
+    // Çalan şarkı B olur; konum şarkı zamanında ilerler (giriş noktası + yarım örtüşme · hız).
+    let mut position = 0.0;
+    assert!(wait_until(|| {
+        let status = player.status();
+        position = status.position_secs;
+        status.track.is_some_and(|t| t.path == b)
+    }));
+    let expected = plan.in_at_secs + plan.overlap_secs / 2.0 * plan.speed;
+    assert!(
+        position >= expected - 0.01 && position < expected + 2.0,
+        "konum {position}, beklenen ≈ {expected}"
+    );
+    player.stop().unwrap();
+    reset_device();
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn oynatici_plani_ice_aktarilan_harita_degisince_yeniler() {
+    output::simulated::set_device_rate(Some(48_000));
+    let (sa, sb) = crate::audio::crossfade::synthetic::pair(30.0);
+    let (a, b) = (
+        temp_path("planli-harita-a.wav"),
+        temp_path("planli-harita-b.wav"),
+    );
+    sa.write_wav(&a).unwrap();
+    sb.write_wav(&b).unwrap();
+    let mut player = Player::new();
+    player.set_playback_options(crossfade_options(2)).unwrap();
+    player.load(&a, false).unwrap();
+    player.set_next(Some(b.clone()));
+    let first = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+    let second = Arc::clone(&player.next_analysis.as_ref().unwrap().spectrogram);
+    assert!(wait_until(|| first.is_done() && second.is_done()));
+    player.status();
+    let before = player.planned_for.clone();
+    assert!(before.is_some());
+    // Aynı girdilerle durum sorgusu planı değiştirmez.
+    player.status();
+    assert_eq!(player.planned_for, before);
+    // Sıradaki şarkıya içe aktarılan harita uygulanınca (ritim sürümü artmaz) plan yenilenir.
+    let (grid, map) = (
+        second.beat_grid().unwrap().as_ref().clone(),
+        second.song_map().unwrap().as_ref().clone(),
+    );
+    second.set_imported(grid, map, None);
+    player.status();
+    assert_ne!(player.planned_for, before, "içe aktarma planı yenilemedi");
+    let applied = player.planned_for.clone();
+    second.clear_imported();
+    player.status();
+    assert_ne!(player.planned_for, applied, "kaldırma planı yenilemedi");
     player.stop().unwrap();
     reset_device();
     std::fs::remove_file(a).ok();

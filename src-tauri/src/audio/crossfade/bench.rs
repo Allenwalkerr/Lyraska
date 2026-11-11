@@ -1162,6 +1162,21 @@ mod tests {
     }
 
     #[test]
+    fn planli_gecis_hizlandirilan_gelen_sarkiyi_da_hizalar() {
+        // 126 ↔ 124 BPM: gelen 126/124 (> 1) hızla çalınır; giriş gelenin 20. vuruşu (0,1 + 20·60/124).
+        let speed = 126.0 / 124.0;
+        let in_at = 0.1 + 20.0 * 60.0 / 124.0;
+        let out_at = 0.25 + 40.0 * 60.0 / 126.0;
+        assert_planned_m2(
+            126.0,
+            124.0,
+            &planned(out_at, in_at, 12.0, speed),
+            60.0,
+            1.1,
+        );
+    }
+
+    #[test]
     fn paylarin_hizasi_sinir_karelerine_bakar() {
         let segment = |first_output_frame, start_frame| OfflineSegment {
             path: PathBuf::new(),
