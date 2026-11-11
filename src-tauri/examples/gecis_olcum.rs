@@ -15,9 +15,11 @@
 //!
 //! Seçenekler:
 //! - `--sure <sn>`: geçişin uzunluğu (1–10; varsayılan 10) ya da `--plan <plan.json>`
-//!   (`{"lengthSecs": 10}`; ileride giriş/çıkış noktası ve stil)
+//!   (`{"lengthSecs": 10}`; planlı geçiş için `cueOutSecs`, `cueInSecs`, `overlapSecs`, `varispeed`; stil
+//!   `"style": "bassSwap"` planlı geçişi bas takasıyla (P5), varsayılan `"equalPower"` düz eşit güçle ölçer)
 //! - `--planli`: planı planlayıcı yapar (iki şarkının analizinden; `Safe` ise `--sure` uzunluğunda
-//!   düz geçiş). Plan (noktalar, örtüşme, hız, gerekçe) raporun `plan` alanındadır
+//!   düz geçiş); `Aligned` planı oynatıcının yaptığı gibi bas takasıyla ölçer. Plan (noktalar, örtüşme, hız,
+//!   gerekçe) raporun `plan` alanındadır
 //! - `--aygit <Hz>` (48000), `--esitleme acik|kapali` (açık), `--once <sn>`, `--sonra <sn>` (5; ikisi de
 //!   en az 3,5)
 //! - `--vuruslar-giden <json>`, `--vuruslar-gelen <json>`: bilinen vuruşlar (saniye dizisi)

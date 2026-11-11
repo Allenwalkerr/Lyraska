@@ -39,6 +39,10 @@ pub const BASS_HIGH_HZ: f64 = 120.0;
 /// Bas enerjisinin penceresi ve adımı (saniye).
 pub const BASS_WINDOW_SECS: f64 = 0.4;
 pub const BASS_HOP_SECS: f64 = 0.1;
+/// Eşzamanlı bas çakışmasının alt bloğu (saniye): pencere bu bloklara bölünür ve her blokta
+/// iki kaynaktan yüksek olan sayılır ([`simultaneous_bass_overlap`]). 50 ms: 50 Hz'in 2,5 dönemi;
+/// bas takasının rampasından (60 ms) kısa, bas enerjisini ölçecek kadar uzun.
+pub const BASS_BLOCK_SECS: f64 = 0.05;
 /// İki kaynağın da bu düzeyin (dB, ortalama kare) altında kaldığı bas pencereleri sayılmaz.
 pub const BASS_FLOOR_DB: f64 = -60.0;
 /// Düzgün kazanç uydurmasının penceresi (kare): kazanç her pencerede doğrusal sayılır. Pencereler
@@ -240,6 +244,62 @@ pub fn bass_overlap(
                 mix_db: m,
                 outgoing_db: o,
                 incoming_db: g,
+            });
+        }
+    }
+    worst.map(|w| BassOverlap {
+        windows: counted,
+        ..w
+    })
+}
+
+/// Eşzamanlı bas çakışması: [`bass_overlap`] karışımı pencere ortalamasındaki en yüksek tek
+/// kaynakla karşılaştırır; bas takasında giden ve gelenin basları **art arda** (aynı anda değil)
+/// geldiği için, takasın ortasındaki pencerede ikisinin yarım pencerelik enerjisi toplanır ve
+/// karışım tek kaynağın +3 dB'sine çıkar (aynı anda iki bas yokken). Burada pencere `block`
+/// karelik alt bloklara bölünür ve paydada her bloğun **o bloktaki en yüksek tek kaynağı**
+/// ortalanır: art arda gelen kaynaklar bloklarda ayrılır (0 dB), aynı anda gelenler ayrılmaz
+/// (ilintisiz eşit iki bas +3 dB, eş fazlı +6 dB). Girdiler kare başına bant güçleridir
+/// ([`band_power`]); `windows` pencere sırasıdır (başlangıç `i · hop`).
+pub fn simultaneous_bass_overlap(
+    mix: &[f64],
+    outgoing: &[f64],
+    incoming: &[f64],
+    (window, hop, block): (usize, usize, usize),
+    windows: std::ops::Range<usize>,
+    hop_secs: f64,
+) -> Option<BassOverlap> {
+    let (window, hop, block) = (window.max(1), hop.max(1), block.clamp(1, window.max(1)));
+    let first = windows.start;
+    let mean = |x: &[f64]| x.iter().sum::<f64>() / x.len().max(1) as f64;
+    let mut worst: Option<BassOverlap> = None;
+    let mut counted = 0;
+    for i in windows {
+        let (from, to) = (i * hop, i * hop + window);
+        if to > mix.len() || to > outgoing.len() || to > incoming.len() {
+            break;
+        }
+        let (m, o, g) = (&mix[from..to], &outgoing[from..to], &incoming[from..to]);
+        let (mean_o, mean_g) = (db(mean(o)), db(mean(g)));
+        if mean_o.max(mean_g) < BASS_FLOOR_DB {
+            continue;
+        }
+        counted += 1;
+        let loudest: f64 = o
+            .chunks(block)
+            .zip(g.chunks(block))
+            .map(|(o, g)| mean(o).max(mean(g)) * o.len() as f64)
+            .sum::<f64>()
+            / window as f64;
+        let excess = db(mean(m)) - db(loudest);
+        if worst.as_ref().is_none_or(|w| excess > w.worst_db) {
+            worst = Some(BassOverlap {
+                windows: 0,
+                worst_db: excess,
+                worst_at_secs: (i - first) as f64 * hop_secs,
+                mix_db: db(mean(m)),
+                outgoing_db: mean_o,
+                incoming_db: mean_g,
             });
         }
     }
@@ -536,6 +596,62 @@ mod tests {
         let windows = windowed_db(&[1.0; 10], 4, 3);
         assert_eq!(windows.len(), 3);
         assert!(windows.iter().all(|v| v.abs() < 1e-12));
+    }
+
+    /// Bas takası: ilk yarıda yalnızca giden, ikinci yarıda yalnızca gelen. Eski ölçü (pencere
+    /// ortalaması) takasın ortasındaki pencerede +3 dB der; eşzamanlı ölçü 0 dB der. Aynı anda iki
+    /// bas varsa eşzamanlı ölçü de +3 dB der.
+    #[test]
+    fn esazamanli_bas_olcusu_art_arda_gelen_baslari_cakisma_saymaz() {
+        let rate = 48_000u32;
+        let secs = 8.0;
+        let a = tone(55.0, rate, secs, 0.3);
+        let b = tone(82.0, rate, secs, 0.3);
+        let half = a.len() / 2;
+        // Takas: giden ilk yarıda, gelen ikinci yarıda (keskin).
+        let out: Vec<f64> = a
+            .iter()
+            .enumerate()
+            .map(|(i, x)| if i < half { *x } else { 0.0 })
+            .collect();
+        let inc: Vec<f64> = b
+            .iter()
+            .enumerate()
+            .map(|(i, x)| if i < half { 0.0 } else { *x })
+            .collect();
+        let mix: Vec<f64> = out.iter().zip(&inc).map(|(x, y)| x + y).collect();
+        let sizes = (
+            (BASS_WINDOW_SECS * 48_000.0) as usize,
+            (BASS_HOP_SECS * 48_000.0) as usize,
+            (BASS_BLOCK_SECS * 48_000.0) as usize,
+        );
+        let power = |x: &[f64]| band_power(x, 2, rate, BASS_LOW_HZ, BASS_HIGH_HZ);
+        let (pm, po, pg) = (power(&mix), power(&out), power(&inc));
+        let windows = 5..((pm.len() - sizes.0) / sizes.1 - 5);
+        let old = bass_overlap(
+            &windowed_db(&pm, sizes.0, sizes.1),
+            &windowed_db(&po, sizes.0, sizes.1),
+            &windowed_db(&pg, sizes.0, sizes.1),
+            windows.clone(),
+            BASS_HOP_SECS,
+        )
+        .unwrap();
+        assert!(
+            old.worst_db > 2.5,
+            "eski ölçü takası çakışma sayar: {old:?}"
+        );
+        let new = simultaneous_bass_overlap(&pm, &po, &pg, sizes, windows.clone(), BASS_HOP_SECS)
+            .unwrap();
+        assert!(new.worst_db < 0.3, "{new:?}");
+        // Aynı anda iki bas: eşzamanlı ölçü de +3 dB (kuramda 55 ve 82 Hz ilintisiz).
+        let both: Vec<f64> = a.iter().zip(&b).map(|(x, y)| x + y).collect();
+        let (pb, pa, pc) = (power(&both), power(&a), power(&b));
+        let simultaneous =
+            simultaneous_bass_overlap(&pb, &pa, &pc, sizes, windows, BASS_HOP_SECS).unwrap();
+        assert!(
+            (simultaneous.worst_db - 3.0).abs() < 0.4,
+            "{simultaneous:?}"
+        );
     }
 
     #[test]
