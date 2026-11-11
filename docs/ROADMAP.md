@@ -17,6 +17,7 @@ Bugünkü durum (plan taraması, 7 Kasım 2026: `docs/arastirma/plan-taramasi/yo
 
 - **F-ölçüsü:** elle, `examples/ritim_olcum.rs` ile standart setlerde (GTZAN'da ritim modeliyle 0,883, modelsiz yol
   0,748); CI'da yalnızca sentetik kayıtlar. Sahibinin işaretli şarkılarıyla hiç ölçülmedi.
+- **Ton isabeti (≥ %80):** hiç ölçülmedi; karne açık (ACIK-KONULAR).
 - **Senkron:** CI programın kendi payını sınar (sentetik vuruş hatası, gecikme telafisinin hesabı, `check:scenes` söz
   saati p99 ≤ 20 ms); gerçek aygıtla uçtan uca **hiç ölçülmedi**.
 - **60 fps ve 1 saat sıfır takılma:** **ölçülmüyor**, bunu yapan araç yok (`ses_denemesi` birkaç saniye çalar). Faz 1
@@ -308,6 +309,13 @@ germe; **bit-perfect modda geçiş yok** (sıra seçilir, şarkılar boşluksuz 
 - [x] Geçiş motoru, parça 1 (#255): iki şarkı çözme tarafında eşit güçle üst üste; geçiş kapalıyken boşluksuz çalma
       bit bit aynı; albüm sırasında ve bit-perfect'te geçiş yok. ROADMAP'ten iki bilinçli sapma (karışım çıkışta
       değil çözme tarafında; uzunluk şimdilik saniye): `docs/arastirma/akilli-gecis/TASARIM.md`. Arayüzde düğme yok.
+- [x] Geçiş ölçüm aracı (P2, #257–#266): vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık
+      (`examples/gecis_olcum.rs`, `audio/crossfade/`); sentetik çiftlerle.
+- [x] Vuruş ızgarası uydurma (P3a, `analysis/grid_fit.rs`): kod yapıldı; GTZAN AUC ölçümü (M1b) bekliyor.
+- [x] Planlayıcı (P4a) ve motora bağlanması (P4b, #264): cümle ve vuruş hizalı geçiş, varispeed, germesiz;
+      şüphede güvenli geçiş. Çekirdek boşluksuz geçilemeyen şarkı sonunda sıradakini kendisi açar (#263).
+- [x] Bas takası (P5, #265): planlı geçişte alçak raf takası. Gerçek şarkı çiftinde kör tercih ölçülmedi (sahibinin
+      bilgisayarında, en sonda). Sırada: P6 zaman germe (ön çalışma yolda), P7 yankı/süzgeç, P8 Görsel Yönetmen.
 
 - [ ] İki desteli çalma: iki şarkı ayrı çözülür ve karıştırılır (parça 1'de çözme tarafında); tempo eşitleme ses iş
       parçacığında değil çözme tarafında yapılır; boşluksuz çalma ayrı mod olarak bozulmadan kalır
@@ -333,6 +341,10 @@ Faz 6'da sırayı kullanıcı seçer; burada **sırayı program seçer**, geçi�
 2026): kütüphaneden kendi kendine, profesyonel DJ düzeyinde set. Araştırma ve mimari önerisi:
 [`docs/dj/SECIM-ARASTIRMASI.md`](dj/SECIM-ARASTIRMASI.md) (en güçlü kanıt tını/stil benzerliği; "ısınma → zirve → iniş"
 için ölçülmüş kanıt bulunamadı, kullanıcının seçtiği hedef olur).
+
+Durum (11 Kasım 2026): S1 dinleme günlüğü yapıldı (#269: yerel, silinebilir; seçim kararları S-K1…S-K6,
+`docs/dj/SECIM-ARASTIRMASI.md` §8); S2 tür/yıl etiketi açık PR (#271). Yolda: beğen düğmesi, S4 sessiz seçici, F6
+Otomatik DJ paneli (v1). Sırada S3 tını vektörü karnesi. Aşağıdaki maddeler henüz bitmedi.
 
 - [ ] Kullanıcı bir başlangıç (şarkı, albüm, çalma listesi ya da kütüphanenin bir kısmı) ve isteğe bağlı süre ya da
       ruh hâli seçer; program sıradaki şarkıyı seçmeye başlar.
