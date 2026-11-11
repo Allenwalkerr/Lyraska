@@ -33,6 +33,11 @@ pub(super) const MIN_HEARD_SECS: f64 = 0.5;
 /// Sarma sayılması için konum atlaması (saniye): aygıt değişiminde ve kör testten dönüşte konum
 /// kendi yerinde sürer, bunlar sarma değildir.
 const SEEK_JUMP_SECS: f64 = 1.0;
+/// Önceki şarkı bağlamı için en uzun boşluk (saniye); gerekçe `ListenTracker::previous_for`'da.
+pub(super) const PREV_MAX_GAP_SECS: i64 = 600;
+/// Giden şarkının duyulan aralığı sonundan bu kadar saniyeden fazla kısaysa geçiş planlı sayılır
+/// (boşluksuz geçişte aralık şarkının sonuna kadardır; süre ölçümündeki küçük sapma tolerans).
+const PLANNED_EARLY_SECS: f64 = 1.0;
 
 /// Çalan (ya da duraklatılmış) bir dinleme.
 #[derive(Debug)]
@@ -99,6 +104,8 @@ pub(super) struct ListenTracker {
     /// En son biten dinlemenin şarkısı ve sıra türü (bağlam).
     last_path: Option<PathBuf>,
     last_source: Option<ListenSource>,
+    /// En son dinlemenin bittiği an (Unix saniyesi): bağlam yalnızca yakın geçmişten alınır.
+    last_ended_at: Option<i64>,
 }
 
 fn now_secs() -> i64 {
@@ -124,6 +131,7 @@ impl ListenTracker {
     fn emit(&mut self, listen: Listen, end: EndReason) {
         self.last_path = Some(listen.path.clone());
         self.last_source = listen.source;
+        self.last_ended_at = Some(now_secs());
         if listen.heard_secs < MIN_HEARD_SECS {
             return;
         }
@@ -144,6 +152,18 @@ impl ListenTracker {
         }
     }
 
+    /// Yeni dinlemenin "önceki şarkısı": bir önceki dinleme yakın zamanda bittiyse ve aynı şarkı
+    /// değilse. Aynı şarkı (durdur, sonra çal) "A'dan sonra A" diye bir geçiş değildir. Zaman sınırı:
+    /// bir şarkı 3–5 dakikadır, 10 dakikaya kadar boşluk duraklatma ya da kısa mola sayılır; daha
+    /// uzunu yeni bir dinleme oturumudur ve "şundan sonra bu" bilgisi taşımaz.
+    fn previous_for(&self, path: &Path) -> Option<PathBuf> {
+        let ended = self.last_ended_at?;
+        if now_secs().saturating_sub(ended) > PREV_MAX_GAP_SECS {
+            return None;
+        }
+        self.last_path.clone().filter(|prev| prev != path)
+    }
+
     fn start_listen(
         &mut self,
         info: &TrackInfo,
@@ -159,7 +179,7 @@ impl ListenTracker {
             started_at: now_secs(),
             start,
             source: source.or(self.last_source),
-            prev_path: self.last_path.clone(),
+            prev_path: self.previous_for(&info.path),
             sought: false,
             heard_secs: 0.0,
             span_from: playing.then_some(position),
@@ -188,9 +208,11 @@ impl ListenTracker {
             // İzlenen şarkı sonuna kadar duyuldu (planlı geçişte çıkış noktasına kadar).
             let mut passed = obs.passed.iter();
             if let Some(mut listen) = self.current.take() {
-                let end = passed.next().map_or(obs.first_secs, |first| first.to_secs);
+                let first = passed.next();
+                let end = first.map_or(obs.first_secs, |first| first.to_secs);
                 listen.close_span(end);
-                self.emit(listen, EndReason::Completed);
+                let reason = Self::handover_reason(&listen, end);
+                self.emit(listen, reason);
             }
             // Araya sığan (yoklamanın kaçırdığı) şarkılar da tamamlanmış sayılır.
             for segment in passed {
@@ -204,7 +226,8 @@ impl ListenTracker {
                 );
                 if let Some(mut listen) = self.current.take() {
                     listen.close_span(segment.to_secs);
-                    self.emit(listen, EndReason::Completed);
+                    let reason = Self::handover_reason(&listen, segment.to_secs);
+                    self.emit(listen, reason);
                 }
             }
             let playing = obs.state != PlaybackState::Paused;
@@ -217,12 +240,29 @@ impl ListenTracker {
                 obs.index,
             );
         }
-        if obs.state == PlaybackState::Ended {
+        let ended = obs.state == PlaybackState::Ended;
+        if ended || obs.state == PlaybackState::Error {
             if let Some(mut listen) = self.current.take() {
-                let end = Self::end_position(&listen, obs.position, true);
+                let end = Self::end_position(&listen, obs.position, ended);
                 listen.close_span(end);
-                self.emit(listen, EndReason::Completed);
+                self.emit(
+                    listen,
+                    if ended {
+                        EndReason::Completed
+                    } else {
+                        EndReason::Failed
+                    },
+                );
             }
+        }
+    }
+
+    /// Boşluksuz ya da planlı geçişte giden şarkının bitiş nedeni: aralık şarkının sonuna kadarsa
+    /// "sonuna kadar", daha erken kesildiyse (çıkış noktası) "planlı geçişle bitti".
+    fn handover_reason(listen: &Listen, end_secs: f64) -> EndReason {
+        match listen.duration_secs {
+            Some(duration) if end_secs + PLANNED_EARLY_SECS < duration => EndReason::Planned,
+            _ => EndReason::Completed,
         }
     }
 
@@ -262,10 +302,17 @@ impl ListenTracker {
             return;
         };
         let ended = obs.is_some_and(|o| o.state == PlaybackState::Ended);
+        let failed = obs.is_some_and(|o| o.state == PlaybackState::Error);
         let position = obs.map_or(listen.last_pos, |o| o.position);
         let position = Self::end_position(&listen, position, ended);
         listen.close_span(position);
-        let end = if ended { EndReason::Completed } else { end };
+        let end = if ended {
+            EndReason::Completed
+        } else if failed {
+            EndReason::Failed
+        } else {
+            end
+        };
         self.emit(listen, end);
     }
 
@@ -321,6 +368,9 @@ impl ListenTracker {
                 match intent {
                     Some(OpenIntent::Next) => EndReason::Skipped,
                     Some(OpenIntent::Previous) => EndReason::Back,
+                    // Çalan şarkıyı listeden yeniden seçmek (ya da niyetsiz yeniden açmak) o şarkıdan
+                    // vazgeçmek değil, baştan dinlemektir: atlama (olumsuz) sayılmasın diye "durdu".
+                    _ if same => EndReason::Stopped,
                     _ => EndReason::Replaced,
                 }
             };
@@ -849,7 +899,9 @@ mod tests {
             (records[1].path.as_str(), records[1].heard_ms),
             ("b.flac", 180_000)
         );
-        assert!(records.iter().all(|r| r.end == EndReason::Completed));
+        assert_eq!(records[0].end, EndReason::Completed);
+        // B 200 sn'lik şarkının 180. saniyesinde karışıma girdi: planlı geçiş.
+        assert_eq!(records[1].end, EndReason::Planned);
         assert_eq!(records[0].start, StartReason::Picked);
         assert_eq!(records[1].start, StartReason::Queue);
         assert_eq!(records[1].prev_path.as_deref(), Some("a.flac"));
@@ -875,5 +927,114 @@ mod tests {
             EndReason::Closed,
         );
         assert!(!tracker.current.is_some());
+    }
+    #[test]
+    fn ayni_sarki_kendisinin_oncesi_olmaz_ve_uzun_bosluk_baglam_tasimaz() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        // Durdur, sonra Çal: "A'dan sonra A" yok.
+        tracker.on_transition(
+            2,
+            Path::new("a.flac"),
+            false,
+            None,
+            Some(&obs("a.flac", 8.0, PlaybackState::Playing)),
+            false,
+        );
+        tracker.on_installed(2, &info("a.flac", Some(200.0)));
+        tracker.on_resume(&obs("a.flac", 0.0, PlaybackState::Playing));
+        tracker.on_close(
+            Some(&obs("a.flac", 4.0, PlaybackState::Playing)),
+            EndReason::Closed,
+        );
+        let records = drain(&rx);
+        assert_eq!(records[1].path, "a.flac");
+        assert_eq!(records[1].prev_path, None);
+
+        // Önceki dinleme 10 dakikadan eski: bağlam yok; sınırda hâlâ var.
+        let mut tracker = ListenTracker {
+            last_path: Some(PathBuf::from("a.flac")),
+            last_ended_at: Some(now_secs() - PREV_MAX_GAP_SECS + 5),
+            ..ListenTracker::default()
+        };
+        assert_eq!(
+            tracker.previous_for(Path::new("b.flac")),
+            Some(PathBuf::from("a.flac"))
+        );
+        tracker.last_ended_at = Some(now_secs() - PREV_MAX_GAP_SECS - 5);
+        assert_eq!(tracker.previous_for(Path::new("b.flac")), None);
+    }
+
+    #[test]
+    fn calan_sarkiyi_yeniden_secmek_atlama_sayilmaz() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        tracker.note_intent(OpenIntent::Pick, None);
+        open(
+            &mut tracker,
+            2,
+            "a.flac",
+            Some(&obs("a.flac", 6.0, PlaybackState::Playing)),
+        );
+        let records = drain(&rx);
+        assert_eq!(records[0].end, EndReason::Stopped);
+        assert_eq!(
+            crate::library::listening::verdict(
+                records[0].heard_ms,
+                records[0].duration_ms,
+                records[0].end
+            ),
+            crate::library::listening::Verdict::Neutral
+        );
+        // Başka şarkıya geçmek yine "değiştirildi".
+        tracker.note_intent(OpenIntent::Pick, None);
+        open(
+            &mut tracker,
+            3,
+            "b.flac",
+            Some(&obs("a.flac", 6.0, PlaybackState::Playing)),
+        );
+        assert_eq!(drain(&rx)[0].end, EndReason::Replaced);
+    }
+
+    #[test]
+    fn hatali_oturum_yoklamada_ve_kapanista_hata_ile_biter() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        tracker.catch_up(&obs("a.flac", 30.0, PlaybackState::Error));
+        let records = drain(&rx);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].end, EndReason::Failed);
+        assert_eq!(records[0].heard_ms, 30_000);
+
+        open(&mut tracker, 2, "b.flac", None);
+        tracker.on_close(
+            Some(&obs("b.flac", 9.0, PlaybackState::Error)),
+            EndReason::Closed,
+        );
+        assert_eq!(drain(&rx)[0].end, EndReason::Failed);
+    }
+
+    #[test]
+    fn planli_gecis_cikis_noktasinda_ayri_nedenle_biter() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        // A 200 sn'lik şarkı, planlı geçişte 150. saniyede karışıma girdi.
+        let handover = Observation {
+            index: 1,
+            info: info("b.flac", Some(200.0)),
+            position: 1.0,
+            first_secs: 0.0,
+            state: PlaybackState::Playing,
+            passed: vec![PassedSegment {
+                info: info("a.flac", Some(200.0)),
+                from_secs: 0.0,
+                to_secs: 150.0,
+            }],
+        };
+        tracker.catch_up(&handover);
+        let records = drain(&rx);
+        assert_eq!(records[0].end, EndReason::Planned);
+        assert_eq!(records[0].heard_ms, 150_000);
     }
 }

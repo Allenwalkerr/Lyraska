@@ -260,7 +260,8 @@ fn biten_sarkiyi_yeniden_calmak_ilkini_tamamlar_yenisini_baslatir() {
     assert_eq!(records[0].start, StartReason::Picked);
     assert_eq!(records[1].end, EndReason::Completed);
     assert_eq!(records[1].start, StartReason::Resumed);
-    assert_eq!(records[1].prev_path.as_deref(), Some(&*a.to_string_lossy()));
+    // Aynı şarkı "kendisinden sonra" gelmiş sayılmaz.
+    assert_eq!(records[1].prev_path, None);
     output::simulated::set_device_rate(None);
     std::fs::remove_file(a).ok();
 }
@@ -276,4 +277,66 @@ fn gonderici_yokken_oynatici_aynen_calisir() {
     player.shutdown();
     output::simulated::set_device_rate(None);
     std::fs::remove_file(a).ok();
+}
+
+#[test]
+fn duraklatma_bosluksuz_siniri_once_yakalar_yeni_sarkinin_suresi_kaybolmaz() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = song("dinleme-dur-a.wav", 4);
+    let b = song("dinleme-dur-b.wav", 300);
+    let (mut player, rx) = logged_player();
+    player.load(&a, true).unwrap();
+    player.set_next(Some(b.clone()));
+    // Yoklama (durum sorgusu) yapılmadan sınır geçilir ve B'de 1 sn'den fazla çalınır.
+    let on_b = |player: &Player| {
+        player.session.as_ref().is_some_and(|s| {
+            s.shared.now_playing_index() == Some(1)
+                && s.shared.now_playing().is_some_and(|(_, secs)| secs > 1.0)
+        })
+    };
+    assert!(wait_until(|| on_b(&player)));
+    player.pause();
+    player.shutdown();
+    let records = drain(&rx);
+    assert_eq!(records.len(), 2, "{records:?}");
+    assert_eq!(records[0].path, a.to_string_lossy());
+    assert_eq!(records[1].path, b.to_string_lossy());
+    assert!(
+        records[1].heard_ms >= 1_000,
+        "B'nin duyulan süresi kayboldu: {}",
+        records[1].heard_ms
+    );
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn sarki_hizi_aygit_hizindan_farkliyken_gecen_sarkinin_suresi_dogru() {
+    // 22 050 Hz şarkılar 48 kHz sanal aygıtta çalar (oran 0,459…): geçen şarkının duyulan aralığı
+    // aygıt karelerinden şarkı saniyesine doğru çevrilmeli.
+    output::simulated::set_device_rate(Some(48_000));
+    let make = |name: &str| {
+        let path = temp_path(name);
+        write_wav(&path, 22_050, 1, 22_050 * 4, |frame, _| {
+            frame as f64 / 88_200.0
+        });
+        path
+    };
+    let (a, b) = (make("dinleme-oran-a.wav"), make("dinleme-oran-b.wav"));
+    let (mut player, rx) = logged_player();
+    player.load(&a, true).unwrap();
+    player.set_next(Some(b.clone()));
+    assert!(wait_until(|| player.status().gapless_count == 1));
+    assert!(wait_until(|| player.state() == PlaybackState::Ended));
+    player.status();
+    let records = drain(&rx);
+    assert_eq!(records.len(), 2, "{records:?}");
+    for record in &records {
+        assert_eq!(record.end, EndReason::Completed);
+        assert!(near(record.heard_ms, 4.0), "{}", record.heard_ms);
+    }
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
 }

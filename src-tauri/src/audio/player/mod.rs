@@ -295,6 +295,9 @@ impl Player {
 
     /// Duraklatır (ses ~10 ms içinde yumuşakça kısılır).
     pub fn pause(&mut self) {
+        // Önce boşluksuz sınır yakalanır: duraklatma bayrağı yazıldıktan sonra yakalanan yeni şarkı
+        // "duraklatılmış" başlar ve duyulan ilk süresi kaybolurdu.
+        self.sync_listening();
         if let Some(session) = &self.session {
             session.shared.paused.store(true, Ordering::Release);
             self.listening_paused();
