@@ -143,8 +143,12 @@ pub enum DjError {
     NotAnalyzed,
     #[error("Uygun şarkı kalmadı: analizi bitmiş ve son zamanlarda çalınmamış şarkı gerekir.")]
     NoCandidates,
-    #[error("Şarkı kütüphanede bulunamadı (taşınmış ya da silinmiş olabilir): {0}")]
+    #[error("Setteki bir şarkı kütüphanede bulunamadı (taşınmış ya da silinmiş olabilir).")]
     UnknownTrack(String),
+    #[error("Çalan şarkı kütüphanede yok, o yüzden ondan başlanamaz. Şarkıyı kütüphaneye ekleyin ya da \"Çalan şarkıdan başla\" seçeneğini kapatın.")]
+    StartNotInLibrary,
+    #[error("Set çok uzun: en çok {} şarkılık set değiştirilebilir.", MAX_TRACKS)]
+    TooLong,
     #[error("{0}. sıradaki kilit set dışında kalıyor; kilidi kaldırın ya da seti uzatın.")]
     LockOutOfRange(usize),
     #[error("Kilitler birbiriyle çelişiyor: aynı sıra ya da aynı şarkı iki kez kilitlenmiş.")]
@@ -264,6 +268,12 @@ pub fn suggest(
     fresh_seed: u32,
 ) -> Result<DjSet, DjError> {
     check_library(cards)?;
+    if let Some(start) = &request.start {
+        // Çalan şarkı sürükle-bırakla açılmış olabilir: kütüphanede yoksa anlaşılır hata.
+        if !cards.iter().any(|c| &c.path == start) {
+            return Err(DjError::StartNotInLibrary);
+        }
+    }
     let seed = request.seed.unwrap_or(fresh_seed);
     let locks = request
         .locks
@@ -288,6 +298,9 @@ pub fn replace(
     fresh_seed: u32,
 ) -> Result<DjSet, DjError> {
     check_library(cards)?;
+    if current.len() > MAX_TRACKS as usize {
+        return Err(DjError::TooLong);
+    }
     let step = current.get(index).ok_or(DjError::NoSuchStep)?;
     if step.locked {
         return Err(DjError::StepLocked);
@@ -301,7 +314,9 @@ pub fn replace(
             path: s.path.clone(),
         })
         .collect();
-    let selection = selection(request, locks.clone(), fresh_seed, now)?;
+    // Başlangıç yok sayılır: set ilk adımını zaten taşır (çalan şarkı sonradan değişmiş olabilir).
+    let mut selection = selection(request, locks.clone(), fresh_seed, now)?;
+    selection.start = None;
     // Seçici yalnızca yolu, sırayı ve kilidi okur; puan ayrıntısı yeniden hesaplanır.
     let previous = SelectedSet {
         steps: current

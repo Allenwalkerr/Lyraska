@@ -236,10 +236,55 @@ fn bilinmeyen_baslangic_sarkisi_hata_verir() {
         start: Some("/yok.flac".to_owned()),
         ..tracks(5)
     };
-    assert!(matches!(
-        suggest(&cards, &request, NOW, 1).unwrap_err(),
-        DjError::UnknownTrack(p) if p == "/yok.flac"
-    ));
+    // Çalan şarkı kütüphanede yoksa (sürükle-bırak) ham yol değil, anlaşılır mesaj gelir.
+    let err = suggest(&cards, &request, NOW, 1).unwrap_err();
+    assert_eq!(err, DjError::StartNotInLibrary);
+    assert!(!err.to_string().contains("/yok.flac"));
+    assert!(err.to_string().contains("kütüphanede yok"));
+}
+
+#[test]
+fn degistirirken_baslangic_gonderilse_bile_set_ilk_adimi_tasir() {
+    let cards = library(60);
+    let mut request = tracks(8);
+    request.start = Some("/m/001.flac".to_owned());
+    let set = suggest(&cards, &request, NOW, 4).unwrap();
+    // Çalan şarkı sonradan değişti: istek başka bir başlangıç taşısa da (kütüphanede olmasa da) çakışma olmaz.
+    for start in ["/m/002.flac", "/yok.flac"] {
+        request.start = Some(start.to_owned());
+        let replaced = replace(&cards, &request, &refs(&set), 3, NOW, 9).unwrap();
+        assert_eq!(replaced.steps[0].path, "/m/001.flac");
+        assert_ne!(replaced.steps[3].path, set.steps[3].path);
+    }
+}
+
+#[test]
+fn cok_uzun_set_degistirilemez() {
+    let cards = library(60);
+    let current: Vec<DjStepRef> = (0..=MAX_TRACKS as usize)
+        .map(|i| DjStepRef {
+            path: format!("/m/{:03}.flac", i % 60),
+            locked: false,
+        })
+        .collect();
+    let err = replace(&cards, &tracks(8), &current, 1, NOW, 1).unwrap_err();
+    assert_eq!(err, DjError::TooLong);
+    assert!(err.to_string().contains("200"));
+}
+
+#[test]
+fn kilitlerdeki_bilinmeyen_sarki_ham_yol_gostermez() {
+    let cards = library(30);
+    let request = DjRequest {
+        locks: vec![DjLock {
+            position: 1,
+            path: "/yok.flac".to_owned(),
+        }],
+        ..tracks(5)
+    };
+    let err = suggest(&cards, &request, NOW, 1).unwrap_err();
+    assert!(matches!(err, DjError::UnknownTrack(_)));
+    assert!(!err.to_string().contains("/yok.flac"));
 }
 
 #[test]

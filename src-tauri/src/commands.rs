@@ -752,6 +752,13 @@ pub async fn listening_count(library: State<'_, LibraryState>) -> Result<u32, St
 }
 
 /// Bütün dinleme geçmişini siler (Ayarlar'da onay sorulduktan sonra).
+#[tauri::command]
+pub async fn clear_listening(library: State<'_, LibraryState>) -> Result<(), String> {
+    library
+        .run(move |service| service.clear_listening().map_err(reported))
+        .await
+}
+
 /// Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar. Kartlar kilit dışında okunur, seçim
 /// engellenebilir iş parçacığında çalışır (büyük kütüphanede bile komut iş parçacığı tutulmaz).
 #[tauri::command]
@@ -783,13 +790,6 @@ pub async fn dj_replace(
             auto_dj::replace(&cards, &request, &current, index as usize, now, seed)
                 .map_err(reported)
         })
-        .await
-}
-
-#[tauri::command]
-pub async fn clear_listening(library: State<'_, LibraryState>) -> Result<(), String> {
-    library
-        .run(move |service| service.clear_listening().map_err(reported))
         .await
 }
 

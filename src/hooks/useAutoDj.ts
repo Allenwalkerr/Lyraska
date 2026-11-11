@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { djReplace, djSuggest, errorMessage, type DjSet } from "../lib/backend";
 import {
   DEFAULT_OPTIONS,
+  buildReplaceRequest,
   buildRequest,
   stepRefs,
   toggleLock,
@@ -26,8 +27,9 @@ export interface AutoDjControls {
 
 /**
  * Otomatik DJ paneli: seçenekler, önerilen set, kilitler. Set çekirdekte saklanmaz; "değiştir"
- * isteğinde mevcut set (yol + kilit) geri gönderilir. Aynı anda tek iş çalışır; panelden ayrılınca
- * ya da yeni öneri başlayınca eski sonuç uygulanmaz.
+ * isteğinde mevcut set (yol + kilit) geri gönderilir. Aynı anda tek iş çalışır (`working`): iş
+ * sürerken gelen yeni istek yok sayılır, bu yüzden sonuçlar sırası karışıp eskisi yenisini ezmez.
+ * Sonuç, panel kapansa da (hook ekranla birlikte yaşar) sete işlenir.
  */
 export function useAutoDj(currentPath: string | null): AutoDjControls {
   const [options, setOptionsState] = useState<AutoDjOptions>(DEFAULT_OPTIONS);
@@ -35,7 +37,6 @@ export function useAutoDj(currentPath: string | null): AutoDjControls {
   const [busy, setBusy] = useState(false);
   const [replacing, setReplacing] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const seq = useRef(0);
   const working = useRef(false);
 
   const setOptions = useCallback((patch: Partial<AutoDjOptions>) => {
@@ -45,17 +46,15 @@ export function useAutoDj(currentPath: string | null): AutoDjControls {
   const suggest = useCallback(async () => {
     if (working.current) return;
     working.current = true;
-    const mine = ++seq.current;
     setBusy(true);
     setError(null);
     try {
-      const next = await djSuggest(buildRequest(options, currentPath, set));
-      if (mine === seq.current) setSet(next);
+      setSet(await djSuggest(buildRequest(options, currentPath, set)));
     } catch (e) {
-      if (mine === seq.current) setError(errorMessage(e));
+      setError(errorMessage(e));
     } finally {
       working.current = false;
-      if (mine === seq.current) setBusy(false);
+      setBusy(false);
     }
   }, [options, currentPath, set]);
 
@@ -63,24 +62,18 @@ export function useAutoDj(currentPath: string | null): AutoDjControls {
     async (index: number) => {
       if (working.current || !set) return;
       working.current = true;
-      const mine = ++seq.current;
       setReplacing(index);
       setError(null);
       try {
-        const next = await djReplace(
-          buildRequest(options, currentPath, null),
-          stepRefs(set),
-          index,
-        );
-        if (mine === seq.current) setSet(next);
+        setSet(await djReplace(buildReplaceRequest(options), stepRefs(set), index));
       } catch (e) {
-        if (mine === seq.current) setError(errorMessage(e));
+        setError(errorMessage(e));
       } finally {
         working.current = false;
-        if (mine === seq.current) setReplacing(null);
+        setReplacing(null);
       }
     },
-    [options, currentPath, set],
+    [options, set],
   );
 
   const toggle = useCallback((index: number) => {
