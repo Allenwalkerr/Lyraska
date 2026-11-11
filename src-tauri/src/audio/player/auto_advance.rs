@@ -22,6 +22,7 @@ use super::{PlaybackState, Player, Prepared, Transition};
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::AudioError;
 use crate::diagnostics;
+use crate::library::listening::OpenIntent;
 
 /// Çekirdeğin şarkı sonu yoklamasının sonucu.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +50,8 @@ impl Player {
     /// Oturum bitmiş, arayüzün bildirdiği sıradaki şarkı var ve bitişin üstünden `grace` geçmişse
     /// o şarkıyı (ve oturumun kimliğini) verir. Her oturum için en çok bir kez döner.
     pub(super) fn auto_advance_target(&mut self, grace: Duration) -> Option<(u64, PathBuf)> {
+        // Şarkı sonu ve boşluksuz geçişler arayüz olmadan da dinleme günlüğüne işlenir.
+        self.sync_listening();
         let ended = self.state() == PlaybackState::Ended && self.abx.is_none() && !self.shut_down;
         let next = self
             .next_path
@@ -100,6 +103,7 @@ impl Player {
         // Çekirdeğin her açışı tek sıradakini tüketir: aynı yol art arda gelse ("A, A") ya da arayüz
         // donmuşsa aynı şarkı tekrar tekrar açılmaz. Arayüz sayaç artınca sıradakini yeniden bildirir.
         self.next_path = None;
+        self.note_open_intent(OpenIntent::Auto, None);
         Some(self.begin_transition(path, true, None))
     }
 
