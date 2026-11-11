@@ -1,5 +1,7 @@
-import { memo, useId, useState, type KeyboardEvent } from "react";
+import { memo, useContext, useId, useState, type KeyboardEvent } from "react";
 import { CloseIcon, PauseIcon, PlayIcon } from "./icons";
+import { QueueRowButtons } from "./QueueAdd";
+import { QueueContext } from "./queueContext";
 import { RevealButton } from "./RevealButton";
 import { SongCoverSlot } from "./SongCoverMenu";
 import type { LibraryTrack } from "../lib/backend";
@@ -56,6 +58,7 @@ export const TrackTable = memo(function TrackTable({
   onReveal,
 }: TrackTableProps) {
   const id = useId();
+  const queueActions = useContext(QueueContext);
   const [selected, setSelected] = useState(-1);
   const rowId = (index: number) => `${id}-row-${index}`;
   const rowClass = `album-page__row${showAlbum || showArtist ? " album-page__row--album" : ""}${onRemove ? " album-page__row--edit" : ""}`;
@@ -89,6 +92,16 @@ export const TrackTable = memo(function TrackTable({
       onRemove(selected);
       // Seçim yerinde kalır (bir sonraki şarkıya geçer); son satır çıktıysa bir yukarı.
       setSelected(Math.min(selected, rows.length - 2));
+    } else if (
+      queueActions &&
+      event.key.toLowerCase() === "q" &&
+      !(event.ctrlKey || event.metaKey || event.altKey)
+    ) {
+      // Q: seçili şarkıyı sıradakine ekler, Shift+Q sıranın sonuna.
+      const track = rows[selected];
+      if (!track) return;
+      event.preventDefault();
+      queueActions.add([track.path], event.shiftKey ? "last" : "next");
     } else if (event.key === "Enter") {
       const track = rows[selected];
       if (!track) return;
@@ -157,6 +170,7 @@ export const TrackTable = memo(function TrackTable({
                   <RevealButton title={track.title} onReveal={() => onReveal(track.path)} />
                 )}
                 <SongCoverSlot track={track} />
+                <QueueRowButtons track={track} />
               </span>
               {showAlbum && (
                 <span className="library__cell library__muted" role="gridcell">

@@ -527,7 +527,7 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
   - Çekmece: kütüphane, ekolayzer, işaretleme, senkron, kör test, ayarlar. Yalnızca bir şey değişince (ses motorunun
     saniyede 4 bildirimi, kullanıcı) yeniden çizilir.
 - Durum ve davranış hook'lardadır:
-  - `usePlayback`: oynatıcı ve çalma sırası.
+  - `usePlayback`: oynatıcı ve çalma sırası; `enqueue` şarkıyı çalandan hemen sonraya ya da sona ekler (karışıkta da; sıradaki değişince `set_next` yeniden bildirilir).
   - `useDrawer`: çekmece ve Esc.
   - `useScene`: sahne seçimi; 1–9 ve 0 tuşları, PageDown/PageUp sıradaki/önceki sahne (`SceneGallery`: üst
     çubuktaki galeri listesi).
