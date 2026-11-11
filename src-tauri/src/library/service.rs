@@ -234,6 +234,14 @@ impl LibraryService {
         self.lock()?.listening_summaries()
     }
 
+    pub fn track_feedback(&self, path: &str) -> Result<Option<i8>, LibraryError> {
+        self.lock()?.track_feedback(path)
+    }
+
+    pub fn set_last_feedback(&self, path: &str, value: i8) -> Result<bool, LibraryError> {
+        self.lock()?.set_last_feedback(path, value)
+    }
+
     pub fn status(&self) -> Result<LibraryStatus, LibraryError> {
         let lib = self.lock()?;
         Ok(LibraryStatus {

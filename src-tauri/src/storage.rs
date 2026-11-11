@@ -251,7 +251,8 @@ UPDATE tracks SET tags_version = 0
 /// 7 hata, 8 planlı geçişle bitti; `start_reason` 1 seçildi, 2 Sonraki, 3 Önceki, 4 sıra kendiliğinden ilerledi,
 /// 5 durmuş şarkı yeniden başladı; `source` 1 sıralı, 2 karışık, 3 tek şarkı (NULL: bilinmiyor).
 /// `tz_offset` yerel saatin UTC'den farkı (dakika; kayıt anının kuralıyla, yaz saati dahil).
-/// `feedback` açık beğen (1) / beğenme (-1); NULL: hiç sorulmadı (arayüz düğmesi sonraki iş).
+/// `feedback` açık beğen (1) / beğenme (-1); NULL: hiç sorulmadı. Dock'taki beğen / beğenme düğmeleri
+/// yazar; 0: geri alındı (şarkının önceki beğenisini siler).
 const V15: &str = "
 CREATE TABLE IF NOT EXISTS play_tracks (
     id   INTEGER PRIMARY KEY,

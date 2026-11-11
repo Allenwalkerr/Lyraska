@@ -567,6 +567,16 @@ taşınırsa eski yolun geçmişi sahipsiz kalır (seçici kullanmaz). Program �
 yarısı (en çok 4 dk) duyulmuş olmalı. Planlı geçişle kesilen şarkı ayrı bir bitiş koduyla yazılır. "Önceki" 3 sn'den
 sonra şarkıyı başa sarar (aynı dinleme sürer, sarma işaretlenir): duyulan süre bu yüzden şarkının süresini aşabilir.
 Önceki şarkı bağlamı yalnızca 10 dk içinde bitmiş, farklı bir şarkıdan alınır.
+**Beğen / beğenme** (Dock'taki iki düğme; `plays.feedback`): geri bildirim **dinleme başına yazılır, şarkı düzeyinde
+okunur**. Çalan dinlemeye `ListenTracker` tutar ve kayıtla birlikte yazar (kısa da olsa yazılır); sonraki dinlemeye
+taşınmaz. Şarkının geçerli tercihi, geri bildirimi olan en son dinlemenin değeridir: 1 beğen, -1 beğenme, 0 geri alındı
+(önceki beğeniyi siler); dokunulmayan yeni dinleme (NULL) öncekini bozmaz. Şarkı çalmıyorsa komut günlükteki en son
+dinlemeye yazar: o sırada kayıt yazıcı kanalından henüz geçmemiş bir dinlemeye denk gelirse (milisaniyelik pencere) bir
+önceki kayda düşer; zararsızdır, tercih yine şarkıya yazılmış olur. Geçmişi silmek tercihleri (çalan dinlemenin
+henüz yazılmamış olanı dahil) de siler; arayüz silme sonrası ekrandaki durumu sıfırlar.
+**Kısa kayıt kuralı:** 0,5 sn'den kısa dinleme yalnızca geri bildirim 1 ya da -1 ise yazılır (0, geri alma, yazılmaz).
+Böyle kayıt yalnızca tercih içindir: `verdict`'te Neutral'dır (atlama ve tam dinleme sayısını etkilemez) ve sonraki
+dinlemenin önceki şarkı bağlamına girmez.
 
 Windows'ta iki veri klasörü vardır; adları program kimliğidir (`tauri.conf.json` `identifier`; eski hesap adını
 taşır, değişirse kullanıcı verisi kaybolur): gezici `%APPDATA%\io.github.gozlemesevdalisi.lyraska` (ayarlar,

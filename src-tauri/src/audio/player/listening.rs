@@ -56,6 +56,8 @@ struct Listen {
     last_pos: f64,
     /// Şarkının oturumdaki sırası (boşluksuz geçiş izlenir).
     index: usize,
+    /// Kullanıcının bu dinlemede verdiği geri bildirim (kayıt yazılana kadar burada durur).
+    feedback: Option<i8>,
 }
 
 impl Listen {
@@ -128,11 +130,44 @@ impl ListenTracker {
         self.intent = Some((intent, source));
     }
 
+    /// Çalan dinlemeye geri bildirim yazar (`value`: 1, -1, 0 geri al). Çalan dinleme `path`'in
+    /// değilse (şarkı arada değişti ya da durdu) `false`; çağıran günlüğe düşer.
+    pub(super) fn set_feedback(&mut self, path: &Path, value: i8) -> bool {
+        match self.current.as_mut() {
+            Some(listen) if listen.path == path => {
+                listen.feedback = Some(value.signum());
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn clear_feedback(&mut self) {
+        if let Some(listen) = self.current.as_mut() {
+            listen.feedback = None;
+        }
+    }
+
+    /// Çalan dinlemenin geri bildirimi: `None` bu dinlemede hiç verilmedi (veritabanına bakılır);
+    /// `Some(0)` geri alındı.
+    pub(super) fn feedback_for(&self, path: &Path) -> Option<i8> {
+        self.current
+            .as_ref()
+            .filter(|listen| listen.path == path)
+            .and_then(|listen| listen.feedback)
+    }
+
     fn emit(&mut self, listen: Listen, end: EndReason) {
-        self.last_path = Some(listen.path.clone());
-        self.last_source = listen.source;
-        self.last_ended_at = Some(now_secs());
-        if listen.heard_secs < MIN_HEARD_SECS {
+        let short = listen.heard_secs < MIN_HEARD_SECS;
+        // Kısa dinleme yalnızca açıkça beğenildi ya da beğenilmediyse yazılır (geri alma yazılmaz).
+        // Böyle kısa kayıt yalnızca tercih içindir: bağlama (önceki şarkı) girmez.
+        let preference_only = short && matches!(listen.feedback, Some(1 | -1));
+        if !preference_only {
+            self.last_path = Some(listen.path.clone());
+            self.last_source = listen.source;
+            self.last_ended_at = Some(now_secs());
+        }
+        if short && !preference_only {
             return;
         }
         let record = PlayRecord {
@@ -145,6 +180,7 @@ impl ListenTracker {
             start: listen.start,
             source: listen.source,
             sought: listen.sought,
+            feedback: listen.feedback,
         };
         if let Some(sink) = &self.sink {
             // Alıcı kapanmışsa (program kapanıyor) kayıt sessizce düşer.
@@ -185,6 +221,7 @@ impl ListenTracker {
             span_from: playing.then_some(position),
             last_pos: position,
             index,
+            feedback: None,
         });
     }
 
@@ -436,6 +473,22 @@ impl Player {
     /// Günlük kayıtlarının gideceği kanal (program açılırken bağlanır; yoksa günlük tutulmaz).
     pub fn set_listening_sink(&mut self, sink: Option<Sender<PlayRecord>>) {
         self.listen.set_sink(sink);
+    }
+
+    /// Çalan şarkıya geri bildirim yazar; şarkı çalan dinleme değilse `false`.
+    pub fn set_listening_feedback(&mut self, path: &Path, value: i8) -> bool {
+        self.sync_listening();
+        self.listen.set_feedback(path, value)
+    }
+
+    /// Dinleme geçmişi silinince: çalan dinlemenin henüz yazılmamış geri bildirimi de kalkar.
+    pub fn clear_listening_feedback(&mut self) {
+        self.listen.clear_feedback();
+    }
+
+    /// Çalan dinlemede verilmiş ve henüz yazılmamış geri bildirim (`Some(0)`: geri alındı).
+    pub fn listening_feedback(&self, path: &Path) -> Option<i8> {
+        self.listen.feedback_for(path)
     }
 
     /// Arayüzün bir sonraki `begin_transition` için bildirdiği niyet (bkz. [`OpenIntent`]).
@@ -1038,5 +1091,118 @@ mod tests {
         let records = drain(&rx);
         assert_eq!(records[0].end, EndReason::Planned);
         assert_eq!(records[0].heard_ms, 150_000);
+    }
+
+    #[test]
+    fn geri_bildirim_calan_dinlemenin_kaydina_yazilir() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        assert_eq!(tracker.feedback_for(Path::new("a.flac")), None);
+        assert!(tracker.set_feedback(Path::new("a.flac"), 1));
+        assert_eq!(tracker.feedback_for(Path::new("a.flac")), Some(1));
+        tracker.on_close(
+            Some(&obs("a.flac", 30.0, PlaybackState::Playing)),
+            EndReason::Closed,
+        );
+        let records = drain(&rx);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].feedback, Some(1));
+    }
+
+    #[test]
+    fn geri_alinca_sifir_yazilir_ve_baska_sarkiya_gecmez() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        assert!(tracker.set_feedback(Path::new("a.flac"), -1));
+        assert!(tracker.set_feedback(Path::new("a.flac"), 0));
+        // Çalmayan şarkıya yazılamaz.
+        assert!(!tracker.set_feedback(Path::new("b.flac"), 1));
+        assert_eq!(tracker.feedback_for(Path::new("b.flac")), None);
+        let first = obs("a.flac", 30.0, PlaybackState::Playing);
+        open(&mut tracker, 2, "a.flac", Some(&first));
+        // Yeni dinleme (aynı şarkı bile olsa) öncekinin geri bildirimini taşımaz.
+        assert_eq!(tracker.feedback_for(Path::new("a.flac")), None);
+        tracker.on_close(
+            Some(&obs("a.flac", 20.0, PlaybackState::Playing)),
+            EndReason::Closed,
+        );
+        let records = drain(&rx);
+        assert_eq!(records.len(), 2, "{records:?}");
+        assert_eq!(records[0].feedback, Some(0));
+        assert_eq!(records[1].feedback, None);
+    }
+
+    #[test]
+    fn durdurulan_sarkida_geri_bildirim_yazilamaz() {
+        let (mut tracker, _rx) = tracker();
+        assert!(!tracker.set_feedback(Path::new("a.flac"), 1));
+        open(&mut tracker, 1, "a.flac", None);
+        tracker.on_close(
+            Some(&obs("a.flac", 30.0, PlaybackState::Playing)),
+            EndReason::Stopped,
+        );
+        assert!(!tracker.set_feedback(Path::new("a.flac"), 1));
+    }
+
+    #[test]
+    fn begenilen_kisa_dinleme_de_yazilir() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        assert!(tracker.set_feedback(Path::new("a.flac"), 1));
+        // Hiç duyulmadan kapanır; geri bildirim yoksa yazılmazdı (başka test), varsa yazılır.
+        tracker.on_close(
+            Some(&obs("a.flac", 0.0, PlaybackState::Playing)),
+            EndReason::Closed,
+        );
+        let records = drain(&rx);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].feedback, Some(1));
+    }
+
+    #[test]
+    fn kisa_dinlemede_yalnizca_begen_ya_da_begenme_yazilir_geri_alma_yazilmaz() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        assert!(tracker.set_feedback(Path::new("a.flac"), 0));
+        tracker.on_close(
+            Some(&obs("a.flac", 0.1, PlaybackState::Playing)),
+            EndReason::Closed,
+        );
+        assert!(drain(&rx).is_empty());
+    }
+
+    #[test]
+    fn kisa_geri_bildirim_kaydi_sonraki_dinlemenin_baglamina_girmez() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        let a = obs("a.flac", 40.0, PlaybackState::Playing);
+        open(&mut tracker, 2, "b.flac", Some(&a));
+        assert!(tracker.set_feedback(Path::new("b.flac"), 1));
+        let b = obs("b.flac", 0.2, PlaybackState::Playing);
+        open(&mut tracker, 3, "c.flac", Some(&b));
+        tracker.on_close(
+            Some(&obs("c.flac", 30.0, PlaybackState::Playing)),
+            EndReason::Closed,
+        );
+        let records = drain(&rx);
+        assert_eq!(records.len(), 3, "{records:?}");
+        assert_eq!(records[1].path, "b.flac");
+        assert_eq!(records[1].feedback, Some(1));
+        // c'nin önceki şarkısı kısa b değil, a'dır.
+        assert_eq!(records[2].prev_path.as_deref(), Some("a.flac"));
+    }
+
+    #[test]
+    fn gecmis_silinince_yazilmamis_geri_bildirim_de_gider() {
+        let (mut tracker, rx) = tracker();
+        open(&mut tracker, 1, "a.flac", None);
+        assert!(tracker.set_feedback(Path::new("a.flac"), 1));
+        tracker.clear_feedback();
+        assert_eq!(tracker.feedback_for(Path::new("a.flac")), None);
+        tracker.on_close(
+            Some(&obs("a.flac", 30.0, PlaybackState::Playing)),
+            EndReason::Closed,
+        );
+        assert_eq!(drain(&rx)[0].feedback, None);
     }
 }

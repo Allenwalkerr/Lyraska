@@ -49,7 +49,8 @@ export function ListeningSettings() {
       <p className="settings__text">
         Lyraska hangi şarkıyı ne kadar dinlediğinizi, sonuna kadar mı yoksa atlayarak mı
         bıraktığınızı bu bilgisayarda saklar. Programın sonraki sürümlerindeki otomatik seçim bundan
-        öğrenir. Hiçbir yere gönderilmez.
+        öğrenir. Çalma düğmelerinin yanındaki "Beğen" ve "Beğenme" düğmeleri şimdilik yalnızca
+        notunuzu kaydeder. Hiçbir yere gönderilmez.
       </p>
       {count !== null && (
         <p className="settings__hint">

@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { previewEqState } from "./eq";
+import { LISTENING_CLEARED_EVENT } from "./listeningEvents";
 import type { AbxChoice } from "./bindings/AbxChoice";
 import type { AbxResult } from "./bindings/AbxResult";
 import type { AbxSource } from "./bindings/AbxSource";
@@ -344,9 +345,23 @@ export function listeningCount(): Promise<number> {
   return invoke<number>("listening_count");
 }
 
+/** Şarkının geçerli açık geri bildirimi: 1 beğen, -1 beğenme, `null` yok. */
+export function trackFeedback(path: string): Promise<number | null> {
+  return invoke<number | null>("track_feedback", { path });
+}
+
+/**
+ * Şarkıya geri bildirim yazar (1 beğen, -1 beğenme, 0 geri al). `false`: şarkının günlükte hiç
+ * dinlemesi yok, bir şey yazılmadı.
+ */
+export function setTrackFeedback(path: string, value: number): Promise<boolean> {
+  return invoke<boolean>("set_track_feedback", { path, value });
+}
+
 /** Bütün dinleme geçmişini siler. */
-export function clearListening(): Promise<void> {
-  return invoke<void>("clear_listening");
+export async function clearListening(): Promise<void> {
+  await invoke<void>("clear_listening");
+  window.dispatchEvent(new Event(LISTENING_CLEARED_EVENT));
 }
 
 export function togglePlayback(): Promise<PlaybackStatus> {

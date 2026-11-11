@@ -7,10 +7,13 @@ import {
   PreviousIcon,
   ShuffleIcon,
   StopIcon,
+  ThumbDownIcon,
+  ThumbUpIcon,
 } from "./icons";
 import { formatTime } from "../lib/format";
 import type { TimelineLayout } from "../lib/timeline";
 import type { PlayerControls } from "../hooks/usePlayer";
+import { useTrackFeedback } from "../hooks/useTrackFeedback";
 
 export interface DockProps {
   player: PlayerControls;
@@ -41,6 +44,7 @@ export function Dock({
   const hasTrack = status.track !== null;
   const playing = status.state === "playing";
   const durationSecs = status.track?.durationSecs ?? null;
+  const feedback = useTrackFeedback(status.track?.path ?? null);
 
   return (
     <footer className="dock chrome">
@@ -104,6 +108,28 @@ export function Dock({
             aria-label="Karışık çal"
           >
             <ShuffleIcon />
+          </button>
+          <button
+            type="button"
+            className={`round-button round-button--toggle${feedback.value === 1 ? " is-on" : ""}`}
+            onClick={() => feedback.toggle(1)}
+            disabled={!available || !hasTrack}
+            aria-pressed={feedback.value === 1}
+            title={feedback.value === 1 ? "Beğendin (geri almak için bas)" : "Beğen"}
+            aria-label="Beğen"
+          >
+            <ThumbUpIcon />
+          </button>
+          <button
+            type="button"
+            className={`round-button round-button--toggle${feedback.value === -1 ? " is-on" : ""}`}
+            onClick={() => feedback.toggle(-1)}
+            disabled={!available || !hasTrack}
+            aria-pressed={feedback.value === -1}
+            title={feedback.value === -1 ? "Beğenmedin (geri almak için bas)" : "Beğenme"}
+            aria-label="Beğenme"
+          >
+            <ThumbDownIcon />
           </button>
           <button
             type="button"
