@@ -181,10 +181,15 @@ pub struct PlaybackOptions {
     pub loudness_scope: LoudnessScope,
     /// Geçiş (saniye; 0 = kapalı): şarkı kendiliğinden bitince son saniyeleri sıradakinin ilk
     /// saniyeleriyle üst üste çalar (eşit güçlü geçiş). Çekirdek 0 / 2 / 5 / 10 sn kabul eder (en
-    /// çok 10); arayüzde henüz yok (düz geçiş kullanıcıya sunulmaz, vuruş/cümle hizalı geçişle
-    /// gelir). Varsayılan kapalı: boşluksuz çalma aynen sürer. Bit-perfect'te ve albüm sırasında
+    /// çok 10); arayüzde yok (düz geçiş kullanıcıya sunulmaz; kullanıcıya
+    /// yalnızca [`Self::smart_transition`] düğmesi sunulur). Varsayılan kapalı: boşluksuz çalma aynen sürer. Bit-perfect'te ve albüm sırasında
     /// geçiş yapılmaz.
     pub crossfade_secs: u8,
+    /// Akıllı geçiş (kullanıcının düğmesi): iki şarkı tempo ve cümle olarak hizalanabiliyorsa
+    /// planlı geçiş (DJ gibi, bas takasıyla) yapılır; hizalanamıyorsa (plan yok, analiz bitmedi,
+    /// `Safe`) düz eşit güçlü karışım **yapılmaz**, şarkılar boşluksuz art arda çalar. Albüm
+    /// sırasında ve bit-perfect'te geçiş yok. Varsayılan kapalı (eski ayar dosyalarında da).
+    pub smart_transition: bool,
 }
 
 impl Default for PlaybackOptions {
@@ -194,6 +199,7 @@ impl Default for PlaybackOptions {
             bit_perfect: false,
             loudness_scope: LoudnessScope::Smart,
             crossfade_secs: 0,
+            smart_transition: false,
         }
     }
 }
