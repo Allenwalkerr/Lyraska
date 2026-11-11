@@ -18,6 +18,33 @@ altyazıları); YouTube listesinin adresi ve video kimlikleri. Dosya adları sah
 - Sözler: söz paketiyle (`soz_hizalama` aracı); kaynak önce `.lrc`, yoksa YouTube altyazısı (`en-orig`, `tr-orig`).
 - Makine: Ryzen 7 7435HS; derleme ve testler en çok 4 çekirdek.
 
+## Ritim modeliyle ölçüm (11 Kasım 2026)
+
+İlk ölçüm modelsizdi (ritim modeli programa sonradan girdi). Araç artık modeli de kullanabilir:
+
+- `LYRASKA_RITIM_MODELI` ortam değişkeni model dosyasını gösterirse (aynı ad `ritim_olcum` aracında da geçer) dosya
+  SHA-256 denetimiyle açılır ve her alt süreçte programdaki gibi kullanılır. Dosya verildiği halde açılamazsa
+  (yok, bozuk, başka model) araç hata verip durur; sessizce modelsiz ölçmez. Değişken yoksa ölçüm eskisi gibi
+  modelsizdir (`klasik`), başında "Ritim yolu: ..." satırı hangisi olduğunu yazar.
+- Dosya adı `ritim-modeli.onnx` (`rhythm_net::MODEL_FILE`). Kurulu programın klasöründedir (genelde
+  `%LOCALAPPDATA%\Lyraska\ritim-modeli.onnx`; programın günlüğündeki "Ritim modeli: <yol>" satırı kesin yolu verir).
+- Başlatıcı `betikler/koy-isi.ps1` model yolunu `-RitimModeli` parametresiyle alır; verilmezse kurulu programın
+  klasöründe arar, bulamazsa modelsiz ölçeceğini yazar ve Enter bekler.
+- Sonuç klasörü kipe bağlıdır: içinde başka kiple yazılmış satırlar varsa araç durur. "Önce/sonra" için model
+  ölçümünü **yeni bir sonuç klasörüne** yazın (örn. `...\sonuc-model`); eski modelsiz klasör olduğu gibi kalır.
+
+**Yeni alanlar** (`sonuclar-*.jsonl`; eski dosyalarda yoktur, o satırlar modelsizdir):
+
+- `ritim_yolu`: bu şarkıda vuruş ızgarasını hangisinin kurduğu, `model` ya da `klasik`. Model verilmiş olsa bile
+  modelin ızgarası kurulamazsa (çok uzun şarkı, 8'den az vuruş, 40–250 BPM dışı) o şarkı `klasik` yazar.
+- `ritim_kipi`: aracın hangi kipte çalıştığı (`model` / `klasik`); sonuç klasörünün karışmasını denetler.
+- `olcu_guveni_tanimi`: `olcu_guveni` hangi tanımla hesaplandı. Eşik hepsinde 0,5 ama sayılar **birbiriyle
+  karşılaştırılmaz**:
+  - `model_olcu_basi_uyusmasi`: modelin ölçü başlarıyla en çok uyuşan düzenli ölçünün F-ölçüsü (`net_rhythm.rs`);
+  - `pencere_uyusmasi`: klasik yol, ölçü başı pencerelerinin uyuşması (`structure.rs`);
+  - `aksak_ayrim_payi`: aksak ölçü (5/8, 7/8, 9/8) bulunduysa her iki yolda da `meter.rs`'in ayrım payı.
+- `rapor.md` ritim yolu sayılarını ve ölçü güvenini tanım başına (şarkı sayısı, < 0,5, tam 0) ayrı verir.
+
 ## Dosyalar
 
 | Dosya                                                    | İçerik                                                                                            |
@@ -32,7 +59,8 @@ altyazıları); YouTube listesinin adresi ve video kimlikleri. Dosya adları sah
 | [`betikler/`](betikler/)                                 | Başlatıcı, çözümleme ve karşılaştırma betikleri, geçici ölçüm testi, incelemenin karşı örnekleri. |
 
 **`sonuclar-*.jsonl` alanları:** `yol` (dosya adı), `kodek`, `hiz` (Hz), `kanal`, `sure` (sn), `analiz_sn`,
-`bpm`, `degisken_tempo`, `vurus` (sayı), `olcu` (vuruş/ölçü), `olcu_guveni`, `bolum` (sayı), `drop` (sn),
+`ritim_yolu`, `ritim_kipi`, `bpm`, `degisken_tempo`, `vurus` (sayı), `olcu` (vuruş/ölçü), `olcu_guveni`,
+`olcu_guveni_tanimi` (ilk iki ölçümde yok: o satırlarda tanım pencere uyuşmasıdır), `bolum` (sayı), `drop` (sn),
 `drop_guveni`, `ton` (Camelot), `ton_guveni`, `lufs`, `tepe_dbtp`, `kesik`, `ses_yolu` (`tepe_dbfs`,
 `tavani_asan`, `nan`, `eksik_kare`, `gercek_zaman_kati`), `soz` (yalnızca ilkte: `kaynak`, `satir`, `tahmini`,
 `karsilastirilan`, `yarim_sn_icinde`, `bir_sn_icinde`, `ortanca_hata_sn`, `ozet` içinde hüküm ve model süreleri).
@@ -62,7 +90,7 @@ altyazısıdır: kendileri de ±0,5 sn kadar şaşabilir.
 - **Aynı kaydın iki biçimi (86 çift):** tempo 85'inde aynı (bir oktav farkı: DJ Sakin 68/136); ton 83'ünde aynı
   (farklılar düşük güvenli); drop anlarının %84'ü ±1 sn içinde eşleşti (eşleşmeyenlerin çoğu güveni < 0,5 olanlar).
 - **Tempo:** hızlı türlerde yarım tempo (aşağıda); 81 şarkı "değişken tempo"; 2 şarkıda tempo yok.
-- **Ölçü güveni** 339/656 şarkıda 0,5'in altında, 203'ünde tam 0: açık iş.
+- **Ölçü güveni** (pencere uyuşması tanımıyla, modelsiz) 339/656 şarkıda 0,5'in altında, 203'ünde tam 0: açık iş.
 - **Sözler** (169 şarkı, 2'si hata: söz çok kısa / çok uzun; altyazıyla 3669 satır karşılaştırıldı): güvenli satırlarda ortanca hata 0,10 sn. "İyi" ve
   "kısmen tahmini" hükümleri 71 şarkının 68'inde doğruydu. "Oturmadı" hükmü 43 şarkının 27'sinde doğruydu; 9'u
   aslında iyiydi (hüküm fazla temkinli). Hız ortanca 0,44× gerçek zaman (model, 4 iş parçacığı).

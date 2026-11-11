@@ -13,7 +13,16 @@
 //!   (`.srt`/`.vtt`; ad ya da numarasız başlık eşleşir), yoksa `.txt` varsa `soz_hizalama` aracı
 //!   çalışır; zamanlı kaynakta bulunan zamanlar karşılaştırılır.
 //!
+//! Ritim modeli (Beat This): `LYRASKA_RITIM_MODELI` model dosyasını (`rhythm_net::MODEL_FILE`)
+//! gösterirse, `ritim_olcum` ile aynı SHA-256 denetimiyle açılır ve her alt süreçte programdaki
+//! gibi kullanılır. Dosya verildiği halde açılamazsa araç hata verip durur (sessizce modelsiz
+//! ölçmez). Değişken yoksa ölçüm modelsiz (klasik) yoldadır. Her satıra `ritim_yolu` (`model` ya da
+//! `klasik`: o şarkıda ızgarayı hangisi kurdu) ve `olcu_guveni_tanimi` yazılır; sonuç klasöründe
+//! başka kiple yazılmış satırlar varsa araç durur (iki ölçü karışmasın).
+//!
 //! Sonda `rapor.md`: özet, uyarılar ve aynı şarkının iki biçimini (`.m4a` / `.mka`) karşılaştırma.
+use lyraska_lib::analysis::net_rhythm::NetRhythm;
+use lyraska_lib::analysis::rhythm_net::{self, RhythmNet, MODEL_SHA256};
 use lyraska_lib::analysis::spectrogram::{analyze, Spectrogram};
 use lyraska_lib::audio::decode::Decoder;
 use lyraska_lib::audio::limiter::CEILING;
@@ -34,11 +43,72 @@ const AUDIO: [&str; 10] = [
     "m4a", "mka", "mp3", "flac", "opus", "ogg", "wav", "aac", "mp4", "webm",
 ];
 const TIMEOUT: Duration = Duration::from_secs(20 * 60);
+/// Ritim modeli dosyasını gösteren ortam değişkeni (`ritim_olcum` ile aynı ad).
+const MODEL_ENV: &str = "LYRASKA_RITIM_MODELI";
+
+/// Ritim yolu: ızgarayı model mi (`model`) yoksa Lyraska'nın kendi takipçisi mi (`klasik`) kurdu.
+/// Programın kuralıyla aynı: modelin sonucundan ızgara çıkıyorsa model (`rhythm_from_frames`).
+fn rhythm_path(net: Option<&NetRhythm>) -> &'static str {
+    if net.is_some_and(|n| n.grid().is_some()) {
+        "model"
+    } else {
+        "klasik"
+    }
+}
+
+/// Ölçü güveninin hangi tanımla hesaplandığı: aksak ölçü bulunduysa (gruplama dolu) ayrım payı
+/// (`meter.rs`, iki yolda da aynı); değilse model yolunda modelin ölçü başlarıyla uyuşma
+/// (`net_rhythm.rs`), klasikte pencere uyuşması (`structure.rs`). Eşik üçünde de 0,5 ama sayılar
+/// birbiriyle karşılaştırılmaz.
+fn meter_definition(path: &str, odd_meter: bool) -> &'static str {
+    if odd_meter {
+        "aksak_ayrim_payi"
+    } else if path == "model" {
+        "model_olcu_basi_uyusmasi"
+    } else {
+        "pencere_uyusmasi"
+    }
+}
+
+/// Önceki satırlardan biri şimdiki kipten farklı yolla ölçülmüşse o kip (karışma uyarısı için).
+/// `ritim_kipi` alanı olmayan eski satırlar klasiktir.
+fn mode_conflict(rows: &[Value], model: bool) -> Option<&'static str> {
+    let want = if model { "model" } else { "klasik" };
+    rows.iter()
+        .filter(|v| v.get("hata").is_none())
+        .map(|v| v["ritim_kipi"].as_str().unwrap_or("klasik"))
+        .find(|m| *m != want)
+        .map(|m| if m == "model" { "model" } else { "klasik" })
+}
+
+/// Ortam değişkenindeki model dosyası (varsa); açılamazsa hata. SHA-256 denetimi `RhythmNet::open`'da.
+fn model_from_env() -> Result<Option<PathBuf>, String> {
+    let Some(path) = std::env::var_os(MODEL_ENV) else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(path);
+    RhythmNet::open(&path, MODEL_SHA256)
+        .map_err(|e| format!("ritim modeli açılamadı ({}): {e}", path.display()))?;
+    Ok(Some(path))
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--tek") {
         let Some(path) = args.get(2) else { return };
+        // Model verildiyse programdaki gibi kurulur; açılamazsa şarkı "hata" yazılır (klasiğe düşmez).
+        match model_from_env() {
+            Ok(Some(model)) => rhythm_net::set_bundled_path(model),
+            Ok(None) => {}
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        if std::env::var_os(MODEL_ENV).is_some() && rhythm_net::shared().is_none() {
+            eprintln!("ritim modeli yüklenemedi");
+            std::process::exit(1);
+        }
         println!("{}", measure(Path::new(path)));
         return;
     }
@@ -49,11 +119,32 @@ fn main() {
     let music = PathBuf::from(&args[1]);
     let out = PathBuf::from(&args[2]);
     let package = args.get(3).map(PathBuf::from);
+    let model = match model_from_env() {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
+    println!(
+        "Ritim yolu: {}",
+        model.as_ref().map_or_else(
+            || format!("klasik ({MODEL_ENV} verilmedi)"),
+            |m| format!("model ({})", m.display())
+        )
+    );
     if let Err(e) = std::fs::create_dir_all(out.join("sozler")) {
         eprintln!("sonuç klasörü açılamadı: {e}");
         std::process::exit(1);
     }
     let results = out.join("sonuclar.jsonl");
+    if let Some(other) = mode_conflict(&read_results(&results), model.is_some()) {
+        eprintln!(
+            "{} içinde \"{other}\" kipiyle ölçülmüş satırlar var; iki ölçü karışmasın diye yeni bir sonuç klasörü verin.",
+            results.display()
+        );
+        std::process::exit(1);
+    }
     let done: HashSet<String> = read_results(&results)
         .iter()
         .filter_map(|v| v["yol"].as_str().map(str::to_owned))
@@ -89,6 +180,7 @@ fn main() {
             Err(e) => json!({ "hata": e }),
         };
         line["yol"] = json!(key);
+        line["ritim_kipi"] = json!(if model.is_some() { "model" } else { "klasik" });
         if let Some(package) = &package {
             if let Some(lyrics) = lyrics_for(song, &line) {
                 line["soz"] = lyrics_test(&aligner, package, song, &lyrics, &out);
@@ -210,7 +302,11 @@ fn measure(path: &Path) -> Value {
     let map = spectrogram.song_map();
     let key = spectrogram.key().and_then(|k| k.key);
     let loudness = spectrogram.loudness();
+    let path_used = rhythm_path(spectrogram.net_rhythm().as_ref());
+    let odd = map.as_ref().is_some_and(|m| !m.grouping.is_empty());
     let mut v = json!({
+        "ritim_yolu": path_used,
+        "olcu_guveni_tanimi": map.as_ref().map(|_| meter_definition(path_used, odd)),
         "sure": info.duration_secs,
         "kodek": info.codec,
         "hiz": info.sample_rate,
@@ -602,6 +698,29 @@ fn report(all: &[Value]) -> String {
         count(&|v| v["drop"].as_array().is_none_or(Vec::is_empty)),
         count(&|v| v["kesik"].as_bool() == Some(true)),
     ));
+    let by = |k: &str, want: &str| count(&|v| v[k].as_str() == Some(want));
+    add(format!(
+        "- Ritim yolu: model {}, klasik {}",
+        by("ritim_yolu", "model"),
+        by("ritim_yolu", "klasik")
+    ));
+    for def in [
+        "model_olcu_basi_uyusmasi",
+        "pencere_uyusmasi",
+        "aksak_ayrim_payi",
+    ] {
+        let confs: Vec<f64> = ok
+            .iter()
+            .filter(|v| v["olcu_guveni_tanimi"].as_str() == Some(def))
+            .filter_map(|v| f(v, "olcu_guveni"))
+            .collect();
+        add(format!(
+            "- Ölçü güveni, tanım `{def}`: {} şarkı, < 0,5: {}, tam 0: {} (tanımlar birbiriyle karşılaştırılmaz)",
+            confs.len(),
+            confs.iter().filter(|&&c| c < 0.5).count(),
+            confs.iter().filter(|&&c| c == 0.0).count(),
+        ));
+    }
     let render: Vec<&Value> = ok
         .iter()
         .map(|v| &v["ses_yolu"])
@@ -681,4 +800,58 @@ fn report(all: &[Value]) -> String {
     }
     add(format!("\n{pairs} çift."));
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn net(beats: Vec<f64>) -> NetRhythm {
+        NetRhythm {
+            beats,
+            downbeats: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn rhythm_path_follows_the_grid() {
+        assert_eq!(rhythm_path(None), "klasik");
+        assert_eq!(rhythm_path(Some(&NetRhythm::default())), "klasik");
+        assert_eq!(rhythm_path(Some(&net(vec![0.0, 0.5, 1.0]))), "klasik");
+        let beats: Vec<f64> = (0..16).map(|i| f64::from(i) * 0.5).collect();
+        assert_eq!(rhythm_path(Some(&net(beats))), "model");
+    }
+
+    #[test]
+    fn meter_definition_names_the_measure() {
+        assert_eq!(meter_definition("model", false), "model_olcu_basi_uyusmasi");
+        assert_eq!(meter_definition("klasik", false), "pencere_uyusmasi");
+        assert_eq!(meter_definition("model", true), "aksak_ayrim_payi");
+        assert_eq!(meter_definition("klasik", true), "aksak_ayrim_payi");
+    }
+
+    #[test]
+    fn mixed_modes_are_detected() {
+        let old = json!({ "yol": "a" });
+        let model = json!({ "yol": "b", "ritim_kipi": "model" });
+        let failed = json!({ "hata": "x" });
+        assert_eq!(mode_conflict(&[], true), None);
+        assert_eq!(mode_conflict(&[old.clone(), failed.clone()], false), None);
+        assert_eq!(mode_conflict(&[old], true), Some("klasik"));
+        assert_eq!(mode_conflict(&[model.clone(), failed], true), None);
+        assert_eq!(mode_conflict(&[model], false), Some("model"));
+    }
+
+    #[test]
+    fn missing_or_wrong_model_file_is_an_error() {
+        let dir = std::env::temp_dir().join("koy_isi_model_denemesi");
+        std::fs::create_dir_all(&dir).ok();
+        let wrong = dir.join("yanlis.onnx");
+        std::fs::write(&wrong, b"model degil").ok();
+        for path in [dir.join("yok.onnx"), wrong] {
+            let err = RhythmNet::open(&path, MODEL_SHA256);
+            assert!(err.is_err(), "{}", path.display());
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
