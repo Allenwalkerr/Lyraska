@@ -49,7 +49,6 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 - Kanal sırası (`iddia-denetimi/LISTE.md` 11): ALAC 6.1/7.1 düzeltildi (7 Kasım); kalan iki nadir açık: symphonia
   FLAC'ın kanal maskesi etiketini okumuyor, CAF'ın kanal tanımlı (`Custom`) düzenini Lyraska yok sayıyor (`decode.rs`).
 - Veri (11 Kasım): çalma listeleri, `sozler/`, `kapaklar/` Local klasörde önbellekle yan yana; yedek yok (`MIMARI.md`).
-- WebM: şarkı adı (Matroska Segment Title) okunmuyor, sondaki Opus dolgusu (≤ 20 ms) atılmıyor; ikisi küçük.
 - Köy işi (656 şarkı, 1 Kasım; `examples/koy_isi.rs`; kapak temizliği de açık): yarım tempo düzeldi (#171, #173);
   açık: Armin, Discobitch, DnB/Skillet
   2× (vuruş arası oranı 0,5–0,73), ölçü güveni şarkıların yarısında < 0,5, söz "oturmadı" hükmü fazla temkinli

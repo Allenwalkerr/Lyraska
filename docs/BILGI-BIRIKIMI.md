@@ -190,6 +190,7 @@ kısaltılır.
 - **Opus (23 Ekim 2026):** Symphonia'nın Matroska/WebM okuyucusu süreyi, sarmayı ve başlığı bilmiyor; çözüm
   `decode.rs`'te (sarma baştan okuyarak, zaman TOC baytından). Kısa tek kümeli test dosyası sarma hatasını gizledi:
   sarma uzun, tekrarsız sinyalle ve baştan çözülen sesle örnek örnek karşılaştırılır.
+  Sondaki dolgu için Segment `Duration` güvenilmez (ms yuvarlak, dolguyu da sayar); kesin kaynak son bloğun `DiscardPadding`'i (`audio/matroska.rs`).
 - GLSL kaynakları TypeScript şablon metni içindeyse yorumlarda ters tırnak işareti kullanılmaz; şablon metnini kapatır.
 - **Dosya türü içinden tanınır, uzantısından değil** (23 Ekim 2026): sahibi yt-dlp'nin `.webm`'lerini elle `.opus`
   yaptı; içi Matroska kaldı, uzantıya bakan kod ön boşluğu iki kez attı (6 ms) ve sarma kaydı. EBML imzası

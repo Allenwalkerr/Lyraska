@@ -20,6 +20,7 @@ use symphonia::core::meta::{MetadataOptions, StandardTag, StandardVisualKey, Vis
 use symphonia::core::units::{Time, TimeBase};
 
 use super::gapless::{self, Trim};
+use super::matroska;
 use super::{AudioError, Sample};
 
 /// Matroska tabanlı uzantılar (WebM dahil). Symphonia'nın Matroska okuyucusu paket süresini bilmediği
@@ -353,6 +354,8 @@ impl Decoder {
         // MP3 ve Vorbis'te dolguyu çözücü atar; MP4'te bilgiyi dosyadan biz okuruz.
         let trim = if has_extension(path, MP4_EXTENSIONS) {
             gapless::mp4_trim(path, sample_rate)
+        } else if opus && is_matroska {
+            matroska_opus_trim(path, track_id, &params)
         } else if opus && !is_matroska {
             // Ogg Opus: şarkı akışın `başlangıç + ön boşluk` örneğinde başlar (yt-dlp'nin
             // WebM'den kopyaladığı dosyalarda akış sıfırdan değil, ör. 360'tan başlar).
@@ -375,7 +378,12 @@ impl Decoder {
                     .map(|secs| (secs * f64::from(sample_rate)).round() as u64)
             });
 
-        let tags = read_tags(format.as_mut(), is_matroska);
+        let mut tags = read_tags(format.as_mut(), is_matroska);
+        // Matroska'da şarkı adı etiketi yoksa Segment başlığı (symphonia vermez) şarkı adıdır;
+        // gerçek etiketler önceliklidir.
+        if is_matroska && tags.title.is_none() {
+            tags.title = matroska::segment_title(path);
+        }
         let file_name = path
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
@@ -862,6 +870,38 @@ fn matroska_duration(path: &Path, track_id: u32) -> Option<f64> {
     (end > 0.0).then_some(end)
 }
 
+/// Matroska Opus'un çalınacak uzunluğu. Kodlayıcı son pakete dolgu ekler; Matroska bunu son bloğun
+/// `DiscardPadding`'inde (ns) bildirir. Segment `Duration`'ı bunun için güvenilmez: milisaniyeye
+/// yuvarlıdır ve dolguyu da sayar (ffmpeg'in örnek dosyasında 3,008 sn, gerçek 3,000 sn), son paketin
+/// `pts`'i de en çok 1,5 ms sapar. Bu yüzden uzunluk, paketlerin kesin süreleri (ilk baytlarından,
+/// [`opus_packet_frames`]) toplanıp ön boşluk ve dolgu çıkarılarak bulunur; sonuç örnek örnektir.
+/// Zaman çizelgesi baştan 0'dır (ön boşluğu çözücü atar), bu yüzden `delay` 0. Dolgu yazılmamışsa
+/// (ör. bazı YouTube dosyaları) `None`: eski yol (son paketin zamanı + bir çerçeve) kalır.
+fn matroska_opus_trim(path: &Path, track_id: u32, params: &AudioCodecParameters) -> Option<Trim> {
+    let padding_ns = matroska::last_discard_padding(path, u64::from(track_id))?;
+    let mut format = probe(path).ok()?;
+    let mut total = 0u64;
+    while let Ok(Some(packet)) = format.next_packet() {
+        if packet.track_id == track_id {
+            total += u64::try_from(opus_packet_frames(&packet.data)).unwrap_or(0);
+        }
+    }
+    opus_playable_frames(total, opus_pre_skip(params), padding_ns).map(|frames| Trim {
+        delay: 0,
+        frames: Some(frames),
+    })
+}
+
+/// Çalınacak örnek sayısı: paketlerin toplamı − ön boşluk − dolgu (ns → 48 kHz örnek). Dolgu
+/// geçersizse (≤ 0, ya da bozuk dosyadaki dev değer: toplamı aşar) `None`; çağıran eski yola düşer.
+fn opus_playable_frames(total: u64, pre_skip: u64, padding_ns: i64) -> Option<u64> {
+    let padding_ns = u128::try_from(padding_ns).ok().filter(|&p| p > 0)?;
+    // u128: dev bir `DiscardPadding` 64 bitte taşardı.
+    let padding = u64::try_from(padding_ns * 48_000 / 1_000_000_000).ok()?;
+    let frames = total.checked_sub(pre_skip)?.checked_sub(padding)?;
+    (frames > 0).then_some(frames)
+}
+
 /// Dosyayı açar ve biçimini tanır (ses çözülmez).
 fn probe(path: &Path) -> Result<Box<dyn FormatReader>, AudioError> {
     let file = File::open(path)?;
@@ -1057,6 +1097,23 @@ fn non_empty(value: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn opus_calinacak_uzunluk_dolguyu_ve_dev_degeri_dogru_isler() {
+        // 151 paket × 960 − 312 ön boşluk − 648 örnek (13,5 ms) = 144 000.
+        assert_eq!(
+            super::opus_playable_frames(144_960, 312, 13_500_000),
+            Some(144_000)
+        );
+        // Geçersiz dolgu: panik yok, eski yola düşülür.
+        for bad in [i64::MAX, 0, -5, 1_000_000_000_000] {
+            assert_eq!(
+                super::opus_playable_frames(144_960, 312, bad),
+                None,
+                "{bad}"
+            );
+        }
+    }
+
     use super::*;
     use crate::audio::test_util::{sine, temp_path, write_wav};
 
