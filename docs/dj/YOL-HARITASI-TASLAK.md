@@ -247,6 +247,9 @@ D, I-047/48)**.
   10 ms / (|Δtempo|/tempo)).
 - **P4a yapıldı (11 Kasım 2026):** saf planlayıcı `audio/transition_plan.rs` (ses yok, motor bağlı değil); kurallar ve
   eşik gerekçeleri `docs/arastirma/akilli-gecis/TASARIM.md` "2. bölüm: planlayıcı". Motor bağlantısı P4b.
+- **P4a-2 yapıldı (11 Kasım 2026):** planlayıcı P3a'ya bağlandı: tempo `grid_fit.bpm_exact`, `dj_ready == false` ya da
+  eski kayıt (`grid_fit` varsayılan) ⇒ `Safe`; varispeed sonrası kalan fark için tempo ölçüm hatası payı (artık %95 ve
+  vuruş sayısından, tabanı 1e-5): örtüşme ≤ 10 ms / (Δ + e_giden + e_gelen); formül TASARIM "2. bölüm".
 - **Makine:** bulut (kod, sentetik); sahibinin bilgisayarı (gerçek çiftler, kulak).
 - **PR:** 4–5: (1) planlayıcı + testler (ses yok); (2) motor: S'ten kuyruk + giriş noktasından açma; (3) varispeed
   (onay sonrası); (4) şarkı çifti başına elle düzeltme + "geçişi dinle" önizlemesi (ayrı oturumda aynı `blend`);

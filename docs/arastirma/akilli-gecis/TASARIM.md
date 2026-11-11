@@ -192,9 +192,12 @@ Ses iş parçacığı her karede **tek** bir "çalan şarkının" eşitleme kaza
 
 `audio/transition_plan.rs` saf bir hesaptır: ses yoluna, çözme iş parçacığına ve analize dokunmaz. Girdisi iki
 şarkının küçük özeti (`PlanInput`: tempo, değişken tempo, ölçü ve güveni, aksak mı, ölçü başları, bölümler, güvenli
-droplar, süre, LUFS); `PlanInput::from_analysis(&SongMap, &BeatGrid, süre, lufs)` bugünkü analizden doldurur. P3a'nın
-(ızgara uydurma) "DJ'e hazır" bayrağı ve uydurma artığı için `dj_ready: Option<bool>` ve `grid_residual_ms`
-alanları ayrıldı: `None` engellemez, `Some(false)` planı `Safe` yapar. Çıktı `TransitionPlan { style, out_at_secs,
+droplar, süre, LUFS, tempo ölçüm hatası); `PlanInput::from_analysis(&SongMap, &BeatGrid, süre, lufs)` bugünkü analizden
+doldurur ve **P3a'ya bağlıdır (P4a-2)**: tempo `SongMap.grid_fit.bpm_exact`'ten gelir (`BeatGrid.bpm` 0,1'e yuvarlı:
+124,04 ile 123,96 "fark 0" sayılır, 16 ölçüde ~25 ms kayardı); `bpm_exact` 0 ya da geçersizse tempo 0 olur ve plan
+`Safe` (yuvarlı tempoya düşülmez). `dj_ready` her zaman `Some(grid_fit.dj_ready)`; `grid_residual_ms` = uydurma
+artığının %95'i (bilgi). Ritim sürümü 10 öncesi kayıtta `grid_fit` varsayılandır (`bpm_exact` 0, `dj_ready` false):
+analiz eksik sayılır ve plan `Safe` olur; kütüphane yeniden hesaplanınca (ritim sürümü 10) dolar. Çıktı `TransitionPlan { style, out_at_secs,
 in_at_secs, bars, overlap_secs, varispeed_ratio, reason }`; `pitch_cents()` perde kaymasını verir. Aynı girdi aynı planı
 verir.
 
@@ -222,11 +225,24 @@ verir.
 5. Her karar kısa Türkçe `reason` taşır ("124 → 126 BPM, %1,6 hız eşitleme (27,8 sent), 16 ölçü, drop sonrası";
    güvenli geçişte "Kısa güvenli geçiş: …nedeni").
 
+**Tempo ölçüm hatası payı (P4a-2).** Varispeed'den sonra kalan fark sıfır varsayılmaz: ölçülen tempolar kesin
+değildir ve varispeed oranı da onlardan hesaplanır, yani hata orana taşınır. Her şarkı için göreli tempo hatası
+`e = max(1e-5, 3 · σ_b · bpm / 60)`; `σ_b = σ · sqrt(12 / (N (N² − 1)))` en küçük kareler doğrusunun eğim hatası
+(saniye/vuruş), `σ = artık_%95 / 1,96` (normal dağılımda |x|'in %95'i 1,96σ), `N` = bölümlerin vuruş sayısı
+(`Σ round((end − anchor) · bpm / 60) + 1`; bölüm yoksa 32, `dj_ready`'nin alt sınırı). Taban 1e-5 (125 BPM'de
+0,0013 BPM): 20 ms'lik kare ızgarasının ve modelin sistematik kaymasının ortalamayla silinmeyen payı; 16 ölçüde
+iki şarkıda ≈ 0,6 ms. Tipik bir şarkıda (artık %95 ≈ 10 ms, N 400) istatistiksel hata ≈ 1,4e-5, tabanla aynı mertebe (artık %95 ≤ 7 ms ise taban baskın). Artık
+bayrak eşiklerine yakın ve vuruş azsa hata büyür (σ 30 ms, N 40 → 2,6e-3). Çift için en kötü durum toplamı
+`e_çift = e_giden + e_gelen`; örtüşme boyunca beklenen kayma `T_örtüşme · (Δ + e_çift) ≤ 10 ms`, `Δ` varispeed
+uygulandıysa 0, değilse tempo farkı. Yani **örtüşme ≤ 0,010 / (Δ + e_çift)**; 16 → 8 → 4 ölçüden sığan ilki,
+sığmazsa `Safe` (gerekçe "kalan tempo farkı ve ölçüm payı %… ile en az 4 ölçüde 10 ms'den fazla kayar"). Örnek:
+iki şarkıda 2e-4 → toplam 4e-4 → 25 sn: 124 BPM'de 16 ölçü (31 sn) sığmaz, 8 ölçü (15,5 sn) sığar. Bilinmeyen ya da
+sonlu olmayan artık/tempo → hata sonsuz → analiz eksik → `Safe`.
+
 **Bilinen sınırlar:** tempo farkı simetriktir (`max/min − 1`, oktav düzeltmesinden sonra; eşiklerde 1e-9 kayan nokta payı);
 oktav eşleşmesinde (140↔70) gelenin ölçüsü iki kat uzun/kısa olduğundan cümle hizası yalnızca ilk ölçü başında tutar
 (`reason`'a "yarım/çift tempo eşleşmesi" yazılır); planın en uzun örtüşmesi `PlanConfig.max_overlap_secs` ile sınırlıdır
-(varsayılan motorun bekletme sınırından, ≈ 41,7 sn); bozuk (NaN, negatif) zaman girdisi `Safe`'e düşer; ızgara tempo
-kesinliği (0,1 BPM yuvarlama) P3a'ya (`bpm_exact`) bağlıdır; bölüm türü (intro/outro) analizde yok, çıkış bölümü enerjiden çıkarılır; gelen şarkının girişi
+(varsayılan motorun bekletme sınırından, ≈ 41,7 sn); bozuk (NaN, negatif) zaman girdisi `Safe`'e düşer; bölüm türü (intro/outro) analizde yok, çıkış bölümü enerjiden çıkarılır; gelen şarkının girişi
 bugün hep ilk ölçü başı (sessiz giriş kırpma, buildup seçimi ileride); motor bugün en çok 10 sn geçiş kabul eder
 (`crossfade::MAX_SECONDS`), 16 ölçülük örtüşme P4b'de motorun bekletme sınırını (`MAX_HOLD_SAMPLES`) genişletmeyi
 gerektirir. Motor bağlantısı (`set_next`'e plan, S'den kuyruk, `next.seek`, `Segment.start_frame`, varispeed için

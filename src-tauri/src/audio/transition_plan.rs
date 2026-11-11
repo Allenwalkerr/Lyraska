@@ -20,6 +20,7 @@
 //!    olmalıdır, yoksa vuruşlar 10 ms'den fazla kayar: uzunluk bu sınıra kısalır ya da `Safe`.
 
 use crate::analysis::beats::BeatGrid;
+use crate::analysis::grid_fit::GridFit;
 use crate::analysis::structure::SongMap;
 use crate::audio::crossfade::MAX_HOLD_SAMPLES;
 
@@ -38,6 +39,18 @@ pub const MAX_VARISPEED_DIFF: f64 = 0.02;
 const NEGLIGIBLE_DIFF: f64 = 1e-4;
 /// İki şarkının vuruşları örtüşme boyunca en çok bu kadar (saniye) ayrışabilir.
 pub const MAX_DRIFT_SECS: f64 = 0.010;
+/// Tempo ölçümünün göreli hatasının tabanı (1e-5 ≈ 125 BPM'de 0,0013 BPM): vuruş zamanları 20 ms
+/// karelerden gelir; uydurmanın istatistiksel hatası (aşağıda) çok daha küçük çıksa da modelin
+/// sistematik kayması (kare ızgarası, sabit gecikme) en küçük kareler ortalamasıyla silinmez.
+/// Taban, 16 ölçüde (≈ 31 sn) iki şarkıda toplam ≈ 0,6 ms kayma demektir; 10 ms bütçesinin
+/// küçük bir payı.
+pub const BPM_ERROR_FLOOR: f64 = 1e-5;
+/// Uydurma hatasında güven katsayısı (3σ).
+const BPM_ERROR_SIGMA: f64 = 3.0;
+/// Artığın %95'inden σ'ya: normal dağılımda |x|'in %95'i 1,96σ'dır.
+const P95_TO_SIGMA: f64 = 1.96;
+/// Bölüm bilgisi yoksa varsayılan vuruş sayısı (`dj_ready` en az 32 vuruş ister).
+const FALLBACK_BEATS: f64 = 32.0;
 /// Ölçü güveni bunun altındaysa `Safe` (`SongMap::bars_confident` ile aynı eşik).
 pub const MIN_METER_CONFIDENCE: f32 = 0.5;
 /// Varsayılan örtüşme (ölçü): B1'de ortanca örtüşme 16,5 ölçü.
@@ -84,8 +97,38 @@ pub struct PlanInput {
     /// P3a'nın "DJ'e hazır" bayrağı (sabit tempo, küçük uydurma artığı, güvenilir ölçü). `None`:
     /// bilinmiyor (bugünkü analiz) ve plan engellenmez; `Some(false)`: plan `Safe` olur.
     pub dj_ready: Option<bool>,
-    /// P3a'nın ızgara uydurma artığı (ms). Yer ayrıldı; P3a gelince kurala bağlanır.
+    /// P3a'nın ızgara uydurma artığının %95'i (ms); bilgi için taşınır (karar `dj_ready` ve
+    /// `bpm_rel_error` üzerinden verilir).
     pub grid_residual_ms: Option<f64>,
+    /// Tempo ölçümünün göreli hatası (`bpm_rel_error`): iki şarkının hatası örtüşmede toplanır
+    /// (en kötü durum), varispeed'den sonra bile kalan fark sayılır.
+    pub bpm_rel_error: f64,
+}
+
+/// Izgara uydurmasından tempo ölçümünün göreli hatası (3σ, tabanlı).
+///
+/// En küçük kareler doğrusunda (`t = a + b·n`, `N` vuruş) eğim hatası
+/// `σ_b = σ · sqrt(12 / (N (N² − 1)))` saniye/vuruştur; `σ` artığın %95'inden (`p95 / 1,96`),
+/// `N` bölümlerin vuruş sayısından gelir. Göreli tempo hatası `σ_b / T` (`T = 60 / bpm`);
+/// sonuç `3 · σ_b / T`, en az [`BPM_ERROR_FLOOR`]. Uydurma yoksa (`bpm_exact` geçersiz) sonsuz.
+pub fn bpm_rel_error(fit: &GridFit) -> f64 {
+    if !(fit.bpm_exact.is_finite() && fit.bpm_exact > 0.0) {
+        return f64::INFINITY;
+    }
+    let beats: f64 = fit
+        .segments
+        .iter()
+        .filter(|s| s.bpm.is_finite() && s.bpm > 0.0 && s.end >= s.anchor)
+        .map(|s| ((s.end - s.anchor) * s.bpm / 60.0).round() + 1.0)
+        .sum();
+    let n = if beats >= 3.0 { beats } else { FALLBACK_BEATS };
+    let p95 = f64::from(fit.residual_p95_ms);
+    if !(p95.is_finite() && p95 >= 0.0) {
+        return f64::INFINITY;
+    }
+    let sigma = p95 / 1000.0 / P95_TO_SIGMA;
+    let slope_error = sigma * (12.0 / (n * (n * n - 1.0))).sqrt();
+    (BPM_ERROR_SIGMA * slope_error * fit.bpm_exact / 60.0).max(BPM_ERROR_FLOOR)
 }
 
 /// Bir bölüm (planlayıcının görüşü).
@@ -97,8 +140,15 @@ pub struct PlanSection {
 }
 
 impl PlanInput {
-    /// Bugünkü analizden doldurur: `SongMap` (ölçü, bölüm, drop), `BeatGrid` (tempo), süre ve
-    /// LUFS. P3a'nın alanları (`dj_ready`, `grid_residual_ms`) `None` başlar.
+    /// Bugünkü analizden doldurur: `SongMap` (ölçü, bölüm, drop, ızgara uydurma), `BeatGrid`
+    /// (yalnızca değişken tempo bayrağı), süre ve LUFS.
+    ///
+    /// Tempo `SongMap::grid_fit.bpm_exact`'ten gelir (`BeatGrid::bpm` 0,1'e yuvarlıdır: 124,04
+    /// ile 123,96 aynı görünür, 16 ölçüde ~25 ms kayar). `bpm_exact` 0 ya da geçersizse tempo
+    /// 0 kalır ve plan `Safe` olur (yuvarlı tempoya düşülmez). `dj_ready` her zaman `Some`'dur:
+    /// ızgarası uydurulmamış eski kayıt (`GridFit::default()`) `Some(false)` verir, yani analiz
+    /// eksik sayılır ve plan `Safe` olur; ritim sürümü 10 olduğundan kütüphane yeniden
+    /// hesaplanınca dolar.
     pub fn from_analysis(
         map: &SongMap,
         grid: &BeatGrid,
@@ -106,7 +156,11 @@ impl PlanInput {
         lufs: Option<f64>,
     ) -> Self {
         Self {
-            bpm: grid.bpm,
+            bpm: if map.grid_fit.bpm_exact.is_finite() && map.grid_fit.bpm_exact > 0.0 {
+                map.grid_fit.bpm_exact
+            } else {
+                0.0
+            },
             variable_tempo: grid.variable_tempo,
             meter: map.meter,
             aksak: !map.grouping.is_empty(),
@@ -124,8 +178,9 @@ impl PlanInput {
             drops: map.confident_drops().collect(),
             duration_secs,
             lufs,
-            dj_ready: None,
-            grid_residual_ms: None,
+            dj_ready: Some(map.grid_fit.dj_ready),
+            grid_residual_ms: Some(f64::from(map.grid_fit.residual_p95_ms)),
+            bpm_rel_error: bpm_rel_error(&map.grid_fit),
         }
     }
 }
@@ -213,6 +268,7 @@ fn valid_time(t: f64) -> bool {
 fn valid_input(input: &PlanInput) -> bool {
     input.bpm.is_finite()
         && input.bpm > 0.0
+        && input.bpm_rel_error.is_finite()
         && input.duration_secs.is_finite()
         && input.duration_secs > 0.0
         && !input.downbeats.is_empty()
@@ -369,8 +425,11 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
     let use_varispeed =
         config.allow_varispeed && (NEGLIGIBLE_DIFF..=MAX_VARISPEED_DIFF + EPS).contains(&diff);
     let varispeed_ratio = if use_varispeed { ratio } else { 1.0 };
-    // Varispeed'siz kalan tempo farkı: örtüşme boyunca vuruşlar bu oranda ayrışır.
-    let residual = if use_varispeed { 0.0 } else { diff };
+    // Kalan tempo farkı: varispeed'siz fark, her durumda iki şarkının ölçüm hatası (en kötü
+    // durum toplamı; varispeed oranı da ölçülmüş tempolardan hesaplandığı için hata ona taşınır).
+    // Örtüşme boyunca vuruşlar bu oranda ayrışır.
+    let measure_error = out.bpm_rel_error.max(0.0) + inc.bpm_rel_error.max(0.0);
+    let residual = if use_varispeed { 0.0 } else { diff } + measure_error;
     let max_overlap = if residual > 0.0 {
         MAX_DRIFT_SECS / residual
     } else {
@@ -433,8 +492,8 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
 
     if drift_blocked && last_reason == "uygun cümle başı bulunamadı" {
         last_reason = format!(
-            "tempo farkı %{} hız eşitlemesiz en az {} ölçüde 10 ms'den fazla kayar",
-            fmt_num(diff * 100.0),
+            "kalan tempo farkı ve ölçüm payı %{} ile en az {} ölçüde 10 ms'den fazla kayar",
+            fmt_num(residual * 100.0),
             BAR_OPTIONS[BAR_OPTIONS.len() - 1]
         );
     }
@@ -495,6 +554,7 @@ mod tests {
             lufs: Some(-9.0),
             dj_ready: None,
             grid_residual_ms: None,
+            bpm_rel_error: 0.0,
         }
     }
 
@@ -930,10 +990,10 @@ mod tests {
         assert!(p.overlap_secs >= 0.0);
     }
 
-    #[test]
-    fn songmap_ten_doldurur() {
+    fn fitted_map(bpm_exact: f64, dj_ready: bool) -> SongMap {
+        use crate::analysis::grid_fit::GridSegment;
         use crate::analysis::structure::Section;
-        let map = SongMap {
+        let mut map = SongMap {
             meter: 4,
             downbeat_phase: 0,
             grouping: vec![],
@@ -948,19 +1008,170 @@ mod tests {
             drops: vec![1.0, 2.0],
             drop_confidence: vec![0.9, 0.2],
             energy: vec![],
+            grid_fit: GridFit::default(),
         };
+        if bpm_exact > 0.0 {
+            map.grid_fit = GridFit {
+                bpm_exact,
+                residual_median_ms: 4.0,
+                residual_p95_ms: 12.0,
+                dj_ready,
+                segments: vec![GridSegment {
+                    anchor: 1.0,
+                    end: 1.0 + 399.0 * 60.0 / bpm_exact,
+                    bpm: bpm_exact,
+                }],
+            };
+        }
+        map
+    }
+
+    fn fitted_input(bpm_exact: f64, dj_ready: bool) -> PlanInput {
+        let grid = BeatGrid {
+            bpm: (bpm_exact * 10.0).round() / 10.0,
+            beats: vec![],
+            variable_tempo: false,
+        };
+        let map = fitted_map(bpm_exact, dj_ready);
+        PlanInput::from_analysis(&map, &grid, 4.0, Some(-8.0))
+    }
+
+    #[test]
+    fn songmap_ten_doldurur() {
+        let mut map = fitted_map(120.03, true);
+        map.sections[0].end = 4.0;
         let grid = BeatGrid {
             bpm: 120.0,
             beats: vec![],
             variable_tempo: true,
         };
         let input = PlanInput::from_analysis(&map, &grid, 4.0, Some(-8.0));
-        assert_eq!(input.bpm, 120.0);
+        // Tempo yuvarlı 120,0 değil, uydurmanın yuvarlanmamış değeri.
+        assert_eq!(input.bpm, 120.03);
         assert!(input.variable_tempo && !input.aksak);
         assert_eq!(input.drops, vec![1.0]);
         assert_eq!(input.sections.len(), 1);
         assert_eq!(input.lufs, Some(-8.0));
-        assert_eq!(input.dj_ready, None);
+        assert_eq!(input.dj_ready, Some(true));
+        assert_eq!(input.grid_residual_ms, Some(12.0));
+        assert!(input.bpm_rel_error >= BPM_ERROR_FLOOR && input.bpm_rel_error < 1e-4);
+    }
+
+    /// Dört ondalıklı tempolu, planlamaya uygun (süre ve ölçü başları yeterli) şarkı.
+    fn long_song(bpm: f64, error: f64) -> PlanInput {
+        PlanInput {
+            bpm_rel_error: error,
+            dj_ready: Some(true),
+            ..song(bpm, 128)
+        }
+    }
+
+    #[test]
+    fn yuvarlamada_esit_gorunen_cift_dogru_varispeed_orani_kullanir() {
+        // 124,04 ve 123,96 tek ondalığa yuvarlanınca ikisi de 124,0: eski yol "fark 0" sayardı.
+        assert_eq!(
+            (124.04_f64 * 10.0).round() / 10.0,
+            (123.96_f64 * 10.0).round() / 10.0
+        );
+        let p = plan(
+            &long_song(124.04, BPM_ERROR_FLOOR),
+            &long_song(123.96, BPM_ERROR_FLOOR),
+        );
+        assert_eq!(p.style, TransitionStyle::Aligned, "{}", p.reason);
+        assert!(
+            (p.varispeed_ratio - 124.04 / 123.96).abs() < 1e-12,
+            "{}",
+            p.varispeed_ratio
+        );
+        assert_ne!(p.varispeed_ratio, 1.0);
+        // Varispeed'siz aynı çiftte 16 ölçü ~25 ms kayardı: plan kısalır ya da Safe olur.
+        let off = PlanConfig {
+            allow_varispeed: false,
+            ..PlanConfig::default()
+        };
+        let q = plan_transition(&long_song(124.04, 0.0), &long_song(123.96, 0.0), off);
+        let drift = q.overlap_secs * (124.04_f64 / 123.96 - 1.0);
+        assert!(
+            q.style == TransitionStyle::Safe || drift <= MAX_DRIFT_SECS,
+            "{drift}"
+        );
+    }
+
+    #[test]
+    fn dj_hazir_degilse_safe() {
+        let mut inc = long_song(124.0, BPM_ERROR_FLOOR);
+        inc.dj_ready = Some(false);
+        let p = plan(&long_song(124.0, BPM_ERROR_FLOOR), &inc);
+        assert_eq!(p.style, TransitionStyle::Safe);
+        assert!(p.reason.contains("DJ"), "{}", p.reason);
+        // Analizden gelen: bayrak kapalı → Safe.
+        let out = fitted_input(124.0, false);
+        assert_eq!(out.dj_ready, Some(false));
+    }
+
+    #[test]
+    fn eski_kayit_izgarasiz_safe() {
+        // grid_fit varsayılan (ritim sürümü 10 öncesi kayıt): tempo 0, dj_ready false.
+        let old = fitted_input(0.0, false);
+        assert_eq!(old.bpm, 0.0);
+        assert_eq!(old.dj_ready, Some(false));
+        assert!(!old.bpm_rel_error.is_finite());
+        let p = plan(&old, &long_song(124.0, BPM_ERROR_FLOOR));
+        assert_eq!(p.style, TransitionStyle::Safe);
+        assert_eq!(p.varispeed_ratio, 1.0);
+        let q = plan(&long_song(124.0, BPM_ERROR_FLOOR), &old);
+        assert_eq!(q.style, TransitionStyle::Safe);
+    }
+
+    #[test]
+    fn olcum_hatasi_buyukse_ortusme_kisalir() {
+        // Her şarkıda 2e-4 → toplam 4e-4: varispeed'li bile 10 ms / 4e-4 = 25 sn; 124 BPM'de
+        // 16 ölçü 30,97 sn sığmaz, 8 ölçü 15,5 sn sığar.
+        let p = plan(&long_song(124.0, 2e-4), &long_song(124.0, 2e-4));
+        assert_eq!(p.style, TransitionStyle::Aligned, "{}", p.reason);
+        assert_eq!(p.bars, 8);
+        assert!(p.overlap_secs * 4e-4 <= MAX_DRIFT_SECS);
+        // Çok büyük hata: 4 ölçü (7,7 sn) bile sığmaz → Safe.
+        let q = plan(&long_song(124.0, 1e-3), &long_song(124.0, 1e-3));
+        assert_eq!(q.style, TransitionStyle::Safe);
+        assert!(q.reason.contains("10 ms"), "{}", q.reason);
+        // Taban hata: tam uzunluk korunur.
+        let r = plan(
+            &long_song(124.0, BPM_ERROR_FLOOR),
+            &long_song(124.0, BPM_ERROR_FLOOR),
+        );
+        assert_eq!(r.bars, 16);
+    }
+
+    #[test]
+    fn bpm_hatasi_artik_ve_vurus_sayisina_gore_buyur() {
+        use crate::analysis::grid_fit::GridSegment;
+        let fit = |p95: f32, beats: f64| GridFit {
+            bpm_exact: 124.0,
+            residual_median_ms: p95 / 2.0,
+            residual_p95_ms: p95,
+            dj_ready: true,
+            segments: vec![GridSegment {
+                anchor: 0.0,
+                end: (beats - 1.0) * 60.0 / 124.0,
+                bpm: 124.0,
+            }],
+        };
+        // Küçük artık, çok vuruş: taban.
+        assert_eq!(bpm_rel_error(&fit(5.0, 400.0)), BPM_ERROR_FLOOR);
+        // Büyük artık, az vuruş: taban üstü ve tek yönlü büyüyen.
+        let few = bpm_rel_error(&fit(60.0, 40.0));
+        let more = bpm_rel_error(&fit(60.0, 80.0));
+        assert!(
+            few > 1e-3 && few > more && more > BPM_ERROR_FLOOR,
+            "{few} {more}"
+        );
+        assert!(bpm_rel_error(&fit(60.0, 40.0)) > bpm_rel_error(&fit(20.0, 40.0)));
+        // Elle kontrol: σ = 60/1,96 ms, N = 40 → 3·σ·sqrt(12/(40·1599))·124/60.
+        let sigma = 0.060 / 1.96;
+        let expected = 3.0 * sigma * (12.0_f64 / (40.0 * 1599.0)).sqrt() * 124.0 / 60.0;
+        assert!((few - expected).abs() / expected < 1e-6, "{few} {expected}");
+        assert!(!bpm_rel_error(&GridFit::default()).is_finite());
     }
 
     #[test]
