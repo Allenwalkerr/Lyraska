@@ -112,3 +112,23 @@ bunu döndürür).
 `milkdrop/lyraska-dongu.milk` (+ `.json`): yine bu proje için yazılmış; denklemindeki çok büyük
 `loop(2000000000, …)` programın döngü sınırıyla `loop(min(1048576, …), …)` olur. Sahne denetimi bu görselin programı
 dondurmadan çizildiğini gerçek tarayıcıda denetler.
+
+`tur-yil.*`, `tur-yil-v1.mp3`, `tur-yil-tdat.mp3`, `tur-yil-cok.mp3`: 0,2 sn 440 Hz; yalnızca tür ve yıl etiketini sınar. Her biçimin kendi
+yazımı: `tur-yil.mp3` ID3v2.3 `TCON` "(13)", `TYER`/`TDAT` (tarih 15 Mart 2019); `tur-yil.flac` Vorbis `GENRE`
+"Pop;Rock", `DATE` 2011 ve `ORIGINALDATE` 1971-06-01; `tur-yil.m4a` `genre` "Hip-Hop/Rap", `©day` 2005-06-07;
+`tur-yil.ogg` `genre` "türk halk müziği", `DATE` "05.03.1987"; `tur-yil.webm` `GENRE` ve `DATE`. `tur-yil-v1.mp3`
+yalnızca ID3v1 (tür numarası 13, yıl 1999; ffmpeg ID3v1 yazmadığı için baytlar elle eklenir), `tur-yil-tdat.mp3`
+ID3v2.3'te `TDAT` "1503"ü `TYER` "2019"dan önce taşır (GGAA yıl sayılmamalı); `tur-yil-cok.mp3` ID3v2.3 `TCON` "(13)(17)" (symphonia bunu "(17)"ye indirir, ham değer okunmalı):
+
+```sh
+SRC="sine=frequency=440:duration=0.2:sample_rate=8000"
+ffmpeg -f lavfi -i "$SRC" -ac 1 -c:a libmp3lame -b:a 32k -id3v2_version 3 -metadata genre="(13)" -metadata date="2019-03-15" -metadata title="Etiketli" tur-yil.mp3
+ffmpeg -f lavfi -i "$SRC" -ac 1 -c:a flac -metadata genre="Pop;Rock" -metadata date="2011" -metadata originaldate="1971-06-01" tur-yil.flac
+ffmpeg -f lavfi -i "$SRC" -ac 1 -c:a aac -b:a 32k -metadata genre="Hip-Hop/Rap" -metadata date="2005-06-07" tur-yil.m4a
+ffmpeg -f lavfi -i "$SRC" -ac 1 -c:a libvorbis -q:a 0 -metadata genre="türk halk müziği" -metadata date="05.03.1987" tur-yil.ogg
+ffmpeg -f lavfi -i "$SRC" -ac 1 -ar 48000 -c:a libopus -b:a 16k -metadata genre="Electronic" -metadata date="2020" tur-yil.webm
+# Etiketsiz MP3 üstüne elle ID3: tur-yil-v1.mp3 = bare.mp3 + 128 baytlık ID3v1 (başlık "Eski Şarkı" Windows-1254,
+# yıl "1999", tür baytı 13); tur-yil-tdat.mp3 = ID3v2.3 [TDAT "1503", TYER "2019", TIT2 "Tarihli"] + bare.mp3;
+# tur-yil-cok.mp3 = ID3v2.3 [TCON "(13)(17)", TIT2 "Cok Tur"] + bare.mp3.
+ffmpeg -f lavfi -i "$SRC" -ac 1 -c:a libmp3lame -b:a 32k -write_id3v2 0 -write_id3v1 0 -write_xing 0 bare.mp3
+```

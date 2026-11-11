@@ -629,6 +629,60 @@ mod tests {
     }
 
     #[test]
+    fn tur_ve_yil_taramada_kaydedilir_ve_eski_okunmus_kayit_bir_kez_yeniden_okunur() {
+        // Tür ve yıl okuması göç 16 / TAGS_VERSION 2 ile geldi: eski kuralla (sürüm 1) okunmuş,
+        // türü ve yılı boş satır dosya değişmese de bir kez yeniden okunur.
+        let dir = temp_path("tur-yil");
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        for name in ["tur-yil.flac", "tur-yil.ogg", "uc-uc-ton.mp3"] {
+            std::fs::copy(data.join(name), dir.join(name)).unwrap();
+        }
+        let library = Library::open_in_memory().unwrap();
+        let folder = library.add_folder(&dir.to_string_lossy()).unwrap();
+        let library = Mutex::new(library);
+        let state = ScanState::default();
+        assert_eq!(scan_folder(&library, &folder, &state).unwrap().updated, 3);
+
+        let read = |name: &str| -> (Option<String>, Option<i64>) {
+            library
+                .lock()
+                .unwrap()
+                .conn()
+                .query_row(
+                    "SELECT genre, year FROM tracks WHERE path LIKE ?1",
+                    [format!("%{name}")],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap()
+        };
+        assert_eq!(
+            read("tur-yil.flac"),
+            (Some("Pop; Rock".to_owned()), Some(1971))
+        );
+        assert_eq!(
+            read("tur-yil.ogg"),
+            (Some("Türk Halk Müziği".to_owned()), Some(1987))
+        );
+        assert_eq!(read("uc-uc-ton.mp3"), (None, None));
+        // Değişmeyenler atlanır.
+        assert_eq!(scan_folder(&library, &folder, &state).unwrap().updated, 0);
+
+        // Göç 16 öncesi bir satır: sürüm 1, tür ve yıl boş.
+        library
+            .lock()
+            .unwrap()
+            .execute_for_test("UPDATE tracks SET genre = NULL, year = NULL, tags_version = 1");
+        let again = scan_folder(&library, &folder, &state).unwrap();
+        assert_eq!((again.updated, again.unchanged), (3, 0));
+        assert_eq!(
+            read("tur-yil.flac"),
+            (Some("Pop; Rock".to_owned()), Some(1971))
+        );
+        assert_eq!(scan_folder(&library, &folder, &state).unwrap().updated, 0);
+    }
+
+    #[test]
     fn okunamayan_klasorun_altindakiler_silinmis_sayilmaz() {
         // Bilinen üç şarkı; "Ağ" klasörü bu taramada okunamadı (izin, kopma): altındaki
         // "Ağ/a.flac" listede yok ama silinmemiş sayılır. Gerçekten silinen "c.mp3" çıkarılır.

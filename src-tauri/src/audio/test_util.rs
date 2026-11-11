@@ -218,6 +218,8 @@ pub fn track_info(path: &str) -> crate::audio::decode::TrackInfo {
         album_artist: None,
         track_number: None,
         disc_number: None,
+        genre: None,
+        year: None,
         codec: "flac".to_owned(),
         sample_rate: 44_100,
         channels: 2,

@@ -320,6 +320,10 @@ D, I-047/48)**.
   uzunluğu bölümlerden), drop ve güveni, vokal vekili (söz zamanı var mı), son çalınma. Kaynak: `analyses` tablosu
   (`song_map` JSON **(D)**); yeni tablo gerekmez, görünüm/sorgu yeter; 656 şarkıda < 100 ms **(V)**. Tür etiketi
   kütüphanede yok **(D, ZANAAT §2)**: ID3/Vorbis `genre`'yi tarama okusun (küçük PR, `tags_version` artar).
+  **F1/K10 yapıldı (11 Kasım 2026, S2):** tür ve yıl `tracks.genre`/`tracks.year` (göç 16, `TAGS_VERSION` 2; bütün
+  kütüphanenin yalnızca etiketleri bir kez yeniden okunur); `library/feature_card.rs` kartı tek sorguda kurar.
+  656 sentetik şarkıda ~12 ms **(V, Linux, test profili)**; Windows'ta ölçülmedi. Söz zamanı yalnızca otomatik
+  zamanlanan sözlerden (kullanıcının, gömülü ve `.lrc` sözleri DB'de değildir); tüketici F3/S4.
 - **F2 Tını/stil benzerliği (PR 2).** Aşama A'nın en güçlü hipotezi: stil yakınlığı tempo ve tondan önemli
   **(D, I-030, tek çalışma)**. Saklanan 32 bant karelerden (çözmeden) bant ortalaması/varyansı + kroma özeti ⇒ küçük
   vektör; yeni önbellek parçası (kendi sürümü). **Ölçüm:** GTZAN'da k-NN tür isabeti ≥ %60 (10 tür, şans %10)

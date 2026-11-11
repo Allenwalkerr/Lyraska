@@ -530,3 +530,7 @@ kısaltılır.
 - **Dinleme günlüğünde "tam dinleme"** (S1, 11 Kasım): sona kadar çalmak tek başına yetmez; duyulan süre en az
   min(sürenin yarısı, 4 dk) olmalı (sona sarıp bitirmek tarafsız). Akıllı geçişle biten şarkının ayrı kodu var; aynı
   şarkıyı yeniden seçmek atlama sayılmaz; 10 dk'dan uzun boşluktan sonra "önceki şarkı" bağlamı yoktur.
+- **Ana oturum yönetici, kodu ajanlar yazar** (11 Kasım 2026; sahibi: "sen kod yazma, orkestra yöneticisi gibi altındaki 4
+  tane sonnet orta ajanı yöneterek projeye devam et"): ana oturum iş tanımı yazar, raporları doğrular, bağımsız
+  inceleme yaptırır, dalları birleştirip PR açar, CI'ı izler, belgeleri (devir notu, bilgi birikimi) tutar; kod ve
+  test yazımı, CI hatasının düzeltmesi dahil, ajanlara verilir.
