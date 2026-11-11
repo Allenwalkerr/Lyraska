@@ -879,7 +879,6 @@ fn matroska_duration(path: &Path, track_id: u32) -> Option<f64> {
 /// (ör. bazı YouTube dosyaları) `None`: eski yol (son paketin zamanı + bir çerçeve) kalır.
 fn matroska_opus_trim(path: &Path, track_id: u32, params: &AudioCodecParameters) -> Option<Trim> {
     let padding_ns = matroska::last_discard_padding(path, u64::from(track_id))?;
-    let padding = u64::try_from(padding_ns).ok().filter(|&p| p > 0)? * 48_000 / 1_000_000_000;
     let mut format = probe(path).ok()?;
     let mut total = 0u64;
     while let Ok(Some(packet)) = format.next_packet() {
@@ -887,13 +886,20 @@ fn matroska_opus_trim(path: &Path, track_id: u32, params: &AudioCodecParameters)
             total += u64::try_from(opus_packet_frames(&packet.data)).unwrap_or(0);
         }
     }
-    let frames = total
-        .checked_sub(opus_pre_skip(params))?
-        .checked_sub(padding)?;
-    (frames > 0).then_some(Trim {
+    opus_playable_frames(total, opus_pre_skip(params), padding_ns).map(|frames| Trim {
         delay: 0,
         frames: Some(frames),
     })
+}
+
+/// Çalınacak örnek sayısı: paketlerin toplamı − ön boşluk − dolgu (ns → 48 kHz örnek). Dolgu
+/// geçersizse (≤ 0, ya da bozuk dosyadaki dev değer: toplamı aşar) `None`; çağıran eski yola düşer.
+fn opus_playable_frames(total: u64, pre_skip: u64, padding_ns: i64) -> Option<u64> {
+    let padding_ns = u128::try_from(padding_ns).ok().filter(|&p| p > 0)?;
+    // u128: dev bir `DiscardPadding` 64 bitte taşardı.
+    let padding = u64::try_from(padding_ns * 48_000 / 1_000_000_000).ok()?;
+    let frames = total.checked_sub(pre_skip)?.checked_sub(padding)?;
+    (frames > 0).then_some(frames)
 }
 
 /// Dosyayı açar ve biçimini tanır (ses çözülmez).
@@ -1091,6 +1097,23 @@ fn non_empty(value: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn opus_calinacak_uzunluk_dolguyu_ve_dev_degeri_dogru_isler() {
+        // 151 paket × 960 − 312 ön boşluk − 648 örnek (13,5 ms) = 144 000.
+        assert_eq!(
+            super::opus_playable_frames(144_960, 312, 13_500_000),
+            Some(144_000)
+        );
+        // Geçersiz dolgu: panik yok, eski yola düşülür.
+        for bad in [i64::MAX, 0, -5, 1_000_000_000_000] {
+            assert_eq!(
+                super::opus_playable_frames(144_960, 312, bad),
+                None,
+                "{bad}"
+            );
+        }
+    }
+
     use super::*;
     use crate::audio::test_util::{sine, temp_path, write_wav};
 

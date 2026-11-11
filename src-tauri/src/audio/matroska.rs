@@ -110,7 +110,10 @@ pub(crate) fn segment_title(path: &Path) -> Option<String> {
         match h.id {
             ID_INFO => {
                 let info_end = h.end().min(end);
-                while r.stream_position().ok()? < info_end {
+                for _ in 0..MAX_ELEMENTS {
+                    if r.stream_position().ok()? >= info_end {
+                        break;
+                    }
                     let c = header(&mut r)?;
                     let size = c.size?;
                     if c.id == ID_TITLE {
@@ -151,13 +154,11 @@ pub(crate) fn last_discard_padding(path: &Path, track: u64) -> Option<i64> {
             break;
         }
         let Some(h) = header(&mut r) else { break };
+        // Boyutu bilinmeyen öğeyi atlayıp sonrasına güvenle geçilemez (canlı akış kaydında birden
+        // çok bilinmeyen boyutlu küme olabilir; sonuncusu yanlış seçilirdi): dolgu bilinmiyor sayılır.
+        h.size?;
         if h.id == ID_CLUSTER {
             last_cluster = Some((h.data, h.end().min(end)));
-            if h.size.is_none() {
-                break;
-            }
-        } else if h.size.is_none() {
-            return None;
         }
         r.seek(SeekFrom::Start(h.end().min(end))).ok()?;
     }
@@ -332,12 +333,23 @@ mod tests {
             &[cluster(&[block_group(1, Some(&[0xFF, 0xFE]))], false)],
         );
         assert_eq!(last_discard_padding(&negative, 1), Some(-2));
+        let two_live = webm(
+            "canli2",
+            None,
+            &[
+                cluster(&[block_group(1, Some(&[0x09]))], true),
+                cluster(&[block_group(1, Some(&[0x0A]))], true),
+            ],
+        );
+        // Bilinmeyen boyutlu kümeden sonrası güvenle gezilemez: yanlış dolgu yerine `None`.
+        assert_eq!(last_discard_padding(&two_live, 1), None);
+        std::fs::remove_file(two_live).ok();
         let live = webm(
             "canli",
             None,
             &[cluster(&[block_group(1, Some(&[0x09]))], true)],
         );
-        assert_eq!(last_discard_padding(&live, 1), Some(9));
+        assert_eq!(last_discard_padding(&live, 1), None);
         for p in [negative, live] {
             std::fs::remove_file(p).ok();
         }
