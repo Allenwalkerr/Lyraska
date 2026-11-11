@@ -123,6 +123,8 @@ jobs:
         with:
           ref: ${{ steps.kaynak.outputs.sha }}
           persist-credentials: false
+          # Sürüm numarası commit sayısından türetilir: tam geçmiş gerekir.
+          fetch-depth: 0
       # Önbellek yok (npm ve Rust): bkz. dosya başı.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -144,10 +146,14 @@ jobs:
       - name: Ritim modelinin özeti
         shell: bash
         run: scripts/ritim-modeli-denetle.sh src-tauri/ritim-modeli/ritim-modeli.onnx
+      # Depodaki sürüm bir tabandır (0.1.0); yama numarası main'deki commit sayısıdır (0.1.944 gibi):
+      # her yeni main commit'i daha büyük sürüm alır, aynı commit hep aynısını. package.json,
+      # package-lock.json, Cargo.toml ve Cargo.lock yalnızca bu çalışma kopyasında değişir (commit
+      # edilmez); program sürümü CARGO_PKG_VERSION ve vite üzerinden buradan okur. Betik: surum-yaz.mjs.
       - name: Sürüm numarası
         id: surum
         shell: bash
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(node scripts/surum-yaz.mjs)" >> "$GITHUB_OUTPUT"
       - name: Kurulum dosyasını derle
         # Tauri CLI doğrudan: üçüncü taraf eylem ve token gerekmez. `--locked`: Cargo.lock aynen.
         # LYRASKA_COMMIT: programın Ayarlar > Program'da gösterdiği derleme kodu (derlenen commit).
@@ -233,7 +239,7 @@ jobs:
           date=$(TZ=Europe/Istanbul date +'%d.%m.%Y %H:%M')
           sha256=$(sha256sum "$ASSET_NAME" | cut -d' ' -f1)
           cat > notlar.md <<NOTES
-          **En güncel test sürümü** — \`main\`'de CI yeşil bittiğinde otomatik yenilenir.
+          **En güncel test sürümü $VERSION** — \`main\`'de CI yeşil bittiğinde otomatik yenilenir.
 
           - Sürüm: \`$VERSION\` · derleme kodu \`$short_sha\` (programda **Ayarlar → Program**'da yazar)
           - Commit: [\`$short_sha\`](https://github.com/$GH_REPO/commit/$SHA)
@@ -271,7 +277,7 @@ jobs:
           # Yükleme yarıda kalırsa Release eski dosyası, eski etiketi ve eski notlarıyla tutarlı kalır.
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$SHA" >/dev/null
-            gh release create "$RELEASE_TAG" --verify-tag --title "Test sürümü (en güncel)" \
+            gh release create "$RELEASE_TAG" --verify-tag --title "Test sürümü $VERSION (en güncel)" \
               --notes-file notlar.md --prerelease
           fi
 
@@ -295,5 +301,5 @@ jobs:
           # Etiketi bu commit'e taşı (Release aynı kalır, böylece link değişmez); git kimlik bilgisi
           # yok, API ile. Sonra notlar.
           gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$RELEASE_TAG" -f sha="$SHA" -F force=true >/dev/null
-          gh release edit "$RELEASE_TAG" --title "Test sürümü (en güncel)" --notes-file notlar.md --prerelease
+          gh release edit "$RELEASE_TAG" --title "Test sürümü $VERSION (en güncel)" --notes-file notlar.md --prerelease
           echo "İndirme linki: https://github.com/$GH_REPO/releases/download/$RELEASE_TAG/$ASSET_NAME"
