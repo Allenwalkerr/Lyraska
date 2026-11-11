@@ -46,8 +46,8 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
   Ritimde açık: parça parça ölçü, incelemenin küçük bulguları (`devlog/2026-11-07.md`).
 - Kütüphane taslakları: Gökyüzü onaylandı ("fena olmuş"); kapak ve sanatçı levhalarının renk düzeyi soruldu, cevap
   yok. Araştırma `docs/arastirma/kutuphane-arastirma.md`.
-- Kanal sırası (`iddia-denetimi/LISTE.md` 11): ALAC 6.1/7.1 düzeltildi (7 Kasım); kalan iki nadir açık: symphonia
-  FLAC'ın kanal maskesi etiketini okumuyor, CAF'ın kanal tanımlı (`Custom`) düzenini Lyraska yok sayıyor (`decode.rs`).
+- Kanal sırası (`iddia-denetimi/LISTE.md` 11): ALAC, FLAC maskesi ve PCM CAF kanal tanımları düzeldi; kalan sınır:
+  ALAC/AAC CAF'ta tanım yok sayılır, kanallar aygıta çıkış sırasıyla gider (yan/arka ayrımı yapılmaz).
 - Veri (11 Kasım): çalma listeleri, `sozler/`, `kapaklar/` Local klasörde önbellekle yan yana; yedek yok (`MIMARI.md`).
 - Köy işi (656 şarkı, 1 Kasım; `examples/koy_isi.rs`; kapak temizliği de açık): yarım tempo düzeldi (#171, #173);
   açık: Armin, Discobitch, DnB/Skillet

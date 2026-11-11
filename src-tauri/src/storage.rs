@@ -282,9 +282,21 @@ ALTER TABLE tracks ADD COLUMN genre TEXT;
 ALTER TABLE tracks ADD COLUMN year INTEGER;
 ";
 
+/// 17: çok kanallı FLAC ve CAF şarkıların ses yüksekliği yeniden ölçülür. FLAC'ın kanal maskesi etiketi ve
+/// CAF'ın kanal tanımları artık okunuyor (`audio::decode::flac_channel_mask`, `positioned_order`); kanal
+/// ağırlığı yerden geldiği için bu dosyaların ölçümü değişebilir (ör. LFE'li 4 kanal). V13 gibi yalnızca bu
+/// şarkıların ses yüksekliği sürümü 0 yapılır; kareler, ritim, bas ve ton kanalları yere bakmadan
+/// karıştırır, değişmez. Sınır V11'deki gibi: kütüphanede olmayan dosyanın eski kaydı dosya değişene kadar kalır.
+const V17: &str = "
+UPDATE analyses SET loudness_version = 0
+ WHERE loudness_version != 0
+   AND path IN (SELECT path FROM tracks
+                 WHERE channels > 2 AND (codec = 'flac' OR lower(path) LIKE '%.caf'));
+";
+
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
 const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17,
 ];
 
 /// Bu sürümün bildiği en yeni şema.
@@ -815,6 +827,59 @@ mod tests {
                 row("alac-6.1", 0),
                 row("alac-7.1", 0),
                 row("flac-7.1", 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn cok_kanalli_flac_ve_caf_sarkilarin_ses_yuksekligi_yeniden_olculur() {
+        // 16. adımın veritabanı: her şarkının ses yüksekliği güncel (sürüm 1).
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..16]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        let tracks = [
+            ("flac-4", "flac", 4),
+            ("flac-2", "flac", 2),
+            ("wav-6.WAV", "pcm_s16le", 6),
+            ("kanal.CAF", "pcm_s16le", 4),
+            ("alac-6", "alac", 6),
+        ];
+        for (path, codec, channels) in tracks {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, codec, sample_rate, channels,
+                     file_size, modified, sort_key, search)
+                 VALUES (1, ?1, ?1, ?2, 48000, ?3, 1, 1, '', '')",
+                rusqlite::params![path, codec, channels],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                     onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', 2, 9, 1, 1, 1)",
+                rusqlite::params![path],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let rows: Vec<(String, i64, i64)> = conn
+            .prepare("SELECT path, loudness_version, rhythm_version FROM analyses ORDER BY path")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // Yalnızca ikiden çok kanallı FLAC ve CAF yeniden ölçülür; diğerlerine ve öbür parçalara dokunulmaz.
+        let row = |path: &str, loudness| (path.to_owned(), loudness, 9);
+        assert_eq!(
+            rows,
+            [
+                row("alac-6", 1),
+                row("flac-2", 1),
+                row("flac-4", 0),
+                row("kanal.CAF", 0),
+                row("wav-6.WAV", 1)
             ]
         );
     }
