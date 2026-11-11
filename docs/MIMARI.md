@@ -559,6 +559,7 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
 | Kullanıcının sözleri                                | `sozler/` (yerel veri klasörü)                                        | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı yazdı)                |
 | Kullanıcının kapakları ve "Kendi resmin" arka planı | `kapaklar/` (yerel veri klasörü)                                      | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı seçti)                |
 | Söz paketi (model dosyası)                          | `soz-paketi/` (yerel veri klasörü)                                    | Boyut ve SHA-256 denetimli; yeniden kurulabilir                                     |
+| Yedekler ve geri yükleme                            | seçilen dosya; `otomatik-yedekler/`, `eslesmeyenler.json` (yerel)     | Kap ve içerik sürümü; daha yeni sürümün yedeği reddedilir (aşağıda)                 |
 
 **Dinleme günlüğü (gizlilik):** Lyraska her dinlemeyi (şarkının yolu, başlangıç anı ve yerel saat farkı, duyulan
 süre, nasıl bittiği ve başladığı, sıranın karışık olup olmadığı, bir önceki şarkı) yalnızca bu bilgisayarda,
@@ -587,9 +588,47 @@ işaretler, haritalar: küçük, kullanıcıya ait, **yeniden üretilemez**) ve 
 `%LOCALAPPDATA%\io.github.gozlemesevdalisi.lyraska` (kütüphane + analiz önbelleği, günlükler: büyük, yeniden
 üretilebilir; silinirse müzik klasörleri yeniden eklenir). **Dikkat** (11 Kasım 2026'da belgelendi): aynı Local
 klasörde kullanıcının yeniden üretilemeyen verisi de var: çalma listeleri (`library.sqlite3` içinde), dinleme geçmişi (aynı dosya, `plays`), `sozler/` ve
-`kapaklar/`. Local klasörü silmek bunları da siler; yedekleme ya da taşıma için ayrı iş açıktır. `npm run check:docs` belgelerdeki klasör adlarını
+`kapaklar/`. Local klasörü silmek bunları da siler; bu yüzden **Ayarlar → Yedek** vardır (aşağıda). `npm run check:docs` belgelerdeki klasör adlarını
 kimlikle karşılaştırır. Eski sürümlerin gezici klasöre yazdığı kütüphane ilk açılışta bir kez taşınır (`data_dirs.rs`);
 taşınamazsa eski yer kullanılır.
+
+**Yedek ve geri yükleme** (`backup/`; 11 Kasım 2026): Ayarlar'daki "Yedekle", yeniden üretilemeyen kullanıcı verisini
+kullanıcının seçtiği **tek dosyaya** (`*.lyraska-yedek`) yazar; yazmak ve okumak yereldir, ağ yoktur.
+
+| Yedeğe giren                                                           | Yedeğe girmeyen (yeniden üretilir ya da büyük)                   |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Çalma listeleri (adlar, sıra, kimlik; `playlists`, `playlist_entries`) | Şarkılar ve etiketleri (`tracks`), analiz önbelleği (`analyses`) |
+| Dinleme geçmişi ve beğeniler (`plays`, `play_tracks`)                  | Söz emisyonları ve zamanlanmış sözler (`lyrics_*`)               |
+| Ayarlar (`settings.json`)                                              | Ritim ve söz model dosyaları (`soz-paketi/`), günlükler          |
+| İşaretler (`isaretler/`), şarkı haritaları (`haritalar/`)              | Müzik dosyaları (depoya da yedeğe de girmez)                     |
+| Kullanıcının sözleri (`sozler/`), kapaklar (`kapaklar/`)               | Geçici, gizli ve kısayol dosyalar                                |
+
+Dosya biçimi (`backup/container.rs`): girdi başına ayrı sıkıştırma (deflate) ve SHA-256, sonda manifest (JSON: biçim
+sürümü, şema sürümü, Lyraska sürümü, girdi listesi), manifestin kendi özeti. Veritabanından yalnızca bu tablolar,
+kendi JSON biçimiyle (`veri/kullanici.json`, şema sürümünden bağımsız) ve **tek okuma işleminde** alınır: çalarken
+yazılan geçmişle yarışmaz. Yazılan yedek hemen baştan sona okunup doğrulanır.
+
+Geri yükleme **değiştirir, birleştirmez**. Çalışan programın altındaki dosyalar değişmez: yedek doğrulanıp
+`geri-yukle-bekliyor.lyraska-yedek` olarak beklemeye alınır, program yeniden açılır (eski kopya kilidi bırakana kadar
+yeni kopya 10 sn bekler) ve `lib.rs`'te, tek örnek kilidinden sonra, hiçbir şey açılmadan `backup::apply_pending` çalışır:
+(1) yedek yeniden doğrulanır, (2) veritabanı bu sürümün şemasına getirilir (daha yeniyse durur, hiçbir şey değişmez),
+(3) **mevcut verinin otomatik yedeği** `otomatik-yedekler/` klasörüne alınır (en yeni 5 kalır; alınamazsa geri yükleme
+yapılmaz), (4) klasörler yan klasörlere hazırlanır, (5) veritabanı tek işlemde değişir, (6) klasörler yerine geçer ve
+ayarlar yazılır. Sonuç `geri-yukleme-sonucu.json`'a yazılır, Ayarlar bir kez gösterir. Açılışta `.deneniyor` işareti
+duruyorsa önceki deneme yarıda kesilmiştir: tekrarlanmaz, kullanıcıya söylenir.
+
+**Başka bilgisayar:** şarkı yolları değişmiş olabilir. Her yolun yanında etiket özeti (sanatçı, ad, albüm, süre)
+yedeklenir ve geri yüklerken `.m3u8` içe aktarmanın kuralları (`playlist_file::resolve`) bu bilgisayarın kütüphanesine
+uygulanır. **Eşlenemeyen yol özgün haliyle listede kalır** (kaybolmaz) ve `eslesmeyenler.json`'a yazılır; kütüphane
+her değiştiğinde (tarama sonrası, `library/service.rs`) yeniden denenir: eşleşince çalma listesi, dinleme geçmişi
+ve şarkının sözü/kapağı (`sozler/`, `kapaklar/sarki-*`; adları yolun özetidir) yeni yola taşınır.
+Açık: işaretlerin (`isaretler/`) başka bilgisayarda şarkıyla eşleşmesi ayrıca sınanmadı (dosya adı yola ve etikete bağlı).
+
+**Güvenlik:** yedek dosyasına güvenilmez. Kap boyutları sınırlıdır (manifest 32 MB, en çok 100 000 girdi, girdi 256 MB,
+toplam 2 GB); girdi adı yalnızca izinli dört klasörde düz dosya adıdır (`..`, `/`, `\`, `:`, gizli ad, büyük/küçük harf
+çifti yok), böylece klasör dışına yazamaz; açma bildirilen boyutla sınırlıdır (zip bombası yok); her girdi SHA-256 ile
+doğrulanır; Lyraska'nın daha yeni sürümünün yedeği ("Lyraska'nın daha yeni bir sürümüyle alınmış…") reddedilir.
+`unwrap`/panik yoktur.
 
 ## Kurallar ve onları denetleyenler
 
