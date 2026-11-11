@@ -3369,11 +3369,28 @@ fn geciste_durdurup_sarinca_siradaki_ve_sayac_tutarli() {
         "B sırada kalır"
     );
     let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
-    assert_eq!(
-        shared.segments.lock().unwrap().len(),
-        1,
-        "yarım karışım yeni oturuma geçmez"
-    );
+    {
+        // Yarım karışım yeni oturuma geçmez: yeni oturum A'nın başından tek parçayla başlar. Duraklatılmış
+        // oturumda da çözme ilerler; A'nın sonuna varınca B, yeni oturumdaki geçişin kendi yerinde
+        // (A'nın 2. saniyesinden sonra) gelecekteki bir parça olarak eklenebilir. Bu doğru davranış ve
+        // zamanlamaya bağlı (yavaş makinede test geç kalır); denetlenen, durdurulan karışımın
+        // taşınmamasıdır (Windows CI'da görüldü, 11 Kasım 2026).
+        let segments = shared.segments.lock().unwrap();
+        assert_eq!(
+            segments[0].info.path, a,
+            "yarım karışım yeni oturuma geçmez"
+        );
+        assert_eq!(segments[0].first_output_frame, 0);
+        assert_eq!(segments[0].start_frame, 0);
+        assert!(segments.len() <= 2, "yarım karışım yeni oturuma geçmez");
+        if let Some(next) = segments.get(1) {
+            assert_eq!(next.info.path, b);
+            assert!(
+                next.first_output_frame >= 2 * 48_000,
+                "B yalnızca yeni geçişin kendi yerinde gelir, durdurulan karışımdan değil"
+            );
+        }
+    }
     // Yeniden çalınca geçiş baştan, tam olarak yapılır.
     player.play().unwrap();
     assert!(wait_until(|| player
