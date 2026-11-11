@@ -63,6 +63,9 @@ birlikte hareket eder.</sub>
   markanın adı ya da varlığı kullanılmaz.
 - 🛡️ **Işığa duyarlılık için güvenli:** hiçbir sahne saniyede üç kereden fazla parlamaz; güvenli mod bunu saniyede
   bire indirir; Windows'taki "animasyonları azalt" tercihine uyulur.
+- 💾 **Yedek:** çalma listeleriniz, dinleme geçmişiniz, sözleriniz, kapaklarınız, işaretleriniz ve ayarlarınız
+  Ayarlar'dan tek dosyaya yedeklenir ve geri yüklenir (yerel; geri yüklemeden önce mevcut verinin otomatik yedeği
+  alınır; başka bilgisayarda şarkılar etiketle eşlenir).
 - 🎧 **Profesyonel ses:** 64-bit iç işleme, WASAPI çıkışı, parametrik EQ, AutoEq kulaklık profilleri, EBU R128 ses
   yüksekliği eşitleme, crossfeed, bit-perfect mod ve kör dinleme testi (ABX).
 

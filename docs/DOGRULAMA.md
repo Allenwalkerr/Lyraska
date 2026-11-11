@@ -658,6 +658,20 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 
 ---
 
+**F3. Yedek ve geri yükleme (11 Kasım 2026; sürüm numarası yayınlanınca yazılır)**
+
+- Nasıl: **Ayarlar → Yedek → Yedekle**'ye basın, masaüstüne kaydedin (ad `Lyraska-yedek-<bugünün tarihi>.lyraska-yedek`).
+  Sonra Lyraska'da bir çalma listesini silin ve bir şarkının sözünü değiştirin. **Yedekten geri yükle**'ye basıp
+  dosyayı seçin; çıkan özeti (kaç çalma listesi, dinleme kaydı, söz, kapak) okuyup "Evet, geri yükle" deyin.
+- Neye bakılır: Lyraska kendiliğinden kapanıp yeniden açılır (birkaç saniye); silinen çalma listesi geri gelmiş,
+  söz yedekteki haline dönmüş; **Ayarlar → Yedek**'te "Yedek geri yüklendi: …" yazısı ve "Otomatik yedekler
+  klasörünü aç" düğmesi var. Ayarlar (ekolayzer, güvenli mod) yedekteki gibi.
+- Ek deneme: yedek dosyasının adını `.zip` yapıp ya da Not Defteri'yle açıp kaydetmek dosyayı bozar; geri yüklemeyi
+  denerseniz Lyraska "bozuk ya da elle değiştirilmiş" demeli ve hiçbir şey değiştirmemeli.
+- Başka bilgisayar (varsa): yedeği oraya taşıyın, müzik klasörlerini ekleyin, geri yükleyin. Çalma listelerindeki
+  şarkılar sanatçı ve adla bulunmalı; bulunamayanlar listede kalmalı, klasörü sonradan ekleyince eşleşmeli.
+- Bildirin: yedek alma/geri yükleme ne kadar sürdü, eksik kalan bir şey oldu mu.
+
 ## G. Geliştirme bilgisayarında Claude'un ölçtükleri
 
 31 Ekim 2026'dan beri Claude proje sahibinin bilgisayarında da çalışıyor (AMD Ryzen 7 7435HS, 8 çekirdek / 16 iş
