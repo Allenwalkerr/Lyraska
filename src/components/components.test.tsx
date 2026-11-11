@@ -79,6 +79,8 @@ const backend = vi.hoisted(() => ({
   /** Kütüphane panelinin kaç kez çizildiği (her karede yeniden çizilmemeli). */
   libraryPanelRenders: 0,
   /** Kör test: süren testin durumu ve dosya seçicinin vereceği yollar. */
+  /** Otomatik DJ: çekirdeğin önereceği set (yoksa hata verir). */
+  djSet: null as import("../lib/backend").DjSet | null,
   abx: null as import("../lib/backend").AbxStatus | null,
   abxPicks: [] as string[],
   /** Parametrik ekolayzer: çekirdeğe giden ayarlar, karşılaştırma, dosya işlemleri. */
@@ -406,6 +408,10 @@ vi.mock("../lib/backend", async (importOriginal) => {
     },
     // Kör test, gerçek çekirdek gibi: başlarken çalan oturum kapanır, bitince şarkı kaldığı
     // yerde duraklatılmış geri gelir.
+    djSuggest: async () => {
+      if (!backend.djSet) throw new Error("Set kurmak için şarkıların analizi bitmeli.");
+      return backend.djSet;
+    },
     pickAbxFile: async () => backend.abxPicks.shift() ?? null,
     abxStatus: async () => backend.abx ?? actual.ABX_INACTIVE,
     abxStart: async () => {
@@ -480,6 +486,7 @@ beforeEach(() => {
   backend.libraryPanelRenders = 0;
   backend.abx = null;
   backend.abxPicks = [];
+  backend.djSet = null;
   clearCoverCache();
   window.localStorage.clear();
   vi.clearAllMocks();
@@ -2939,6 +2946,85 @@ describe("senkron", () => {
     expect(screen.getByRole("img", { name: "Vuruş göstergesi" })).toBeInTheDocument();
     // Tarayıcı önizlemesinde ses çalınamaz: ölçüm başlatılamaz.
     expect(screen.getByRole("button", { name: "Ölçümü başlat" })).toBeDisabled();
+  });
+});
+
+describe("Otomatik DJ", () => {
+  const song = (id: number, title: string) => ({
+    id,
+    path: `C:\\Müzik\\${id}.flac`,
+    title,
+    artist: "Şebnem Ferah",
+    album: "Kelimeler",
+    albumArtist: null,
+    trackNumber: id,
+    durationSecs: 200,
+    codec: "flac",
+    bpm: 120,
+    analyzed: true,
+    key: null,
+  });
+  const library = {
+    folders: [{ id: 7, path: "C:\\Müzik", trackCount: 3, single: false }],
+    trackCount: 3,
+    analyzed: 3,
+    scan: { scanning: false, found: 3, processed: 3, current: null },
+    problems: [],
+  };
+
+  it("'Seti çal' seti sırayla çalma sırasına koyar, ilkini açar, ikincisini sıradaki yapar", async () => {
+    backend.desktop = true;
+    backend.library = library;
+    backend.tracks = [song(1, "Birinci Şarkı"), song(2, "İkinci Şarkı"), song(3, "Üçüncü Şarkı")];
+    const [a, b, c] = backend.tracks.map((t) => t.path);
+    const djStep = (position: number, path: string): import("../lib/backend").DjStep => ({
+      position,
+      path,
+      title: `Set ${position + 1}`,
+      artist: null,
+      bpm: 120,
+      key: null,
+      durationSecs: 200,
+      explanation: "deneme",
+      locked: false,
+      hardPair: false,
+      discovery: false,
+    });
+    // Set kütüphane sırasının tersidir: çalma sırası kütüphaneninki değil setinki olmalı.
+    backend.djSet = {
+      seed: 1,
+      steps: [djStep(0, c!), djStep(1, b!), djStep(2, a!)],
+      totalSecs: 600,
+      hardPairs: 0,
+      notes: [],
+    };
+    backend.open.mockImplementation((path: string) => {
+      backend.status = {
+        ...playing,
+        positionSecs: 0,
+        track: { ...playing.track!, path, durationSecs: 200 },
+      };
+    });
+    render(<App />);
+    await screen.findByText("Birinci Şarkı");
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Otomatik DJ" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Set öner" })));
+    await screen.findByRole("list", { name: "Önerilen set" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Seti çal" })));
+    await waitFor(() => expect(backend.open).toHaveBeenLastCalledWith(c));
+    await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(b));
+  });
+
+  it("çekirdek hata verirse panel anlaşılır mesajı gösterir", async () => {
+    backend.desktop = true;
+    backend.library = library;
+    backend.tracks = [song(1, "Birinci Şarkı")];
+    backend.djSet = null;
+    render(<App />);
+    await screen.findByText("Birinci Şarkı");
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Otomatik DJ" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Set öner" })));
+    expect(await screen.findByRole("alert")).toHaveTextContent("analizi bitmeli");
   });
 });
 

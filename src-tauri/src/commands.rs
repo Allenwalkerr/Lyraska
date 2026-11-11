@@ -33,6 +33,7 @@ use crate::audio::peq::{
 };
 use crate::audio::player::{PlaybackState, PlaybackStatus, Player, Transition};
 use crate::audio::PlaybackOptions;
+use crate::library::auto_dj::{self, DjRequest, DjSet, DjStepRef};
 use crate::library::listening::{ListenSource, ListeningWriter, OpenIntent, PlayRecord};
 use crate::library::lyrics_online;
 use crate::library::{AlbumRow, ArtistRow, DropOutcome, LibraryService, LibraryStatus, TrackRow};
@@ -787,6 +788,40 @@ pub async fn track_feedback(
 }
 
 /// Bütün dinleme geçmişini siler (Ayarlar'da onay sorulduktan sonra).
+/// Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar. Kartlar kilit dışında okunur, seçim
+/// engellenebilir iş parçacığında çalışır (büyük kütüphanede bile komut iş parçacığı tutulmaz).
+#[tauri::command]
+pub async fn dj_suggest(
+    request: DjRequest,
+    library: State<'_, LibraryState>,
+) -> Result<DjSet, String> {
+    library
+        .run(move |service| {
+            let cards = service.feature_cards().map_err(reported)?;
+            let (now, seed) = auto_dj::clock();
+            auto_dj::suggest(&cards, &request, now, seed).map_err(reported)
+        })
+        .await
+}
+
+/// Otomatik DJ: setin bir adımını başka şarkıyla değiştirir; kilitli adımlar ve öncekiler korunur.
+#[tauri::command]
+pub async fn dj_replace(
+    request: DjRequest,
+    current: Vec<DjStepRef>,
+    index: u32,
+    library: State<'_, LibraryState>,
+) -> Result<DjSet, String> {
+    library
+        .run(move |service| {
+            let cards = service.feature_cards().map_err(reported)?;
+            let (now, seed) = auto_dj::clock();
+            auto_dj::replace(&cards, &request, &current, index as usize, now, seed)
+                .map_err(reported)
+        })
+        .await
+}
+
 #[tauri::command]
 pub async fn clear_listening(
     player: State<'_, PlayerState>,

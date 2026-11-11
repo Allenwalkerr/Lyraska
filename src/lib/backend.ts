@@ -36,6 +36,12 @@ import type { KeyMap } from "./bindings/KeyMap";
 import type { KeyRelation } from "./bindings/KeyRelation";
 import type { ListenSource } from "./bindings/ListenSource";
 import type { OpenIntent } from "./bindings/OpenIntent";
+import type { DjCurve } from "./bindings/DjCurve";
+import type { DjLock } from "./bindings/DjLock";
+import type { DjRequest } from "./bindings/DjRequest";
+import type { DjSet } from "./bindings/DjSet";
+import type { DjStep } from "./bindings/DjStep";
+import type { DjStepRef } from "./bindings/DjStepRef";
 import type { LibraryFolder } from "./bindings/LibraryFolder";
 import type { LibraryStatus } from "./bindings/LibraryStatus";
 import type { LibraryAlbum } from "./bindings/LibraryAlbum";
@@ -103,6 +109,12 @@ export type {
   KeyRelation,
   LibraryFolder,
   LibraryStatus,
+  DjCurve,
+  DjLock,
+  DjRequest,
+  DjSet,
+  DjStep,
+  DjStepRef,
   LibraryAlbum,
   LibraryArtist,
   LibraryTrack,
@@ -362,6 +374,16 @@ export function setTrackFeedback(path: string, value: number): Promise<boolean> 
 export async function clearListening(): Promise<void> {
   await invoke<void>("clear_listening");
   window.dispatchEvent(new Event(LISTENING_CLEARED_EVENT));
+}
+
+/** Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar (kütüphanenin analizi bitmiş olmalı). */
+export function djSuggest(request: DjRequest): Promise<DjSet> {
+  return invoke<DjSet>("dj_suggest", { request });
+}
+
+/** Otomatik DJ: setin `index`. adımını başka şarkıyla değiştirir; kilitli adımlar korunur. */
+export function djReplace(request: DjRequest, current: DjStepRef[], index: number): Promise<DjSet> {
+  return invoke<DjSet>("dj_replace", { request, current, index });
 }
 
 export function togglePlayback(): Promise<PlaybackStatus> {
