@@ -591,6 +591,20 @@ klasörde kullanıcının yeniden üretilemeyen verisi de var: çalma listeleri 
 kimlikle karşılaştırır. Eski sürümlerin gezici klasöre yazdığı kütüphane ilk açılışta bir kez taşınır (`data_dirs.rs`);
 taşınamazsa eski yer kullanılır.
 
+## Sürüm numarası
+
+Depodaki sürüm (`package.json`, `Cargo.toml`, `Cargo.lock`, `package-lock.json`) bir tabandır: `0.1.0`. Test sürümü
+iş akışı derlemeden önce `scripts/surum-yaz.mjs` ile yama numarasını `git rev-list --count HEAD` ile değiştirir
+(ör. `0.1.944`); dört dosya aynı değeri alır, sonuç commit edilmez. Aynı commit hep aynı sürümü, main'e eklenen
+her commit daha büyüğünü verir (hesap ve testi `scripts/lib/version.mjs`). Biçim sayısal `X.Y.Z`, her alan
+≤ 65535 (Windows sürüm alanları 16 bit; kurulum dosyasının adı `Lyraska_<sürüm>_x64-setup.exe`).
+
+Programda sürüm tek yerden okunur: Rust tarafında `env!("CARGO_PKG_VERSION")` (Ayarlar → Program'daki
+`AppInfo`, hata günlüğü başlığı `diagnostics.rs`, söz aramasının User-Agent'ı `lyrics_online.rs`, harita ve
+işaret dosyalarının `app_version`'ı), arayüzde `package.json` (vite derleme anında gömer). İkisi de yazılmış
+dosyalardan derlendiği için sürüm kendiliğinden yansır; `commands.rs` testi `surum_package_json_ile_ayni`
+ikisinin eşit kaldığını denetler.
+
 ## Kurallar ve onları denetleyenler
 
 Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanması gereken kural yoktur.
