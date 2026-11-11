@@ -561,6 +561,10 @@ süre, nasıl bittiği ve başladığı, sıranın karışık olup olmadığı, 
 Ayarlar'daki "Dinleme geçmişini sil" düğmesi (onaydan sonra) bütün kayıtları siler; silinen içerik dosyada
 kalmasın diye `secure_delete` açılır ve yazma günlüğü boşaltılır. Şarkı kütüphaneden çıkınca geçmişi silinmez, dosya
 taşınırsa eski yolun geçmişi sahipsiz kalır (seçici kullanmaz). Program çökerse çalmakta olan dinleme yazılmaz.
+"Sonuna kadar" tek başına "tam dinleme" değildir (son saniyelere sarıp bitirmek): tam sayılması için şarkının
+yarısı (en çok 4 dk) duyulmuş olmalı. Planlı geçişle kesilen şarkı ayrı bir bitiş koduyla yazılır. "Önceki" 3 sn'den
+sonra şarkıyı başa sarar (aynı dinleme sürer, sarma işaretlenir): duyulan süre bu yüzden şarkının süresini aşabilir.
+Önceki şarkı bağlamı yalnızca 10 dk içinde bitmiş, farklı bir şarkıdan alınır.
 
 Windows'ta iki veri klasörü vardır; adları program kimliğidir (`tauri.conf.json` `identifier`; eski hesap adını
 taşır, değişirse kullanıcı verisi kaybolur): gezici `%APPDATA%\io.github.gozlemesevdalisi.lyraska` (ayarlar,
