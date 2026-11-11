@@ -26,17 +26,20 @@ PlayerScreen ── usePlayback ── invoke ──▶ commands.rs (ince) ─�
 
 ## İş parçacıkları
 
-| İş parçacığı                      | Ne yapar                                                     | Kural                                       |
-| --------------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
-| Tauri komutları                   | Arayüzün isteklerini karşılar                                | Kısa sürer; ağır işi arka plana verir       |
-| Çözme (`player/decode_thread.rs`) | Dosyayı çözer, boşluksuz geçiş, akıllı geçiş, hız dönüştürme | Halka tampona (rtrb) yazar                  |
-| ↳ dalga dokunuşu                  | Halkaya gidenin 44,1 kHz kopyası (`audio/waveform.rs`)       | Önceden ayrılmış halka; kısa kilit          |
-| **Ses çıkışı**                    | Halka tampondan okur, EQ, eşitleme, aygıta yazar             | **Gerçek zamanlı:** ayırma/kilit/panik yok  |
-| Analiz (şarkı açılınca)           | Spektrum, seviye, vuruş, şarkı haritası, LUFS, ton           | Sonuç önbelleğe yazılır                     |
-| Hızlı ölçüm                       | Yalnızca ses yüksekliği (EBU R128), FFT'siz                  | İlk sesten önce bitsin diye ayrı ve hızlı   |
-| Arka plan analizi                 | Kütüphaneyi düşük öncelikle analiz eder                      | Çalan → sıradaki → geri kalan               |
-| Kütüphane taraması                | Klasörleri tarar, etiketleri okur                            | Değişmeyeni atlar                           |
-| Kör test besleme (`abx.rs`)       | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar   | Gerçek zamanlı değil; çıkış işlemsiz yoldan |
+| İş parçacığı                                                | Ne yapar                                                                        | Kural                                                       |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Tauri komutları                                             | Arayüzün isteklerini karşılar                                                   | Kısa sürer; ağır işi arka plana verir                       |
+| Çözme (`player/decode_thread.rs`)                           | Dosyayı çözer, boşluksuz geçiş, akıllı geçiş, hız dönüştürme                    | Halka tampona (rtrb) yazar                                  |
+| ↳ dalga dokunuşu                                            | Halkaya gidenin 44,1 kHz kopyası (`audio/waveform.rs`)                          | Önceden ayrılmış halka; kısa kilit                          |
+| **Ses çıkışı**                                              | Halka tampondan okur, EQ, eşitleme, aygıta yazar                                | **Gerçek zamanlı:** ayırma/kilit/panik yok                  |
+| Analiz (şarkı açılınca)                                     | Spektrum, seviye, vuruş, şarkı haritası, LUFS, ton                              | Sonuç önbelleğe yazılır                                     |
+| Hızlı ölçüm                                                 | Yalnızca ses yüksekliği (EBU R128), FFT'siz                                     | İlk sesten önce bitsin diye ayrı ve hızlı                   |
+| Arka plan analizi                                           | Kütüphaneyi düşük öncelikle analiz eder                                         | Çalan → sıradaki → geri kalan                               |
+| Kütüphane taraması                                          | Klasörleri tarar, etiketleri okur                                               | Değişmeyeni atlar                                           |
+| Kör test besleme (`abx.rs`)                                 | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar                      | Gerçek zamanlı değil; çıkış işlemsiz yoldan                 |
+| Klasör izleme (`library/watch.rs`)                          | Eklenen/silinen şarkıyı görür, yalnızca o alt klasörü taratır                   | 2 sn sessizlik bekler; kaybolan kökü arar                   |
+| Söz zamanlama (`lyrics_worker.rs`, `lyraska-soz-zamanlama`) | Sözleri söz modeliyle sese oturtur                                              | Oynatıcının analizi sürerken başlamaz; boşta modeli bırakır |
+| Ritim modeli (`rhythm_net.rs`, `lyraska-ritim-modeli`)      | Açılışta modeli açar; 30 sn parçaları kısa ömürlü iş parçacıklarında çalıştırır | Model yoksa klasik yol; ses yoluna dokunmaz                 |
 
 ## Ses yolu
 
@@ -245,8 +248,9 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   - Gece sürüşü (`DriveScene`): ön camda gece otoyolunun aynı çizimi; torpidonun ve teybin ışığı sahne ışığından,
     teybin VU ibreleri ve spektrumu tek görsel veri akışından. Kasetin makaraları çalarken döner ("animasyonları
     azalt"ta durur). Çerçeve açıkken teyp geri planda (kısık), sinema görünümünde yavaşça belirir.
-  - Galeri (`shaderScene.ts`, `shaderSources.ts`, `shaderRenderer.ts`, `ShaderScene`): gece denizi, bulutsu, ışık
-    tüneli, ateşböcekleri, kaleydoskop, ipek şeritler, sarmal gökada, kum tepeleri, yağmurlu cam, kristal ağ. Her biri tek bir parça gölgelendiricisidir ve gece göğünün saf hesabını
+  - Galeri (`shaderScene.ts`, `shaderSources.ts`, `shaderRenderer.ts`, `ShaderScene`): bulutsu, ışık tüneli,
+    kaleydoskop, ipek şeritler, sarmal gökada, yağmurlu cam (gece denizi, ateşböcekleri, kum tepeleri ve kristal ağ
+    29 Ekim 2026'da sahibinin kararıyla kaldırıldı). Her biri tek bir parça gölgelendiricisidir ve gece göğünün saf hesabını
     (`stepSky`) paylaşır: bölüm teması renkleri, gerilim ve açılım biçimi, vuruşlar akışı sürer. Sahnenin kodu
     yalnızca biçimi çizer; parlaklık ortak gövdedeki tek çarpandan gelir (`sceneLevel`: perde parlaklığının hız
     sınırlı, tekdüze dönüşümü; müzik ışığı en fazla %28 güçlendirir). Gölgelendiriciye anlık vuruş seviyesi gitmez.
@@ -486,23 +490,30 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
 
 ## Veri ve kalıcılık
 
-| Ne                                 | Nerede                                  | Sürüm/değişiklik nasıl yönetilir                                                    |
-| ---------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------- |
-| Kütüphane ve analiz önbelleği      | `library.sqlite3` (yerel veri klasörü)  | `storage.rs`: sıralı göç adımları (`user_version`); bozuksa `.bozuk-<zaman>` kenara |
-| Analiz sonuçlarının geçerliliği    | aynı dosya, `analyses` tablosu          | Parça başına sürüm (`cache::VERSIONS`); yalnızca değişen parça yeniden hesaplanır   |
-| Şarkı etiketlerinin okunuşu        | aynı dosya, `tracks.tags_version`       | `TAGS_VERSION` (okuma kuralı değişince; şu an 1)                                    |
-| Ayarlar                            | `settings.json`                         | Eksik alan varsayılanla dolar; bozuk dosyada varsayılanlar                          |
-| MilkDrop klasörü                   | `settings.json`, `milkdropFolder`       | Yalnızca yol; göreli ya da `..` içeren yol unutulur. `.milk` dosyaları kopyalanmaz  |
-| MilkDrop donma işareti, atlananlar | tarayıcı deposu (`lyraska.milkdrop.*`)  | En çok 50 yol; bozuk kayıt boş sayılır; "Atlananları yeniden dene" boşaltır         |
-| İşaretler                          | `isaretler/*.json`                      | Dosyada `format` alanı                                                              |
-| İçe aktarılan şarkı haritaları     | `haritalar/*.json`                      | Biçim sürümü (`map_file::VERSION`); şarkı dosyası değişince uygulanmaz              |
-| Hata günlüğü                       | `logs/lyraska.log` (yerel veri klasörü) | 1 MB'ta bir yedeklenir                                                              |
+| Ne                                                  | Nerede                                                                | Sürüm/değişiklik nasıl yönetilir                                                    |
+| --------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Kütüphane ve analiz önbelleği                       | `library.sqlite3` (yerel veri klasörü)                                | `storage.rs`: sıralı göç adımları (`user_version`); bozuksa `.bozuk-<zaman>` kenara |
+| Analiz sonuçlarının geçerliliği                     | aynı dosya, `analyses` tablosu                                        | Parça başına sürüm (`cache::VERSIONS`); yalnızca değişen parça yeniden hesaplanır   |
+| Şarkı etiketlerinin okunuşu                         | aynı dosya, `tracks.tags_version`                                     | `TAGS_VERSION` (okuma kuralı değişince; şu an 1)                                    |
+| Ayarlar                                             | `settings.json`                                                       | Eksik alan varsayılanla dolar; bozuk dosyada varsayılanlar                          |
+| MilkDrop klasörü                                    | `settings.json`, `milkdropFolder`                                     | Yalnızca yol; göreli ya da `..` içeren yol unutulur. `.milk` dosyaları kopyalanmaz  |
+| MilkDrop donma işareti, atlananlar                  | tarayıcı deposu (`lyraska.milkdrop.*`)                                | En çok 50 yol; bozuk kayıt boş sayılır; "Atlananları yeniden dene" boşaltır         |
+| İşaretler                                           | `isaretler/*.json`                                                    | Dosyada `format` alanı                                                              |
+| İçe aktarılan şarkı haritaları                      | `haritalar/*.json`                                                    | Biçim sürümü (`map_file::VERSION`); şarkı dosyası değişince uygulanmaz              |
+| Hata günlüğü                                        | `logs/lyraska.log` (yerel veri klasörü)                               | 1 MB'ta bir yedeklenir                                                              |
+| Çalma listeleri                                     | `library.sqlite3`, `playlists` ve `playlist_entries`                  | Göç adımlarıyla; `.m3u8` ile dışa/içe aktarılır                                     |
+| Söz modelinin emisyonları ve zamanlanmış sözler     | `library.sqlite3`, `lyrics_emissions` ve `lyrics_alignments` (göç 10) | Model ya da söz değişince yeniden hesaplanır (yeniden üretilebilir)                 |
+| Kullanıcının sözleri                                | `sozler/` (yerel veri klasörü)                                        | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı yazdı)                |
+| Kullanıcının kapakları ve "Kendi resmin" arka planı | `kapaklar/` (yerel veri klasörü)                                      | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı seçti)                |
+| Söz paketi (model dosyası)                          | `soz-paketi/` (yerel veri klasörü)                                    | Boyut ve SHA-256 denetimli; yeniden kurulabilir                                     |
 
 Windows'ta iki veri klasörü vardır; adları program kimliğidir (`tauri.conf.json` `identifier`; eski hesap adını
 taşır, değişirse kullanıcı verisi kaybolur): gezici `%APPDATA%\io.github.gozlemesevdalisi.lyraska` (ayarlar,
 işaretler, haritalar: küçük, kullanıcıya ait, **yeniden üretilemez**) ve makineye özgü
 `%LOCALAPPDATA%\io.github.gozlemesevdalisi.lyraska` (kütüphane + analiz önbelleği, günlükler: büyük, yeniden
-üretilebilir; silinirse müzik klasörleri yeniden eklenir). `npm run check:docs` belgelerdeki klasör adlarını
+üretilebilir; silinirse müzik klasörleri yeniden eklenir). **Dikkat** (11 Kasım 2026'da belgelendi): aynı Local
+klasörde kullanıcının yeniden üretilemeyen verisi de var: çalma listeleri (`library.sqlite3` içinde), `sozler/` ve
+`kapaklar/`. Local klasörü silmek bunları da siler; yedekleme ya da taşıma için ayrı iş açıktır. `npm run check:docs` belgelerdeki klasör adlarını
 kimlikle karşılaştırır. Eski sürümlerin gezici klasöre yazdığı kütüphane ilk açılışta bir kez taşınır (`data_dirs.rs`);
 taşınamazsa eski yer kullanılır.
 
