@@ -116,6 +116,8 @@ cargo run --release --example gecis_olcum -- /tmp/cift/giden.m4a /tmp/cift/gelen
 Planlı geçiş (P4b): `--plan plan.json` (`{"lengthSecs": 10, "cueOutSecs": 19.6, "cueInSecs": 9.6, "overlapSecs": 12,
 "varispeed": 0.9841}`; nokta alanları ya hep birlikte ya hiç) ya da `--planli` (planı planlayıcı iki şarkının
 analizinden yapar; `Safe` ise `--sure` uzunluğunda düz geçiş; plan ve gerekçesi raporun `plan` alanında).
+Sentetik şarkılarda sonuç çifte bağlıdır: ölçü güveni (ölçü başı vurgusu yok) ve ızgara artığı BPM'e göre
+dalgalandığı için 120 ↔ 121 çifti hazır (`Aligned`), 120 ↔ 124 ve 120 ↔ 120 çiftlerinde gelen şarkı hazır değil (`Safe`).
 
 ```sh
 cargo run --release --example gecis_olcum -- --sentetik --sentetik-sn 60 --sentetik-bpm 124,126 --plan plan.json

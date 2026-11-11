@@ -306,11 +306,20 @@ planlayıcının sınırının `MAX_HOLD_SAMPLES`'ten türediğini denetler). Pl
 
 **Yarım kalma.** Plan, pencere başlamadan: sıradaki değişirse, gelen açılamazsa, albüm sırasına dönerse bırakılır ve
 bekletmeli düz geçiş (ya da albüm sırasında boşluksuz) devralır; hiçbir örnek kaybolmaz. Plan geç gelir
-(pencerenin başı çoktan çözülmüşse) kullanılmaz. Dosya pencere bitmeden biterse kalan pencere sessizlikle tamamlanır.
+(pencerenin başı çoktan çözülmüşse) kullanılmaz. Dosya pencere bitmeden biterse kalan pencere sessizlikle tamamlanır. Bekletme kuyruğu pencere başına kadar yerinde kalır
+(pencereden önceki kareler kuyruktan geçer) ve yalnızca gelen şarkı açılabilince boşaltılır; plan bırakılırsa P1 tam
+kuyrukla devralır.
 Albüm sırasında, geçiş kapalıyken (`crossfade_secs` = 0) ve bit-perfect'te planlı geçiş yoktur (akış boşluksuz
 çalmayla bit bit aynı).
 
 **Ölçüm.** `examples/gecis_olcum.rs` planlı geçişi ölçer (`--plan plan.json`: `cueOutSecs`, `cueInSecs`,
 `overlapSecs`, `varispeed`; ya da `--planli`: planı planlayıcı yapar). Sentetik sonuçlar: `docs/dj/OLCUM-PROTOKOLU.md` §4.4.
-Sentetik şarkılarda ızgara "DJ'e hazır" sayılmadığından `--planli` onlarda `Safe` verir; planlı yolun kendisi `--plan`
-ile ölçülür.
+Sentetik şarkılarda `--planli` çifte göre değişir: ölçü güveni (her vuruşta aynı kick, ölçü başı vurgusu yok) ve ızgara
+artığı BPM'e göre dalgalandığı için 120 ↔ 121 çifti "DJ'e hazır" çıkar ve `Aligned` plan verir (çıkış ≈ 49,75 sn,
+giriş ≈ 0,015 sn, 32 sn, hız ≈ 0,9917; `audio::player` `oynatici_hizalanabilir_ciftte_...` bunu uçtan uca sınar),
+120 ↔ 124 ve 120 ↔ 120 çiftlerinde gelen şarkı hazır sayılmaz ve plan `Safe` olur. Hazır olmayan çiftte planlı yol
+`--plan` ile ölçülür.
+
+**Bilinen sınır (kayıplı dosya).** MP3/AAC gibi kayıplı dosyada giriş noktasına sarmadan sonra çözücü ön ısınması yok
+(ilk dilimler çözücü durumu oturmadan çözülür); gelen şarkının payı karışımda 0 kazançla başladığı için duyulmaz,
+ama giriş noktası ilk ölçü başından çok sonraysa ilk milisaniyelerde küçük bozulma olabilir.
