@@ -128,6 +128,12 @@ kısaltılır.
   yerine koşunun kendisi durdurulunca kaynakta bozma kaldı (cargo-mutants da öldürülünce aynısını yapar). Bozma
   betiği artık SIGTERM'de dosyayı geri yazıyor; durdurduktan sonra yine de `git diff` ile denetlenir. Yarıda kesilen
   derleme artımlı önbelleği bozabilir (bağlayıcı hatası): `target/debug/incremental` silinir.
+- **İş akışı değişikliği actionlint + shellcheck'ten geçer** (11 Kasım 2026): CI'nın "Güvenlik uyarıları" işi
+  `run:` betiklerini shellcheck'le denetler (tırnaksız `$değişken` SC2086 kırmızıdır); `check:rules` bunu görmez.
+  Push'tan önce `/root/go/bin/actionlint` (`go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12`;
+  shellcheck PATH'te olmalı). Aynı gün: Azure Ubuntu aynası yavaşlayınca "Çekirdek (Rust)" üç kez apt'de 40 dk'da
+  iptal oldu; apt adımına süre sınırı ve yedek ayna eklendi (#273). Takılan iş beklemekle düzelmiyorsa altyapıyı
+  sağlamlaştır.
 - **`a && b; c` zinciri**: `cargo fmt --check` düşse de `;` sonrası commit ve push çalışır. Denetim ile commit ayrı
   komutlarda ya da tamamı `&&` ile.
 - **Bulut ağı:** web araması ağ kuralından bağımsız çalışır ama sayfaların kendisi açılmaz; birincil kaynak için
