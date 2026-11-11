@@ -820,7 +820,6 @@ pub fn measure_transition(
             channels,
             RESIDUAL_WINDOW_FRAMES,
         );
-        let shift = start.round() as i64;
         let skip = (FADE_SECONDS * dev).ceil() as i64 + 2 * w;
         let before_b = part(&only_b, s_idx - margin, s_idx);
         let before_residual = smooth_gain_residual(
@@ -829,13 +828,31 @@ pub fn measure_transition(
             channels,
             RESIDUAL_WINDOW_FRAMES,
         );
-        let incoming_residual = smooth_gain_residual(
-            &part(&only_b, s_idx + skip, e_idx + margin),
-            &part(b_ref, s_idx + skip - shift, e_idx + margin - shift),
-            channels,
-            RESIDUAL_WINDOW_FRAMES,
-        )
-        .max(before_residual);
+        // Gelenin tek başına çalınışı karışımdaki gelenle kare kare aynı ızgarada olmalı: karışımda
+        // gelen şarkı çıkışın tamsayı bir karesinde (`stream_start`), tamsayı bir şarkı karesinden
+        // (`seek_frame`) başlar; tek başına çalınış da aynı şarkı karesinden 0. çıkış karesinde.
+        // Ama `start` yalnızca geçiş anındaki (tamsayıya kırpılmış) şarkı karesinden geriye
+        // uzatılmış bir kestirimdir; kesir kırpması, varispeedde süreye göre ±1 kareyi aşar ve
+        // `start.round()` bir kare yanlış çıkabilir (126 ↔ 124 BPM, 16 sn). Gerçek tamsayı
+        // kayma, kestirimin bir yanındaki üç adaydan referansa en iyi uyandır; aday sabit bir
+        // kayma olduğundan karışımın ortasındaki atlama ya da yinelenen örnek yine de kalıntı
+        // olarak görünür.
+        let incoming_residual_at = |shift: i64| {
+            smooth_gain_residual(
+                &part(&only_b, s_idx + skip, e_idx + margin),
+                &part(b_ref, s_idx + skip - shift, e_idx + margin - shift),
+                channels,
+                RESIDUAL_WINDOW_FRAMES,
+            )
+        };
+        let guess = start.round() as i64;
+        let (shift, incoming_residual) = (guess - 1..=guess + 1)
+            .map(|shift| (shift, incoming_residual_at(shift)))
+            .fold(
+                (guess, f64::INFINITY),
+                |best, c| if c.1 < best.1 { c } else { best },
+            );
+        let incoming_residual = incoming_residual.max(before_residual);
         let (m, x, y) = (
             part(&mix, s_idx - margin, e_idx + margin),
             part(&only_a, s_idx - margin, e_idx + margin),
@@ -1599,5 +1616,51 @@ mod tests {
         assert!((bias.mean_ms - (10.0 - 20.0 + 4.0) / 3.0).abs() < 1e-9);
         assert!((bias.max_abs_ms - 20.0).abs() < 1e-9);
         assert!(beat_bias(&[], &known).is_none());
+    }
+
+    #[test]
+    fn planli_gecis_olcumu_orutusme_suresinden_bagimsiz() {
+        // Varispeedde gelenin payı, tek başına çalınışıyla her örtüşme süresinde karşılaştırılabilir
+        // olmalı. Eskiden `start`, geçiş anındaki (tamsayıya kırpılmış) şarkı karesinden
+        // geriye uzatılıyordu; kesir kırpması süreye göre ±1 kareyi aşıp referansı bir kare
+        // kaydırıyordu (126 ↔ 124 BPM, 16 ve 24 sn: tık −27,6 dBFS).
+        let cases = [
+            (126.0, 124.0, 8.0),
+            (126.0, 124.0, 16.0),
+            (126.0, 124.0, 24.0),
+            (124.0, 126.0, 16.0),
+            (124.0, 126.0, 20.0),
+        ];
+        for (out_bpm, in_bpm, overlap) in cases {
+            let in_at = 0.1 + 20.0 * 60.0 / in_bpm;
+            let out_at = 0.25 + 40.0 * 60.0 / out_bpm;
+            let (mut outgoing, mut incoming, dir) = synthetic_sides_bpm(52.0, out_bpm, in_bpm);
+            for side in [&mut outgoing, &mut incoming] {
+                side.loudness = analyze_song(&side.path, None).unwrap().loudness;
+            }
+            let plan = planned(out_at, in_at, overlap, out_bpm / in_bpm);
+            let options = MeasureOptions {
+                normalize: true,
+                post_roll_secs: 3.5,
+                ..MeasureOptions::default()
+            };
+            let r = measure_transition(&outgoing, &incoming, &plan, &options, &dir).unwrap();
+            std::fs::remove_dir_all(dir).ok();
+            let label = format!("{out_bpm} ↔ {in_bpm} BPM, {overlap} sn");
+            assert!(r.blended && r.contributions_aligned, "{label}: {r:?}");
+            let click = r.click.clone().unwrap();
+            eprintln!(
+                "{label}: gelen {:.1}, giden {:.1} dBFS",
+                click.incoming_residual_dbfs, click.outgoing_residual_dbfs
+            );
+            assert!(
+                click.outgoing_residual_dbfs <= CLICK_TARGET_DBFS
+                    && click.incoming_residual_dbfs <= CLICK_TARGET_DBFS,
+                "{label}: {click:?}"
+            );
+            assert_eq!(r.verdict.click, Some(true), "{label}");
+            let lag = r.time_base.incoming.blend_vs_solo.unwrap();
+            assert!(lag.ms.abs() < 0.05, "{label}: {lag:?}");
+        }
     }
 }

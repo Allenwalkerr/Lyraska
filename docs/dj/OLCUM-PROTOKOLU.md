@@ -220,8 +220,23 @@ farkı ≤ ~%0,2 olmalı; 60 sn'de ≤ ~%0,03 (yol haritası §3.7 ile uyumlu). 
   kuramı +3 dB'dir). Gerçek şarkılarda davullar ilintisizdir; sorun bas takasıyla (P5) çözülür. Testler bu iki sınıra
   küçük pay koyar (yükseklik ≤ 1,1 LU, tepe ≤ −0,95 dBTP); aynı tempo satırı hedefi tutar (0,79 LU, −1,71 dBTP).
 - Bas çakışması üç satırda da hedefin dışında (+3,8…+4,3 dB, düz karışımda beklenen); P5 bunu çözdü (§4.5).
+- **Örtüşme süresine bağlı sahte tık (bulundu ve düzeltildi, 11 Kasım 2026): tezgâh hatasıydı, motor değil.**
+  126 ↔ 124 BPM varispeedli geçişte 16 sn ve 24 sn örtüşmede gelenin tık ölçüsü −27,6 dBFS çıkıyordu (8, 12, 14, 15,
+  15,5, 17, 20 sn'de −181…−197; 124 ↔ 126'da hiçbir sürede). Kök neden: gelenin payı ile tek başına çalınışı arasındaki
+  tamsayı kayma `start.round()` idi; `start`, "çalan şarkı" anındaki **tamsayıya kırpılmış** şarkı karesinden (`start_frame`)
+  geriye uzatılan bir kestirim, kesir kırpması varispeedde (oran ≠ 1) süreye göre ±1 kareyi aşıyor (16 sn'de `start` =
+  240000,553 → 240001; gerçek 240000, 17 sn'de 240000,173 → doğru). Referans bir kare kayınca uyuşmayan yalnızca
+  kayma: payla referans arasındaki en iyi tamsayı gecikme −1 kareydi ve **bütün örtüşme boyunca** sabitti (motorun ortasında
+  bir atlama/yinelenme olsaydı gecikme sürenin ortasında değişirdi). Motor gelen şarkıyı çıkışın tamsayı bir karesinde,
+  tamsayı bir şarkı karesinden başlatır (`planned_blend.rs` `begin`), yani karışımdaki ızgara tek başına çalınışla aynıdır.
+  Düzeltme (`bench.rs`): tamsayı kayma kestirimin ±1 karelik üç adayından referansa en iyi uyan seçilir; sabit kayma
+  olduğundan karışımın ortasındaki bir atlama yine kalıntı olarak görünür. Sonuç (gelen/giden tık): 126 ↔ 124, 8 sn
+  −181,3 / −110,2; 16 sn −131,7 / −114,9 (eskiden −27,6); 24 sn −135,2 / −118,8 (eskiden −27,5); 124 ↔ 126, 16 sn −193,8 /
+  −119,9; 20 sn −197,2 / −117,5 dBFS. 16 ve 24 sn'deki −132…−135 dBFS (öteki sürelerdeki −180…−197'den yüksek) farkın
+  bir kısmının hâlâ kareden küçük bir faz farkından olduğunu gösterir; ayrıca incelenmedi, hedefin (−90 dBFS) altında.
 - Testler: `audio::crossfade::bench` `planli_gecis_ayni_tempoda_vurusu_hizalar`,
-  `planli_gecis_varispeedle_farkli_tempoyu_hizalar`; `audio::player` `planli_gecis_*`.
+  `planli_gecis_varispeedle_farkli_tempoyu_hizalar`, `planli_gecis_olcumu_orutusme_suresinden_bagimsiz` (iki BPM çifti,
+  8–24 sn); `audio::player` `planli_gecis_*`.
 
 ### 4.5 Bas takası (P5; sentetik, 60 sn şarkılar, planlı geçiş 12 sn, aygıt 48 kHz, eşitleme açık)
 
@@ -243,7 +258,7 @@ sentezi, eş fazlı), gerçek şarkı değil.
   Üçü de tutuyor; §4.4'te hedefin hemen dışında kalan 124 ↔ 126 yükseklik (1,006 LU) ve tepe (−0,992 dBTP) da içeri girdi
   (sebep, eş fazlı iki davulun artık aynı anda gelmemesi).
 - **Kapsam (yalnızca 12 sn):** bu tablodaki "üçü de tutuyor" sonuçları yalnızca 12 sn örtüşmede ölçüldü; 16 sn ve diğer
-  uzunluklar ölçülmedi (aşağıdaki 126 ↔ 124 / 16 sn bulgusu). Üç sentetik çift, gerçek şarkı yok.
+  uzunluklar ölçülmedi (16 sn'deki eski tık bulgusu tezgâh hatasıydı, §4.4). Üç sentetik çift, gerçek şarkı yok.
 - **Hüküm ölçüsü:** `verdict.bass` artık bütün geçişlerde (P1, P2 düz geçiş ve planlı dahil) eşzamanlı ölçüden
   (`bassSimultaneous`) verilir; eski pencere ölçüsü (`bass`) yalnızca raporda durur, hükümde kullanılmaz. Eşzamanlı
   ölçünün sınırı bloktur (50 ms): dönüşümlü kick'ler 250 ms kayıkken 0,38 dB verir (çakışma sayılmaz, doğru); 20 ms kayık
@@ -263,10 +278,9 @@ sentezi, eş fazlı), gerçek şarkı değil.
 - Zaman tabanı: payın tek başına çalınışa göre kayması |0,05| ms'nin altında (testte denetlenir).
 - Ölçülmeyenler: gerçek şarkı çiftleri (sahibinin bilgisayarı), kulakla bas takası kalitesi (kör test; yol haritası
   P5 öldürme ölçütü), CPU maliyeti.
-- **Bulgu (bas takasından bağımsız, P4b):** 126 ↔ 124 BPM planlı geçişte örtüşme 16 sn olunca (12; 14; 15; 15,5 sn
-  değil) gelenin payı tek başına çalınışından düzgün kazançla açıklanamıyor: tık ölçüsü −27,6 dBFS (eşit güçlü stilde de,
-  eşitleme kapalıyken de). Ölçüm tezgâhından mı, motordan mı geldiğini bulamadım; bu yüzden bas takası testleri 12 sn
-  örtüşmeyle çalışır. Düzeltme ayrı iş.
+- **Bulgu kapandı (11 Kasım 2026):** 126 ↔ 124 BPM'de 16 sn örtüşmedeki −27,6 dBFS tık ölçüsü motorun değil ölçüm
+  tezgâhının hatasıydı (gelenin referansı bir kare kayıyordu; §4.4). Bas takası testleri yine 12 sn örtüşmede; başka
+  uzunluklarda bas takası henüz ölçülmedi.
 
 ## 5. Bulgular (düzeltmesi ayrı iş)
 
