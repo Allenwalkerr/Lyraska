@@ -213,12 +213,12 @@ pub struct Player {
 
 impl Player {
     pub fn new() -> Self {
-        let player = Self::default();
-        // Planlı geçişte bas takası (P5) oynatıcının varsayılanıdır; kullanıcı ayarı yok.
-        player
-            .crossfade
-            .set_bass_swap(super::crossfade::bass_swap::DEFAULT_ENABLED);
-        player
+        Self::default()
+    }
+
+    /// Planlı geçişte bas takası (P5) açık mı (varsayılan: açık, kullanıcı ayarı yok).
+    pub fn bass_swap_enabled(&self) -> bool {
+        self.crossfade.bass_swap()
     }
 
     /// Şarkıyı açar. `autoplay` ise hemen çalmaya başlar, değilse başında duraklatılmış bekler.

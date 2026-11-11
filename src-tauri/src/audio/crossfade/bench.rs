@@ -22,11 +22,12 @@ use serde::{Deserialize, Serialize};
 
 use super::bass_swap::BassSwap;
 use super::measure::{
-    band_power, bass_overlap, beat_offsets, dbfs, lag_frames, loudness_jump, mono, sample_at,
-    simultaneous_bass_overlap, smooth_gain_residual, true_peak_dbtp, windowed_db, BassOverlap,
-    BeatOffsets, LoudnessJump, BASS_BLOCK_SECS, BASS_HIGH_HZ, BASS_HOP_SECS, BASS_LOW_HZ,
-    BASS_OVERLAP_TARGET_DB, BASS_WINDOW_SECS, BEAT_P95_TARGET_MS, CLICK_TARGET_DBFS,
-    LOUDNESS_JUMP_TARGET_LU, RESIDUAL_WINDOW_FRAMES, TRUE_PEAK_TARGET_DBTP,
+    band_power, bass_overlap, bass_third_difference, beat_offsets, dbfs, lag_frames, loudness_jump,
+    mono, sample_at, simultaneous_bass_overlap, smooth_gain_residual, true_peak_dbtp, windowed_db,
+    BassOverlap, BeatOffsets, LoudnessJump, BASS_BLOCK_SECS, BASS_HIGH_HZ, BASS_HOP_SECS,
+    BASS_LOW_HZ, BASS_OVERLAP_TARGET_DB, BASS_SMOOTH_TARGET_RATIO, BASS_WINDOW_SECS,
+    BEAT_P95_TARGET_MS, CLICK_TARGET_DBFS, LOUDNESS_JUMP_TARGET_LU, RESIDUAL_WINDOW_FRAMES,
+    TRUE_PEAK_TARGET_DBTP,
 };
 use super::planned::{EnginePlan, MAX_OVERLAP_SECS, MAX_SPEED_DEVIATION, MIN_OVERLAP_SECS};
 use super::synthetic::write_wav_f32;
@@ -265,6 +266,9 @@ pub struct TransitionReport {
     /// Eşzamanlı bas çakışması ([`simultaneous_bass_overlap`]): bloklarda aynı anda gelen baslar
     /// sayılır, art arda gelenler sayılmaz. Hüküm bundan verilir.
     pub bass_simultaneous: Option<BassOverlap>,
+    /// Bas takasında süzgeçten bağımsız düzgünlük kapısı: karışım çıkışının bas bandının en büyük
+    /// üçüncü farkı / aynı geçişin eşit güçlü karışımınınki (hedef ≤ 1,5). Yalnızca bas takasında.
+    pub bass_smoothness_ratio: Option<f64>,
     pub loudness: Option<LoudnessJump>,
     pub true_peak: TruePeakReport,
     pub click: Option<ClickReport>,
@@ -379,6 +383,8 @@ pub struct Verdict {
     pub loudness: Option<bool>,
     pub true_peak: Option<bool>,
     pub click: Option<bool>,
+    /// Bas takasında bas bandı düzgünlüğü ([`BASS_SMOOTH_TARGET_RATIO`]).
+    pub bass_smooth: Option<bool>,
 }
 
 /// Bir şarkının çözülmüş hâli: bilgi, kare sayısı ve `[from, from + kept)` karelerinin tek
@@ -595,6 +601,7 @@ pub fn measure_transition(
         beats: BeatReport::default(),
         bass: None,
         bass_simultaneous: None,
+        bass_smoothness_ratio: None,
         loudness: None,
         true_peak: TruePeakReport {
             overlap_dbtp: None,
@@ -744,6 +751,25 @@ pub fn measure_transition(
         .map(shift_time);
     }
 
+    // (2b) Bas takasında süzgeçten bağımsız düzgünlük kapısı: tık ölçüsü süzgeçli referansla
+    // karşılaştırdığı için süzgecin kendi süreksizliğini göremez; burada yalnızca çıkışa bakılır.
+    if swap {
+        let plain = render_offline_with(
+            &from_start(request(&outgoing.path, Some(&incoming.path), la, lb, 0.0)),
+            false,
+        )?;
+        let margin = (CLICK_MARGIN_SECS * dev) as i64;
+        let window = |r: &OfflineRender| {
+            bass_third_difference(
+                &slice(&r.samples, channels, s_idx - margin, e_idx + margin),
+                channels,
+                rate,
+            )
+        };
+        let reference = window(&plain);
+        report.bass_smoothness_ratio = (reference > 0.0).then(|| window(&mix) / reference);
+    }
+
     // (3) Kısa süreli ses yüksekliği; (4) gerçek tepe.
     let series = short_term_loudness(&mix.samples, channels, rate);
     report.loudness = loudness_jump(&series, s_idx as f64 / dev, e_idx as f64 / dev);
@@ -888,6 +914,9 @@ fn verdict_of(report: &TransitionReport) -> Verdict {
             .true_peak
             .overlap_dbtp
             .map(|p| p <= TRUE_PEAK_TARGET_DBTP),
+        bass_smooth: report
+            .bass_smoothness_ratio
+            .map(|r| r <= BASS_SMOOTH_TARGET_RATIO),
         click: report
             .click
             .as_ref()
@@ -1318,6 +1347,13 @@ mod tests {
             );
             assert!(pa.p95_ms <= BEAT_P95_TARGET_MS, "{pair:?}: {pa:?}");
             assert!((pa.p95_ms - pb.p95_ms).abs() < 1e-9, "{pair:?}");
+            // Süzgeçten bağımsız düzgünlük kapısı: çıkışın bas bandı eşit güçlü karışımdan
+            // daha sıçramalı değil.
+            let ratio = after.bass_smoothness_ratio.unwrap();
+            eprintln!("{pair:?}: bas düzgünlüğü (üçüncü fark oranı) {ratio:.3}");
+            assert!(ratio <= BASS_SMOOTH_TARGET_RATIO, "{pair:?}: {ratio}");
+            assert_eq!(after.verdict.bass_smooth, Some(true), "{pair:?}");
+            assert!(before.bass_smoothness_ratio.is_none());
             for base in [&after.time_base.outgoing, &after.time_base.incoming] {
                 assert!(
                     base.blend_vs_solo.unwrap().ms.abs() < 0.05,
@@ -1325,6 +1361,49 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Düzgünlük kapısının dişi: aynı bas sinyali, rampalı takas ve rampasız (anlık) kazanç
+    /// sıçraması. Kapı (`bass_third_difference`, rampasız / rampalı) sıçramayı yakalar.
+    #[test]
+    fn bas_duzgunluk_kapisi_rampasiz_sicramayi_yakalar() {
+        use super::super::bass_swap::{Role, Schedule, Shelves};
+        let rate = 48_000u32;
+        let len = 4 * rate as usize;
+        let schedule = Schedule::new(rate, len).unwrap();
+        let x: Vec<Sample> = (0..len)
+            .map(|n| {
+                let t = n as f64 / f64::from(rate);
+                0.3 * (2.0 * std::f64::consts::PI * 55.0 * t).sin()
+                    + 0.2 * (2.0 * std::f64::consts::PI * 90.0 * t).sin()
+            })
+            .collect();
+        let run = |instant: bool| {
+            let mut y = x.clone();
+            let mut shelves = Shelves::new(rate, 1);
+            let swap = schedule.swap_frame();
+            let (low, high) = (
+                schedule.gain_db(Role::Outgoing, 0),
+                schedule.gain_db(Role::Outgoing, len - 1),
+            );
+            shelves.process(&mut y, 0, |i| {
+                if instant {
+                    if i < swap {
+                        low
+                    } else {
+                        high
+                    }
+                } else {
+                    schedule.gain_db(Role::Outgoing, i)
+                }
+            });
+            bass_third_difference(&y, 1, rate)
+        };
+        let reference = bass_third_difference(&x, 1, rate);
+        let (ramp, instant) = (run(false) / reference, run(true) / reference);
+        eprintln!("rampalı {ramp:.2}, anlık sıçrama {instant:.1} (giriş = 1)");
+        assert!(ramp <= BASS_SMOOTH_TARGET_RATIO, "{ramp}");
+        assert!(instant > 5.0 * BASS_SMOOTH_TARGET_RATIO, "{instant}");
     }
 
     #[test]

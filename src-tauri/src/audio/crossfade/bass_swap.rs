@@ -20,7 +20,7 @@
 //!   kısılır (takasta −3 dB); bas tek kaynaktan geldiği için karışımın basında −3 dB çukur
 //!   açılırdı (sentetik bas ağırlıklı çiftte kısa süreli yükseklikte 2,6 LU). Bu yüzden basın
 //!   etkin olduğu kaynağın rafı payın kısılmasını bastan geri alır (`+20·log10(1/pay)`, en çok
-//!   +3 dB): karışımdaki bas pencere boyunca tek kaynakla sabit düzeydedir, orta/tiz eşit güçlü
+//!   +3 dB): karışımdaki bas pencere boyunca tek kaynakla sabit düzeydedir, ≈ 500 Hz üstü eşit güçlü
 //!   kalır.
 //!
 //! Saf hesap: dosya, kilit, oynatıcı durumu yok.
@@ -325,6 +325,17 @@ mod tests {
             let db = steady_gain_db(hz, -KILL_DB);
             assert!(db > -0.15, "{hz} Hz: {db} dB");
         }
+        // Raf bas bandının üstünde de etkili: 200 Hz'de ≈ −15 dB, 400 Hz'de ≈ −2,5 dB (ölçüldü).
+        let (d200, d400) = (
+            steady_gain_db(200.0, -KILL_DB),
+            steady_gain_db(400.0, -KILL_DB),
+        );
+        eprintln!(
+            "200 Hz {d200:.2} dB, 400 Hz {d400:.2} dB, 120 Hz {:.2}",
+            steady_gain_db(120.0, -KILL_DB)
+        );
+        assert!((-15.5..-14.5).contains(&d200), "{d200}");
+        assert!((-3.0..-2.0).contains(&d400), "{d400}");
         // Kısma 0 dB'ye yakın tutulunca ses değişmez.
         assert!(steady_gain_db(60.0, -0.01).abs() < 0.01);
     }
@@ -380,59 +391,62 @@ mod tests {
         assert!(Schedule::new(RATE, 8 * ramp).is_some());
     }
 
-    /// Rampa boyunca süzgeçten çıkan sinyalde süreksizlik (tık) yok: bas sinüsü + orta ton üzerinde
-    /// üçüncü fark (düzgün sinyalde çok küçük), kısmanın gelişi sırasında girişinkinden birkaç kat
-    /// fazlasını geçmez.
+    /// Üçüncü fark: düzgün (bant sınırlı bas) sinyalde çok küçük, ani sıçramada büyük.
+    fn third_difference(v: &[Sample]) -> f64 {
+        // İlk 0,5 sn atlanır: süzgecin soğuk açılış geçici durumu (gelen kaynak pencerede payı ≈ 0
+        // ile girer, duyulmaz) takas rampasıyla karışmasın.
+        v[RATE as usize / 2..]
+            .windows(4)
+            .map(|w| (w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).abs())
+            .fold(0.0f64, f64::max)
+    }
+
+    /// Yalnızca bas içeren sinyal (55 + 90 Hz): yüksek frekanslı bileşen üçüncü farkı bastırmasın.
+    fn bass_only(len: usize) -> Vec<Sample> {
+        sine(55.0, len, 0.3)
+            .iter()
+            .zip(sine(90.0, len, 0.2))
+            .map(|(a, b)| a + b)
+            .collect()
+    }
+
+    /// Rampa boyunca süzgeçten çıkan basta süreksizlik (tık) yok: üçüncü fark girişinkinin 1,5
+    /// katını (kazanç en çok +3 dB) geçmez. **Aynı sinyal ve düzenekle** rampasız (anlık) kazanç
+    /// sıçraması bu eşiği çok aşar (dişi: bkz. `tik_denetimi_ani_sicramayi_yakalar`).
     #[test]
     fn rampada_tik_yok() {
         let len = 4 * RATE as usize;
         let schedule = Schedule::new(RATE, len).unwrap();
-        let x: Vec<Sample> = sine(55.0, len, 0.4)
-            .iter()
-            .zip(sine(1_300.0, len, 0.2))
-            .zip(sine(7_000.0, len, 0.05))
-            .map(|((a, b), c)| a + b + c)
-            .collect();
-        let third = |v: &[Sample]| {
-            v.windows(4)
-                .map(|w| (w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).abs())
-                .fold(0.0f64, f64::max)
-        };
+        let x = bass_only(len);
+        let before = third_difference(&x);
         for role in [Role::Outgoing, Role::Incoming] {
             let mut y = x.clone();
             let mut shelves = Shelves::new(RATE, 1);
             shelves.process(&mut y, 0, |i| schedule.gain_db(role, i));
-            let (before, after) = (third(&x), third(&y));
-            assert!(
-                after < before * 1.5,
-                "{role:?}: üçüncü fark {after} > 1,5 · {before}"
-            );
+            let after = third_difference(&y);
+            assert!(after < before * 1.5, "{role:?}: {after} > 1,5 · {before}");
         }
     }
 
-    /// Tık denetiminin dişi var: rampasız (ani) geçiş üçüncü farkı katlar.
+    /// Tık denetiminin dişi: aynı sinyal ve düzenek, ama kazanç takasta bir karede sıçrıyor
+    /// (rampa yok). Üçüncü fark girişinkinin yüzlerce katına çıkar.
     #[test]
     fn tik_denetimi_ani_sicramayi_yakalar() {
         let len = 4 * RATE as usize;
-        let x: Vec<Sample> = sine(55.0, len, 0.4)
-            .iter()
-            .zip(sine(1_300.0, len, 0.2))
-            .map(|(a, b)| a + b)
-            .collect();
-        let third = |v: &[Sample]| {
-            v.windows(4)
-                .map(|w| (w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).abs())
-                .fold(0.0f64, f64::max)
-        };
-        let mut y = x.clone();
-        let mut shelves = Shelves::new(RATE, 1);
-        shelves.process(&mut y, 0, |i| if i < len / 2 { 0.0 } else { -KILL_DB });
-        assert!(
-            third(&y) > 2.0 * third(&x),
-            "{} vs {}",
-            third(&y),
-            third(&x)
-        );
+        let schedule = Schedule::new(RATE, len).unwrap();
+        let x = bass_only(len);
+        let before = third_difference(&x);
+        for role in [Role::Outgoing, Role::Incoming] {
+            let mut y = x.clone();
+            let mut shelves = Shelves::new(RATE, 1);
+            let swap = schedule.swap_frame();
+            // Aynı iki uç kazanç (takas öncesi / sonrası), arada rampa yok.
+            let (low, high) = (schedule.gain_db(role, 0), schedule.gain_db(role, len - 1));
+            shelves.process(&mut y, 0, |i| if i < swap { low } else { high });
+            let after = third_difference(&y);
+            eprintln!("{role:?}: anlık sıçrama {after:.3e}, giriş {before:.3e}");
+            assert!(after > 20.0 * before, "{role:?}: {after} vs {before}");
+        }
     }
 
     /// Gelen kaynak pencerenin sonunda girişe iner: ham akışa geçerken tık yok. Takastan sonra

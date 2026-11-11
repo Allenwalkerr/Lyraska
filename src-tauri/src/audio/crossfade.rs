@@ -56,25 +56,37 @@ pub const MAX_HOLD_SAMPLES: usize = 4_000_000;
 
 /// Kullanıcının geçiş ayarı (saniye; 0 = kapalı). Oynatıcı boyunca aynı, kilitsiz okunur: çalan
 /// şarkıda değişince bir sonraki şarkı sınırında geçerli olur.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct CrossfadeControl {
     seconds: AtomicU8,
-    /// Planlı geçişte bas takası ([`bass_swap`], P5). `Default`/[`Self::new`] kapalı bırakır
-    /// (planlı karışım düz eşit güçlü kalır); oynatıcı [`Self::with_bass_swap`] ile kurar.
+    /// Planlı geçişte bas takası ([`bass_swap`], P5). `Default` açık
+    /// ([`bass_swap::DEFAULT_ENABLED`]), [`Self::new`] kapalı bırakır (planlı karışım düz eşit güçlü).
     bass_swap: AtomicBool,
 }
 
+/// Varsayılan: geçiş kapalı, planlı geçişte bas takası [`bass_swap::DEFAULT_ENABLED`]. Üretim
+/// oynatıcıyı `Default` ile kurar (`PlayerState::default()`); bayrak orada açık olmalı.
+impl Default for CrossfadeControl {
+    fn default() -> Self {
+        Self {
+            seconds: AtomicU8::new(0),
+            bass_swap: AtomicBool::new(bass_swap::DEFAULT_ENABLED),
+        }
+    }
+}
+
 impl CrossfadeControl {
+    /// Verilen süreyle; planlı geçişte bas takası **kapalı** (testler ve ölçüm düz eşit güçlü
+    /// karışımı bu kurucuyla alır, [`Self::with_bass_swap`] ile açılır).
     pub fn new(seconds: u8) -> Self {
-        let control = Self::default();
-        control.set(seconds);
-        control
+        Self::with_bass_swap(seconds, false)
     }
 
     /// `new` gibi, ama planlı geçişteki bas takası da verilen değerde (oynatıcı varsayılanı
     /// [`bass_swap::DEFAULT_ENABLED`]).
     pub fn with_bass_swap(seconds: u8, bass_swap: bool) -> Self {
-        let control = Self::new(seconds);
+        let control = Self::default();
+        control.set(seconds);
         control.set_bass_swap(bass_swap);
         control
     }

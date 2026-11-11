@@ -327,10 +327,10 @@ ama giriş noktası ilk ölçü başından çok sonraysa ilk milisaniyelerde kü
 ## 4. bölüm: bas takası (P5, yapıldı)
 
 Planlı (`Aligned`) geçişte aynı anda tek bas duyulur: örtüşmenin ortasındaki ölçü sınırında gidenin bası iner,
-gelenin bası açılır. Orta ve tiz eşit güçlü karışım olarak kalır. Kod: `audio/crossfade/bass_swap.rs` (saf hesap),
+gelenin bası açılır. Bas dışında karışım eşit güçlüdür, ama raf yalnızca basta değil 120–400 Hz'te de etkilidir (aşağıda Karar 2). Kod: `audio/crossfade/bass_swap.rs` (saf hesap),
 `player/planned_blend.rs`'te `Mix::mix_into` karışımdan önce çağırır (çözme iş parçacığı; ses iş parçacığına bir şey
 eklenmedi). Kullanıcı ayarı yok; çekirdek bayrağı `CrossfadeControl::bass_swap` (`bass_swap::DEFAULT_ENABLED`;
-`Player::new` açar, `Default`/`CrossfadeControl::new` kapalı bırakır). Yalnızca planlı geçişte çalışır: `Safe`, plan
+`CrossfadeControl::default()` açık kurar (üretim `PlayerState::default()` ile kurulur), `CrossfadeControl::new` kapalı bırakır). Yalnızca planlı geçişte çalışır: `Safe`, plan
 yok, P1 bekletmeli geçiş, albüm sırası, geçiş kapalı, bit-perfect aynen (bit bit aynı; bayrak yalnızca `PlannedBlend`
 tarafından okunur). Testler: `crossfade::bass_swap`, `audio::player` `planli_gecis_bas_takasi_*`,
 `audio::crossfade::bench` `bas_takasi_*`.
@@ -357,6 +357,10 @@ denetlenen): 20–120 Hz'de en az −25 dB (120 Hz'de −25,4), 200 Hz'de −15,
 +0,5 dB ekler (ölçüt +1 dB). 120–200 Hz arası kesim (istek) sağlandı, daha yüksek kesim (250 Hz) bas çakışmasını
 biraz daha iyi bastırır ama alt ortayı (snare gövdesi, erkek sesi) gereksiz inceltir. Gerçek müzikte kulak sahibinde.
 
+Rafın bas bandının üstündeki etkisi (Rust'ta ölçüldü, `raf_bas_bandini_kisar_ustunu_birakir`): 120 Hz −25,4 dB, 200 Hz
+−15,0 dB, 400 Hz −2,5 dB, 1 kHz −0,1 dB. Yani takastan önce gelenin, sonra gidenin alt ortası (≈ 150–400 Hz: snare
+gövdesi, erkek sesi) de kısılır; "bas dışı eşit güç" yalnızca ≈ 500 Hz üstü için doğrudur.
+
 **Karar 3: zamanlama.** Takas, pencerenin ortasında (`len / 2`): planlayıcı çift ölçü sayısı verir (16, 8, 4), yani orta
 her zaman bir ölçü sınırıdır (8. ölçü / 4. / 2.) ve eşitleme "çalan şarkı" değişimiyle (`switch`) aynı kareye
 oturur. `EnginePlan` ölçü sayısını taşımaz (taşısaydı mevcut testlerin plan nesneleri değişirdi); orta nokta
@@ -369,7 +373,7 @@ değişir. Pencere rampanın 8 katından kısaysa (`MIN_WINDOW_RAMPS`; 0,48 sn; 
 geldiği için takasta karışımın basında −3 dB çukur açıldı: sentetik bas ağırlıklı çiftte (124 ↔ 126, 16 sn, ilk
 deneme) kısa süreli yükseklikte **2,60 LU** sapma (hedef ≤ 1). Çözüm: etkin yanın rafı payın kısılmasını bastan
 geri alır (`+20·log10(1/pay)`, en çok +3,01 dB; `Schedule::gain_db`). Karışımdaki bas pencere boyunca tek
-kaynakla sabit düzeydedir, orta/tiz eşit güçlü kalır. Giden için kazanç 0 dB'den başlar (pay ≈ 1); gelen için pencere
+kaynakla sabit düzeydedir, ≈ 500 Hz üstü eşit güçlü kalır. Giden için kazanç 0 dB'den başlar (pay ≈ 1); gelen için pencere
 sonunda 0 dB'ye iner (pay → 1): son karede süzgeç çıkışı girişe ≈ −170 dBFS yakınlıkta ve fark ikinci dereceden sıfıra
 gider, yani pencereden sonra ham akışa geçerken tık yok (test: `gelen_kaynak_pencere_sonunda_girise_iner`). Giden
 için kazanç takastan sonra −30 dB'de sabittir, payı zaten sıfıra iner.

@@ -242,6 +242,22 @@ sentezi, eş fazlı), gerçek şarkı değil.
   tık ≤ −90 dBFS (en kötü −111 dBFS), vuruş %95 ≤ 10 ms (0,015…0,020 ms; bas takası zamanı oynatmaz: öncekiyle aynı).
   Üçü de tutuyor; §4.4'te hedefin hemen dışında kalan 124 ↔ 126 yükseklik (1,006 LU) ve tepe (−0,992 dBTP) da içeri girdi
   (sebep, eş fazlı iki davulun artık aynı anda gelmemesi).
+- **Kapsam (yalnızca 12 sn):** bu tablodaki "üçü de tutuyor" sonuçları yalnızca 12 sn örtüşmede ölçüldü; 16 sn ve diğer
+  uzunluklar ölçülmedi (aşağıdaki 126 ↔ 124 / 16 sn bulgusu). Üç sentetik çift, gerçek şarkı yok.
+- **Hüküm ölçüsü:** `verdict.bass` artık bütün geçişlerde (P1, P2 düz geçiş ve planlı dahil) eşzamanlı ölçüden
+  (`bassSimultaneous`) verilir; eski pencere ölçüsü (`bass`) yalnızca raporda durur, hükümde kullanılmaz. Eşzamanlı
+  ölçünün sınırı bloktur (50 ms): dönüşümlü kick'ler 250 ms kayıkken 0,38 dB verir (çakışma sayılmaz, doğru); 20 ms kayık
+  (flam) aynı bloğa düşer ve 3,16 dB verir (yakalanır). Yani 50 ms'den kısa kayıkla üst üste binen baslar çakışma
+  sayılır, 50 ms'den uzun kayıkla art arda gelenler sayılmaz; arada blok sınırına denk gelen kayıklar kaba çıkar. Test:
+  `esazamanli_bas_olcusu_donusumlu_kicklerde_bloklara_gore_ayirir`.
+- **Tık sayısı (−111 dBFS) neyi doğrular, neyi doğrulamaz:** payı, tek başına çalınışın **aynı süzgeçten geçmiş** hâliyle
+  karşılaştırır. Doğruladığı: motorun akıtma/hizalama/kazanç bağlantısında atlanan, yinelenen, kaymış örnek ve kazanç
+  sıçraması yok. Doğrulamadığı: süzgecin kendi süreksizliği (aynı kod iki tarafta, görünmez). Bunun için ayrı, süzgeçten
+  bağımsız kapı eklendi: karışım çıkışının ≤ 500 Hz bandında en büyük üçüncü fark / eşit güçlü karışımınki ≤ 1,5
+  (`bassSmoothnessRatio`). Üç çiftte 0,81…0,82. Dişi, saf bas sinyalinde gösterildi: rampalı takas 1,46, aynı kazancın
+  rampasız sıçraması 9,7 katı (test `bas_duzgunluk_kapisi_rampasiz_sicramayi_yakalar`; süzgeç düzeyinde
+  `rampada_tik_yok` / `tik_denetimi_ani_sicramayi_yakalar`: sıçrama girişin 330 ve 2 300 katı). Sınır: gerçek çift
+  ölçümünde gürültü/kick tabanı kapının duyarlılığını düşürür; dişi temiz bas sinyalinde gösterildi, çiftlerde değil.
 - Payların toplamı karışıma eşit kalır (doğrusallık kalıntısı −240 dBFS, yani bit bit): süzgeç doğrusal ve her kaynakta
   ayrı; eşit güçlü stilde −16…−20 dBFS çıkmıştı (taşma korumasının devreye girmesinden olduğunu varsayıyorum, ayrıca doğrulamadım).
 - Zaman tabanı: payın tek başına çalınışa göre kayması |0,05| ms'nin altında (testte denetlenir).

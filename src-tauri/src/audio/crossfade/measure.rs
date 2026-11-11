@@ -29,6 +29,11 @@ pub const BASS_OVERLAP_TARGET_DB: f64 = 1.0;
 pub const LOUDNESS_JUMP_TARGET_LU: f64 = 1.0;
 /// M2 hedefi: gerçek tepe (dBTP).
 pub const TRUE_PEAK_TARGET_DBTP: f64 = -1.0;
+/// Bas düzgünlüğü kapısı: bas takasındaki karışımın bas bandının (≤ [`BASS_SMOOTH_HZ`]) en büyük
+/// üçüncü farkı, aynı geçişin eşit güçlü karışımınınkinin en çok bu katı olmalı.
+pub const BASS_SMOOTH_TARGET_RATIO: f64 = 1.5;
+/// Düzgünlük kapısının bas bandının üst sınırı (Hz).
+pub const BASS_SMOOTH_HZ: f64 = 500.0;
 /// "Tık yok" sınırı (dBFS): düzgün kazançla açıklanamayan en büyük örnek, 16 bitlik bir
 /// basamağın (−90,3 dBFS) altında.
 pub const CLICK_TARGET_DBFS: f64 = -90.0;
@@ -251,6 +256,32 @@ pub fn bass_overlap(
         windows: counted,
         ..w
     })
+}
+
+/// Karışım çıkışının bas bandında (≤ [`BASS_SMOOTH_HZ`], 4. derece Butterworth, kanal ortalaması)
+/// en büyük üçüncü fark. Düzgün bas sinyalinde çok küçüktür, ani sıçramada (rampasız kazanç,
+/// atlanan örnek) büyür. Süzgeçten bağımsızdır: kazancı ya da süzgeci bilmez, yalnızca çıkışa bakar.
+pub fn bass_third_difference(samples: &[Sample], channels: usize, sample_rate: u32) -> f64 {
+    let rate = f64::from(sample_rate.max(1));
+    let stages: Vec<Biquad> = BUTTERWORTH_Q
+        .iter()
+        .map(|&q| Biquad::lowpass(BASS_SMOOTH_HZ, q, rate))
+        .collect();
+    let mut states = vec![[0.0; 2]; stages.len()];
+    let low: Vec<f64> = mono(samples, channels)
+        .into_iter()
+        .map(|x| {
+            stages
+                .iter()
+                .zip(states.iter_mut())
+                .fold(x, |v, (stage, s)| stage.process(s, v))
+        })
+        .collect();
+    // Süzgecin soğuk açılış geçici durumu sayılmasın (ilk 0,5 sn @ 48 kHz).
+    low.windows(4)
+        .skip(24_000)
+        .map(|w| (w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).abs())
+        .fold(0.0, f64::max)
 }
 
 /// Eşzamanlı bas çakışması: [`bass_overlap`] karışımı pencere ortalamasındaki en yüksek tek
@@ -652,6 +683,51 @@ mod tests {
             (simultaneous.worst_db - 3.0).abs() < 0.4,
             "{simultaneous:?}"
         );
+    }
+
+    /// Dönüşümlü baslar: giden ve gelenin kick'leri sırayla gelir (`offset` kadar kayık).
+    /// 250 ms kayıkta (kick 80 ms sönümlü) art arda sayılır; 20 ms kayık (flam) aynı bloğa düşer
+    /// ve çakışma olarak yakalanır. Bloğun sınırı: 50 ms'den kısa kayık çakışma, uzunu değil.
+    #[test]
+    fn esazamanli_bas_olcusu_donusumlu_kicklerde_bloklara_gore_ayirir() {
+        let rate = 48_000u32;
+        let kick = |offset_secs: f64| -> (Vec<f64>, Vec<f64>) {
+            let frames = (8.0 * f64::from(rate)) as usize;
+            let (mut a, mut b) = (vec![0.0; frames * 2], vec![0.0; frames * 2]);
+            for beat in 0..16 {
+                for (target, shift) in [(&mut a, 0.0), (&mut b, offset_secs)] {
+                    let start = ((f64::from(beat) * 0.5 + shift) * f64::from(rate)) as usize;
+                    for n in 0..(0.4 * f64::from(rate)) as usize {
+                        let t = n as f64 / f64::from(rate);
+                        let v = 0.5 * (-t / 0.08).exp() * (2.0 * PI * 60.0 * t).sin();
+                        if let Some(slot) = target.get_mut((start + n) * 2) {
+                            *slot = v;
+                            target[(start + n) * 2 + 1] = v;
+                        }
+                    }
+                }
+            }
+            (a, b)
+        };
+        let sizes = (
+            (BASS_WINDOW_SECS * 48_000.0) as usize,
+            (BASS_HOP_SECS * 48_000.0) as usize,
+            (BASS_BLOCK_SECS * 48_000.0) as usize,
+        );
+        let worst = |offset: f64| {
+            let (a, b) = kick(offset);
+            let mix: Vec<f64> = a.iter().zip(&b).map(|(x, y)| x + y).collect();
+            let power = |x: &[f64]| band_power(x, 2, rate, BASS_LOW_HZ, BASS_HIGH_HZ);
+            let (pm, pa, pb) = (power(&mix), power(&a), power(&b));
+            let windows = 5..((pm.len() - sizes.0) / sizes.1 - 5);
+            simultaneous_bass_overlap(&pm, &pa, &pb, sizes, windows, BASS_HOP_SECS)
+                .unwrap()
+                .worst_db
+        };
+        let (alternating, flam) = (worst(0.25), worst(0.02));
+        eprintln!("dönüşümlü 250 ms kayık: {alternating:.2} dB, flam 20 ms: {flam:.2} dB");
+        assert!(alternating < 0.5, "{alternating}");
+        assert!(flam > 2.0, "{flam}");
     }
 
     #[test]
