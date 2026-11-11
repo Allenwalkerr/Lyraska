@@ -165,3 +165,32 @@ testi. İkisi de ideal başlangıç gücüyle çalışıyor; gerçek sesli oluml
 - [`koy-isi.ps1`](betikler/koy-isi.ps1): başlatıcı (liste adresi `LISTE_ADRESI` ile değiştirildi).
 
 Betiklerdeki yollar sahibinin bilgisayarına göredir (`D:\DLP`, `D:\LyraskaVeri`).
+
+## Söz hükmü eşiklerinin ölçümü (11 Kasım 2026): değiştirilmedi
+
+Betik: [`betikler/soz_hukmu.py`](betikler/soz_hukmu.py) (`python3 -I ... [auc] [tara]`; yalnızca `soz-satirlari.csv`).
+Gerçek, şarkının altyazıyla karşılaştırılan satırlarındaki ortanca |hata|: **iyi** ≤ 0,5 sn, **kötü** > 1,0 sn,
+**orta** arası. Aynı kaydın iki biçimi tek şarkı; en az 3 karşılaştırılan satır: 107 şarkı (iyi 46, orta 12, kötü 49).
+Ayar / sınama ayrımı dosya adının CRC32'sine göre (60 / 47 şarkı).
+
+"43'ün 9'u aslında iyi" sayısı aynen yeniden çıkmadı. `sonuclar-ilk.jsonl`'de en az 3 karşılaştırılan satırı olan
+"oturmadı" (Unaligned) şarkılar 68: **59 kötü, 6 iyi, 3 orta** (9 = iyi + orta; 27 şarkıda ise 3'ten az satır
+karşılaştırıldığından hüküm sınanamadı). Yani "oturmadı" 68'in 59'unda (%87) doğru, %9'unda tümüyle yanlış.
+
+Karışıklık tablosu, mevcut kural (satır güveni < 0,5 olan ya da atlanan satır payı > 0,5), 107 şarkı:
+
+| Gerçek | Good | Partly | Unaligned |
+| ------ | ---- | ------ | --------- |
+| iyi    | 7    | 33     | 6         |
+| orta   | 0    | 9      | 3         |
+| kötü   | 0    | 2      | 47        |
+
+Ayrı ayrı: ayar kümesinde iyiye "oturmadı" 4/27 (%15), kötüye "oturdu/kısmen" 1/25 (%4); sınamada 2/19 (%11) ve 1/24
+(%4). Eşik taraması (satır güveni eşiği × şüpheli satır payı; hepsi `tara` çıktısında): iyiye yanlış "oturmadı"
+oranını %15'ten %7'ye indiren her ayar (ör. pay 0,7) kötüye yanlış kabulü %4'ten %17–24'e çıkarıyor (sınama %17,
+ayar %24). Yanlış kabul daha zararlı (yanlış zamanlı söz gösterilir), bu yüzden takas kabul edilmedi. Şarkı
+düzeyi ölçütlerin iyiyi kötüden ayırma gücü (AUC): güvenli satır payı 0,946, ortalama güven 0,949, ortanca 0,916;
+mevcut kural zaten eğrinin dirseğinde. Kalan 6 "iyi ama oturmadı" şarkıda satır güveni düşük ama zaman doğru
+(ortanca hata 0,08–0,18 sn); satır güveninden (giriş kütlesi) ayırt edilemiyorlar, ayrım için başka bir işaret
+gerekir. Kod ve önbellek sürümü değişmedi. Sınırlar: gerçek zaman altyazıdan (kendi gürültüsü var), örnek küçük
+(6 "iyi ama oturmadı" şarkı), tür dağılımı sahibinin kütüphanesi (çoğu EDM).

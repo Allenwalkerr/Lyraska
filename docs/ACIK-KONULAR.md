@@ -51,8 +51,8 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 - Veri (11 Kasım): çalma listeleri, `sozler/`, `kapaklar/` Local klasörde önbellekle yan yana; yedek yok (`MIMARI.md`).
 - Köy işi (656 şarkı, 1 Kasım; `examples/koy_isi.rs`; kapak temizliği de açık): yarım tempo düzeldi (#171, #173);
   açık: Armin, Discobitch, DnB/Skillet
-  2× (vuruş arası oranı 0,5–0,73), ölçü güveni şarkıların yarısında < 0,5, söz "oturmadı" hükmü fazla temkinli
-  (43'ün 9'u aslında iyi). Veriler ve sayılar `docs/arastirma/koy-isi/`.
+  2× (vuruş arası oranı 0,5–0,73), ölçü güveni şarkıların yarısında < 0,5, söz "oturmadı" hükmü ölçüldü: 68'in 59'u kötü,
+  6'sı iyi; eşik gevşetmek yanlış kabulü artırıyor, değişmedi. Veriler ve sayılar `docs/arastirma/koy-isi/`.
 - Drop (sahibi, 23 Ekim): sentetik ölçümle iyileşti (`docs/arastirma/drop/`), sahibinin şarkılarıyla doğrulanacak
   (A15). "Dubstep 128" üretilemedi. Açık (öncelikli): maksumda, Türk pop'unda, swing'li hip-hop'ta ve breakbeat'te
   yanlış aksak (2+3, 3+2) bulunuyor, tempo yarıya düşüyor (`meter.rs`).
