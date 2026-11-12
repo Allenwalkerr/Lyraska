@@ -13,6 +13,7 @@ export interface PlaybackOptionsControls {
   setNormalize: (on: boolean) => Promise<void>;
   setBitPerfect: (on: boolean) => Promise<void>;
   setLoudnessScope: (scope: LoudnessScope) => Promise<void>;
+  setSmartTransition: (on: boolean) => Promise<void>;
 }
 
 /**
@@ -20,8 +21,10 @@ export interface PlaybackOptionsControls {
  * - Ses yüksekliği eşitlemesi: bütün şarkılar aynı yükseklikte çalar, ekolayzer sesi
  *   kısmadan yükseltebilir.
  * - Bit-perfect: ses aygıta hiç değişmeden gider (özel mod); çalan şarkı kaldığı yerden sürer.
- * - Geçiş (`crossfadeSecs`) arayüzde yok, kapalı kalır: düz geçiş kullanıcıya sunulmaz, vuruş/cümle
- *   hizalı geçişle birlikte gelir (docs/arastirma/akilli-gecis/TASARIM.md).
+ * - Akıllı geçiş (`smartTransition`, varsayılan kapalı): şarkılar tempo ve cümle olarak
+ *   hizalanabiliyorsa DJ gibi birbirine geçer (planlı geçiş + bas takası); hizalanamazsa boşluksuz
+ *   art arda çalar. Düz geçiş kullanıcıya sunulmaz: `crossfadeSecs` arayüzde yok, hep 0 kalır
+ *   (docs/arastirma/akilli-gecis/TASARIM.md).
  */
 export function usePlaybackOptions(): PlaybackOptionsControls {
   const [options, setOptions] = useState<PlaybackOptions>({
@@ -29,6 +32,7 @@ export function usePlaybackOptions(): PlaybackOptionsControls {
     bitPerfect: false,
     loudnessScope: "smart",
     crossfadeSecs: 0,
+    smartTransition: false,
   });
   const [error, setError] = useState<string | null>(null);
 
@@ -65,5 +69,10 @@ export function usePlaybackOptions(): PlaybackOptionsControls {
     [update],
   );
 
-  return { options, error, setNormalize, setBitPerfect, setLoudnessScope };
+  const setSmartTransition = useCallback(
+    (smartTransition: boolean) => update({ smartTransition }),
+    [update],
+  );
+
+  return { options, error, setNormalize, setBitPerfect, setLoudnessScope, setSmartTransition };
 }

@@ -273,6 +273,20 @@ export function SettingsPanel({
             Bit-perfect açılamadı: {notice}. Ses normal yoldan çalıyor.
           </p>
         )}
+        <button
+          type="button"
+          className={`settings__toggle${playback.options.smartTransition ? " is-on" : ""}`}
+          aria-pressed={playback.options.smartTransition}
+          onClick={() => void playback.setSmartTransition(!playback.options.smartTransition)}
+        >
+          <span className="settings__switch" aria-hidden />
+          Akıllı geçiş: {playback.options.smartTransition ? "Açık" : "Kapalı"}
+        </button>
+        <p className="settings__hint">
+          Açıkken şarkılar tempo ve cümle hizalanabiliyorsa DJ gibi birbirine geçer (bas takasıyla);
+          hizalanamazsa boşluksuz art arda çalar. Albüm sırasıyla çalarken ve bit-perfect'te geçiş
+          yapılmaz.
+        </p>
         {playback.error && <p className="settings__warn">{playback.error}</p>}
       </div>
 
