@@ -27,6 +27,8 @@ impl Player {
         &mut self,
         prepared: Result<PreparedCrossfadeAbx, AudioError>,
     ) -> Result<CrossfadeAbxStatus, AudioError> {
+        // Her kurulum yeni dönem: daha eski bir hazırlık bu çiftin yerine geçmez.
+        self.listening_epoch += 1;
         self.abx = None;
         self.crossfade_abx = None;
         let prepared = match prepared {
@@ -51,22 +53,23 @@ impl Player {
         }
     }
 
-    /// Kapatma sayacı: kilit dışında hazırlığa başlarken okunur.
-    pub fn listening_test_closes(&self) -> u64 {
-        self.listening_test_closes
+    /// Dinleme dönemi: kilit dışında hazırlığa başlarken okunur.
+    pub fn listening_epoch(&self) -> u64 {
+        self.listening_epoch
     }
 
-    /// [`Self::crossfade_abx_install`], ama hazırlık sürerken test kapatıldıysa (sayaç
-    /// `closes_at_start`'tan farklı) çift kurulmaz: kullanıcı "Testi bitir" dedikten sonra şarkı
-    /// geri gelmişken eski hazırlık onu yeniden durdurmasın.
+    /// [`Self::crossfade_abx_install`], ama hazırlık sürerken dinleme dönemi değiştiyse (test
+    /// kapatıldı, şarkı açıldı, ABX ya da başka bir çift kuruldu) çift kurulmaz: eski hazırlık
+    /// kullanıcının arada yaptığını bozmasın (şarkıyı durdurmasın, ABX'i kapatmasın).
     pub fn crossfade_abx_install_unless_closed(
         &mut self,
         prepared: PreparedCrossfadeAbx,
-        closes_at_start: u64,
+        epoch_at_start: u64,
     ) -> Result<CrossfadeAbxStatus, AudioError> {
-        if self.listening_test_closes != closes_at_start {
+        if self.listening_epoch != epoch_at_start {
             return Err(AudioError::CrossfadeAbx(
-                "çift kurulmadı: test hazırlık sürerken kapatıldı.".to_owned(),
+                "çift kurulmadı: hazırlık sürerken test kapatıldı ya da başka bir şey çalmaya başladı; çifti yeniden hazırlayın."
+                    .to_owned(),
             ));
         }
         self.crossfade_abx_install(Ok(prepared))

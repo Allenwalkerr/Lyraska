@@ -2232,9 +2232,9 @@ async fn start_crossfade_on(
         + Send
         + 'static,
 ) -> Result<CrossfadeAbxStatus, String> {
-    let ((cache, maps), closes) = {
+    let ((cache, maps), epoch) = {
         let player = player.lock()?;
-        (player.analysis_sources(), player.listening_test_closes())
+        (player.analysis_sources(), player.listening_epoch())
     };
     // Hazırlık (iki şarkıyı çevrimdışı çalma, sonuç dosyasını okuma) saniyeler sürer: oynatıcının
     // kilidi dışında; görseller ve durum sorguları beklemez.
@@ -2247,7 +2247,7 @@ async fn start_crossfade_on(
             .map_err(reported)?;
     player
         .lock()?
-        .crossfade_abx_install_unless_closed(prepared, closes)
+        .crossfade_abx_install_unless_closed(prepared, epoch)
         .map_err(reported)
 }
 
@@ -2718,24 +2718,24 @@ mod tests {
         let (request, dir) =
             crate::audio::crossfade_abx::tests::request("komut-kor-gecis-iptal", 60.0);
         let player = PlayerState::default();
-        let closes = player.lock().unwrap().listening_test_closes();
+        let epoch = player.lock().unwrap().listening_epoch();
         let prepared = CrossfadeAbx::prepare(&request).unwrap();
         // "Testi bitir" hazırlık sürerken.
         tauri::async_runtime::block_on(finish_crossfade_abx_stop(&player)).unwrap();
         let error = player
             .lock()
             .unwrap()
-            .crossfade_abx_install_unless_closed(prepared, closes)
+            .crossfade_abx_install_unless_closed(prepared, epoch)
             .unwrap_err();
         assert!(error.to_string().contains("kapatıldı"), "{error}");
         assert!(!player.lock().unwrap().crossfade_abx_status().active);
         // Kapatma olmadıysa kurulur.
-        let closes = player.lock().unwrap().listening_test_closes();
+        let epoch = player.lock().unwrap().listening_epoch();
         let prepared = CrossfadeAbx::prepare(&request).unwrap();
         let status = player
             .lock()
             .unwrap()
-            .crossfade_abx_install_unless_closed(prepared, closes)
+            .crossfade_abx_install_unless_closed(prepared, epoch)
             .unwrap();
         assert!(status.active);
         std::fs::remove_dir_all(dir).ok();
