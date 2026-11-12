@@ -371,7 +371,15 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
     assert_eq!(last.familiar, Some(true));
     // Bütün özet (ölçüm için) iki türü de verir.
     let full = summary_of(&request.results_path).unwrap();
-    assert_eq!(full.kinds[0], summary.kinds[0]);
+    // Dinleyiciye giden özet 20'de donmuş, bir sonraki eşik 30; ölçüm özeti donmaz.
+    assert_eq!(summary.kinds[0].next_reveal, Some(30));
+    assert_eq!(
+        full.kinds[0],
+        KindSummary {
+            next_reveal: None,
+            ..summary.kinds[0].clone()
+        }
+    );
     assert_eq!((full.kinds[1].pairs, full.kinds[1].smart_preferred), (5, 5));
     std::fs::remove_dir_all(dir).ok();
 }

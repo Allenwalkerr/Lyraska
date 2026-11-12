@@ -31,6 +31,9 @@ const core = vi.hoisted(() => ({
   /** Açıksa çift hazırlığı `release` çağrılana kadar sürer. */
   holdStart: false,
   release: null as (() => void) | null,
+  /** Açıksa durum sorguları o anki durumu alır ama yanıtı `heldPolls` bırakılana kadar bekletir. */
+  holdStatus: false,
+  heldPolls: [] as (() => void)[],
 }));
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -42,7 +45,13 @@ vi.mock("../lib/backend", async (importOriginal) => {
       core.abxPause();
       return actual.ABX_INACTIVE;
     },
-    crossfadeAbxStatus: async () => now(),
+    crossfadeAbxStatus: () => {
+      const snapshot = now();
+      if (!core.holdStatus) return Promise.resolve(snapshot);
+      return new Promise<CrossfadeAbxStatus>((resolve) =>
+        core.heldPolls.push(() => resolve(snapshot)),
+      );
+    },
     // Çekirdeğin kuralı: test kuruluyken özet verilmez, yalnızca tutulduğu söylenir.
     crossfadeAbxOverview: async () => {
       const base = core.overview ?? actual.CROSSFADE_OVERVIEW_EMPTY;
@@ -130,6 +139,8 @@ function summary(kind: ComparisonKind, pairs: number, smart: number): CrossfadeS
                 { pairs: 20, killBelow: null, targetAtLeast: 15 },
                 { pairs: 30, killBelow: null, targetAtLeast: 20 },
               ],
+        recordedPairs: pairs,
+        nextReveal: kind === "smartVsFlat" && pairs < 30 ? 30 : null,
       },
     ],
     skipped: 1,
@@ -168,6 +179,8 @@ beforeEach(() => {
   core.revealAfterAnswer = null;
   core.holdStart = false;
   core.release = null;
+  core.holdStatus = false;
+  core.heldPolls = [];
   for (const fn of [
     core.start,
     core.select,
@@ -295,7 +308,8 @@ describe("Kör test paneli: Geçiş sekmesi", () => {
     fireEvent.click(screen.getByRole("button", { name: "Testi bitir" }));
     const result = await screen.findByRole("status");
     const text = result.textContent ?? "";
-    expect(text).toMatch(/20 çiftin 11 tanesinde bas takaslı geçiş tercih edildi/);
+    expect(text).toMatch(/İlk 20 çiftin 11 tanesinde bas takaslı geçiş tercih edildi/);
+    expect(text).toMatch(/Sonuç ilk 20 çiftte sabitlendi/);
     expect(text).toMatch(/tek yönlü\): %2,1/);
     expect(text).toMatch(/12 kezden azsa bas takası varsayılan olmaz/);
     expect(text).toMatch(/Sonuç: 11, öldürme eşiğinin altında/);
@@ -366,5 +380,35 @@ describe("Kör test paneli: Geçiş sekmesi", () => {
     // Yeni çift hemen görünür: eski çiftin "Yanıt kaydedildi" ekranı geri gelmez.
     expect(screen.getByRole("button", { name: "1'i tercih ederim" })).toBeTruthy();
     expect(screen.queryByText(/Yanıt kaydedildi/)).toBeNull();
+  });
+
+  it("hazırlıktan önce gönderilip sonra dönen durum sorgusu yeni çifti ezmez", async () => {
+    core.status = { ...listening(), answered: true, recordedPairs: 5 };
+    render(<Harness queue={["/m/a.flac", "/m/b.flac"]} index={0} />);
+    await openCrossfadeTab();
+    fireEvent.click(await screen.findByRole("button", { name: "Sonraki çift" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bir — Ay → İki — Bulut" }));
+    const prepare = screen.getByRole("button", { name: "Çifti hazırla" }) as HTMLButtonElement;
+    await waitFor(() => expect(prepare.disabled).toBe(false));
+    core.holdStart = true;
+    fireEvent.click(prepare);
+    await screen.findByText("Hazırlanıyor…");
+    // Hazırlık sürerken bir durum sorgusu gider: eski (yanıtlanmış) çifti alır, yanıtı gecikir.
+    core.holdStatus = true;
+    await waitFor(() => expect(core.heldPolls.length).toBeGreaterThan(0), { timeout: 1000 });
+    // Hazırlık biter: yeni çift.
+    await act(async () => {
+      core.release?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByRole("button", { name: "1'i tercih ederim" })).toBeTruthy();
+    // Gecikmiş sorgu şimdi döner (eski durumla): yeni çiftin üstüne yazılmaz.
+    await act(async () => {
+      core.holdStatus = false;
+      for (const resolve of core.heldPolls.splice(0)) resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText(/Yanıt kaydedildi/)).toBeNull();
+    expect(screen.getByRole("button", { name: "1'i tercih ederim" })).toBeTruthy();
   });
 });

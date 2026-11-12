@@ -115,6 +115,21 @@ export function thresholdText(threshold: Threshold, summary: KindSummary): strin
   return `${base} Sonuç: ${summary.smartPreferred}, hedefin altında.`;
 }
 
+/**
+ * Sonucun donduğunu söyler: gösterilen sayı eşik noktasındadır (ilk 20, sonra ilk 30 çift); aradaki
+ * yanıtlar kayda girer ama sayıyı değiştirmez (değiştirseydi, iki bakış arasındaki fark az önceki
+ * çiftte hangi geçişin hangisi olduğunu söylerdi).
+ */
+export function frozenText(summary: KindSummary): string {
+  const later = summary.recordedPairs - summary.pairs;
+  const next =
+    summary.nextReveal !== null
+      ? ` Sonuç ${summary.nextReveal}. çiftte ilk ${summary.nextReveal} çiftle yenilenir.`
+      : "";
+  if (later <= 0) return `Sonuç ilk ${summary.pairs} çiftte sabitlendi.${next}`;
+  return `Sonuç ilk ${summary.pairs} çiftte sabitlendi; sonraki ${later} çift kayda girdi ama bu sayıyı değiştirmez.${next}`;
+}
+
 export interface SummaryLines {
   title: string;
   lines: string[];
@@ -124,7 +139,8 @@ export interface SummaryLines {
 export function summaryLines(summary: KindSummary): SummaryLines {
   const choice = kindChoice(summary.kind);
   const lines = [
-    `${summary.pairs} çiftin ${summary.smartPreferred} tanesinde ${choice.winner} tercih edildi.`,
+    `İlk ${summary.pairs} çiftin ${summary.smartPreferred} tanesinde ${choice.winner} tercih edildi.`,
+    frozenText(summary),
     `Rastgele tercihle en az bu kadar çıkma olasılığı (tek yönlü): ${percentText(summary.pValue)}.`,
     ...summary.thresholds.map((t) => thresholdText(t, summary)),
     `Düzey ipucu: ${summary.levelCues} çiftte iki geçişin ses yüksekliği farkı 0,5 dB'yi aştı; o çiftlerde fark yükseklikten de duyulmuş olabilir.`,

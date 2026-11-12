@@ -2342,6 +2342,11 @@ async fn overview_on(
     player: &PlayerState,
     results: PathBuf,
 ) -> Result<CrossfadeAbxOverview, String> {
+    // Bilinen küçük yarış (bilerek): `active` kilit altında okunur, dosya kilit dışında. Arada test
+    // kapanırsa özet bir sorgu gecikmeyle görünür (zararsız); arada çift kurulursa bu yanıt özeti
+    // taşıyabilir, ama özet eşik noktalarında donduğu için (`results::revealed`) yeni çifte dair
+    // hiçbir şey söylemez: kurulan çift henüz yanıtlanmamıştır. Dosyayı kilit altında okumak
+    // görselleri ve durum sorgularını bekletirdi.
     let active = player.lock()?.crossfade_abx_status().active;
     blocking(move || Ok(crossfade_pair::overview(&results, active))).await
 }

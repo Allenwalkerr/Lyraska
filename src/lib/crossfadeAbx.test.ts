@@ -1,6 +1,7 @@
 import type { KindSummary } from "./backend";
 import {
   KIND_CHOICES,
+  frozenText,
   labelAccusative,
   progressText,
   queuePairs,
@@ -19,6 +20,8 @@ function kindSummary(over: Partial<KindSummary>): KindSummary {
     levelCues: 0,
     familiar: 0,
     thresholds: [{ pairs: 20, killBelow: null, targetAtLeast: 15 }],
+    recordedPairs: 20,
+    nextReveal: 30,
     ...over,
   };
 }
@@ -67,7 +70,7 @@ describe("kör geçiş testi yardımcıları", () => {
     );
     expect(title).toBe("Akıllı ↔ düz");
     const text = lines.join("\n");
-    expect(text).toMatch(/20 çiftin 16 tanesinde akıllı geçiş tercih edildi/);
+    expect(text).toMatch(/İlk 20 çiftin 16 tanesinde akıllı geçiş tercih edildi/);
     expect(text).toMatch(/%2,1/);
     expect(text).toMatch(/Düzey ipucu: 2 çiftte/);
     expect(text).toMatch(/Tekrar: 3 yanıt/);
@@ -78,5 +81,14 @@ describe("kör geçiş testi yardımcıları", () => {
   it("şarkı adı: sanatçı ve ad, etiket yoksa dosya adı", () => {
     expect(trackName({ path: "/m/x.flac", title: "Ay", artist: "Bir" })).toBe("Bir — Ay");
     expect(trackName({ path: "/m/x.flac", title: null, artist: null })).toBe("x");
+  });
+
+  it("donmuş sonucu dürüstçe söyler", () => {
+    expect(frozenText(kindSummary({ recordedPairs: 20, nextReveal: 30 }))).toBe(
+      "Sonuç ilk 20 çiftte sabitlendi. Sonuç 30. çiftte ilk 30 çiftle yenilenir.",
+    );
+    expect(
+      frozenText(kindSummary({ kind: "bassSwapVsNoSwap", recordedPairs: 24, nextReveal: null })),
+    ).toBe("Sonuç ilk 20 çiftte sabitlendi; sonraki 4 çift kayda girdi ama bu sayıyı değiştirmez.");
   });
 });
