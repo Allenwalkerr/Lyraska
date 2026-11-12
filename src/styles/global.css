@@ -34,6 +34,7 @@
   --glass-blur: 18px;
   --well: rgba(0, 0, 0, 0.28);
   --panel-edge: rgba(255, 255, 255, 0.1);
+  --hover-wash: rgba(255, 255, 255, 0.1);
   --aurora: #46f0a6;
   /* Vega'nın mavimsi beyazı (Lyra'nın en parlak yıldızı, A0): sözlerin ışığı, lir teli, yıldızlar. */
   --vega: #cad7ff;
@@ -5898,6 +5899,50 @@ kbd {
   color: var(--ink);
   background: rgba(255, 255, 255, 0.1);
   outline: none;
+}
+
+/* "Sıradakine ekle" ve "Sıranın sonuna ekle": "dosya konumunu aç" gibi satırın üstüne gelince ya da
+   seçiliyken görünür; klavye odağı da gösterir. */
+.library__enqueue {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.library__enqueue svg {
+  width: 14px;
+  height: 14px;
+}
+
+.library__row:hover .library__enqueue,
+.library__row.is-selected .library__enqueue,
+.album-page__row:hover .library__enqueue,
+.album-page__row.is-selected .library__enqueue,
+.library__enqueue:focus-visible {
+  opacity: 1;
+}
+
+.library__enqueue:hover,
+.library__enqueue:focus-visible {
+  color: var(--ink);
+  background: var(--hover-wash);
+  outline: none;
+}
+
+/* Sıraya ekleme bildirimi: boşken yer kaplamaz (ekran okuyucu için hep sayfada durur). */
+.library__queue-notice {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-2);
 }
 
 /* Şarkı satırındaki kapak menüsü: düğme "dosya konumunu aç"ın yanında, aynı görünümde; seçenekler

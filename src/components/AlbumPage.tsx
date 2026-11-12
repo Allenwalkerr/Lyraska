@@ -21,6 +21,7 @@ import {
 import { albumCoverRequest } from "../lib/albumCovers";
 import { bpmLabel } from "../lib/analysis";
 import { keyText } from "../lib/librarySort";
+import { QueueAddMenu } from "./QueueAdd";
 import type { PlayOrder } from "../hooks/usePlayback";
 
 const NUMBER = new Intl.NumberFormat("tr-TR");
@@ -228,6 +229,7 @@ export function AlbumPage({
               <span>Karışık çal</span>
             </button>
             {addToPlaylist?.(paths ?? [])}
+            <QueueAddMenu paths={paths ?? []} label="Albümü sıraya ekle" />
             <details
               className="album-page__menu"
               ref={menuRef}

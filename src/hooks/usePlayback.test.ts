@@ -9,6 +9,8 @@ const backend = vi.hoisted(() => ({
   current: null as string | null,
   opens: [] as { path: string; finish: () => void }[],
   next: [] as (string | null)[],
+  /** Çekirdeğin alıp henüz çalmadığı sıradaki (`takenNext`). */
+  taken: null as string | null,
   /** Açılamayan (bozuk ya da silinmiş) dosyalar. */
   broken: [] as string[],
   /** Çalan şarkı bitti mi (çekirdek "ended" bildirir). */
@@ -53,6 +55,7 @@ const status = (): PlaybackStatus => ({
   output: null,
   gaplessCount: backend.gapless,
   sessionSeq: backend.session,
+  ...(backend.taken === null ? {} : { takenNext: backend.taken }),
 });
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -115,6 +118,7 @@ beforeEach(() => {
   backend.current = null;
   backend.opens = [];
   backend.next = [];
+  backend.taken = null;
   backend.broken = [];
   backend.ended = false;
   backend.keepPlayingOnError = false;
@@ -376,7 +380,11 @@ describe("karışık çal ve çalma sırası", () => {
     await finishOpen("A");
     expect(result.current.upcoming).toBe("B");
 
-    // Çekirdek B'yi şarkı bitmeden önce almış olabilir: karıştırma B'yi sıradaki bırakır.
+    // Çekirdek B'yi şarkı bitmeden önce aldı: karıştırma B'yi sıradaki bırakır.
+    backend.taken = "B";
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
     act(() => result.current.toggleShuffle());
     expect(result.current.shuffle).toBe(true);
     expect(result.current.upcoming).toBe("B");
@@ -393,12 +401,33 @@ describe("karışık çal ve çalma sırası", () => {
     expect(result.current.upcoming).toBe(expected[2]);
     expect(expected.slice(2)).not.toEqual(list.slice(2));
 
-    // Kapatınca: bildirilmiş sıradaki yine kalır, sonra asıl sıra.
+    // Kapatınca: çekirdeğin aldığı sıradaki yine kalır, sonra asıl sıra.
     const announced = result.current.upcoming!;
+    backend.taken = announced;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
     act(() => result.current.toggleShuffle());
     expect(result.current.shuffle).toBe(false);
     expect(result.current.upcoming).toBe(announced);
     expect(result.current.canNext).toBe(true);
+  });
+
+  it("çekirdek sıradakini almadıysa karıştırınca sıradaki şarkı değişir ve yeniden bildirilir", async () => {
+    const list = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    const { result } = renderHook(() => usePlayback(["flac"], { random: seededRandom(3) }));
+    act(() => result.current.playList(list, "A", "ordered"));
+    await finishOpen("A");
+    expect(result.current.upcoming).toBe("B");
+    expect(backend.taken).toBeNull();
+
+    act(() => result.current.toggleShuffle());
+    // Yalnızca çalan şarkı yerinde kalır; sıradaki de karışır (alınmış sıradaki olmadığı için).
+    const expected = withShuffle(queueFrom(list, "A"), true, seededRandom(3), false).paths;
+    expect(expected[1]).not.toBe("B");
+    expect(result.current.upcoming).toBe(expected[1]);
+    expect(backend.next.at(-1)).toBe(expected[1]);
+    expect(result.current.queue.paths).toEqual(expected);
   });
 
   it("karıştırınca sayaç baştan başlamaz, Önceki çalınmış şarkıya gider", async () => {
@@ -487,5 +516,151 @@ describe("zamanlayıcıları yavaşlamış pencere (küçültülmüş WebView, D
     } finally {
       frozen.mockRestore();
     }
+  });
+});
+
+describe("sıraya ekleme", () => {
+  it("sıradakine ekleme çekirdeğe yeni sıradakini bildirir (set_next)", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+    await finishOpen("A");
+    expect(backend.next.at(-1)).toBe("B");
+
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue(["X", "Y"], "next");
+    });
+    expect(outcome).toBe("queued");
+    expect(result.current.upcoming).toBe("X");
+    expect(backend.next.at(-1)).toBe("X");
+    expect(result.current.queueLabel).toBe("1 / 5");
+    expect(result.current.queue.paths).toEqual(["A", "X", "Y", "B", "C"]);
+  });
+
+  it("sona ekleme sıradakini değiştirmez, sayacı büyütür", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B"], "A", "ordered"));
+    await finishOpen("A");
+    const sent = backend.next.length;
+    act(() => {
+      result.current.enqueue(["Z"], "last");
+    });
+    expect(result.current.upcoming).toBe("B");
+    expect(backend.next.slice(sent)).toEqual([]);
+    expect(result.current.queue.paths).toEqual(["A", "B", "Z"]);
+    expect(result.current.queueLabel).toBe("1 / 3");
+  });
+
+  it("tek şarkılık sıranın sonuna ekleme sıradakini kurar", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A"], "A", "ordered"));
+    await finishOpen("A");
+    expect(result.current.upcoming).toBeNull();
+    act(() => {
+      result.current.enqueue(["Z"], "last");
+    });
+    expect(result.current.upcoming).toBe("Z");
+    expect(backend.next.at(-1)).toBe("Z");
+    expect(result.current.canNext).toBe(true);
+  });
+
+  it("karışık çalarken sıradakine eklenen şarkı hemen sonra gelir", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"], { random: seededRandom(3) }));
+    act(() => result.current.playList(["A", "B", "C", "D"], "A", "shuffled"));
+    await finishOpen("A");
+    act(() => {
+      result.current.enqueue(["X"], "next");
+    });
+    expect(result.current.upcoming).toBe("X");
+    expect(backend.next.at(-1)).toBe("X");
+    expect(result.current.queue.original).toBeDefined();
+  });
+
+  it("çalan sıra yoksa eklenenler sıra olur ve çalmaya başlar", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue(["P", "Q"], "next");
+    });
+    expect(outcome).toBe("started");
+    await finishOpen("P");
+    expect(result.current.upcoming).toBe("Q");
+  });
+
+  it("sırada olmayan çalan şarkı ('Dosya aç') kesilmez: eklenenler arkasından gelir", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => {
+      void result.current.player.openPath("SOLO");
+    });
+    await finishOpen("SOLO");
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue(["P"], "next");
+    });
+    expect(outcome).toBe("queued");
+    expect(backend.opens).toHaveLength(0);
+    expect(result.current.upcoming).toBe("P");
+    expect(backend.next.at(-1)).toBe("P");
+  });
+
+  it("'Dosya aç' şarkısı bitmişse ekleme çalmayı başlatır", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => {
+      void result.current.player.openPath("SOLO");
+    });
+    await finishOpen("SOLO");
+    backend.ended = true;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue(["P"], "next");
+    });
+    expect(outcome).toBe("started");
+    await finishOpen("P");
+  });
+
+  it("çekirdek sıradakini aldıysa (takenNext) sıradakine ekleme onun arkasına girer", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+    await finishOpen("A");
+    backend.taken = "B";
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    act(() => {
+      result.current.enqueue(["X"], "next");
+    });
+    expect(result.current.queue.paths).toEqual(["A", "B", "X", "C"]);
+    expect(result.current.upcoming).toBe("B");
+    // Çekirdek B'ye geçince sıradaki X olur ve bildirilir.
+    backend.taken = null;
+    backend.current = "B";
+    backend.gapless = 1;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(result.current.upcoming).toBe("X");
+    expect(backend.next.at(-1)).toBe("X");
+  });
+
+  it("çekirdek sıradakini almadıysa sıradakine ekleme hemen sonraya girer", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+    await finishOpen("A");
+    act(() => {
+      result.current.enqueue(["X"], "next");
+    });
+    expect(result.current.queue.paths).toEqual(["A", "X", "B", "C"]);
+  });
+
+  it("boş ekleme hiçbir şey yapmaz", () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    let outcome = "";
+    act(() => {
+      outcome = result.current.enqueue([], "last");
+    });
+    expect(outcome).toBe("none");
   });
 });

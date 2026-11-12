@@ -125,6 +125,13 @@ pub struct PlaybackStatus {
     /// şarkı haritasını buna bakarak yeniden ister. Arayüzde seçimlik.
     #[cfg_attr(test, ts(optional, type = "number"))]
     pub rhythm_revision: u64,
+    /// Çözme iş parçacığının sıradaki olarak aldığı ama henüz duyulmayan şarkı (boşluksuz geçişte
+    /// çekirdek sıradakini çalan şarkı bitmeden önce alır; planlı geçişte çok daha erken). O şarkı
+    /// akışta zaten vardır: arayüz çalma sırasına eklemeyi onun arkasına yapar, yoksa sıra çekirdekle
+    /// ayrılır. Duyulunca ya da çalma başka şarkıya geçince `None`. Arayüzde seçimlik.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub taken_next: Option<PathBuf>,
 }
 
 /// Sesin şarkıdan hoparlöre giden yolu (profesyonel çalarlardaki "sinyal yolu").
@@ -372,6 +379,7 @@ impl Player {
                     gapless_count: self.gapless_base + index as u64,
                     session_seq: self.transition_seq,
                     rhythm_revision,
+                    taken_next: session.shared.unheard_taken(),
                 }
             }
             // Geçiş sürüyor (yeni şarkı açılıyor ya da sarılıyor): hedef durum gösterilir.
@@ -388,6 +396,7 @@ impl Player {
                 gapless_count: self.gapless_base,
                 session_seq: self.transition_seq,
                 rhythm_revision: 0,
+                taken_next: None,
             },
         }
     }
