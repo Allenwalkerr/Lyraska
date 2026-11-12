@@ -946,7 +946,12 @@ mod tests {
         let summary = &library.listening_summaries().unwrap()[0];
         // DJ'in başlattığı dinleme sayılara girer (tekrar cezası, özellik kartı), ayrıca işaretlenir.
         assert_eq!(
-            (summary.plays, summary.full, summary.skipped, summary.auto_dj),
+            (
+                summary.plays,
+                summary.full,
+                summary.skipped,
+                summary.auto_dj
+            ),
             (2, 1, 1, 1)
         );
         assert_eq!(summary.last_played, 2_000);

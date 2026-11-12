@@ -160,7 +160,9 @@ export function withShuffle(
   const current = positions[index] ?? 0;
   const flags = queue.autoDj;
   if (!hasNext) {
-    return flags ? { paths: original, index: current, autoDj: flags } : { paths: original, index: current };
+    return flags
+      ? { paths: original, index: current, autoDj: flags }
+      : { paths: original, index: current };
   }
   // Bildirilen şarkı asıl sırada başka yerdeyse çalan şarkının hemen arkasına alınır.
   const announced = positions[index + 1]!;

@@ -280,7 +280,14 @@ describe("Otomatik DJ işaretleri (dinleme günlüğü)", () => {
     expect(marked(withNext)).toEqual(["A*", "U", "B*", "C*"]);
     // Çekirdek B'yi almışsa eklenen onun arkasına girer.
     expect(marked(enqueue(set, ["U"], "next", true))).toEqual(["A*", "B*", "U", "C*"]);
-    expect(marked(enqueue(withNext, ["V", "W"], "last"))).toEqual(["A*", "U", "B*", "C*", "V", "W"]);
+    expect(marked(enqueue(withNext, ["V", "W"], "last"))).toEqual([
+      "A*",
+      "U",
+      "B*",
+      "C*",
+      "V",
+      "W",
+    ]);
   });
 
   it("karışık çal açılıp kapanınca ve karışıkken eklenince işaret doğru şarkıda kalır", () => {

@@ -1221,14 +1221,20 @@ mod tests {
         let (mut tracker, _rx) = tracker();
         tracker.note_next(Some(Path::new("b.flac")), true);
         tracker.note_next(Some(Path::new("b.flac")), false);
-        assert!(!tracker.take_auto_dj(Path::new("b.flac")), "son bildirim işaretsiz");
+        assert!(
+            !tracker.take_auto_dj(Path::new("b.flac")),
+            "son bildirim işaretsiz"
+        );
         tracker.note_next(None, true);
         for i in 0..20 {
             tracker.note_next(Some(Path::new(&format!("{i}.flac"))), true);
         }
         assert_eq!(tracker.auto_dj_next.len(), AUTO_DJ_REMEMBERED);
         assert!(tracker.take_auto_dj(Path::new("19.flac")));
-        assert!(!tracker.take_auto_dj(Path::new("0.flac")), "en eskisi düştü");
+        assert!(
+            !tracker.take_auto_dj(Path::new("0.flac")),
+            "en eskisi düştü"
+        );
     }
 
     #[test]

@@ -600,7 +600,7 @@ export async function openLog(): Promise<void> {
  * Boşluksuz geçiş için sıradaki şarkıyı çekirdeğe bildirir (`null`: sıra yok). `autoDj`: sıradaki
  * Otomatik DJ setinin (DJ'in koyduğu) şarkısı; dinleme günlüğü içindir.
  */
-export async function setNextTrack(path: string | null, autoDj = false): Promise<void> {
+export async function setNextTrack(path: string | null, autoDj?: boolean): Promise<void> {
   if (!isTauri()) return;
   await invoke("set_next_track", { path, autoDj });
 }

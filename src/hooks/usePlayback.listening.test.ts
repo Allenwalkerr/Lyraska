@@ -38,7 +38,7 @@ const status = (): PlaybackStatus => ({
   output: null,
   gaplessCount: 0,
   sessionSeq: backend.session,
-  takenNext: backend.taken,
+  takenNext: backend.taken ?? undefined,
 });
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -88,22 +88,42 @@ describe("dinleme günlüğü için açılış bağlamı", () => {
     const { result } = renderHook(() => usePlayback(["flac"]));
     act(() => result.current.playList(["A", "B", "C"], "B", "ordered"));
     await settle();
-    expect(backend.calls.at(-1)).toEqual({ path: "B", intent: "pick", source: "ordered", autoDj: false });
+    expect(backend.calls.at(-1)).toEqual({
+      path: "B",
+      intent: "pick",
+      source: "ordered",
+      autoDj: false,
+    });
 
     act(() => result.current.next());
     await settle();
-    expect(backend.calls.at(-1)).toEqual({ path: "C", intent: "next", source: "ordered", autoDj: false });
+    expect(backend.calls.at(-1)).toEqual({
+      path: "C",
+      intent: "next",
+      source: "ordered",
+      autoDj: false,
+    });
 
     act(() => result.current.previous());
     await settle();
-    expect(backend.calls.at(-1)).toEqual({ path: "B", intent: "previous", source: "ordered", autoDj: false });
+    expect(backend.calls.at(-1)).toEqual({
+      path: "B",
+      intent: "previous",
+      source: "ordered",
+      autoDj: false,
+    });
 
     // Şarkı bitti ve çekirdek sıradakini kendisi açmadı: arayüz sırayı ilerletir.
     backend.ended = true;
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 400));
     });
-    expect(backend.calls.at(-1)).toEqual({ path: "C", intent: "auto", source: "ordered", autoDj: false });
+    expect(backend.calls.at(-1)).toEqual({
+      path: "C",
+      intent: "auto",
+      source: "ordered",
+      autoDj: false,
+    });
   });
 
   it("karışık sıra ve tek şarkı sıra türünü yansıtır", async () => {
@@ -114,7 +134,12 @@ describe("dinleme günlüğü için açılış bağlamı", () => {
 
     act(() => result.current.playList(["Z"], "Z", "ordered"));
     await settle();
-    expect(backend.calls.at(-1)).toEqual({ path: "Z", intent: "pick", source: "single", autoDj: false });
+    expect(backend.calls.at(-1)).toEqual({
+      path: "Z",
+      intent: "pick",
+      source: "single",
+      autoDj: false,
+    });
   });
 });
 
