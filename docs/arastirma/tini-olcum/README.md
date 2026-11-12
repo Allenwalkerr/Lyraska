@@ -22,14 +22,14 @@ her bant o banttaki en güçlü FFT bileşeni (Hann, 44,1 kHz'te 2048 örnek), 1
 
 ## Vektör v1 (107 boyut, sabit)
 
-| Parça                 | Boyut | Tanım                                                                                                    | Gerekçe                                                                                                                   |
-| --------------------- | ----- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Göreli bant ortalaması | 32    | Her bandın kareler üzerinden ortalaması − 32 bandın genel ortalaması (dB)                                | Uzun süreli spektrum biçimi ("parlak / koyu / bas ağır"): Tzanetakis–Cook'un tını dokusu özelliklerinin özü. Genel ortalama çıkarılır: mastering yüksekliği tını değildir (LUFS seçicide ayrı). |
-| Bant sapması          | 32    | Her bandın kareler üzerinden standart sapması (dB)                                                       | Bantta dinamik: vurmalı müzikte basta ve tizde büyük, yaylıda / pad'de küçük.                                             |
-| Bant kepstrum sapması | 12    | Her karenin 32 bandına dik DCT-II; katsayı 1…12'nin kareler üzerinden standart sapması                   | MFCC'nin mantığı (log bant enerjisinin DCT'si), mel yerine Lyraska'nın log bantlarıyla. Kepstrum ortalaması göreli bant ortalamasının doğrusal dönüşümü olduğu için eklenmez (aynı bilgi iki kez sayılmasın). |
-| Spektral eğim sapması | 1     | Her karede x'in bant numarasına en küçük kareler eğimi (dB/bant); kareler üzerinden standart sapma       | Spektrumun kare kare "parlaklık" oynaması (vokal / zil girip çıkması). Eğim ortalaması bant ortalamasından türediği için eklenmez. |
-| Spektral akı          | 2     | Ardışık iki sessiz olmayan kare arasında bant başına `max(0, x_t − x_{t−1})`'in ortalaması; kareler üzerinden ortalama ve sapma | Saniyede 60 karede doku hızı: perküsif / sürekli ayrımı.                                                     |
-| Bant arası ilinti     | 28    | 32 bant ardışık dörderli 8 kaba banda ortalanır; 8 × 8 Pearson ilinti matrisinin üst üçgeni (köşegensiz) | Bant arası kovaryans özeti: bas ile tizin birlikte mi (tam karışım) ayrı mı (bas hattı + zil) oynadığı. İlinti, kovaryanstan farklı olarak yükseklikten bağımsızdır. Sabit (sapması 0) kaba bantta ilinti 0 sayılır. |
+| Parça                  | Boyut | Tanım                                                                                                                           | Gerekçe                                                                                                                                                                                                              |
+| ---------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Göreli bant ortalaması | 32    | Her bandın kareler üzerinden ortalaması − 32 bandın genel ortalaması (dB)                                                       | Uzun süreli spektrum biçimi ("parlak / koyu / bas ağır"): Tzanetakis–Cook'un tını dokusu özelliklerinin özü. Genel ortalama çıkarılır: mastering yüksekliği tını değildir (LUFS seçicide ayrı).                      |
+| Bant sapması           | 32    | Her bandın kareler üzerinden standart sapması (dB)                                                                              | Bantta dinamik: vurmalı müzikte basta ve tizde büyük, yaylıda / pad'de küçük.                                                                                                                                        |
+| Bant kepstrum sapması  | 12    | Her karenin 32 bandına dik DCT-II; katsayı 1…12'nin kareler üzerinden standart sapması                                          | MFCC'nin mantığı (log bant enerjisinin DCT'si), mel yerine Lyraska'nın log bantlarıyla. Kepstrum ortalaması göreli bant ortalamasının doğrusal dönüşümü olduğu için eklenmez (aynı bilgi iki kez sayılmasın).        |
+| Spektral eğim sapması  | 1     | Her karede x'in bant numarasına en küçük kareler eğimi (dB/bant); kareler üzerinden standart sapma                              | Spektrumun kare kare "parlaklık" oynaması (vokal / zil girip çıkması). Eğim ortalaması bant ortalamasından türediği için eklenmez.                                                                                   |
+| Spektral akı           | 2     | Ardışık iki sessiz olmayan kare arasında bant başına `max(0, x_t − x_{t−1})`'in ortalaması; kareler üzerinden ortalama ve sapma | Saniyede 60 karede doku hızı: perküsif / sürekli ayrımı.                                                                                                                                                             |
+| Bant arası ilinti      | 28    | 32 bant ardışık dörderli 8 kaba banda ortalanır; 8 × 8 Pearson ilinti matrisinin üst üçgeni (köşegensiz)                        | Bant arası kovaryans özeti: bas ile tizin birlikte mi (tam karışım) ayrı mı (bas hattı + zil) oynadığı. İlinti, kovaryanstan farklı olarak yükseklikten bağımsızdır. Sabit (sapması 0) kaba bantta ilinti 0 sayılır. |
 
 Toplam 32 + 32 + 12 + 1 + 2 + 28 = **107**. Özellikler:
 
@@ -98,3 +98,47 @@ cargo run --release --example tini_olcum -- degerlendir <sonuç.jsonl> [taban]
 verir ve satır başına bir parça yazar (parça, tür, bölme, kare sayısı, vektör); dosyada olan parça atlanır (kaldığı
 yerden sürer). `degerlendir` A ve B'yi, k seçimini, bootstrap'ı ve karışıklığı hesaplar. MFCC referansı
 [`mfcc_cikar.py`](mfcc_cikar.py) ile aynı biçimde jsonl yazar ve aynı `degerlendir` ile ölçülür.
+
+## Sonuç (12 Kasım 2026)
+
+Ölçüm yukarıdaki yöntemle, yöntem commit'inden (6354bd1) sonra yapıldı. 1000 parçanın 999'u ölçüldü: `jazz.00054`
+hem programda hem librosa'da açılamadı (bilinen bozuk dosya; fault-filtered eğitim kümesinde, eğitim 442 parça kaldı).
+Vektör 999 parçanın hepsinde çıktı (sessiz ya da kısa parça yok). Çıkarım 999 parçada 2 dk 19 sn (tek iş parçacığı,
+bulut makinesi; tam analiz dahil).
+
+- **Ham sonuçlar:** [`gtzan-tini-v1-2026-11-12.jsonl`](gtzan-tini-v1-2026-11-12.jsonl) (parça başına vektör; taban
+  onun ilk 32 boyutu), [`gtzan-mfcc-2026-11-12.jsonl`](gtzan-mfcc-2026-11-12.jsonl) (MFCC referansı). Değerlendirme
+  çıktıları (k seçimi, karışıklık matrisleri, yanlış parçalar): [`degerlendirme-v1.txt`](degerlendirme-v1.txt),
+  [`degerlendirme-taban.txt`](degerlendirme-taban.txt), [`degerlendirme-mfcc.txt`](degerlendirme-mfcc.txt).
+
+| Vektör                        | Boyut | A fault-filtered, Öklid (k) | A, kosinüs (k)         | B rastgele 10 kat, Öklid | B, kosinüs        |
+| ----------------------------- | ----- | --------------------------- | ---------------------- | ------------------------ | ----------------- |
+| **v1 (bu iş)**                | 107   | **%48,6** (43,1–54,5) (15)  | %47,6 (41,7–53,4) (5)  | %66,2 (63,3–69,1)        | %62,8 (59,8–65,7) |
+| Taban: göreli bant ortalaması | 32    | %35,2 (29,7–40,7) (7)       | %33,8 (28,3–39,3) (21) | %53,9 (50,8–57,0)        | %53,7 (50,6–56,7) |
+| Referans: MFCC ort. + sapma   | 40    | %41,4 (35,9–47,2) (11)      | %45,9 (40,0–51,7) (5)  | %65,0 (62,1–67,9)        | %65,1 (62,2–68,0) |
+
+Parantez içi %95 bootstrap GA; A'da test 290 parça, B'de 999. Şans %10.
+
+### Karar: **red** (önceden yazılı eşik %60; v1 %48,6, GA'nın üst sınırı bile %54,5)
+
+- **Ürünün tını terimi 0 kalır**; 2. parça (önbellek parçası, göç, seçiciye bağlama) bu vektörle **yapılmaz**.
+- **S3b önerilir:** yerel pakette gömme modeli (MERT / MuQ / Essentia) aynı protokolle, aynı bölmede, aynı
+  `degerlendir` ile ölçülür (araç jsonl'u boyuttan bağımsız okur). O da %60'ı tutmazsa seçici tempo + ton + enerjiyle
+  kalır.
+
+### Okuma
+
+- **Sızıntı büyük:** rastgele katlamada v1 %66,2, fault-filtered'da %48,6 (−18 puan); MFCC'de −24 puan. Rastgele
+  katlamada aynı sanatçının (ve tekrar kayıtların) eğitimde olması k-NN'i şişiriyor; literatürdeki %60 dolayı GTZAN
+  sayıları bu düzende. Eşik birincil bölmede tutmadı; B'nin %60 üstü kabulü değiştirmez.
+- **v1 ek boyutları işe yarıyor:** tabana göre A'da +13,4 puan (GA'lar örtüşmüyor), B'de +12,3. MFCC referansından
+  A'da +7,2 puan önde ama GA'lar örtüşüyor (fark anlamlı sayılmaz); B'de aynı düzey.
+- **Tür başına (v1, A, Öklid):** klasik 0,97, metal 0,74, pop 0,70, caz 0,63, reggae 0,62, country 0,50, disco 0,34,
+  rock 0,19, hiphop 0,15, blues 0,06. Blues'un 31 test parçasının 16'sı cazla, hiphop'un 27'sinin 21'i pop ya da
+  reggae ile karışıyor; rock dağınık (disco 9, country 5, metal 5). Yani vektör "akustik / elektrik / yoğun gitar /
+  temiz pop prodüksiyonu" gibi kaba prodüksiyon eksenlerini ayırıyor, aynı enstrümantasyonlu türleri (blues–caz,
+  hiphop–pop–reggae) ayıramıyor. DJ seçimi için "alt tür yakınlığı" tam da bu ince ayrımdır.
+- **Kosinüs Öklid'den iyi değil** (A'da −1,0 puan); ana ölçü seçimi sonucu değiştirmezdi.
+- Ölçülmeyenler: planın ikinci ölçütü (sahibinin 100 etiketli şarkısında "aynı alt tür" komşu ≥ %70), farklı k-NN
+  ağırlıklandırmaları ya da öğrenilmiş uzaklık (yöntemde yoktu; eşik tutmadığı için sonradan denenip "kabul"e
+  çevrilmez).
