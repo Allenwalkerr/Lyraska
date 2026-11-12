@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_PARAMETRIC } from "../lib/parametric";
 import type { PlaybackStatus, TrackInfo } from "../lib/backend";
 import { marqueeWindow } from "./Marquee";
@@ -9,6 +9,13 @@ import { textToColumns } from "../lib/dotFont";
 import { clearCoverCache } from "../hooks/useCover";
 import { layoutSky } from "../lib/skyMap";
 import { clearAlbumCovers } from "../lib/albumCovers";
+
+// Bu dosyadaki testler bütün uygulamayı jsdom'a kurup kullanıcı gibi gezer: boşta 1–5 sn, tek çekirdekte
+// ve yükte (başka işlemler cargo derlerken) 5 sn test ve 1 sn `findBy`/`waitFor` varsayılanlarını aşıyordu
+// (ölçüm: çekirdek başına 5 işlemde 17 test düştü). Süreler dosya için bir kez, iddialar aynen:
+// gerçek bir takılma yine 30 sn / 5 sn içinde yakalanır.
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 5000 });
 
 // Rust çekirdeğini taklit eden sahte arka uç.
 const backend = vi.hoisted(() => ({
@@ -4078,7 +4085,9 @@ describe("işaretleme", () => {
     expect(backend.saveMarks).toHaveBeenCalled();
     const [, beats] = backend.saveMarks.mock.calls.at(-1)!;
     expect(beats.length).toBeGreaterThanOrEqual(8);
-  }, 10_000);
+    // 4 sn gerçek zamanlı vuruş + kurulum: tek çekirdekte yükte 10 sn'yi aşıp sonraki testleri de
+    // bozuyordu (kalıntı durum); 60 sn.
+  }, 60_000);
 
   it("şarkı değişince kaydedilmemiş işaretler önceki şarkıya yazılır", async () => {
     await startMarking();
