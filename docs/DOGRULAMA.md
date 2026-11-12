@@ -820,6 +820,39 @@ bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
 
 ---
 
+## I. Günlük kullanım
+
+**I1. Kapatıp açınca kaldığı yerden**
+
+- Nasıl: bir albümü ya da listeyi çalın (karışık da deneyin), şarkının ortasına sarın, programı kapatıp yeniden açın.
+- Neye bakılır: aynı şarkı **duraklatılmış** olarak yaklaşık kaldığı saniyede yüklenir (kendiliğinden çalmaz); "3 / 10"
+  gibi sıra yerinde; Sonraki ve Önceki sıradan devam eder; karışık çalıyorsanız sıra aynı. Çal'a basınca kaldığı yerden çalar.
+- Ayrıca: harici diskteki bir albümle kapatıp diski çıkararak açın: program açılır, sürdürmez, başlıkta "Kayıt korundu"
+  yazar. Başka şarkı açmadan diski takıp programı yeniden açarsanız kaldığı yerden sürer; başka bir şarkı açarsanız
+  kayıt yenisiyle değişir (beklenen).
+- Ayrıca: kapatmadan önce o albümden bir dosyayı başka klasöre taşıyıp açın: program açılır, o şarkı bu açılışta
+  sıradan çıkar ve başlıkta tek satır bilgi görünür. Sırayı değiştirmeden (yalnızca Sonraki/Önceki) kapatın, dosyayı geri
+  taşıyıp açın: şarkı yeniden sırada olmalı. Sırayı kendiniz değiştirirseniz (başka liste, ekleme) eksik şarkı kayıttan
+  düşer (beklenen).
+- Ayrıca: program açılırken (sürdürme yüklenirken) hemen başka bir şarkıya tıklayın: tıkladığınız şarkı çalmalı, sıra da
+  onunki olmalı (eski şarkı ya da eski sıra geri gelmemeli). Görev yöneticisinden programı sonlandırırsanız en çok son 15 sn kaybolur.
+- Bildirin: kaldığı konum ne kadar şaştı; açılış yavaşladı mı.
+
+**I2. Medya tuşları ve Windows ses paneli**
+
+- Nasıl: bir şarkı çalarken başka bir programa geçin (Lyraska arka planda), klavyedeki Çal/Duraklat, Sonraki, Önceki
+  tuşlarına basın. Sonra Windows'un ses düzeyi paneline (hoparlör simgesine tıklayınca) ya da kilit ekranına bakın.
+- Neye bakılır: tuşlar Lyraska'yı yönetir (başka bir programın çalmasını değil); panelde şarkı adı, sanatçı ve kapak
+  görünür, panelin düğmeleri de çalışır; şarkı değişince panel güncellenir. Küçültülmüşken Sonraki'ye basınca
+  sıradaki şarkıya geçer.
+- Ayrıca: Lyraska küçültülmüşken tuşlar çalışıyor mu; sanatçısı ya da kapağı olmayan bir şarkıya geçince panelde
+  önceki şarkının sanatçısı/kapağı kalıyor mu (kalmamalı, kapak boş görünür); panelin ilerleme çubuğundan sarma ve
+  hızlı ileri/geri (5 sn) çalışıyor mu; programda duraklatıp hemen panelin Çal düğmesine basınca çalıyor mu (tek basış
+  yetmeli).
+- Bildirin: panelde kapak ya da ad eksik mi; başka bir müzik programı açıksa tuş hangisine gidiyor.
+
+---
+
 ## Bildirdikleriniz
 
 Sonuçları bana yazdıkça buraya işlenir.
