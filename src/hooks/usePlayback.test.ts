@@ -161,6 +161,73 @@ describe("çalma sırası", () => {
     expect(backend.next.at(-1)).toBe("B");
   });
 
+  it("çekirdek sıradakini çoktan aldıysa set onun arkasından sürer; çalma durmaz", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+    await finishOpen("A");
+    backend.taken = "B";
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    act(() => result.current.playSet(["A", "S2", "S3"]));
+    expect(backend.opens).toHaveLength(0);
+    // B akışta zaten var: yerinde kalır, set onun arkasından gelir.
+    expect(result.current.queue.paths).toEqual(["A", "B", "S2", "S3"]);
+    expect(result.current.upcoming).toBe("B");
+    // Çekirdek B'ye geçince sıra onu tanır ve setin ikinci şarkısını sıradaki olarak bildirir.
+    backend.taken = null;
+    backend.current = "B";
+    backend.gapless = 1;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(result.current.queueLabel).toBe("2 / 4");
+    expect(result.current.upcoming).toBe("S2");
+    expect(backend.next.at(-1)).toBe("S2");
+  });
+
+  it("çekirdeğin aldığı şarkı setin ikincisiyse araya bir daha girmez", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+    await finishOpen("A");
+    backend.taken = "B";
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    act(() => result.current.playSet(["A", "B", "S3"]));
+    expect(result.current.queue.paths).toEqual(["A", "B", "S3"]);
+  });
+
+  it("başka bir şarkı açılırken çalınan set kaybolmaz: setin ilk şarkısı açılır", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A", "B", "C"], "A", "ordered"));
+    await finishOpen("A");
+    // Kullanıcı X'i seçti; X açılırken (A hâlâ çalıyor) çalan şarkıdan başlayan seti çaldı.
+    act(() => result.current.playList(["X"], "X"));
+    act(() => result.current.playSet(["A", "S2", "S3"]));
+    await finishOpen("X");
+    await finishOpen("A");
+    expect(result.current.player.status.track?.path).toBe("A");
+    expect(result.current.queue.paths).toEqual(["A", "S2", "S3"]);
+    expect(result.current.queueLabel).toBe("1 / 3");
+    expect(result.current.upcoming).toBe("S2");
+  });
+
+  it("çalan şarkı bitmişse (ended) set ilk şarkıyı yeniden açar", async () => {
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    act(() => result.current.playList(["A"], "A"));
+    await finishOpen("A");
+    backend.ended = true;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    expect(result.current.player.status.state).toBe("ended");
+    act(() => result.current.playSet(["A", "S2"]));
+    await finishOpen("A");
+    expect(result.current.player.status.state).toBe("playing");
+    expect(result.current.upcoming).toBe("S2");
+  });
+
   it("set çalınırken ilk şarkı çalan değilse ilk şarkı açılır", async () => {
     const { result } = renderHook(() => usePlayback(["flac"]));
     act(() => result.current.playList(["Z"], "Z"));

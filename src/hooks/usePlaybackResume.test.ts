@@ -312,6 +312,19 @@ describe("kaldığı yerden sürdürme", () => {
     expect(backend.saves.every((s) => s.paths.join() !== "A,B,C")).toBe(true);
   });
 
+  it("duraklatılmış şarkıdan başlayan set çalmayı başlatır (yeniden açmadan)", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(result.current.player.status.state).toBe("paused");
+    act(() => result.current.playSet(["B", "D", "E"]));
+    await settle();
+    expect(backend.opens).toEqual([]);
+    expect(backend.toggles).toBe(1);
+    expect(result.current.player.status.state).toBe("playing");
+    expect(result.current.queue.paths).toEqual(["B", "D", "E"]);
+  });
+
   it("kayıt okunurken DJ seti çalınırsa kayıtlı sıra uygulanmaz, set yazılır", async () => {
     backend.restored = { session: saved(), removed: 0 };
     const load = gate();
