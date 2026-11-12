@@ -4454,3 +4454,187 @@ fn oynatici_plani_ice_aktarilan_harita_degisince_yeniler() {
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }
+
+/// Akıllı geçiş kipi: geçiş süresi kapalı (0), yalnızca planlı geçiş açık.
+fn planned_only() -> RenderControls {
+    let controls = crossfading(0, false);
+    controls.crossfade.set_planned_only(true);
+    controls
+}
+
+#[test]
+fn akilli_gecis_kipinde_plansiz_cift_bosluksuz_surer_duz_karisim_yok() {
+    let a = tone_song("akilli-plansiz-a.wav", 440.0, 24_000);
+    let b = tone_song("akilli-plansiz-b.wav", 660.0, 20_000);
+    let mut expected = decoded(&a);
+    expected.extend(decoded(&b));
+    // Plan yok (analiz bitmedi / `Safe`): akış iki şarkının art arda örnekleriyle bit bit aynı.
+    let (received, shared) = decode_with(&[&a, &b], 8_000, planned_only(), None);
+    assert!(received == expected, "plansız çift boşluksuz olmalı");
+    assert!(!shared.controls.levels.is_blended(1));
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments[1].first_output_frame, 24_000);
+    // Karşılaştırma: aynı çiftte düz geçiş ayarı açıksa karışım yapılırdı.
+    let (mixed, _) = decode_with(&[&a, &b], 8_000, crossfading(1, false), None);
+    assert!(mixed.len() < expected.len());
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn akilli_gecis_kipinde_acilamayan_plan_duz_geciste_dusmez_bosluksuz_surer() {
+    // Plan A'nın 10. saniyesini ister ama A 3 sn: plan bırakılır. Düz geçiş ayarında P1 devralırdı
+    // (`planli_gecis_pencere_baslamadan_birakilirsa_…`); akıllı geçiş kipinde boşluksuz.
+    let a = tone_song("akilli-birak-a.wav", 440.0, 24_000);
+    let b = tone_song("akilli-birak-b.wav", 660.0, 20_000);
+    let mut expected = decoded(&a);
+    expected.extend(decoded(&b));
+    let plan = engine_plan(10.0, 0.0, 1.0, 1.0);
+    let (received, shared) = decode_planned(&[&a, &b], 8_000, planned_only(), Some(plan), None);
+    assert!(received == expected, "bırakılan plan boşluksuz akmalı");
+    assert!(!shared.controls.levels.is_blended(1));
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn akilli_gecis_kipinde_hizalanabilir_cift_planli_gecis_yapar() {
+    let a = tone_song("akilli-planli-a.wav", 440.0, 24_000);
+    let b = tone_song("akilli-planli-b.wav", 660.0, 20_000);
+    let plan = engine_plan(1.0, 0.5, 1.0, 1.0);
+    let (received, shared) = decode_planned(&[&a, &b], 8_000, planned_only(), Some(plan), None);
+    assert!(shared.controls.levels.is_blended(1), "planlı geçiş var");
+    // Düz geçiş süresiyle verilen aynı planla aynı akış: kip yalnızca düz geçişi kapatır.
+    let (reference, _) = decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    assert_eq!(received.len(), reference.len());
+    assert!(worst_difference(&received, &reference) < 1e-12);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+fn smart_options() -> super::super::PlaybackOptions {
+    super::super::PlaybackOptions {
+        smart_transition: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn oynatici_akilli_gecis_secenegi_kalici_ve_kapaliyken_plan_yok() {
+    assert!(!crate::audio::PlaybackOptions::default().smart_transition);
+    let mut player = Player::new();
+    assert!(!player.playback_options().smart_transition);
+    player.set_playback_options(smart_options()).unwrap();
+    assert!(player.playback_options().smart_transition);
+    assert_eq!(player.playback_options().crossfade_secs, 0);
+    player
+        .set_playback_options(super::super::PlaybackOptions::default())
+        .unwrap();
+    assert!(!player.playback_options().smart_transition);
+}
+
+#[test]
+fn oynatici_akilli_gecis_hizalanabilir_ciftte_planli_gecis_yapar() {
+    output::simulated::set_device_rate(Some(48_000));
+    let (sa, mut sb) = crate::audio::crossfade::synthetic::pair(90.0);
+    sb.bpm = 121.0;
+    let (a, b) = (temp_path("akilli-oyn-a.wav"), temp_path("akilli-oyn-b.wav"));
+    sa.write_wav(&a).unwrap();
+    sb.write_wav(&b).unwrap();
+    let mut player = Player::new();
+    // Düz geçiş süresi 0: yalnızca düğme açık.
+    player.set_playback_options(smart_options()).unwrap();
+    player.load(&a, false).unwrap();
+    player.set_next(Some(b.clone()));
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    assert!(wait_until_state(|| {
+        player.status();
+        shared.next_plan_for(&a, &b).is_some()
+    }));
+    let plan = shared.next_plan_for(&a, &b).unwrap();
+    player.play().unwrap();
+    assert!(wait_until_state(
+        || shared.segments.lock().unwrap().len() == 2
+    ));
+    let segments = shared.segments.lock().unwrap().clone();
+    let start = (plan.out_at_secs * 48_000.0).round() as u64;
+    let len = (plan.overlap_secs * 48_000.0).round() as u64;
+    assert_eq!(segments[1].first_output_frame, start + len / 2);
+    assert!(shared.controls.levels.is_blended(1));
+    player.stop().unwrap();
+    reset_device();
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn oynatici_akilli_gecis_hizalanamayan_ciftte_bosluksuz_surer() {
+    output::simulated::set_device_rate(Some(48_000));
+    // Vuruşsuz sinüs şarkılar: plan `Safe`. Düz geçiş ayarıyla P1 karışırdı; akıllı geçişte
+    // B, A'nın bittiği karede (3 sn · 48 kHz) başlar ve karışım yoktur.
+    let a = player_song("akilli-safe-a.wav", 440.0, 3);
+    let b = player_song("akilli-safe-b.wav", 660.0, 3);
+    let mut player = Player::new();
+    player.set_playback_options(smart_options()).unwrap();
+    player.load(&a, true).unwrap();
+    player.set_next(Some(b.clone()));
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    assert!(wait_until_state(|| {
+        player.status();
+        shared.segments.lock().unwrap().len() == 2
+    }));
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments[1].first_output_frame, 3 * 48_000);
+    assert!(!shared.controls.levels.is_blended(1));
+    player.stop().unwrap();
+    reset_device();
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn akilli_gecis_kapatilinca_ustlenilmis_plan_da_bosluksuz_surer() {
+    // Plan çözme iş parçacığınca üstlenildikten sonra kullanıcı düğmeyi kapatır: pencere başında
+    // ayar yeniden denetlenir, o tek geçiş de planlı olmaz.
+    let a = tone_song("akilli-kapanir-a.wav", 440.0, 80_000);
+    let b = tone_song("akilli-kapanir-b.wav", 660.0, 20_000);
+    let mut expected = decoded(&a);
+    expected.extend(decoded(&b));
+    let controls = planned_only();
+    let crossfade = Arc::clone(&controls.crossfade);
+    let decoder = Decoder::open(&a).unwrap();
+    let converter = Converter::new(8_000, 2, 8_000, 2).unwrap();
+    let spec = OutputSpec {
+        sample_rate: 8_000,
+        channels: 2,
+        mode: OutputMode::Shared,
+    };
+    let (producer, mut consumer) = RingBuffer::<Sample>::new(4_096);
+    let shared = Arc::new(SharedState::new(false, test_segment(), controls));
+    shared.set_next(Some(b.clone()));
+    shared.set_next_plan(Some(super::session::NextPlan {
+        from: a.clone(),
+        to: b.clone(),
+        plan: engine_plan(8.0, 0.5, 1.0, 1.0),
+    }));
+    let thread_shared = Arc::clone(&shared);
+    let handle = std::thread::spawn(move || {
+        decode_loop(decoder, converter, spec, producer, &thread_shared, None)
+    });
+    let mut received = Vec::new();
+    while !(shared.decode_done.load(Ordering::Acquire) && consumer.is_empty()) {
+        if received.len() == 1_000 {
+            // Çözme halka tamponla sınırlı: pencere (8. saniye) çok ilerde.
+            crossfade.set_planned_only(false);
+        }
+        match consumer.pop() {
+            Ok(sample) => received.push(sample),
+            Err(_) => std::thread::yield_now(),
+        }
+    }
+    handle.join().unwrap();
+    assert!(received == expected, "kapatılınca plan uygulanmamalı");
+    assert!(!shared.controls.levels.is_blended(1));
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}

@@ -170,8 +170,11 @@ pub(super) fn decode_loop(
                     // Albüm sırasında yapılmaz (kesintisiz albüm boşluksuz kalır). Geçişten kısa
                     // şarkının ardından da yapılır (dönüştürücüsü zaten boşaltıldı; yeniden
                     // boşaltmak bir şey vermez).
+                    // Akıllı geçiş kipinde (yalnızca planlı) bu düz geçiş yapılmaz: plan yoksa ya da
+                    // pencere açılamadıysa şarkılar boşluksuz art arda çalar.
                     Some(mut next)
                         if keep > 0
+                            && !shared.controls.crossfade.planned_only()
                             && !tail.is_empty()
                             && !album_order(
                                 shared.controls.loudness.album_in_order(),
