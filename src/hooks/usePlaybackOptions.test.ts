@@ -47,3 +47,34 @@ describe("usePlaybackOptions: akıllı geçiş", () => {
     });
   });
 });
+
+describe("usePlaybackOptions: çekirdek ayarı reddedince", () => {
+  beforeEach(() => {
+    core.invoke.mockReset();
+    core.isTauri.mockReturnValue(true);
+  });
+
+  it("düğme yeni durumda kalır, neden yazılır; söz reddedilmez, günlüğe gitmez", async () => {
+    core.invoke.mockImplementation(async (command: string) => {
+      if (command === "playback_options_set") throw "Ses aygıtı yeniden açılamadı.";
+      return stored;
+    });
+    const { result } = renderHook(() => usePlaybackOptions());
+    await waitFor(() => expect(core.invoke).toHaveBeenCalledWith("playback_options_get"));
+    // Hata hook'un içinde yakalanır: çağıranın sözü çözülür (yakalanmamış hata yok, bu yüzden
+    // arayüz hata günlüğüne de yazılmaz; neden Ayarlar'da gösterilir).
+    await act(async () => {
+      await expect(result.current.setSmartTransition(true)).resolves.toBeUndefined();
+    });
+    expect(result.current.options.smartTransition).toBe(true);
+    expect(result.current.error).toBe("Ses aygıtı yeniden açılamadı.");
+    expect(core.invoke).not.toHaveBeenCalledWith("log_frontend_error", expect.anything());
+    // Sonraki ayar uygulanınca uyarı kalkar; çekirdeğin döndürdüğü değer geçerli olur.
+    core.invoke.mockImplementation(async (command: string, args?: { options?: object }) =>
+      command === "playback_options_set" ? args?.options : stored,
+    );
+    await act(async () => result.current.setSmartTransition(false));
+    expect(result.current.error).toBeNull();
+    expect(result.current.options.smartTransition).toBe(false);
+  });
+});
