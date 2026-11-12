@@ -27,7 +27,7 @@ use super::{
 use crate::data_dirs::DataDirs;
 
 /// Yarım kalan geri yüklemenin günlüğü (büyük veri klasöründe).
-const JOURNAL: &str = "geri-yukleme-gunlugu.json";
+pub(crate) const JOURNAL: &str = "geri-yukleme-gunlugu.json";
 /// Otomatik yedeklerin toplam boyutunun sınırı: aşılırsa en eskiler silinir (en yenisi hariç).
 const AUTO_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const OLD_SUFFIX: &str = ".onceki";
@@ -158,15 +158,31 @@ pub(crate) fn open_library(big: &Path) -> Result<(Connection, Option<String>), B
     }
 }
 
-/// Veritabanındaki geri yükleme izi (yoksa ya da okunamıyorsa `None`).
-fn db_marker(big: &Path) -> Option<i32> {
+/// Veritabanındaki geri yükleme izi. **Okunamazsa hata**: izin değeri bilinmeden ileri mi geri mi
+/// alınacağı tahmin edilmez.
+fn db_marker(big: &Path) -> Result<i32, String> {
+    if hook("err-db-marker") == Hook::Error {
+        return Err("deneme hatası (err-db-marker)".to_owned());
+    }
     let conn = Connection::open_with_flags(
         big.join("library.sqlite3"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
-    .ok()?;
+    .map_err(|e| e.to_string())?;
+    conn.busy_timeout(std::time::Duration::from_secs(10))
+        .map_err(|e| e.to_string())?;
     conn.pragma_query_value(None, "application_id", |r| r.get(0))
-        .ok()
+        .map_err(|e| e.to_string())
+}
+
+/// `.sorunlu` adı; var olanın üstüne yazılmaz.
+fn sorunlu(path: &Path) -> PathBuf {
+    let kept = with_suffix(path, ".sorunlu");
+    if kept.exists() {
+        unique_name(&kept)
+    } else {
+        kept
+    }
 }
 
 fn fresh_marker(current: Option<i32>) -> i32 {
@@ -184,13 +200,6 @@ fn fresh_marker(current: Option<i32>) -> i32 {
 }
 
 // ---- Otomatik yedek ----
-
-fn empty_data() -> UserData {
-    UserData {
-        version: userdata::DATA_VERSION,
-        ..UserData::default()
-    }
-}
 
 fn auto_backup(dirs: &DataDirs, data: &UserData) -> Result<PathBuf, BackupError> {
     let (y, m, d, hh, mm, ss) = super::civil(unix_now());
@@ -441,19 +450,37 @@ fn roll_forward(pairs: &[Pair]) -> Vec<String> {
 // ---- Sonuç dosyası ----
 
 fn write_report(big: &Path, report: &RestoreReport) {
-    if let Ok(bytes) = serde_json::to_vec(report) {
+    // Kullanıcının henüz kapatmadığı başarısız bir rapor varsa üstüne yazılmaz, eklenir.
+    let mut report = report.clone();
+    if let Some(old) = read_report(big).filter(|old| !old.ok) {
+        report.message = format!("{} {}", old.message, report.message);
+        report.ok = false;
+        report.auto_backup = report.auto_backup.or(old.auto_backup);
+    }
+    if let Ok(bytes) = serde_json::to_vec(&report) {
         let _ = crate::atomic_file::write(&big.join(REPORT_FILE), &bytes);
     }
 }
 
-/// Geri yüklemenin sonucu; bir kez okunur (dosya silinir).
-pub fn take_report(big: &Path) -> Option<RestoreReport> {
-    let path = big.join(REPORT_FILE);
-    let report = std::fs::read(&path)
+fn read_report(big: &Path) -> Option<RestoreReport> {
+    std::fs::read(big.join(REPORT_FILE))
         .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let _ = std::fs::remove_file(path);
-    report
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
+
+/// Geri yüklemenin sonucu. Başarılı rapor bir kez okunur (dosya silinir); başarısız ya da yarım
+/// kalmış rapor, kullanıcı kapatana kadar ([`clear_report`]) her açılışta gelir.
+pub fn take_report(big: &Path) -> Option<RestoreReport> {
+    let report = read_report(big)?;
+    if report.ok {
+        let _ = std::fs::remove_file(big.join(REPORT_FILE));
+    }
+    Some(report)
+}
+
+/// Kullanıcı raporu kapattı.
+pub fn clear_report(big: &Path) {
+    let _ = std::fs::remove_file(big.join(REPORT_FILE));
 }
 
 fn report(ok: bool, message: String, auto_backup: Option<&Path>) -> RestoreReport {
@@ -471,10 +498,27 @@ fn report(ok: bool, message: String, auto_backup: Option<&Path>) -> RestoreRepor
 /// Açılışta, hiçbir şey açılmadan önce: yarım kalmış bir işi kurtarır, sonra bekleyen geri
 /// yükleme varsa uygular. Sonuç diske yazılır ([`take_report`]); söylenecek bir şey varsa `Some`.
 pub fn apply_pending(dirs: &DataDirs) -> Option<RestoreReport> {
-    let recovered = recover(dirs);
+    let (recovered, blocked) = recover(dirs);
     let pending = dirs.big.join(PENDING_RESTORE);
     let running = dirs.big.join(RUNNING_RESTORE);
-    let result = if pending.is_file() {
+    let result = if blocked && pending.is_file() {
+        // Kurtarma tamamlanamadı: bekleyen yedek uygulanmaz (üstüne yazmak durumu kötüleştirir);
+        // sonraki açılışta kendiliğinden uygulanmasın diye kenara alınır.
+        let parked = unique_name(&with_suffix(&pending, ".askida"));
+        let moved = std::fs::rename(&pending, &parked).is_ok();
+        Some(report(
+            false,
+            format!(
+                "Bekleyen yedek, önceki yarım işin toparlanamaması yüzünden uygulanmadı ({}). Önce verilerinizi kontrol edin.",
+                if moved {
+                    format!("yedek \"{}\" olarak saklandı", parked.display())
+                } else {
+                    "yedek dosyası yerinde duruyor".to_owned()
+                }
+            ),
+            None,
+        ))
+    } else if pending.is_file() {
         if let Err(error) = std::fs::rename(&pending, &running) {
             // Çalıştırma işareti konamadı: yedek uygulanmaz (kullanıcının hatırlamadığı bir açılışta
             // uygulanmasın); kaldırılamıyorsa söylenir.
@@ -507,6 +551,7 @@ pub fn apply_pending(dirs: &DataDirs) -> Option<RestoreReport> {
         (Some(first), Some(mut second)) => {
             second.message = format!("{} {}", first.message, second.message);
             second.ok &= first.ok;
+            second.auto_backup = second.auto_backup.or(first.auto_backup);
             second
         }
     };
@@ -539,13 +584,15 @@ fn discard_sides(dirs: &DataDirs) {
 
 /// Açılışta yarım kalmış bir geri yüklemeyi (günlük, çalıştırma işareti) ve kalıntı `.onceki`'leri
 /// ele alır.
-fn recover(dirs: &DataDirs) -> Option<RestoreReport> {
+fn recover(dirs: &DataDirs) -> (Option<RestoreReport>, bool) {
     let big = &dirs.big;
     let journal_path = big.join(JOURNAL);
     let running = big.join(RUNNING_RESTORE);
     let mut notes: Vec<String> = Vec::new();
     let mut ok = true;
     let mut auto: Option<PathBuf> = None;
+    // Kurtarma tamamlanamadıysa bekleyen yedek uygulanmaz.
+    let mut blocked = false;
 
     if journal_path.is_file() {
         let journal: Option<Journal> = std::fs::read(&journal_path)
@@ -554,7 +601,8 @@ fn recover(dirs: &DataDirs) -> Option<RestoreReport> {
         match journal {
             None => {
                 ok = false;
-                let kept = with_suffix(&journal_path, ".sorunlu");
+                blocked = true;
+                let kept = sorunlu(&journal_path);
                 let _ = std::fs::rename(&journal_path, &kept);
                 notes.push(format!(
                     "Yarım kalan bir geri yükleme vardı ama günlüğü okunamadı (\"{}\" olarak saklandı). Verilerinizi kontrol edin; \"otomatik-yedekler\" klasöründeki yedekler yardımcı olur.",
@@ -563,21 +611,43 @@ fn recover(dirs: &DataDirs) -> Option<RestoreReport> {
             }
             Some(journal) => {
                 auto = journal.auto_backup.as_deref().map(PathBuf::from);
-                let committed = db_marker(big) == Some(journal.marker);
-                let failures = if committed {
-                    roll_forward(&journal.pairs)
-                } else {
-                    rollback(&journal.pairs)
+                let state = db_marker(big).map(|m| m == journal.marker);
+                let committed = state == Ok(true);
+                let failures = match &state {
+                    // İz okunamadı: ileri mi geri mi bilinmiyor, hiçbir şeye dokunulmaz.
+                    Err(e) => vec![format!(
+                        "kütüphane dosyası okunamadı ({e}); hiçbir şeye dokunulmadı"
+                    )],
+                    Ok(true) => roll_forward(&journal.pairs),
+                    Ok(false) => rollback(&journal.pairs),
                 };
                 if failures.is_empty() {
-                    let kept: Vec<String> = journal
-                        .pairs
-                        .iter()
-                        .filter(|p| committed && p.old.exists())
-                        .map(|p| p.old.display().to_string())
-                        .collect();
                     if committed {
                         notes.push("Önceki geri yükleme yarıda kesilmişti; yedekteki veriler yerine konup tamamlandı.".to_owned());
+                        // Kapsam dışı dosyalar yeni klasörlere taşınır (tekrarlanabilir); eski kopyalar,
+                        // içeriği doğrulanmış otomatik yedekte durduğu ve taşınmayan dosya kalmadığı
+                        // sürece temizlenir. Aksi halde korunur ve söylenir.
+                        let backed_up = auto.as_ref().is_some_and(|p| p.is_file());
+                        let mut kept: Vec<String> = Vec::new();
+                        let mut removed: Vec<String> = Vec::new();
+                        for pair in &journal.pairs {
+                            let left = carry_extras(pair);
+                            if !pair.old.exists() {
+                                continue;
+                            }
+                            if backed_up && left.is_empty() && remove_any(&pair.old).is_ok() {
+                                removed.push(pair.old.display().to_string());
+                            } else {
+                                kept.push(pair.old.display().to_string());
+                                kept.extend(left);
+                            }
+                        }
+                        if !removed.is_empty() {
+                            notes.push(format!(
+                                "Eski kopyalar otomatik yedekte durduğu için silindi: {}.",
+                                removed.join(", ")
+                            ));
+                        }
                         if !kept.is_empty() {
                             notes.push(format!(
                                 "Eski verileriniz silinmedi, şu adlarla duruyor: {}.",
@@ -597,7 +667,8 @@ fn recover(dirs: &DataDirs) -> Option<RestoreReport> {
                     }
                 } else {
                     ok = false;
-                    let kept = with_suffix(&journal_path, ".sorunlu");
+                    blocked = true;
+                    let kept = sorunlu(&journal_path);
                     let _ = std::fs::rename(&journal_path, &kept);
                     notes.push(format!(
                         "Önceki geri yükleme yarıda kesilmişti ve toparlanamadı: {}. Veriler kısmen değişmiş olabilir.{}",
@@ -647,7 +718,10 @@ fn recover(dirs: &DataDirs) -> Option<RestoreReport> {
                     ));
                 }
             }
-        } else if !notes.iter().any(|n| n.contains(&old.display().to_string())) {
+        } else if !notes.iter().any(|n| n.contains(&old.display().to_string()))
+            && mark_reported(big, &old)
+        {
+            // Yalnızca bir kez bildirilir (sonraki açılışlarda susar).
             notes.push(format!(
                 "Eski bir geri yüklemeden kalan \"{}\" silinmedi; gerekmiyorsa kendiniz silebilirsiniz.",
                 old.display()
@@ -655,34 +729,66 @@ fn recover(dirs: &DataDirs) -> Option<RestoreReport> {
         }
     }
     if notes.is_empty() {
-        return None;
+        return (None, blocked);
     }
-    Some(report(ok, notes.join(" "), auto.as_deref()))
+    (Some(report(ok, notes.join(" "), auto.as_deref())), blocked)
+}
+
+/// Kalıntı yolu daha önce bildirildi mi? İlk seferde `true` döner ve yolu kaydeder.
+fn mark_reported(big: &Path, path: &Path) -> bool {
+    let file = big.join("kalinti-bildirildi.txt");
+    let line = path.display().to_string();
+    let known = std::fs::read_to_string(&file).unwrap_or_default();
+    if known.lines().any(|l| l == line) {
+        return false;
+    }
+    let _ = std::fs::write(&file, format!("{known}{line}\n"));
+    true
 }
 
 /// Bekleyen yedeği uygular. `None`: (yalnızca testte) program kesildi.
 fn restore(dirs: &DataDirs, file: &Path) -> Option<RestoreReport> {
-    match restore_inner(dirs, file) {
+    let mut aside = None;
+    match restore_inner(dirs, file, &mut aside) {
         Ok(done) => done,
-        Err(error) => Some(report(
-            false,
-            format!("Yedek geri yüklenemedi: {error} Verilerinize dokunulmadı."),
-            None,
-        )),
+        Err(error) => {
+            // Bozuk kütüphane dosyası kenara alındıysa bu da söylenir (hata yolunda da geçerli).
+            let note = aside.map_or(String::new(), |n| format!(" Not: {n}"));
+            Some(report(
+                false,
+                format!("Yedek geri yüklenemedi: {error} Verilerinize dokunulmadı.{note}"),
+                None,
+            ))
+        }
     }
 }
 
-fn restore_inner(dirs: &DataDirs, file: &Path) -> Result<Option<RestoreReport>, BackupError> {
+fn restore_inner(
+    dirs: &DataDirs,
+    file: &Path,
+    aside_note: &mut Option<String>,
+) -> Result<Option<RestoreReport>, BackupError> {
     // 1. Yedek baştan sona doğrulanır; hiçbir şey değişmedi.
     let verified = super::open_verified(file)?;
     let mut reader = Reader::open(file)?;
     // 2. Veritabanı açılır (bozuksa kenara alınır; daha yeniyse burada durur).
     let (mut conn, db_note) = open_library(&dirs.big)?;
+    aside_note.clone_from(&db_note);
+    let aside_text = db_note
+        .as_deref()
+        .map_or(String::new(), |n| format!(" Not: {n}"));
     let current_marker: Option<i32> = conn
         .pragma_query_value(None, "application_id", |r| r.get(0))
         .ok();
     // 3. Mevcut verinin otomatik yedeği; alınamıyorsa geri yükleme yapılmaz.
-    let before = userdata::export(&conn).unwrap_or_else(|_| empty_data());
+    // Okunamazsa durulur: boş yedek alıp sonra her şeyi silmek kullanıcı verisini yok eder.
+    let before = injected("err-export")
+        .and_then(|()| userdata::export(&conn))
+        .map_err(|e| {
+            BackupError::Io(format!(
+                "Mevcut çalma listeleri ve dinleme geçmişi okunamadığı için ({e}) geri yükleme başlatılmadı."
+            ))
+        })?;
     let auto_path = auto_backup(dirs, &before)
         .map_err(|e| BackupError::Io(format!("Mevcut verinin otomatik yedeği alınamadı ({e}).")))?;
     let untouched = |error: BackupError| -> BackupError {
@@ -741,16 +847,16 @@ fn restore_inner(dirs: &DataDirs, file: &Path) -> Result<Option<RestoreReport>, 
             let _ = std::fs::remove_file(&auto_path);
             Some(report(
                 false,
-                format!("Yedek geri yüklenemedi: {error} Değişenler geri alındı. Verilerinize dokunulmadı."),
+                format!("Yedek geri yüklenemedi: {error} Değişenler geri alındı. Verilerinize dokunulmadı.{aside_text}"),
                 None,
             ))
         } else {
-            let kept = with_suffix(&journal_path, ".sorunlu");
+            let kept = sorunlu(&journal_path);
             let _ = std::fs::rename(&journal_path, &kept);
             Some(report(
                 false,
                 format!(
-                    "Yedek geri yüklenemedi ({error}) ve değişenler tam geri alınamadı ({}). Veriler kısmen değişmiş olabilir. Değişmeden önceki hâliniz şu yedekte: {}",
+                    "Yedek geri yüklenemedi ({error}) ve değişenler tam geri alınamadı ({}). Veriler kısmen değişmiş olabilir. Değişmeden önceki hâliniz şu yedekte: {}{aside_text}",
                     failures.join("; "),
                     auto_path.display()
                 ),
@@ -760,7 +866,6 @@ fn restore_inner(dirs: &DataDirs, file: &Path) -> Result<Option<RestoreReport>, 
     };
 
     // 6. Yan kopyalar yerine geçer.
-    let mut carried: Vec<String> = Vec::new();
     for (i, pair) in pairs.iter().enumerate() {
         let swapped =
             swap(pair, i == 0).and_then(|()| if i == 0 { injected("err-swap") } else { Ok(()) });
@@ -769,7 +874,6 @@ fn restore_inner(dirs: &DataDirs, file: &Path) -> Result<Option<RestoreReport>, 
             Err(BackupError::Corrupt) if hook("crash-mid-swap") == Hook::Crash => return Ok(None),
             Err(error) => return Ok(fail_after_change(error)),
         }
-        carried.extend(carry_extras(pair));
     }
     if hook("crash-after-swaps") == Hook::Crash {
         return Ok(None);
@@ -786,9 +890,11 @@ fn restore_inner(dirs: &DataDirs, file: &Path) -> Result<Option<RestoreReport>, 
     if hook("crash-after-db") == Hook::Crash {
         return Ok(None);
     }
-    // 8. Bitti: günlük gider, eskiler temizlenir (silinemeyen söylenir, kapsam dışı dosya taşınamayan korunur).
+    // 8. Veritabanı değiştikten SONRA (geri alma yolunda kapsam dışı dosyalar hep `.onceki`'de
+    // kalsın diye) yedek kapsamı dışındaki dosyalar yeni klasörlere taşınır; sonra günlük gider,
+    // eskiler temizlenir (silinemeyen ve taşınamayan dosyası olan korunur ve söylenir).
+    let mut kept: Vec<String> = pairs.iter().flat_map(carry_extras).collect();
     let _ = std::fs::remove_file(&journal_path);
-    let mut kept: Vec<String> = carried;
     for pair in &pairs {
         if kept.iter().any(|k| Path::new(k).starts_with(&pair.old)) {
             continue; // taşınamayan dosyalar var: eski klasör korunur
