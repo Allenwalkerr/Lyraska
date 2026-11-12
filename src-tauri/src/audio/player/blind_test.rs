@@ -12,7 +12,7 @@ use crate::audio::AudioError;
 /// boyunca beklemez.
 pub struct SetupFailure {
     pub error: AudioError,
-    pub resume: Option<Transition>,
+    pub resume: Option<Box<Transition>>,
 }
 
 impl Player {
@@ -68,7 +68,7 @@ impl Player {
     pub(super) fn fail_setup(&mut self, error: AudioError) -> SetupFailure {
         SetupFailure {
             error,
-            resume: self.begin_abx_stop(),
+            resume: self.begin_abx_stop().map(Box::new),
         }
     }
 
@@ -92,7 +92,7 @@ impl Player {
     /// Dönüşü kilit altında yapan kısa yol (testler ve kilidi zaten tutan çağıranlar).
     pub(super) fn resume_now(&mut self, failure: SetupFailure) -> AudioError {
         let SetupFailure { error, resume } = failure;
-        let resumed = resume.map(Self::prepare);
+        let resumed = resume.map(|transition| Self::prepare(*transition));
         self.finish_failed_setup(error, resumed)
     }
 

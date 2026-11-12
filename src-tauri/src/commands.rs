@@ -2159,7 +2159,7 @@ async fn resume_after_failed_test(
     let crate::audio::player::SetupFailure { error, resume } = failure;
     let resumed = match resume {
         Some(transition) => {
-            match tauri::async_runtime::spawn_blocking(move || Player::prepare(transition)).await {
+            match tauri::async_runtime::spawn_blocking(move || Player::prepare(*transition)).await {
                 Ok(prepared) => Some(prepared),
                 Err(join) => {
                     return reported(format!("{error} (Çalan şarkıya dönülemedi: {join})"))
