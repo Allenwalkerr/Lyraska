@@ -624,6 +624,10 @@ kısaltılır.
   Linux'ta çalışır, Windows'ta `FlushFileBuffers` "erişim engellendi (os error 5)" döner. Diske işlenecek dosya
   `OpenOptions::new().write(true)` ile açılır (`backup::sync_handle`; Linux testi `set_len` ile yazma iznini sınar).
   Windows'ta klasör adı değiştirme antivirüs yüzünden bir an "erişim engellendi" verebilir: kısa yeniden deneme.
+- **Yeni kullanıcı verisi dosyası yedeğe de girer** (12 Kasım 2026, #305 incelemesinin K2'si): kör geçiş testinin
+  `gecis-testi.json`'u yedeğin dışında kalmıştı. Kalıcı kullanıcı verisi yazan her iş `backup/mod.rs` tablosuna bakar.
+  Yedeğe yeni girdi eklemek **biçimi** artırır (`backup::FORMAT_VERSION`); yedek, girdilerini okuyabilen en eski biçimle
+  yazılır (`container::required_format`), eski program yeniyi açık hatayla reddeder. Tek dosya yedekte yoksa silinmez.
 - **Tuzak: çakışma çözümü dosyayı boşaltabilir** (12 Kasım 2026): #299'daki `main` birleştirmesinde (c7f25d4)
   `BILGI-BIRIKIMI.md` çakışması 0 bayta çözüldü ve böyle birleşti; `check:docs` yalnız üst sınırı denetlediği için
   düşmedi, iki bulut oturumu boş dosyayı fark etti. Geri getirme: iki ebeveyn ve ortak atadan `git merge-file`, ikisi
