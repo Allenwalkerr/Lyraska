@@ -515,7 +515,7 @@ kısaltılır.
   birbirinden ve geçiş/DJ işinden bağımsız, sona bırakıldı.
 - **Alt ajanlar: altı Sonnet, orta düzey** (11 Kasım 2026; sahibi önce "1 tane", sonra "2", sonra "4", en son altı
   tane sonnet orta ajan): ajan işleri (kod, inceleme, araştırma) aynı anda en çok altı ajanla, `model: sonnet`,
-  `effort: medium`. Fable ya da daha fazla ajan ancak sahibi isterse. Ajanlar aynı `target/` klasörünü paylaşır
+  `effort: medium` (riskli işler Opus: aşağıdaki 12 Kasım maddesi). Fable ya da daha fazla ajan ancak sahibi isterse. Ajanlar aynı `target/` klasörünü paylaşır
   (cargo kilidiyle sıraya girer; aynı anda en çok dört Rust derleyen ajan, aşağıdaki yönetici maddesi); disk izlenir.
 - **Sahibinin bilgisayarında denenecekler en sona** (11 Kasım 2026; sahibi: "benim bilgisayarımda denenecekleri her
   şey bittiğinde yapacağız"): gerçek cihaz denemeleri (DOGRULAMA), Y1/Y2 yerel oturum, kör testler ve Faz 8 ölçümleri
@@ -556,3 +556,15 @@ kısaltılır.
 - **Eski dallar** (11 Kasım 2026, sahibinin cevabı): içeriği `main`'de olan eski `mutasyon-*` ve `-yedek-*` dalları
   silinir; içeriği `main`'de olmayanlar (ör. `-yedek-drop`, `-yedek-sonislem`, `-yedek-soz`) kalır. Silmeden önce her
   dalın `main`'de olup olmadığı `git cherry`/`git diff` ile denetlenir.
+- **Karışık PR düzeni** (12 Kasım 2026; sahibi: "çakışmayacak şekilde PR'ları açamaz mısın", seçenek "karışık düzen"):
+  birbirine dokunmayan küçük işler (test düzeltmesi, CI betiği, erişilebilirlik) aynı anda ayrı PR'larla açılır ve devir
+  notuna **dokunmaz**; büyük özellikler sırayla tek tek açılır ve kendinden önce birleşen paralel PR'ları devir notuna
+  toplu yazar. Paralel dallar `claude/intelligent-pascal-u6jw89-pr-<ad>`; açmadan önce `git merge-tree` ile birbirleri ve
+  `main` ile çakışma denetlenir.
+- **Riskli iş Opus'a** (12 Kasım 2026; sahibi: "riskli işleri Opus'a ver"): kullanıcı verisi (yedekleme, göçler), gerçek
+  zamanlı ses yolu, eşzamanlılık ve iki sürecin konuşması gibi işlerde hem yazan hem bağımsız inceleyen ajan Opus'tur;
+  kuralı net küçük işler (belge, test kırılganlığı, CI betiği) Sonnet orta. Kör deneme ("Birlikte aç" aynı tabandan,
+  inceleyen hangisinin hangisi olduğunu bilmeden): Opus 0 kritik / 1 önemli, Sonnet 1 kritik / 4 önemli; tek deneme.
+- **Bulut oturumları ikinci bilgisayar gibi** (12 Kasım 2026; sahibi: "2 bilgisayar çalıştıramaz mısın"): derleme
+  isteyen bağımsız işler `create_session` ile ayrı bulut makinelerine verilir (kendi diski, kendi `target/`'ı); sonucu
+  `claude/intelligent-pascal-u6jw89-<ad>` dalına push eder, PR açmaz. Ana makinede disk sıkışınca ilk çare budur.
