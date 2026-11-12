@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::container::USER_DATA_ENTRY;
+use super::restore::JOURNAL as JOURNAL_NAME;
 use super::tests::{
     backup_of, dirs, good_backup, names, open, populated, raw_container, raw_entry, read_playlists,
     restore_into, user_json, write,
@@ -153,18 +154,13 @@ fn her_kesilme_noktasinda_acilis_tutarli_duruma_getirir() {
         if expect_new {
             assert_eq!(got, new, "{point}: ileri tamamlanmalı");
             assert!(report.ok, "{point}: {}", report.message);
-            // Eski veri silinmedi, nerede olduğu söyleniyor.
+            // Eski kopyalar doğrulanmış otomatik yedekte durduğu için temizlenir ve bu söylenir.
             assert!(
-                report.message.contains("onceki"),
+                report.message.contains("otomatik yedekte"),
                 "{point}: {}",
                 report.message
             );
-            let olds = fs::read_dir(&d.big)
-                .unwrap()
-                .flatten()
-                .filter(|e| e.file_name().to_string_lossy().ends_with(".onceki"))
-                .count();
-            assert!(olds > 0, "{point}");
+            assert_no_leftovers(&d);
         } else {
             assert_eq!(got, old, "{point}: geri alınmalı");
             assert!(
@@ -457,4 +453,219 @@ fn buyuk_gecmis_yedegi_makul_surede_okunur() {
     // Kütüphane kilidi bu süre boyunca tutulur: 200 bin dinleme için hata ayıklama derlemesinde
     // bile birkaç saniyeden az olmalı.
     assert!(elapsed < std::time::Duration::from_secs(5), "{elapsed:?}");
+}
+
+// ---- Yeniden inceleme bulguları ----
+
+/// Eski durumda kapsam dışı bir dosya (alt klasör) bulunan hedef.
+fn old_state_with_extra(name: &str) -> DataDirs {
+    let d = old_state(name);
+    write(&d.big.join("sozler/alt/ic.txt"), b"ic");
+    d
+}
+
+fn assert_extra_intact(d: &DataDirs, what: &str) {
+    assert_eq!(
+        fs::read(d.big.join("sozler/alt/ic.txt")).unwrap_or_default(),
+        b"ic",
+        "{what}: kapsam dışı dosya kaybolmamalı"
+    );
+}
+
+#[test]
+fn veritabani_hatasinda_kapsam_disi_dosyalar_kaybolmaz() {
+    let d = old_state_with_extra("kapsam-err-db");
+    let before = snapshot(&d);
+    staged_backup(&d, "kapsam-err-db-kaynak");
+    set_faults(&[("err-db", false)]);
+    let report = apply_pending(&d).unwrap();
+    set_faults(&[]);
+    assert!(!report.ok);
+    assert_extra_intact(&d, "err-db");
+    assert_eq!(snapshot(&d), before);
+    assert_no_leftovers(&d);
+}
+
+#[test]
+fn degisimden_sonra_kesilirse_geri_almada_kapsam_disi_dosyalar_kaybolmaz() {
+    let d = old_state_with_extra("kapsam-crash-swaps");
+    staged_backup(&d, "kapsam-crash-swaps-kaynak");
+    set_faults(&[("crash-after-swaps", true)]);
+    assert!(apply_pending(&d).is_none());
+    set_faults(&[]);
+    let report = apply_pending(&d).unwrap();
+    assert!(report.message.contains("geri alındı"), "{}", report.message);
+    assert_extra_intact(&d, "crash-after-swaps");
+    assert_no_leftovers(&d);
+}
+
+#[test]
+fn veritabanindan_sonra_kesilirse_ileri_tamamlamada_kapsam_disi_dosyalar_tasinir() {
+    let d = old_state_with_extra("kapsam-crash-db");
+    let new = staged_backup(&d, "kapsam-crash-db-kaynak");
+    set_faults(&[("crash-after-db", true)]);
+    assert!(apply_pending(&d).is_none());
+    set_faults(&[]);
+    let report = apply_pending(&d).unwrap();
+    assert!(report.ok, "{}", report.message);
+    assert_extra_intact(&d, "crash-after-db");
+    assert_eq!(snapshot(&d).lists, new.lists);
+    // Eski kopyalar otomatik yedekte durduğu için temizlenir ve bu söylenir; kalıntı yok.
+    assert!(
+        report.message.contains("otomatik yedekte"),
+        "{}",
+        report.message
+    );
+    assert_no_leftovers(&d);
+    // Tekrar açılışta bir şey söylenmez.
+    assert!(apply_pending(&d).is_none());
+}
+
+#[test]
+fn veritabani_izi_okunamazsa_tahmin_edilmez_hicbir_seye_dokunulmaz() {
+    for corrupt in [false, true] {
+        let d = old_state(&format!("iz-okunamaz-{corrupt}"));
+        staged_backup(&d, &format!("iz-okunamaz-kaynak-{corrupt}"));
+        set_faults(&[("crash-after-swaps", true)]);
+        assert!(apply_pending(&d).is_none());
+        set_faults(&[]);
+        let swapped = snapshot(&d);
+        if corrupt {
+            fs::write(
+                d.big.join("library.sqlite3"),
+                b"bozuk bozuk bozuk bozuk bozuk bozuk bozuk",
+            )
+            .unwrap();
+        } else {
+            set_faults(&[("err-db-marker", false)]);
+        }
+        // Yeni bir geri yükleme de bekliyor: uygulanmamalı.
+        let probe = good_backup(&format!("iz-okunamaz-ikinci-{corrupt}"));
+        stage(&probe, &d.big).unwrap();
+        let report = apply_pending(&d).unwrap();
+        set_faults(&[]);
+        assert!(!report.ok, "{}", report.message);
+        assert!(
+            report.message.contains("hiçbir şeye dokunulmadı"),
+            "{}",
+            report.message
+        );
+        assert!(report.message.contains("uygulanmadı"), "{}", report.message);
+        assert!(
+            report.auto_backup.is_some(),
+            "otomatik yedek yolu verilmeli"
+        );
+        assert!(d.big.join(format!("{JOURNAL_NAME}.sorunlu")).is_file());
+        assert!(!d.big.join(PENDING_RESTORE).exists());
+        assert!(file_names(&d.big).iter().any(|n| n.contains(".askida")));
+        // Klasörlere dokunulmadı: değişim sonrası hâlindeler (geri alınmadı, tahmin yok).
+        if !corrupt {
+            assert_eq!(snapshot(&d).lyrics, swapped.lyrics);
+        }
+    }
+}
+
+#[test]
+fn hata_yolunda_bozuk_veritabaninin_kenara_alindigi_da_soylenir() {
+    let d = dirs("bozuk-db-hata");
+    fs::write(
+        d.big.join("library.sqlite3"),
+        b"bozuk bozuk bozuk bozuk bozuk bozuk bozuk",
+    )
+    .unwrap();
+    write(&d.big.join("sozler/eski.lrc"), b"eski");
+    staged_backup(&d, "bozuk-db-hata-kaynak");
+    set_faults(&[("err-swap", false)]);
+    let report = apply_pending(&d).unwrap();
+    set_faults(&[]);
+    assert!(!report.ok);
+    assert!(report.message.contains("Verilerinize dokunulmadı"));
+    assert!(report.message.contains("bozuktu"), "{}", report.message);
+    assert!(file_names(&d.big)
+        .iter()
+        .any(|n| n.starts_with("library.sqlite3.bozuk-")));
+    assert_eq!(fs::read(d.big.join("sozler/eski.lrc")).unwrap(), b"eski");
+}
+
+#[test]
+fn mevcut_veri_okunamazsa_geri_yukleme_baslamaz() {
+    let d = old_state("export-hata");
+    let before = snapshot(&d);
+    staged_backup(&d, "export-hata-kaynak");
+    set_faults(&[("err-export", false)]);
+    let report = apply_pending(&d).unwrap();
+    set_faults(&[]);
+    assert!(!report.ok);
+    assert!(
+        report.message.contains("Verilerinize dokunulmadı"),
+        "{}",
+        report.message
+    );
+    assert!(report.message.contains("okunamadığı"), "{}", report.message);
+    assert_eq!(snapshot(&d), before);
+    assert!(file_names(&d.big.join(AUTO_DIR)).is_empty());
+    assert_no_leftovers(&d);
+}
+
+#[test]
+fn kalinti_uyarisi_bir_kez_verilir() {
+    let d = old_state("kalinti-bir-kez");
+    write(&d.big.join("kapaklar.onceki/baska.png"), b"baska");
+    assert!(apply_pending(&d)
+        .unwrap()
+        .message
+        .contains("kapaklar.onceki"));
+    assert!(apply_pending(&d).is_none(), "ikinci açılışta susmalı");
+    assert!(
+        d.big.join("kapaklar.onceki/baska.png").is_file(),
+        "silinmemeli"
+    );
+}
+
+#[test]
+fn basarisiz_rapor_kapatilana_kadar_kalir_basarili_bir_kez_gelir() {
+    let d = old_state("rapor-kalici");
+    staged_backup(&d, "rapor-kalici-kaynak");
+    set_faults(&[("err-swap", false)]);
+    let first = apply_pending(&d).unwrap();
+    set_faults(&[]);
+    assert!(!first.ok);
+    assert!(take_report(&d.big).is_some());
+    assert!(take_report(&d.big).is_some(), "başarısız rapor kalır");
+    // İkinci başarısızlık öncekini ezmez, ekler.
+    staged_backup(&d, "rapor-kalici-kaynak2");
+    set_faults(&[("err-db", false)]);
+    apply_pending(&d).unwrap();
+    set_faults(&[]);
+    let both = take_report(&d.big).unwrap();
+    assert!(
+        both.message.contains("err-swap") && both.message.contains("err-db"),
+        "{}",
+        both.message
+    );
+    clear_report(&d.big);
+    assert!(take_report(&d.big).is_none());
+    // Başarılı rapor bir kez gelir.
+    staged_backup(&d, "rapor-kalici-kaynak3");
+    assert!(apply_pending(&d).unwrap().ok);
+    assert!(take_report(&d.big).is_some());
+    assert!(take_report(&d.big).is_none());
+}
+
+#[test]
+fn sorunlu_gunluk_uzerine_yazilmaz() {
+    let d = old_state("sorunlu-eski");
+    write(
+        &d.big.join(format!("{JOURNAL_NAME}.sorunlu")),
+        b"eski sorunlu",
+    );
+    // Okunamayan günlük.
+    write(&d.big.join(JOURNAL_NAME), b"bu json degil");
+    let report = apply_pending(&d).unwrap();
+    assert!(!report.ok);
+    assert_eq!(
+        fs::read(d.big.join(format!("{JOURNAL_NAME}.sorunlu"))).unwrap(),
+        b"eski sorunlu"
+    );
+    assert!(d.big.join(format!("{JOURNAL_NAME}.sorunlu-1")).is_file());
 }
