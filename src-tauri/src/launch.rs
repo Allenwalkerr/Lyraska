@@ -1009,8 +1009,8 @@ mod tests {
         let receiver =
             spawn_receiver(mailbox.clone(), &old, LaunchNotifier::default(), step).unwrap();
         old.close();
-        // Kapanmış alıcı biter (gelen kutusu hâlâ yaşasa da).
-        receiver.join().unwrap();
+        // Kapanmış alıcı biter (gelen kutusu hâlâ yaşasa da); bitmezse test takılmaz, düşer.
+        crate::audio::test_util::join_within(receiver, Duration::from_secs(5));
         assert_eq!(
             forward(
                 Some(&mailbox),
