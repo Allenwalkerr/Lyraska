@@ -53,11 +53,6 @@ impl Key {
             if self.minor { "minor" } else { "major" }
         )
     }
-
-    /// 0…11 majör, 12…23 minör (mir_eval tablosunun sırası).
-    fn index(self) -> usize {
-        usize::from(self.tonic) + if self.minor { 12 } else { 0 }
-    }
 }
 
 /// mir_eval'in ton adı ("C minor", "Eb major", "F# minor"); ad tanınmazsa `None`.
@@ -821,7 +816,6 @@ mod tests {
                 reference.name(),
                 estimate.name()
             );
-            assert_eq!(reference.index(), n / 24);
         }
         // Tahmin yok ("X"): 0.
         assert_eq!(mirex_class(key(0), None), Mirex::Other);
