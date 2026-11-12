@@ -666,12 +666,21 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   Sonra Lyraska'da bir çalma listesini silin ve bir şarkının sözünü değiştirin. **Yedekten geri yükle**'ye basıp
   dosyayı seçin; çıkan özeti (kaç çalma listesi, dinleme kaydı, söz, kapak) okuyup "Evet, geri yükle" deyin.
 - Neye bakılır: Lyraska kendiliğinden kapanıp yeniden açılır (birkaç saniye); silinen çalma listesi geri gelmiş,
-  söz yedekteki haline dönmüş; **Ayarlar → Yedek**'te "Yedek geri yüklendi: …" yazısı ve "Otomatik yedekler
-  klasörünü aç" düğmesi var. Ayarlar (ekolayzer, güvenli mod) yedekteki gibi.
+  söz yedekteki haline dönmüş; açılışta ekranın üstünde "Yedek geri yüklendi: …" kartı ve "Otomatik yedekler
+  klasörünü aç" düğmesi çıkar. Ayarlar (ekolayzer, güvenli mod) yedekteki gibi.
 - Ek deneme: yedek dosyasının adını `.zip` yapıp ya da Not Defteri'yle açıp kaydetmek dosyayı bozar; geri yüklemeyi
   denerseniz Lyraska "bozuk ya da elle değiştirilmiş" demeli ve hiçbir şey değiştirmemeli.
 - Başka bilgisayar (varsa): yedeği oraya taşıyın, müzik klasörlerini ekleyin, geri yükleyin. Çalma listelerindeki
   şarkılar sanatçı ve adla bulunmalı; bulunamayanlar listede kalmalı, klasörü sonradan ekleyince eşleşmeli.
+- Kesilme denemesi: geri yüklemeyi başlatıp Lyraska kapanıp yeniden açılırken (birkaç saniye) **Görev
+  Yöneticisi'nden Lyraska'yı sonlandırın** (ya da bilgisayarın fişini çekmeden önce yedeğinizi başka yere kopyalayın).
+  Sonra Lyraska'yı açın. Beklenen: ekranın üstünde ya "geri yükleme tamamlandı" ya da "geri alındı, hiçbir şey
+  kaybolmadı" kartı; çalma listeleriniz, sözleriniz ve ayarlarınız ya hep eski ya hep yeni (yarısı eski yarısı yeni
+  değil). `...\io.github.gozlemesevdalisi.lyraska` klasörlerinde `.onceki` ile biten bir şey kaldıysa kartta adı yazar.
+- Ağ yolu: yedek dosyası bir ağ paylaşımındaysa (`\\sunucu\paylasim\...`) seçip geri yüklemeyi deneyin; Lyraska
+  dosyayı okuyabilir, ama yedeğin içindeki şarkı yolları ağ yolu ise bu yollar hiç denenmez (bulunamayan sayılır,
+  listede kalır). Ağ yolu yüzünden pencere donmamalı.
+- Güvenli mod: Epilepsi güvenli modunu açıp, kapalıyken alınmış eski bir yedeği geri yükleyin; mod açık kalmalı.
 - Bildirin: yedek alma/geri yükleme ne kadar sürdü, eksik kalan bir şey oldu mu.
 
 ## G. Geliştirme bilgisayarında Claude'un ölçtükleri

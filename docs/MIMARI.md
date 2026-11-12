@@ -608,16 +608,30 @@ sürümü, şema sürümü, Lyraska sürümü, girdi listesi), manifestin kendi 
 kendi JSON biçimiyle (`veri/kullanici.json`, şema sürümünden bağımsız) ve **tek okuma işleminde** alınır: çalarken
 yazılan geçmişle yarışmaz. Yazılan yedek hemen baştan sona okunup doğrulanır.
 
-Geri yükleme **değiştirir, birleştirmez**. Çalışan programın altındaki dosyalar değişmez: yedek doğrulanıp
-`geri-yukle-bekliyor.lyraska-yedek` olarak beklemeye alınır, program yeniden açılır (eski kopya kilidi bırakana kadar
-yeni kopya 10 sn bekler) ve `lib.rs`'te, tek örnek kilidinden sonra, hiçbir şey açılmadan `backup::apply_pending` çalışır:
-(1) yedek yeniden doğrulanır, (2) veritabanı bu sürümün şemasına getirilir (daha yeniyse durur, hiçbir şey değişmez),
-(3) **mevcut verinin otomatik yedeği** `otomatik-yedekler/` klasörüne alınır (en yeni 5 kalır; alınamazsa geri yükleme
-yapılmaz), (4) klasörler yan klasörlere hazırlanır, (5) veritabanı tek işlemde değişir, (6) klasörler yerine geçer ve
-ayarlar yazılır. Sonuç `geri-yukleme-sonucu.json`'a yazılır, Ayarlar bir kez gösterir. Açılışta `.deneniyor` işareti
-duruyorsa önceki deneme yarıda kesilmiştir: tekrarlanmaz, kullanıcıya söylenir.
+Geri yükleme **değiştirir, birleştirmez** ve **ya tamamen olur ya hiç** (`backup/restore.rs`). Çalışan programın
+altındaki dosyalar değişmez: yedek doğrulanıp `geri-yukle-bekliyor.lyraska-yedek` olarak beklemeye alınır, program
+yeniden açılır (eski kopya kilidi bırakana kadar yeni kopya 30 sn bekler; bırakmazsa anlaşılır bir mesaj çıkar;
+kapanış 10 sn'de bitmezse arayüz "kapatıp yeniden açın" der) ve `lib.rs`'te, tek örnek kilidinden sonra, hiçbir şey
+açılmadan `backup::apply_pending` çalışır:
+(1) önceki yarım işler kurtarılır (aşağıda), (2) yedek yeniden doğrulanır, (3) veritabanı açılır: bozuksa silinmez,
+`.bozuk-<zaman>` adıyla kenara alınır, daha yeniyse hiçbir şey değişmez, (4) **mevcut verinin otomatik yedeği**
+`otomatik-yedekler/`'e alınır (alınamazsa geri yükleme yapılmaz), (5) bütün klasörler ve `settings.json` yan
+kopyalara (`*.geri-yukleniyor`) yazılıp diske işlenir (`sync_all`; Windows'ta klasör senkronu yok), (6) günlük
+`geri-yukleme-gunlugu.json` yazılır, (7) yan kopyalar yerine geçer (eskisi `*.onceki`; yedek kapsamı dışındaki
+dosyalar yeni klasöre taşınır), (8) veritabanı tek işlemde değişir ve işlemle birlikte günlükteki izi SQLite
+başlığındaki `application_id`'ye yazar, (9) günlük silinir, `*.onceki` temizlenir.
+7 ya da 8 hata verirse klasörler `*.onceki`'lerinden geri döner; geri alma da başarısız olursa rapor "veriler kısmen
+değişmiş olabilir" der ve otomatik yedeğin yolunu verir. Başarısız ama geri alınmış denemenin otomatik yedeği
+silinir (iyi yedekleri itmesin). **Kesilme:** program 6–9 arasında kapanırsa açılışta günlüğe bakılır:
+veritabanındaki iz günlüktekiyle aynıysa DB değişmiştir, iş ileriye tamamlanır (eskiler `*.onceki` kalır ve kartta
+adı yazılır); değilse geriye alınır. Günlük yazılmadan kesilmişse veriye dokunulmamıştır. `X` yok ve `X.onceki` varsa
+geri adlandırılır; ikisi de varsa dokunulmaz ve söylenir; sonraki geri yüklemenin yolunu tutan eski bir `*.onceki`
+silinmez, yanına park edilir. Sonuç `geri-yukleme-sonucu.json`'a yazılır; ana ekran bir kez gösterir
+(`RestoreNotice`). Ekran güvenli modu geri yüklemede yalnızca sıkılaşır (şimdi açıksa açık kalır). Otomatik yedekler
+en çok 5 tane ve 2 GB tutulur. Yazma hatası (disk dolu) yan kopya aşamasında ortaya çıktığı için hiçbir veri
+değişmeden durur; ayrı bir boş disk denetimi yoktur.
 
-**Başka bilgisayar:** şarkı yolları değişmiş olabilir. Her yolun yanında etiket özeti (sanatçı, ad, albüm, süre)
+**Başka bilgisayar:** şarkı yolları değişmiş olabilir. Yedekten gelen yol varlık denetimine `playlist_file::on_disk` ile girer: ağ yolları (UNC, `\\?\UNC`) hiç sorulmaz; kütüphane kilidi dosya sistemi sorgusu sırasında tutulmaz. Her yolun yanında etiket özeti (sanatçı, ad, albüm, süre)
 yedeklenir ve geri yüklerken `.m3u8` içe aktarmanın kuralları (`playlist_file::resolve`) bu bilgisayarın kütüphanesine
 uygulanır. **Eşlenemeyen yol özgün haliyle listede kalır** (kaybolmaz) ve `eslesmeyenler.json`'a yazılır; kütüphane
 her değiştiğinde (tarama sonrası, `library/service.rs`) yeniden denenir: eşleşince çalma listesi, dinleme geçmişi
@@ -625,8 +639,8 @@ ve şarkının sözü/kapağı (`sozler/`, `kapaklar/sarki-*`; adları yolun öz
 Açık: işaretlerin (`isaretler/`) başka bilgisayarda şarkıyla eşleşmesi ayrıca sınanmadı (dosya adı yola ve etikete bağlı).
 
 **Güvenlik:** yedek dosyasına güvenilmez. Kap boyutları sınırlıdır (manifest 32 MB, en çok 100 000 girdi, girdi 256 MB,
-toplam 2 GB); girdi adı yalnızca izinli dört klasörde düz dosya adıdır (`..`, `/`, `\`, `:`, gizli ad, büyük/küçük harf
-çifti yok), böylece klasör dışına yazamaz; açma bildirilen boyutla sınırlıdır (zip bombası yok); her girdi SHA-256 ile
+toplam 2 GB); girdi adı yalnızca izinli dört klasörde düz dosya adıdır (`..`, `/`, `\`, `:`, Windows aygıt adları
+(CON, NUL, COM1…), büyük/küçük harf çifti yok; baştaki nokta serbest), böylece klasör dışına yazamaz; açma bildirilen boyutla sınırlıdır (zip bombası yok); her girdi SHA-256 ile
 doğrulanır; Lyraska'nın daha yeni sürümünün yedeği ("Lyraska'nın daha yeni bir sürümüyle alınmış…") reddedilir.
 `unwrap`/panik yoktur.
 
