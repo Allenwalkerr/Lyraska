@@ -1314,12 +1314,8 @@ pub async fn backup_restore(
 fn restart_without_launch_files(app: &tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
     let env = app.env();
-    let started = tauri::process::current_binary(&env).and_then(|binary| {
-        let args = crate::launch::without_launch_files(env.args_os.iter().cloned());
-        std::process::Command::new(binary)
-            .args(args.iter().skip(1))
-            .spawn()
-    });
+    let started = tauri::process::current_binary(&env)
+        .and_then(|binary| restart_command(binary, &env.args_os).spawn());
     match started {
         Ok(_) => {
             // Olay döngüsü kapanır (`RunEvent::Exit` kapanış adımlarını yeniden, zararsızca
@@ -1342,6 +1338,15 @@ fn restart_without_launch_files(app: &tauri::AppHandle) -> Result<(), String> {
             )))
         }
     }
+}
+
+/// Yeni kopyayı başlatacak komut: program `binary`, argümanlar ilk açılışınkiler (`args_os`, ilki
+/// program yolu) "Birlikte aç" dosyaları çıkarılarak (`launch::without_launch_files`).
+fn restart_command(binary: PathBuf, args_os: &[std::ffi::OsString]) -> std::process::Command {
+    let args = crate::launch::without_launch_files(args_os.iter().cloned());
+    let mut command = std::process::Command::new(binary);
+    command.args(args.iter().skip(1));
+    command
 }
 
 /// Geri yüklemeden önce kapanış adımlarının en çok beklenecek süresi.
@@ -2203,6 +2208,147 @@ mod tests {
         for _ in 0..2 {
             shutdown_states(&early, &player, &listening, &library, &background, &lyrics);
         }
+    }
+
+    /// Kapanan kopya "Birlikte aç" isteği almaz: kapanış adımları gelen kutusunu kapatır, alıcı
+    /// biter, ikinci kopyanın isteği alınmaz ("iletilemedi"; istek yeni kopyaya kalır).
+    #[test]
+    fn kapanis_birlikte_ac_kutusunu_kapatir() {
+        use crate::audio::test_util::{join_within, temp_path};
+        use crate::launch::{
+            forward, spawn_receiver, Forward, LaunchInbox, LaunchNotifier, Mailbox,
+        };
+        use std::time::Duration;
+        let dir = temp_path("kapanis-kutu");
+        std::fs::create_dir_all(&dir).unwrap();
+        let song = dir.join("a.flac");
+        std::fs::write(&song, b"x").unwrap();
+        let mailbox = Mailbox::new(dir.join("acma-kutusu"));
+        let step = Duration::from_millis(5);
+        let inbox = Arc::new(LaunchInbox::default());
+        let receiver =
+            spawn_receiver(mailbox.clone(), &inbox, LaunchNotifier::default(), step).unwrap();
+        let media = crate::media_keys::MediaKeys::default();
+        let session = SessionStore::in_memory();
+        shutdown_states(
+            &ExitStates {
+                media: &media,
+                inbox: &inbox,
+                session: &session,
+            },
+            &PlayerState::default(),
+            &ListeningState(None),
+            &LibraryState::new(Err("yok".to_owned())),
+            &BackgroundState(None),
+            &LyricsState(None),
+        );
+        // Gelen kutusu yaşarken de alıcı biter (kapandı).
+        join_within(receiver, Duration::from_secs(5));
+        assert_eq!(
+            forward(
+                Some(&mailbox),
+                std::slice::from_ref(&song),
+                Duration::from_millis(100),
+                step
+            ),
+            Forward::Failed
+        );
+        assert!(inbox.take().is_empty());
+    }
+
+    /// Kaldığı yerden sürdürme: kapanışta çalan şarkının konumu ses durmadan **önce** okunup yazılır
+    /// (oynatıcı kapanınca çalan şarkı kalmaz, konum kaybolurdu).
+    #[test]
+    fn kapanis_calan_sarkinin_konumunu_ses_durmadan_once_yazar() {
+        use crate::audio::test_util::{temp_path, write_wav};
+        let path = temp_path("kapanis-konum.wav");
+        // 30 sn.
+        write_wav(&path, 8_000, 1, 240_000, |frame, _| {
+            frame as f64 / 240_000.0
+        });
+        let text = path.to_str().unwrap().to_owned();
+        let session = SessionStore::open(&temp_path("oturum.json"));
+        session
+            .save(crate::session_state::SavedSession {
+                paths: vec![text.clone()],
+                index: 0,
+                original: None,
+                positions: None,
+                position_secs: 0.0,
+            })
+            .unwrap();
+        let player = PlayerState::default();
+        assert!(tauri::async_runtime::block_on(restore_on(&player, path.clone(), 12.0)).unwrap());
+        let media = crate::media_keys::MediaKeys::default();
+        let inbox = crate::launch::LaunchInbox::default();
+        shutdown_states(
+            &ExitStates {
+                media: &media,
+                inbox: &inbox,
+                session: &session,
+            },
+            &player,
+            &ListeningState(None),
+            &LibraryState::new(Err("yok".to_owned())),
+            &BackgroundState(None),
+            &LyricsState(None),
+        );
+        let saved = session.read().expect("oturum kaydı");
+        assert_eq!(saved.paths, vec![text]);
+        assert!(
+            (saved.position_secs - 12.0).abs() < 0.5,
+            "kapanışta yazılan konum {}",
+            saved.position_secs
+        );
+        std::fs::remove_file(path).ok();
+    }
+
+    /// Geri yüklemeden sonraki yeniden başlatma: yeni kopya aynı programla, "Birlikte aç" dosyaları
+    /// çıkarılmış argümanlarla başlar; öteki bayraklar ve dosya olmayan yollar (boşluklu, Unicode)
+    /// sırasıyla kalır, program yolu argüman olarak tekrarlanmaz.
+    #[test]
+    fn yeniden_baslatma_komutu_acilis_dosyalarini_tasimaz() {
+        use crate::audio::test_util::temp_path;
+        use std::ffi::{OsStr, OsString};
+        let dir = temp_path("yeniden-baslat").with_file_name("Müzik klasörü ğüşıöç");
+        std::fs::create_dir_all(&dir).unwrap();
+        let spaced = dir.join("Şarkı adı boşluklu.flac");
+        let unicode = dir.join("çalğı-♫.mp3");
+        let note = dir.join("not defteri.txt");
+        for file in [&spaced, &unicode, &note] {
+            std::fs::write(file, b"x").unwrap();
+        }
+        let missing = dir.join("yok şarkı.flac");
+        let binary = PathBuf::from("/program yolu/Lyraska Çalar.exe");
+        let given: Vec<OsString> = vec![
+            binary.clone().into_os_string(),
+            spaced.clone().into_os_string(),
+            "--bayrak".into(),
+            unicode.clone().into_os_string(),
+            note.clone().into_os_string(),
+            "--ayar=değer boşluklu".into(),
+            missing.clone().into_os_string(),
+        ];
+        let command = restart_command(binary.clone(), &given);
+        assert_eq!(command.get_program(), binary.as_os_str());
+        let args: Vec<&OsStr> = command.get_args().collect();
+        assert_eq!(
+            args,
+            vec![
+                OsStr::new("--bayrak"),
+                note.as_os_str(),
+                OsStr::new("--ayar=değer boşluklu"),
+                missing.as_os_str(),
+            ]
+        );
+        // Yalnızca program yolu varsa argümansız.
+        assert_eq!(
+            restart_command(binary.clone(), &given[..1])
+                .get_args()
+                .count(),
+            0
+        );
+        assert_eq!(restart_command(binary, &[]).get_args().count(), 0);
     }
 
     /// Üretimde oynatıcı `PlayerState::default()` ile kurulur (lib.rs): planlı geçişte bas takası
