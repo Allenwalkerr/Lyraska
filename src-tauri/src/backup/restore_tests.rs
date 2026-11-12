@@ -1,0 +1,460 @@
+//! Geri yüklemenin "ya tamamen ya hiç" kuralı ve kesilme kurtarması (inceleme bulguları).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::container::USER_DATA_ENTRY;
+use super::tests::{
+    backup_of, dirs, good_backup, names, open, populated, raw_container, raw_entry, read_playlists,
+    restore_into, user_json, write,
+};
+use super::userdata;
+use super::*;
+use crate::audio::test_util::temp_path;
+
+/// Hedef veri klasörü: bir "eski" liste, bir eski söz, eski ayar, eski kapak, eski işaret.
+fn old_state(name: &str) -> DataDirs {
+    let d = dirs(name);
+    let conn = open(&d);
+    conn.execute_batch(
+        "INSERT INTO playlists (id, name, created, modified) VALUES (1, 'Eski liste', 1, 1);",
+    )
+    .unwrap();
+    drop(conn);
+    write(&d.big.join("sozler/eski.lrc"), b"eski soz");
+    write(&d.big.join("kapaklar/eski.png"), b"eski kapak");
+    write(
+        &d.roaming.join("settings.json"),
+        br#"{"visualSafe":false,"audioDelayMs":5}"#,
+    );
+    write(&d.roaming.join("isaretler/eski.json"), b"eski isaret");
+    d
+}
+
+#[derive(Debug, PartialEq)]
+struct Snapshot {
+    lists: Vec<String>,
+    lyrics: Vec<String>,
+    covers: Vec<String>,
+    marks: Vec<String>,
+    settings: String,
+}
+
+fn file_names(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(dir)
+        .map(|r| {
+            r.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v.retain(|n| !n.contains("onceki") && !n.contains("geri-yukleniyor"));
+    v
+}
+
+fn snapshot(d: &DataDirs) -> Snapshot {
+    let conn = open(d);
+    Snapshot {
+        lists: read_playlists(&conn).into_iter().map(|l| l.1).collect(),
+        lyrics: file_names(&d.big.join("sozler")),
+        covers: file_names(&d.big.join("kapaklar")),
+        marks: file_names(&d.roaming.join("isaretler")),
+        settings: fs::read_to_string(d.roaming.join("settings.json")).unwrap_or_default(),
+    }
+}
+
+/// Ne `.onceki`, ne yan klasör, ne günlük, ne işaret kalmış.
+fn assert_no_leftovers(d: &DataDirs) {
+    for dir in [&d.big, &d.roaming] {
+        for e in fs::read_dir(dir).unwrap().flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            assert!(
+                !n.contains("onceki")
+                    && !n.contains("geri-yukleniyor")
+                    && !n.contains("gunlugu")
+                    && !n.contains("deneniyor"),
+                "kalıntı: {n}"
+            );
+        }
+    }
+}
+
+/// `old` klasörüne uygulanmak üzere bir yedek bekletir; yedeğin temiz bir klasöre geri yüklenmiş
+/// (beklenen "yeni") hâlini döndürür.
+fn staged_backup(old: &DataDirs, name: &str) -> Snapshot {
+    let src = populated(name);
+    let file = temp_path(&format!("{name}.lyraska-yedek"));
+    backup_of(&src, &file);
+    stage(&file, &old.big).unwrap();
+    let probe = dirs(&format!("{name}-beklenen"));
+    assert!(restore_into(&probe, &file).ok);
+    snapshot(&probe)
+}
+
+#[test]
+fn degisim_sirasinda_hata_her_seyi_geri_alir_ve_dogru_mesaj_verir() {
+    for point in ["err-swap", "err-db"] {
+        let d = old_state(&format!("hata-{point}"));
+        let before = snapshot(&d);
+        staged_backup(&d, &format!("hata-kaynak-{point}"));
+        set_faults(&[(point, false)]);
+        let report = apply_pending(&d).unwrap();
+        set_faults(&[]);
+        assert!(!report.ok, "{point}");
+        assert!(
+            report.message.contains("Verilerinize dokunulmadı"),
+            "{point}: {}",
+            report.message
+        );
+        assert_eq!(snapshot(&d), before, "{point}: veri değişmemeli");
+        assert_no_leftovers(&d);
+        // Veri değişmediği için gereksiz otomatik yedek de kalmaz.
+        assert!(file_names(&d.big.join(AUTO_DIR)).is_empty(), "{point}");
+    }
+}
+
+#[test]
+fn geri_alma_da_basarisizsa_kismen_degistigi_ve_otomatik_yedek_soylenir() {
+    let d = old_state("kismen");
+    staged_backup(&d, "kismen-kaynak");
+    set_faults(&[("err-db", false), ("err-rollback", false)]);
+    let report = apply_pending(&d).unwrap();
+    set_faults(&[]);
+    assert!(!report.ok);
+    assert!(report.message.contains("kısmen"), "{}", report.message);
+    let auto = PathBuf::from(report.auto_backup.clone().expect("otomatik yedek raporda"));
+    assert!(report.message.contains(&auto.display().to_string()));
+    let old = open_verified(&auto).unwrap();
+    assert_eq!(old.data.playlists[0].name, "Eski liste");
+    assert!(names(&auto).contains(&"sozler/eski.lrc".to_owned()));
+}
+
+/// Kesilme noktaları: sonuç ya tamamen eski ya tamamen yeni olmalı, karışık olmamalı.
+#[test]
+fn her_kesilme_noktasinda_acilis_tutarli_duruma_getirir() {
+    for (point, expect_new) in [
+        ("crash-before-journal", false),
+        ("crash-after-journal", false),
+        ("crash-mid-swap", false),
+        ("crash-after-swaps", false),
+        ("crash-after-db", true),
+    ] {
+        let d = old_state(&format!("kesil-{point}"));
+        let old = snapshot(&d);
+        let new = staged_backup(&d, &format!("kesil-kaynak-{point}"));
+        assert_ne!(old, new);
+        set_faults(&[(point, true)]);
+        assert!(apply_pending(&d).is_none(), "{point}: kesilme sonuç vermez");
+        set_faults(&[]);
+        // Program yeniden açılır.
+        let report = apply_pending(&d).unwrap_or_else(|| panic!("{point}: bildirim beklenir"));
+        let got = snapshot(&d);
+        if expect_new {
+            assert_eq!(got, new, "{point}: ileri tamamlanmalı");
+            assert!(report.ok, "{point}: {}", report.message);
+            // Eski veri silinmedi, nerede olduğu söyleniyor.
+            assert!(
+                report.message.contains("onceki"),
+                "{point}: {}",
+                report.message
+            );
+            let olds = fs::read_dir(&d.big)
+                .unwrap()
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().ends_with(".onceki"))
+                .count();
+            assert!(olds > 0, "{point}");
+        } else {
+            assert_eq!(got, old, "{point}: geri alınmalı");
+            assert!(
+                report.message.contains("yarıda"),
+                "{point}: {}",
+                report.message
+            );
+            assert_no_leftovers(&d);
+        }
+        // Üçüncü açılışta kesilme bildirimi tekrarlanmaz.
+        if let Some(again) = apply_pending(&d) {
+            assert!(!again.message.contains("kesilmişti"), "{point}");
+        }
+    }
+}
+
+#[test]
+fn kalinti_onceki_klasor_geri_adlandirilir_ya_da_dokunulmaz() {
+    let d = old_state("kalinti");
+    // İki rename arasında kesilmiş: sozler yok, veri sozler.onceki'de.
+    fs::rename(d.big.join("sozler"), d.big.join("sozler.onceki")).unwrap();
+    // Her ikisi de var: dokunulmaz, söylenir.
+    write(&d.big.join("kapaklar.onceki/baska.png"), b"baska");
+    let report = apply_pending(&d).unwrap();
+    assert!(d.big.join("sozler/eski.lrc").is_file());
+    assert!(!d.big.join("sozler.onceki").exists());
+    assert!(
+        d.big.join("kapaklar.onceki/baska.png").is_file(),
+        "silinmemeli"
+    );
+    assert!(d.big.join("kapaklar/eski.png").is_file());
+    assert!(
+        report.message.contains("kapaklar.onceki"),
+        "{}",
+        report.message
+    );
+}
+
+#[test]
+fn sonraki_geri_yukleme_dolu_onceki_klasorunu_silmez() {
+    let d = old_state("dolu-onceki");
+    write(&d.big.join("sozler.onceki/degerli.lrc"), b"degerli");
+    staged_backup(&d, "dolu-onceki-kaynak");
+    let report = apply_pending(&d).unwrap();
+    assert!(report.ok, "{}", report.message);
+    let parked: Vec<String> = fs::read_dir(&d.big)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("sozler.onceki"))
+        .collect();
+    assert_eq!(parked.len(), 1, "{parked:?}");
+    assert_eq!(
+        fs::read(d.big.join(&parked[0]).join("degerli.lrc")).unwrap(),
+        b"degerli"
+    );
+    assert!(report.message.contains("silinmedi"));
+}
+
+#[test]
+fn bozuk_veritabani_kenara_alinir_ve_geri_yukleme_yapilir() {
+    let d = dirs("bozuk-db");
+    fs::write(
+        d.big.join("library.sqlite3"),
+        b"bu bir sqlite dosyasi degil, bozuk icerik......",
+    )
+    .unwrap();
+    let file = good_backup("bozuk-db-kaynak");
+    let report = restore_into(&d, &file);
+    assert!(report.ok, "{}", report.message);
+    assert!(report.message.contains("bozuktu"), "{}", report.message);
+    let aside: Vec<String> = file_names(&d.big)
+        .into_iter()
+        .filter(|n| n.starts_with("library.sqlite3.bozuk-"))
+        .collect();
+    assert_eq!(aside.len(), 1);
+    assert!(fs::read(d.big.join(&aside[0]))
+        .unwrap()
+        .starts_with(b"bu bir sqlite"));
+    assert_eq!(read_playlists(&open(&d)).len(), 2);
+}
+
+#[test]
+fn bos_calistirma_isareti_sahte_yarida_kesildi_uyarisi_vermez() {
+    let d = dirs("bos-isaret");
+    write(&d.big.join(RUNNING_RESTORE), b"");
+    assert!(apply_pending(&d).is_none());
+    assert!(!d.big.join(RUNNING_RESTORE).exists());
+}
+
+#[test]
+fn guvenli_mod_geri_yuklemede_yalnizca_sikilasir() {
+    let make = |name: &str, backup_safe: bool, now_safe: Option<bool>| -> String {
+        let src = dirs(&format!("{name}-src"));
+        write(
+            &src.roaming.join("settings.json"),
+            format!(r#"{{"visualSafe":{backup_safe},"audioDelayMs":40}}"#).as_bytes(),
+        );
+        let file = temp_path(&format!("{name}.lyraska-yedek"));
+        backup_of(&src, &file);
+        let dst = dirs(&format!("{name}-dst"));
+        if let Some(safe) = now_safe {
+            write(
+                &dst.roaming.join("settings.json"),
+                format!(r#"{{"visualSafe":{safe}}}"#).as_bytes(),
+            );
+        }
+        assert!(restore_into(&dst, &file).ok);
+        fs::read_to_string(dst.roaming.join("settings.json")).unwrap()
+    };
+    let value = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+    // Şimdi açık, yedekte kapalı: açık kalır; öteki ayar yedekten gelir.
+    let a = value(&make("gm-a", false, Some(true)));
+    assert_eq!(a["visualSafe"], true);
+    assert_eq!(a["audioDelayMs"], 40);
+    // Yedekte açık, şimdi kapalı: açılır.
+    assert_eq!(value(&make("gm-b", true, Some(false)))["visualSafe"], true);
+    // İkisi de kapalı: yedekteki gibi.
+    assert_eq!(
+        value(&make("gm-c", false, Some(false)))["visualSafe"],
+        false
+    );
+    // Şimdi ayar dosyası yok: yedek aynen.
+    assert_eq!(value(&make("gm-d", false, None))["visualSafe"], false);
+}
+
+#[test]
+fn kapsam_disi_dosyalar_silinmez_yeni_klasore_tasinir() {
+    let d = old_state("kapsam");
+    write(&d.big.join("sozler/alt/ic.txt"), b"ic");
+    staged_backup(&d, "kapsam-kaynak");
+    let report = apply_pending(&d).unwrap();
+    assert!(report.ok, "{}", report.message);
+    assert_eq!(fs::read(d.big.join("sozler/alt/ic.txt")).unwrap(), b"ic");
+    assert!(!d.big.join("sozler.onceki").exists());
+}
+
+#[test]
+fn kapsam_disi_dosya_tasinamazsa_eski_klasor_korunur() {
+    let d = old_state("kapsam-cakisma");
+    // Yedekteki dosyayla aynı adlı alt klasör: taşınamaz.
+    let src = populated("kapsam-cakisma-src");
+    let name = fs::read_dir(src.big.join("sozler"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .file_name();
+    write(&d.big.join("sozler").join(&name).join("ic.txt"), b"ic");
+    let file = temp_path("kapsam-cakisma.lyraska-yedek");
+    backup_of(&src, &file);
+    stage(&file, &d.big).unwrap();
+    let report = apply_pending(&d).unwrap();
+    assert!(report.ok, "{}", report.message);
+    assert_eq!(
+        fs::read(d.big.join("sozler.onceki").join(&name).join("ic.txt")).unwrap(),
+        b"ic"
+    );
+    assert!(
+        report.message.contains("sozler.onceki"),
+        "{}",
+        report.message
+    );
+}
+
+#[test]
+fn baslayan_nokta_gecerli_ad_ayrilmis_aygit_adlari_degil() {
+    use super::container::valid_file_name as ok;
+    assert!(ok(".38 Special.json"));
+    assert!(ok(".gizli"));
+    assert!(!ok(".") && !ok("..") && !ok("a.") && !ok("a "));
+    for bad in [
+        "CON",
+        "con.lrc",
+        "NUL",
+        "nul.txt",
+        "Prn",
+        "AUX.x",
+        "COM1",
+        "com9.json",
+        "LPT1",
+        "lpt9.a",
+    ] {
+        assert!(!ok(bad), "{bad}");
+    }
+    for good in ["COM0", "COM10", "CONSOLE", "nulled.txt", "LPT"] {
+        assert!(ok(good), "{good}");
+    }
+    // Kapta da reddedilir.
+    let path = temp_path("rezerve.lyraska-yedek");
+    raw_container(
+        &path,
+        &[
+            raw_entry(USER_DATA_ENTRY, &user_json()),
+            raw_entry("sozler/NUL.txt", b"x"),
+        ],
+        1,
+        1,
+    );
+    assert!(matches!(open_verified(&path), Err(BackupError::Invalid(_))));
+    // Nokta ile başlayan gerçek dosya yedeğe girer, geri yüklenir, silinmez.
+    let src = populated("nokta-src");
+    write(&src.roaming.join("isaretler/.38 Special.json"), b"{}");
+    let file = temp_path("nokta.lyraska-yedek");
+    backup_of(&src, &file);
+    assert!(names(&file).contains(&"isaretler/.38 Special.json".to_owned()));
+    let dst = dirs("nokta-dst");
+    assert!(restore_into(&dst, &file).ok);
+    assert!(dst.roaming.join("isaretler/.38 Special.json").is_file());
+}
+
+#[test]
+fn basarisiz_geri_yuklemeler_iyi_otomatik_yedekleri_itmez() {
+    let d = old_state("budama-basarisiz");
+    let auto = d.big.join(AUTO_DIR);
+    for i in 0..AUTO_KEEP {
+        write(
+            &auto.join(format!(
+                "Lyraska-otomatik-yedek-2020-01-0{i}.{FILE_EXTENSION}"
+            )),
+            b"x",
+        );
+    }
+    for round in 0..3 {
+        staged_backup(&d, &format!("budama-kaynak-{round}"));
+        set_faults(&[("err-swap", false)]);
+        assert!(!apply_pending(&d).unwrap().ok);
+        set_faults(&[]);
+    }
+    assert_eq!(file_names(&auto).len(), AUTO_KEEP);
+    // Başarılı geri yüklemede en eskisi gider.
+    staged_backup(&d, "budama-kaynak-son");
+    assert!(apply_pending(&d).unwrap().ok);
+    let left = file_names(&auto);
+    assert_eq!(left.len(), AUTO_KEEP);
+    assert!(!left.iter().any(|n| n.contains("2020-01-00")));
+}
+
+#[test]
+fn otomatik_yedekler_boyut_sinirini_asmaz_en_yenisi_kalir() {
+    let dir = temp_path("boyut").with_extension("");
+    for i in 0..3 {
+        write(&dir.join(format!("y-{i}.{FILE_EXTENSION}")), &[0u8; 100]);
+    }
+    assert_eq!(prune_auto_with(&dir, 150), 2);
+    assert_eq!(file_names(&dir), vec![format!("y-2.{FILE_EXTENSION}")]);
+    // Tek yedek sınırı aşsa da silinmez.
+    assert_eq!(prune_auto_with(&dir, 1), 0);
+}
+
+#[test]
+fn ag_yollari_dosya_sistemine_sorulmaz() {
+    for unc in [
+        r"\\sunucu\paylasim\a.flac",
+        "//sunucu/paylasim/a.flac",
+        r"\\?\UNC\sunucu\a.flac",
+        r"\\.\pipe\x",
+    ] {
+        assert!(!userdata::playlist_exists(unc), "{unc}");
+    }
+    let file = temp_path("var.flac");
+    fs::write(&file, b"x").unwrap();
+    assert!(userdata::playlist_exists(&file.to_string_lossy()));
+}
+
+#[test]
+fn buyuk_gecmis_yedegi_makul_surede_okunur() {
+    let d = dirs("buyuk");
+    let conn = open(&d);
+    conn.execute_batch("INSERT INTO play_tracks (id, path) VALUES (1, '/m/a.flac');")
+        .unwrap();
+    {
+        let tx = conn.unchecked_transaction().unwrap();
+        let mut stmt = tx
+            .prepare(
+                "INSERT INTO plays (track, started_at, tz_offset, heard_ms, end_reason, start_reason)
+                 VALUES (1, ?1, 0, 1000, 1, 1)",
+            )
+            .unwrap();
+        for i in 0..200_000 {
+            stmt.execute([i]).unwrap();
+        }
+        drop(stmt);
+        tx.commit().unwrap();
+    }
+    let start = std::time::Instant::now();
+    let data = userdata::export(&conn).unwrap();
+    let elapsed = start.elapsed();
+    assert_eq!(data.plays.len(), 200_000);
+    // Kütüphane kilidi bu süre boyunca tutulur: 200 bin dinleme için hata ayıklama derlemesinde
+    // bile birkaç saniyeden az olmalı.
+    assert!(elapsed < std::time::Duration::from_secs(5), "{elapsed:?}");
+}

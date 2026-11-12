@@ -23,11 +23,11 @@
 //! Geri yükleme **değiştirir**, birleştirmez: yedek, alındığı andaki durumdur.
 
 pub mod container;
+mod restore;
 pub mod userdata;
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -36,6 +36,10 @@ use crate::storage::SCHEMA_VERSION;
 use container::{Reader, Writer, FOLDERS, SETTINGS_ENTRY, USER_DATA_ENTRY};
 use userdata::UserData;
 
+pub use restore::{apply_pending, take_report};
+#[cfg(test)]
+pub(crate) use restore::{prune_auto, prune_auto_with, set_faults};
+
 /// Yedeğin içeriğinin biçim sürümü. Yeni bir sürüm eski yedekleri okur; eski sürüm yenisini reddeder.
 pub const FORMAT_VERSION: u32 = 1;
 /// Yedek dosyalarının uzantısı.
@@ -43,12 +47,12 @@ pub const FILE_EXTENSION: &str = "lyraska-yedek";
 /// Geri yüklenmeyi bekleyen yedek (büyük veri klasöründe).
 pub const PENDING_RESTORE: &str = "geri-yukle-bekliyor.lyraska-yedek";
 /// Açılışta uygulanmakta olan geri yükleme; açılışta hâlâ duruyorsa uygulama yarıda kesilmiştir.
-const RUNNING_RESTORE: &str = "geri-yukle-bekliyor.lyraska-yedek.deneniyor";
+pub(crate) const RUNNING_RESTORE: &str = "geri-yukle-bekliyor.lyraska-yedek.deneniyor";
 /// Geri yüklemenin sonucu (arayüz bir kez gösterir).
-const REPORT_FILE: &str = "geri-yukleme-sonucu.json";
+pub(crate) const REPORT_FILE: &str = "geri-yukleme-sonucu.json";
 /// Geri yüklemeden önce alınan otomatik yedekler.
 pub const AUTO_DIR: &str = "otomatik-yedekler";
-const AUTO_KEEP: usize = 5;
+pub(crate) const AUTO_KEEP: usize = 5;
 
 #[derive(Debug, Error)]
 pub enum BackupError {
@@ -122,7 +126,7 @@ pub fn unix_now() -> i64 {
 }
 
 /// Unix saniyesinden UTC tarih ve saat: (yıl, ay, gün, saat, dakika, saniye).
-fn civil(secs: i64) -> (i64, u32, u32, u32, u32, u32) {
+pub(crate) fn civil(secs: i64) -> (i64, u32, u32, u32, u32, u32) {
     let days = secs.div_euclid(86_400);
     let rest = secs.rem_euclid(86_400) as u32;
     // Howard Hinnant'ın "civil_from_days" algoritması.
@@ -144,7 +148,7 @@ pub fn suggested_name(secs: i64) -> String {
     format!("Lyraska-yedek-{y:04}-{m:02}-{d:02}.{FILE_EXTENSION}")
 }
 
-fn folder_dir(dirs: &DataDirs, folder: &str) -> PathBuf {
+pub(crate) fn folder_dir(dirs: &DataDirs, folder: &str) -> PathBuf {
     match folder {
         "isaretler" | "haritalar" => dirs.roaming.join(folder),
         _ => dirs.big.join(folder),
@@ -153,7 +157,7 @@ fn folder_dir(dirs: &DataDirs, folder: &str) -> PathBuf {
 
 /// Klasördeki düz dosyalar (ad sırasıyla). Geçici, gizli ve geçersiz adlı dosyalar ile
 /// kısayollar atlanır.
-fn list_files(dir: &Path) -> Vec<(String, PathBuf)> {
+pub(crate) fn list_files(dir: &Path) -> Vec<(String, PathBuf)> {
     let Ok(read) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -268,12 +272,34 @@ pub fn stage(file: &Path, big: &Path) -> Result<BackupSummary, BackupError> {
     let mut temp_name = target.as_os_str().to_owned();
     temp_name.push(".tmp");
     let temp = PathBuf::from(temp_name);
-    let copied = std::fs::copy(file, &temp).and_then(|_| std::fs::rename(&temp, &target));
+    let copied = std::fs::copy(file, &temp)
+        .and_then(|_| sync_file(&temp))
+        .and_then(|_| std::fs::rename(&temp, &target))
+        .and_then(|_| sync_dir(big));
     if let Err(error) = copied {
         let _ = std::fs::remove_file(&temp);
         return Err(BackupError::Io(format!("Yedek hazırlanamadı: {error}")));
     }
     Ok(verified.summary)
+}
+
+/// Dosyanın içeriğini diske işler (elektrik kesilse de yarım kalmasın).
+pub(crate) fn sync_file(path: &Path) -> std::io::Result<()> {
+    std::fs::File::open(path)?.sync_all()
+}
+
+/// Klasörün girdilerini diske işler (dosyanın adı değişti / dosya eklendi). Windows klasörü bu
+/// biçimde açıp eşleyemez; orada yalnızca dosyaların kendisi eşlenir.
+pub(crate) fn sync_dir(dir: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::fs::File::open(dir)?.sync_all()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        Ok(())
+    }
 }
 
 /// Geri yüklenmeyi bekleyen yedek var mı (bu klasörlerden birinde)? Yeniden başlatma sırasında
@@ -282,271 +308,8 @@ pub fn restore_waiting(dirs: &[&Path]) -> bool {
     dirs.iter().any(|dir| dir.join(PENDING_RESTORE).is_file())
 }
 
-fn open_library(big: &Path) -> Result<Option<Connection>, BackupError> {
-    let path = big.join("library.sqlite3");
-    if !path.is_file() {
-        return Ok(None);
-    }
-    let mut conn = Connection::open(&path).map_err(|e| BackupError::Database(e.to_string()))?;
-    conn.busy_timeout(std::time::Duration::from_secs(10))
-        .map_err(|e| BackupError::Database(e.to_string()))?;
-    match crate::storage::migrate(&mut conn) {
-        Ok(_) => Ok(Some(conn)),
-        Err(crate::storage::SchemaError::Newer { .. }) => Err(BackupError::Newer(
-            "kütüphane dosyası daha yeni bir sürümden".to_owned(),
-        )),
-        Err(e) => Err(BackupError::Database(e.to_string())),
-    }
-}
-
-/// Geri yüklemeden önce mevcut verinin otomatik yedeği. Veritabanı okunamazsa (bozuk) dosyalar
-/// yine yedeklenir; `warning` bunu söyler.
-fn auto_backup(dirs: &DataDirs) -> Result<(PathBuf, Option<String>), BackupError> {
-    let mut warning = None;
-    let data = match open_library(&dirs.big) {
-        Ok(Some(conn)) => userdata::export(&conn).unwrap_or_else(|e| {
-            warning = Some(format!("Çalma listeleri okunamadı ({e})."));
-            empty_data()
-        }),
-        Ok(None) => empty_data(),
-        // Daha yeni sürümün veritabanını bozma: geri yükleme hiç başlamaz.
-        Err(error @ BackupError::Newer(_)) => return Err(error),
-        Err(e) => {
-            warning = Some(format!("Kütüphane dosyası okunamadı ({e})."));
-            empty_data()
-        }
-    };
-    let (y, m, d, hh, mm, ss) = civil(unix_now());
-    let dir = dirs.big.join(AUTO_DIR);
-    let dest = dir.join(format!(
-        "Lyraska-otomatik-yedek-{y:04}-{m:02}-{d:02}-{hh:02}{mm:02}{ss:02}.{FILE_EXTENSION}"
-    ));
-    create(&dest, dirs, &data)?;
-    prune_auto(&dir);
-    Ok((dest, warning))
-}
-
-fn empty_data() -> UserData {
-    UserData {
-        version: userdata::DATA_VERSION,
-        ..UserData::default()
-    }
-}
-
-/// En yeni [`AUTO_KEEP`] otomatik yedek kalır.
-fn prune_auto(dir: &Path) {
-    let Ok(read) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut names: Vec<PathBuf> = read
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == FILE_EXTENSION))
-        .collect();
-    names.sort();
-    let extra = names.len().saturating_sub(AUTO_KEEP);
-    for old in names.into_iter().take(extra) {
-        let _ = std::fs::remove_file(old);
-    }
-}
-
-/// Açılışta, hiçbir şey açılmadan önce: bekleyen geri yükleme varsa uygular. Sonuç diske yazılır
-/// ([`take_report`]); varsa `Some` döner.
-pub fn apply_pending(dirs: &DataDirs) -> Option<RestoreReport> {
-    let pending = dirs.big.join(PENDING_RESTORE);
-    let running = dirs.big.join(RUNNING_RESTORE);
-    if running.exists() {
-        // Önceki açılışta geri yükleme yarıda kesildi (elektrik, çökme): aynı işi tekrar tekrar
-        // denemeyiz. Veritabanı değişikliği tek işlemdi; klasör değişimleri tek tek yapılır.
-        let _ = std::fs::remove_file(&running);
-        let _ = std::fs::remove_file(&pending);
-        let report = RestoreReport {
-            ok: false,
-            message: "Önceki geri yükleme yarıda kesilmişti. Verileriniz kontrol edilmeli: eksik \
-                      görünen bir şey varsa Ayarlar'dan yedeği yeniden geri yükleyin (otomatik \
-                      yedekler \"otomatik-yedekler\" klasöründe)."
-                .to_owned(),
-            playlists: 0,
-            unmatched: 0,
-            auto_backup: None,
-        };
-        write_report(&dirs.big, &report);
-        return Some(report);
-    }
-    if !pending.is_file() {
-        return None;
-    }
-    if std::fs::rename(&pending, &running).is_err() {
-        return None;
-    }
-    let report = match restore(dirs, &running) {
-        Ok(report) => report,
-        Err(error) => RestoreReport {
-            ok: false,
-            message: format!("Yedek geri yüklenemedi: {error} Verilerinize dokunulmadı."),
-            playlists: 0,
-            unmatched: 0,
-            auto_backup: None,
-        },
-    };
-    let _ = std::fs::remove_file(&running);
-    if report.ok {
-        crate::diagnostics::info(&report.message);
-    } else {
-        crate::diagnostics::error(&report.message);
-    }
-    write_report(&dirs.big, &report);
-    Some(report)
-}
-
-fn write_report(big: &Path, report: &RestoreReport) {
-    if let Ok(bytes) = serde_json::to_vec(report) {
-        let _ = crate::atomic_file::write(&big.join(REPORT_FILE), &bytes);
-    }
-}
-
-/// Geri yüklemenin sonucu; bir kez okunur (dosya silinir).
-pub fn take_report(big: &Path) -> Option<RestoreReport> {
-    let path = big.join(REPORT_FILE);
-    let report = std::fs::read(&path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let _ = std::fs::remove_file(path);
-    report
-}
-
-fn restore(dirs: &DataDirs, file: &Path) -> Result<RestoreReport, BackupError> {
-    // 1. Yedek baştan sona doğrulanır; hiçbir şey değişmedi.
-    let verified = open_verified(file)?;
-    let mut reader = Reader::open(file)?;
-    // 2. Veritabanı bu sürümün şemasına getirilir (daha yeniyse burada durur).
-    let mut conn = match open_library(&dirs.big)? {
-        Some(conn) => conn,
-        None => {
-            let path = dirs.big.join("library.sqlite3");
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| BackupError::Io(e.to_string()))?;
-            }
-            let mut conn =
-                Connection::open(&path).map_err(|e| BackupError::Database(e.to_string()))?;
-            crate::storage::migrate(&mut conn).map_err(|e| BackupError::Database(e.to_string()))?;
-            conn
-        }
-    };
-    // 3. Mevcut verinin otomatik yedeği; alınamıyorsa geri yükleme yapılmaz.
-    let (auto_path, warning) = auto_backup(dirs)
-        .map_err(|e| BackupError::Io(format!("Mevcut verinin otomatik yedeği alınamadı ({e}).")))?;
-    // 4. Klasörler yan klasörlere hazırlanır (hata olursa gerçek klasörlere dokunulmamış olur).
-    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let stage_result = stage_folders(dirs, &mut reader, &mut staged);
-    if let Err(error) = stage_result {
-        for (new, _) in &staged {
-            let _ = std::fs::remove_dir_all(new);
-        }
-        return Err(error);
-    }
-    // 5. Veritabanı tek işlemde değişir.
-    let exists = |path: &str| Path::new(path).exists();
-    let imported = userdata::import(&mut conn, &verified.data, exists);
-    let (imported, unmatched) = match imported {
-        Ok(done) => done,
-        Err(error) => {
-            for (new, _) in &staged {
-                let _ = std::fs::remove_dir_all(new);
-            }
-            return Err(error);
-        }
-    };
-    drop(conn);
-    // 6. Klasörler yerine geçer, ayarlar yazılır.
-    for (new, target) in &staged {
-        swap_dir(new, target)?;
-    }
-    if let Some(bytes) = reader.read_named(SETTINGS_ENTRY)? {
-        crate::atomic_file::write(&dirs.roaming.join("settings.json"), &bytes)
-            .map_err(|e| BackupError::Io(format!("Ayarlar yazılamadı: {e}")))?;
-    }
-    // Bulunamayanlar, kütüphane sonradan taranınca yeniden denenir.
-    let _ = std::fs::remove_file(userdata::pending_path(&dirs.big));
-    if !unmatched.is_empty() {
-        let _ = userdata::save_pending(&dirs.big, unmatched.clone());
-    }
-    let mut message = format!(
-        "Yedek geri yüklendi: {} çalma listesi, {} dinleme kaydı.",
-        imported.playlists, imported.plays
-    );
-    if imported.unmatched > 0 {
-        message.push_str(&format!(
-            " {} şarkı bu bilgisayarda bulunamadı; çalma listelerinde yerlerinde duruyorlar. \
-             Müzik klasörlerinizi ekleyince Lyraska onları kendiliğinden eşleştirir.",
-            imported.unmatched
-        ));
-    }
-    if let Some(warning) = warning {
-        message.push_str(&format!(" Not: {warning}"));
-    }
-    Ok(RestoreReport {
-        ok: true,
-        message,
-        playlists: imported.playlists,
-        unmatched: imported.unmatched,
-        auto_backup: Some(auto_path.display().to_string()),
-    })
-}
-
-/// Yedekteki klasörleri `<klasör>.geri-yukleniyor` yan klasörlerine yazar.
-fn stage_folders(
-    dirs: &DataDirs,
-    reader: &mut Reader,
-    staged: &mut Vec<(PathBuf, PathBuf)>,
-) -> Result<(), BackupError> {
-    for folder in FOLDERS {
-        let target = folder_dir(dirs, folder);
-        let mut side = target.as_os_str().to_owned();
-        side.push(".geri-yukleniyor");
-        let side = PathBuf::from(side);
-        let _ = std::fs::remove_dir_all(&side);
-        std::fs::create_dir_all(&side)
-            .map_err(|e| BackupError::Io(format!("Klasör hazırlanamadı: {e}")))?;
-        staged.push((side.clone(), target));
-        let prefix = format!("{folder}/");
-        let indexes: Vec<(usize, String)> = reader
-            .manifest()
-            .entries
-            .iter()
-            .enumerate()
-            .filter_map(|(i, e)| e.name.strip_prefix(&prefix).map(|n| (i, n.to_owned())))
-            .collect();
-        for (index, name) in indexes {
-            // Ad `valid_file_name`'den geçti (kapta doğrulandı): klasörün dışına çıkamaz.
-            let bytes = reader.read(index)?;
-            std::fs::write(side.join(&name), bytes)
-                .map_err(|e| BackupError::Io(format!("{name} yazılamadı: {e}")))?;
-        }
-    }
-    Ok(())
-}
-
-/// `new` klasörü `target` olur; eskisi silinir. İkinci adım başarısız olursa eskisi geri gelir.
-fn swap_dir(new: &Path, target: &Path) -> Result<(), BackupError> {
-    let mut old_name = target.as_os_str().to_owned();
-    old_name.push(".onceki");
-    let old = PathBuf::from(old_name);
-    let _ = std::fs::remove_dir_all(&old);
-    let had_old = target.exists();
-    if had_old {
-        std::fs::rename(target, &old)
-            .map_err(|e| BackupError::Io(format!("Eski klasör kenara alınamadı: {e}")))?;
-    }
-    if let Err(error) = std::fs::rename(new, target) {
-        if had_old {
-            let _ = std::fs::rename(&old, target);
-        }
-        return Err(BackupError::Io(format!("Klasör yerine konamadı: {error}")));
-    }
-    let _ = std::fs::remove_dir_all(&old);
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod restore_tests;
