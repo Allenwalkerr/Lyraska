@@ -480,6 +480,7 @@ export function PlayerScreen() {
           player={player}
           album={status.track?.album ?? current?.album ?? null}
           queueLabel={playback.queueLabel}
+          notice={playback.notice}
           cover={cover}
           songMap={songMap}
           songKey={songKey}
@@ -687,6 +688,8 @@ interface LiveChromeProps {
   player: PlayerControls;
   album: string | null;
   queueLabel: string | null;
+  /** Kaldığı yerden sürdürmenin bilgi satırı (hata değil). */
+  notice: string | null;
   cover: string | null;
   songMap: SongMap | null;
   songKey: KeyMap | null;
@@ -731,6 +734,7 @@ function LiveChrome({
   player,
   album,
   queueLabel,
+  notice,
   cover,
   songMap,
   songKey,
@@ -799,6 +803,7 @@ function LiveChrome({
             album={album}
             queueLabel={queueLabel}
             error={player.error}
+            notice={notice}
             available={player.available}
             cover={cover}
           />

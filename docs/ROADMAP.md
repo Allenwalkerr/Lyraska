@@ -294,8 +294,10 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       Sözlerin sese oturtulması buna bağlı değil (ölçüldü: ayrıştırma Türkçe setlerde fark getirmiyor)
 - [ ] **Yedekle / geri yükle** (11 Kasım 2026 taraması): çalma listeleri, dinleme geçmişi, `sozler/` ve `kapaklar/`
       yerel veri klasöründe ve yedeği yok (`MIMARI.md` "Dikkat"); tek düğmeyle dışa/içe aktarma
-- [ ] **Günlük kullanım** (sahibinin kararı, 11 Kasım 2026; Otomatik DJ ile paralel): medya tuşları, kapatıp
-      açınca sıranın ve konumun korunması, dosya ilişkilendirmesi ("Birlikte aç"), "Sıradakine ekle"
+- [ ] **Günlük kullanım** (sahibinin kararı, 11 Kasım 2026; Otomatik DJ ile paralel): dosya ilişkilendirmesi
+      ("Birlikte aç"), "Sıradakine ekle" kaldı (medya tuşları ve kaldığı yerden sürdürme aşağıda)
+- [x] Kapatıp açınca kaldığı yerden (çalma sırası, çalan şarkı, konum; şarkı duraklatılmış yüklenir): `oturum.json`
+- [x] Klavyedeki medya tuşları ve Windows sistem medya kontrolleri (SMTC: şarkı adı, kapak, düğmeler; `souvlaki`)
 - [ ] Sistem sesi modu (bilgisayarda çalan her sesi görselleştirme)
 - [ ] Video dışa aktarma
 - [ ] Oda ışıkları entegrasyonu

@@ -26,24 +26,25 @@ PlayerScreen ── usePlayback ── invoke ──▶ commands.rs (ince) ─�
 
 ## İş parçacıkları
 
-| İş parçacığı                                                | Ne yapar                                                                        | Kural                                                          |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Tauri komutları                                             | Arayüzün isteklerini karşılar                                                   | Kısa sürer; ağır işi arka plana verir                          |
-| Çözme (`player/decode_thread.rs`)                           | Dosyayı çözer, boşluksuz geçiş, akıllı geçiş, hız dönüştürme                    | Halka tampona (rtrb) yazar                                     |
-| ↳ dalga dokunuşu                                            | Halkaya gidenin 44,1 kHz kopyası (`audio/waveform.rs`)                          | Önceden ayrılmış halka; kısa kilit                             |
-| **Ses çıkışı**                                              | Halka tampondan okur, EQ, eşitleme, aygıta yazar                                | **Gerçek zamanlı:** ayırma/kilit/panik yok                     |
-| Analiz (şarkı açılınca)                                     | Spektrum, seviye, vuruş, şarkı haritası, LUFS, ton                              | Sonuç önbelleğe yazılır                                        |
-| Hızlı ölçüm                                                 | Yalnızca ses yüksekliği (EBU R128), FFT'siz                                     | İlk sesten önce bitsin diye ayrı ve hızlı                      |
-| Arka plan analizi                                           | Kütüphaneyi düşük öncelikle analiz eder                                         | Çalan → sıradaki → geri kalan                                  |
-| Şarkı sırası (`player/auto_advance.rs`, `lyraska-sira`)     | Şarkı boşluksuz geçilemeden bittiyse sıradakini açar, arayüze olay yollar       | Bitişten 1,5 sn sonra; ses çıkışına dokunmaz; kilit kısa       |
-| Özellik kartı (`library/feature_card.rs`)                   | Seçicinin okuyacağı şarkı başına özet; yalnızca okur (tek SQL)                  | Ses yoluna dokunmaz; tüketici sonra (F3)                       |
-| Sessiz seçici (`library/selector/`)                         | Kartlardan açıklamalı set kurar (ışın araması); çağıran iş parçacığında, saf    | Ses yoluna ve DB'ye dokunmaz; arayüz/komut yok (F6'da gelecek) |
-| Dinleme günlüğü (`library/listening.rs`)                    | Oynatıcının bıraktığı biten dinlemeleri veritabanına yazar (`lyraska-dinleme`)  | Oynatıcı kilidi altında DB işi yok                             |
-| Kütüphane taraması                                          | Klasörleri tarar, etiketleri okur                                               | Değişmeyeni atlar                                              |
-| Kör test besleme (`abx.rs`)                                 | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar                      | Gerçek zamanlı değil; çıkış işlemsiz yoldan                    |
-| Klasör izleme (`library/watch.rs`)                          | Eklenen/silinen şarkıyı görür, yalnızca o alt klasörü taratır                   | 2 sn sessizlik bekler; kaybolan kökü arar                      |
-| Söz zamanlama (`lyrics_worker.rs`, `lyraska-soz-zamanlama`) | Sözleri söz modeliyle sese oturtur                                              | Oynatıcının analizi sürerken başlamaz; boşta modeli bırakır    |
-| Ritim modeli (`rhythm_net.rs`, `lyraska-ritim-modeli`)      | Açılışta modeli açar; 30 sn parçaları kısa ömürlü iş parçacıklarında çalıştırır | Model yoksa klasik yol; ses yoluna dokunmaz                    |
+| İş parçacığı                                                | Ne yapar                                                                            | Kural                                                                        |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Tauri komutları                                             | Arayüzün isteklerini karşılar                                                       | Kısa sürer; ağır işi arka plana verir                                        |
+| Çözme (`player/decode_thread.rs`)                           | Dosyayı çözer, boşluksuz geçiş, akıllı geçiş, hız dönüştürme                        | Halka tampona (rtrb) yazar                                                   |
+| ↳ dalga dokunuşu                                            | Halkaya gidenin 44,1 kHz kopyası (`audio/waveform.rs`)                              | Önceden ayrılmış halka; kısa kilit                                           |
+| **Ses çıkışı**                                              | Halka tampondan okur, EQ, eşitleme, aygıta yazar                                    | **Gerçek zamanlı:** ayırma/kilit/panik yok                                   |
+| Analiz (şarkı açılınca)                                     | Spektrum, seviye, vuruş, şarkı haritası, LUFS, ton                                  | Sonuç önbelleğe yazılır                                                      |
+| Hızlı ölçüm                                                 | Yalnızca ses yüksekliği (EBU R128), FFT'siz                                         | İlk sesten önce bitsin diye ayrı ve hızlı                                    |
+| Arka plan analizi                                           | Kütüphaneyi düşük öncelikle analiz eder                                             | Çalan → sıradaki → geri kalan                                                |
+| Şarkı sırası (`player/auto_advance.rs`, `lyraska-sira`)     | Şarkı boşluksuz geçilemeden bittiyse sıradakini açar, arayüze olay yollar           | Bitişten 1,5 sn sonra; ses çıkışına dokunmaz; kilit kısa                     |
+| Medya kontrolleri (`media_keys.rs`, `lyraska-medya`)        | Windows'ta çalan şarkıyı 500 ms'de bir yoklar; değişeni sistem medya paneline yazar | Yalnızca Windows; `try_lock` (oynatıcı meşgulse bekler); ses yoluna dokunmaz |
+| Özellik kartı (`library/feature_card.rs`)                   | Seçicinin okuyacağı şarkı başına özet; yalnızca okur (tek SQL)                      | Ses yoluna dokunmaz; tüketici sonra (F3)                                     |
+| Sessiz seçici (`library/selector/`)                         | Kartlardan açıklamalı set kurar (ışın araması); çağıran iş parçacığında, saf        | Ses yoluna ve DB'ye dokunmaz; arayüz/komut yok (F6'da gelecek)               |
+| Dinleme günlüğü (`library/listening.rs`)                    | Oynatıcının bıraktığı biten dinlemeleri veritabanına yazar (`lyraska-dinleme`)      | Oynatıcı kilidi altında DB işi yok                                           |
+| Kütüphane taraması                                          | Klasörleri tarar, etiketleri okur                                                   | Değişmeyeni atlar                                                            |
+| Kör test besleme (`abx.rs`)                                 | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar                          | Gerçek zamanlı değil; çıkış işlemsiz yoldan                                  |
+| Klasör izleme (`library/watch.rs`)                          | Eklenen/silinen şarkıyı görür, yalnızca o alt klasörü taratır                       | 2 sn sessizlik bekler; kaybolan kökü arar                                    |
+| Söz zamanlama (`lyrics_worker.rs`, `lyraska-soz-zamanlama`) | Sözleri söz modeliyle sese oturtur                                                  | Oynatıcının analizi sürerken başlamaz; boşta modeli bırakır                  |
+| Ritim modeli (`rhythm_net.rs`, `lyraska-ritim-modeli`)      | Açılışta modeli açar; 30 sn parçaları kısa ömürlü iş parçacıklarında çalıştırır     | Model yoksa klasik yol; ses yoluna dokunmaz                                  |
 
 ## Ses yolu
 
@@ -550,24 +551,49 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
 
 ## Veri ve kalıcılık
 
-| Ne                                                  | Nerede                                                                | Sürüm/değişiklik nasıl yönetilir                                                    |
-| --------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Kütüphane ve analiz önbelleği                       | `library.sqlite3` (yerel veri klasörü)                                | `storage.rs`: sıralı göç adımları (`user_version`); bozuksa `.bozuk-<zaman>` kenara |
-| Analiz sonuçlarının geçerliliği                     | aynı dosya, `analyses` tablosu                                        | Parça başına sürüm (`cache::VERSIONS`); yalnızca değişen parça yeniden hesaplanır   |
-| Şarkı etiketlerinin okunuşu                         | aynı dosya, `tracks.tags_version`                                     | `TAGS_VERSION` (okuma kuralı değişince; şu an 2: tür ve yıl)                        |
-| Şarkının türü ve yılı                               | aynı dosya, `tracks.genre`, `tracks.year` (göç 16)                    | `audio::tag_meta`; tarama yeniden okur (yeniden üretilebilir)                       |
-| Ayarlar                                             | `settings.json`                                                       | Eksik alan varsayılanla dolar; bozuk dosyada varsayılanlar                          |
-| MilkDrop klasörü                                    | `settings.json`, `milkdropFolder`                                     | Yalnızca yol; göreli ya da `..` içeren yol unutulur. `.milk` dosyaları kopyalanmaz  |
-| MilkDrop donma işareti, atlananlar                  | tarayıcı deposu (`lyraska.milkdrop.*`)                                | En çok 50 yol; bozuk kayıt boş sayılır; "Atlananları yeniden dene" boşaltır         |
-| İşaretler                                           | `isaretler/*.json`                                                    | Dosyada `format` alanı                                                              |
-| İçe aktarılan şarkı haritaları                      | `haritalar/*.json`                                                    | Biçim sürümü (`map_file::VERSION`); şarkı dosyası değişince uygulanmaz              |
-| Hata günlüğü                                        | `logs/lyraska.log` (yerel veri klasörü)                               | 1 MB'ta bir yedeklenir                                                              |
-| Dinleme geçmişi                                     | `library.sqlite3`, `plays` ve `play_tracks` (göç 15)                  | Göç adımıyla; **yeniden üretilemez**; Ayarlar'dan silinir; yerel                    |
-| Çalma listeleri                                     | `library.sqlite3`, `playlists` ve `playlist_entries`                  | Göç adımlarıyla; `.m3u8` ile dışa/içe aktarılır                                     |
-| Söz modelinin emisyonları ve zamanlanmış sözler     | `library.sqlite3`, `lyrics_emissions` ve `lyrics_alignments` (göç 10) | Model ya da söz değişince yeniden hesaplanır (yeniden üretilebilir)                 |
-| Kullanıcının sözleri                                | `sozler/` (yerel veri klasörü)                                        | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı yazdı)                |
-| Kullanıcının kapakları ve "Kendi resmin" arka planı | `kapaklar/` (yerel veri klasörü)                                      | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı seçti)                |
-| Söz paketi (model dosyası)                          | `soz-paketi/` (yerel veri klasörü)                                    | Boyut ve SHA-256 denetimli; yeniden kurulabilir                                     |
+| Ne                                                  | Nerede                                                                | Sürüm/değişiklik nasıl yönetilir                                                     |
+| --------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Kütüphane ve analiz önbelleği                       | `library.sqlite3` (yerel veri klasörü)                                | `storage.rs`: sıralı göç adımları (`user_version`); bozuksa `.bozuk-<zaman>` kenara  |
+| Analiz sonuçlarının geçerliliği                     | aynı dosya, `analyses` tablosu                                        | Parça başına sürüm (`cache::VERSIONS`); yalnızca değişen parça yeniden hesaplanır    |
+| Şarkı etiketlerinin okunuşu                         | aynı dosya, `tracks.tags_version`                                     | `TAGS_VERSION` (okuma kuralı değişince; şu an 2: tür ve yıl)                         |
+| Şarkının türü ve yılı                               | aynı dosya, `tracks.genre`, `tracks.year` (göç 16)                    | `audio::tag_meta`; tarama yeniden okur (yeniden üretilebilir)                        |
+| Çalma sırası ve konum (kaldığı yerden sürdürme)     | `oturum.json` (Roaming veri klasörü)                                  | `session_state.rs`: bölünmez yazma, `version` alanı; bozuk/yabancı sürüm boş sayılır |
+| Ayarlar                                             | `settings.json`                                                       | Eksik alan varsayılanla dolar; bozuk dosyada varsayılanlar                           |
+| MilkDrop klasörü                                    | `settings.json`, `milkdropFolder`                                     | Yalnızca yol; göreli ya da `..` içeren yol unutulur. `.milk` dosyaları kopyalanmaz   |
+| MilkDrop donma işareti, atlananlar                  | tarayıcı deposu (`lyraska.milkdrop.*`)                                | En çok 50 yol; bozuk kayıt boş sayılır; "Atlananları yeniden dene" boşaltır          |
+| İşaretler                                           | `isaretler/*.json`                                                    | Dosyada `format` alanı                                                               |
+| İçe aktarılan şarkı haritaları                      | `haritalar/*.json`                                                    | Biçim sürümü (`map_file::VERSION`); şarkı dosyası değişince uygulanmaz               |
+| Hata günlüğü                                        | `logs/lyraska.log` (yerel veri klasörü)                               | 1 MB'ta bir yedeklenir                                                               |
+| Dinleme geçmişi                                     | `library.sqlite3`, `plays` ve `play_tracks` (göç 15)                  | Göç adımıyla; **yeniden üretilemez**; Ayarlar'dan silinir; yerel                     |
+| Çalma listeleri                                     | `library.sqlite3`, `playlists` ve `playlist_entries`                  | Göç adımlarıyla; `.m3u8` ile dışa/içe aktarılır                                      |
+| Söz modelinin emisyonları ve zamanlanmış sözler     | `library.sqlite3`, `lyrics_emissions` ve `lyrics_alignments` (göç 10) | Model ya da söz değişince yeniden hesaplanır (yeniden üretilebilir)                  |
+| Kullanıcının sözleri                                | `sozler/` (yerel veri klasörü)                                        | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı yazdı)                 |
+| Kullanıcının kapakları ve "Kendi resmin" arka planı | `kapaklar/` (yerel veri klasörü)                                      | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı seçti)                 |
+| Söz paketi (model dosyası)                          | `soz-paketi/` (yerel veri klasörü)                                    | Boyut ve SHA-256 denetimli; yeniden kurulabilir                                      |
+
+**Kaldığı yerden sürdürme (`session_state.rs`, `oturum.json`):** çalma sırası (karışık sıra ve asıl sırası dahil) arayüzde
+yaşar; çekirdek yalnızca doğrular, bölünmez yazar ve açılışta silinmiş dosyaları ayıklar. Sıra yalnızca sıra ya da çalan şarkı
+değişince yazılır; konum ayrı küçük dosyaya (`oturum-konum.json`) duraklatınca/sürdürünce, çalarken 15 sn'de bir ve pencere
+kapanırken yazılır. Konum dosyası sıra dosyasının damgasını taşır (eski konum yeni sıraya uygulanmaz); bütün yazımlar tek kilit altında sıralanır (zehirlenmiş kilit kurtarılır) (eşzamanlı yazım geçici dosyayı bozmasın); 100 000
+şarkıdan büyük sıra çalan şarkıdan başlayarak kırpılır. Hiçbir dosya bulunamazsa (takılı olmayan disk) sürdürülmez ve
+kayıt silinmez; çekirdek kapanışta
+(`RunEvent::Exit`, ses durmadan önce) konumu tazeler. Açılışta `session_restore_track` şarkıyı **duraklatılmış** olarak
+kaydedilen saniyede yükler (kendiliğinden çalmaz; konum şarkının son saniyesindeyse ya da geçersizse başa); bu arada
+kullanıcı başka şarkı açtıysa dokunmaz. Sürdürme bitmeden kayıt yazılmaz (boş sıra eski kaydı ezmesin). Karışık çal
+tercihi eskiden olduğu gibi tarayıcı deposundadır. Tekrar kipi yoktur (henüz özellik değil), bu yüzden kaydedilmez.
+Testler: `session_state::tests`, `commands::tests::surdurme_*`, `usePlaybackResume.test.ts`.
+
+**Medya tuşları ve Windows medya kontrolleri (`media_keys.rs`):** `souvlaki` 0.9 (MIT; yalnızca `cfg(windows)`
+bağımlılığı, `windows` 0.62 ile aynı sürüm) Windows'un SystemMediaTransportControls'ünü sarar; WinRT çağrılarının
+`unsafe`'i kütüphanenin içindedir, Lyraska'nın kodunda `unsafe` yoktur. Düğme basışı (Çal, Duraklat, Sonraki,
+Önceki, Durdur; klavyenin medya tuşları, ses düzeyi paneli, Bluetooth kulaklık düğmeleri) arayüze `medya-dugmesi`
+olayıyla gider; çalma sırası arayüzde olduğu için Sonraki/Önceki'yi o uygular (`lib/mediaKeys.ts`: Çal çalarken,
+Duraklat dururken iş yapmaz). Program→Windows yönünde çekirdek kendi iş parçacığında şarkı adı, sanatçı, albüm,
+süre, kapak (şarkıya özgü geçici dosya, büyük veri klasöründe `medya/`; kapağı yoksa şeffaf yer tutucu; boş alanlar boş metin
+olarak yazılır ki önceki şarkının bilgisi kalmasın) ve durumu yalnızca değişince yazar (`plan`).
+Ağ yok. Windows dışında yalnızca saf kısım (`plan`, düğme adları) derlenir ve sınanır; gerçek tuş
+`docs/DOGRULAMA.md` I2'dedir. Reddedilen seçenekler: `tauri-plugin-global-shortcut` (yalnızca tuş, SMTC paneli ve
+kapak yok; tuşu başka programdan çalar), `windows` ile doğrudan SMTC (aynı işi `unsafe`'le yeniden yazmak gerekirdi).
 
 **Dinleme günlüğü (gizlilik):** Lyraska her dinlemeyi (şarkının yolu, başlangıç anı ve yerel saat farkı, duyulan
 süre, nasıl bittiği ve başladığı, sıranın karışık olup olmadığı, bir önceki şarkı) yalnızca bu bilgisayarda,
