@@ -411,25 +411,47 @@ fn parse_apo(text: &str, keep_off: bool) -> Result<ParsedApo, ProfileError> {
             continue;
         }
         let Some((&kind_word, params)) = rest.split_first() else {
-            return Err(bad(line, trimmed));
+            if on {
+                return Err(bad(line, trimmed));
+            }
+            // Parametresiz "Filter n: OFF": kapalı satırın okunamaması dosyayı bozmaz.
+            continue;
         };
         if kind_word.eq_ignore_ascii_case("none") {
             // REW kullanılmayan filtre yuvalarını "None" türüyle yazar.
             continue;
         }
-        filters.push((
-            parse_filter(kind_word, params).map_err(|e| match e {
-                FilterError::Unsupported => ProfileError::UnsupportedFilter {
+        let filter = match parse_filter(kind_word, params) {
+            Ok(filter) => filter,
+            // Kapalı satır ayrıştırılamıyorsa (desteklenmeyen tür, bozuk sayı) atlanır.
+            Err(_) if !on => continue,
+            Err(FilterError::Unsupported) => {
+                return Err(ProfileError::UnsupportedFilter {
                     line,
                     kind: kind_word.to_owned(),
-                },
-                FilterError::Bad => bad(line, trimmed),
-            })?,
-            on,
-        ));
-        if filters.len() > MAX_FILTERS {
-            return Err(ProfileError::TooManyFilters);
+                });
+            }
+            Err(FilterError::Bad) => return Err(bad(line, trimmed)),
+        };
+        if !keep_off {
+            filters.push((filter, on));
+            if filters.len() > MAX_FILTERS {
+                return Err(ProfileError::TooManyFilters);
+            }
+            continue;
         }
+        // Üst sınır yalnızca saklanabilecek bantlara uygulanır: kapalı satırlar taşarsa atılır, açık
+        // satır için yer gerekirse son kapalı satır atılır; yer yoksa hata.
+        if filters.len() >= MAX_FILTERS {
+            if !on {
+                continue;
+            }
+            let Some(last_off) = filters.iter().rposition(|(_, open)| !open) else {
+                return Err(ProfileError::TooManyFilters);
+            };
+            filters.remove(last_off);
+        }
+        filters.push((filter, on));
     }
     Ok(ParsedApo {
         preamp_db,
@@ -2053,6 +2075,31 @@ Filter 4: ON PK Fc 19000 Hz Gain 8 dB Q 3.0
             ParametricSettings::from_apo("Preamp: -1 dB\n"),
             Err(ProfileError::Empty)
         );
+    }
+
+    /// İnceleme bulgusu: kapalı satırlar okunamasa da dosya alınır (eski `parse` böyleydi).
+    #[test]
+    fn parametrik_ice_aktarma_kapali_satirlara_hosgorulu() {
+        // Parametresiz OFF, desteklenmeyen türde OFF: atlanır, açık filtre alınır.
+        let text = "Filter 1: OFF\nFilter 2: OFF IIR Order 2 Coefficients 1 0 0 1 0 0\n\
+            Filter 3: ON PK Fc 1000 Hz Gain -3 dB Q 1\n";
+        let back = ParametricSettings::from_apo(text).unwrap();
+        assert_eq!(back.bands.len(), 1);
+        assert!(back.bands[0].enabled);
+        // 20'den çok satır, çoğu OFF: yalnızca saklanabilecek kadarı alınır.
+        let mut many = String::new();
+        for i in 0..30 {
+            let state = if i % 10 == 0 { "ON" } else { "OFF" };
+            many.push_str(&format!("Filter {}: {state} PK Fc {} Hz Gain 1 dB Q 1\n", i + 1, 100 + i));
+        }
+        let back = ParametricSettings::from_apo(&many).unwrap();
+        assert_eq!(back.bands.len(), MAX_BANDS);
+        assert_eq!(back.bands.iter().filter(|b| b.enabled).count(), 3);
+        // Açık satır 20'yi aşarsa hata sürer.
+        let on: String = (0..21)
+            .map(|i| format!("Filter {}: ON PK Fc {} Hz Gain 1 dB Q 1\n", i + 1, 100 + i))
+            .collect();
+        assert_eq!(ParametricSettings::from_apo(&on), Err(ProfileError::TooManyFilters));
     }
 
     /// Karşılaştırma telafisi, müziğe benzer seste (pembe gürültü, K ağırlıklı) ses yüksekliği
