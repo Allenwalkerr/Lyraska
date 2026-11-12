@@ -40,8 +40,12 @@ Windows'ta müzik dosyasına sağ tık → "Birlikte aç → Lyraska" ya da çif
 - **Program açıkken ikinci kopya**: tek örnek kilidi (`data_dirs.rs`) aynen kalır. Kilidi alamayan kopya dosya
   argümanlarını `Local/acma-kutusu/*.istek` dosyasına bölünmez yazar ve sessizce kapanır; çalışan kopyanın
   `lyraska-acma` iş parçacığı kutuyu 500 ms'de bir okur, isteği siler (120 sn'den eskisi atılır), pencereyi öne
-  getirir ve arayüze `dosya-geldi` olayını yollar. İş parçacığı kilit alınır alınmaz, kütüphane açılmadan başlar:
-  çökme sonrası denetim ya da göç 5 sn'yi aşsa da istekler alınır; kurulum bitmeden gelenler gelen kutusunda bekler. Eklenti (`tauri-plugin-single-instance`) seçilmedi: kilit Tauri
+  getirir ve arayüze `dosya-geldi` olayını yollar. İş parçacığı kilit alınıp bekleyen geri yükleme uygulanır
+  uygulanmaz, kütüphane açılmadan başlar (`lib.rs`, `early_start`; sıra: kilit → geri yükleme/kurtarma → alıcı →
+  kütüphane → Tauri): çökme sonrası denetim ya da göç 5 sn'yi aşsa da istekler alınır; kurulum bitmeden gelenler gelen
+  kutusunda bekler, geri yükleme sürerken gelenler dosya kutusunda bekler (alınmış sayılmaz). Kilidi alamamış kopya
+  (G/Ç hatası) kutuyu dinlemez: kutu kilidin sahibine aittir; kendi dosyaları yine çalar. Kapanışta
+  (`commands::shutdown_states`) alıcı durur (`LaunchInbox::close`): kapanan kopya istek alıp kaybetmez. Eklenti (`tauri-plugin-single-instance`) seçilmedi: kilit Tauri
   kurulmadan önce alınıyor, eklenti kurulurken çalışıyor; ikisini birleştirmek veri klasörlerine dokunmadan çıkma
   güvencesini bozar. Dosya kutusu yeni bağımlılık, ağ (soket dahil) ve `unsafe` gerektirmez, Linux'ta sınanır.
 - **İletilememe** (Ö1): ikinci kopya isteği bıraktıktan sonra 5 sn içinde alınmadığını görürse (çalışan kopya kapanıyor,
@@ -605,6 +609,7 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
 | Kullanıcının sözleri                                | `sozler/` (yerel veri klasörü)                                        | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı yazdı)                 |
 | Kullanıcının kapakları ve "Kendi resmin" arka planı | `kapaklar/` (yerel veri klasörü)                                      | Müzik dosyasına dokunulmaz; **yeniden üretilemez** (kullanıcı seçti)                 |
 | Söz paketi (model dosyası)                          | `soz-paketi/` (yerel veri klasörü)                                    | Boyut ve SHA-256 denetimli; yeniden kurulabilir                                      |
+| Yedekler ve geri yükleme                            | seçilen dosya; `otomatik-yedekler/`, `eslesmeyenler.json` (yerel)     | Kap ve içerik sürümü; daha yeni sürümün yedeği reddedilir (aşağıda)                  |
 
 **Kaldığı yerden sürdürme (`session_state.rs`, `oturum.json`):** çalma sırası (karışık sıra ve asıl sırası dahil) arayüzde
 yaşar; çekirdek yalnızca doğrular, bölünmez yazar ve açılışta bulunamayan dosyaları o açılış için sıradan çıkarır. Sıra yalnızca sıra ya da çalan şarkı
@@ -616,7 +621,9 @@ kaldıkça (yalnızca çalan yer ve konum ilerler: Sonraki, Önceki, şarkı son
 yazar, disk geri takılınca bir sonraki açılışta onlar yeniden sıraya gelir. Kullanıcı sırayı kendisi değiştirince (başka
 liste, ekleme, karıştırma) yeni sıra olduğu gibi yazılır. Hiçbir dosya bulunamazsa (takılı olmayan disk) sürdürülmez ve
 kayıt silinmez; çekirdek kapanışta
-(`RunEvent::Exit`, ses durmadan önce) konumu tazeler. Açılışta `session_restore_track` şarkıyı **duraklatılmış** olarak
+(`RunEvent::Exit` ve geri yüklemenin yeniden başlatması, `commands::shutdown_states`; ses durmadan önce) konumu tazeler.
+Oturum kaydı **yedeğin kapsamında değildir** (bu bilgisayarın dosya yollarından oluşan çalma durumu): geri yükleme ona
+dokunmaz, yeniden açılış eski kopyanın kapanırken yazdığı yerden sürer (`backup::restore_tests::acilis_*`). Açılışta `session_restore_track` şarkıyı **duraklatılmış** olarak
 kaydedilen saniyede yükler (kendiliğinden çalmaz; konum şarkının son saniyesindeyse ya da geçersizse başa); bu arada
 kullanıcı bir şarkı açtıysa ya da açmaktaysa dokunmaz (`Player::is_untouched`: oturum yok, süren geçiş yok, bu açılışta
 hiç geçiş başlamadı; yükleme sürerken kullanıcı şarkı açarsa geçiş numarasından anlaşılır, `false` döner). Arayüz de
@@ -669,9 +676,86 @@ işaretler, haritalar: küçük, kullanıcıya ait, **yeniden üretilemez**) ve 
 `%LOCALAPPDATA%\io.github.gozlemesevdalisi.lyraska` (kütüphane + analiz önbelleği, günlükler: büyük, yeniden
 üretilebilir; silinirse müzik klasörleri yeniden eklenir). **Dikkat** (11 Kasım 2026'da belgelendi): aynı Local
 klasörde kullanıcının yeniden üretilemeyen verisi de var: çalma listeleri (`library.sqlite3` içinde), dinleme geçmişi (aynı dosya, `plays`), `sozler/` ve
-`kapaklar/`. Local klasörü silmek bunları da siler; yedekleme ya da taşıma için ayrı iş açıktır. `npm run check:docs` belgelerdeki klasör adlarını
+`kapaklar/`. Local klasörü silmek bunları da siler; bu yüzden **Ayarlar → Yedek** vardır (aşağıda). `npm run check:docs` belgelerdeki klasör adlarını
 kimlikle karşılaştırır. Eski sürümlerin gezici klasöre yazdığı kütüphane ilk açılışta bir kez taşınır (`data_dirs.rs`);
 taşınamazsa eski yer kullanılır.
+
+**Yedek ve geri yükleme** (`backup/`; 11 Kasım 2026): Ayarlar'daki "Yedekle", yeniden üretilemeyen kullanıcı verisini
+kullanıcının seçtiği **tek dosyaya** (`*.lyraska-yedek`) yazar; yazmak ve okumak yereldir, ağ yoktur.
+
+| Yedeğe giren                                                           | Yedeğe girmeyen (yeniden üretilir ya da büyük)                   |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Çalma listeleri (adlar, sıra, kimlik; `playlists`, `playlist_entries`) | Şarkılar ve etiketleri (`tracks`), analiz önbelleği (`analyses`) |
+| Dinleme geçmişi ve beğeniler (`plays`, `play_tracks`)                  | Söz emisyonları ve zamanlanmış sözler (`lyrics_*`)               |
+| Ayarlar (`settings.json`)                                              | Ritim ve söz model dosyaları (`soz-paketi/`), günlükler          |
+| İşaretler (`isaretler/`), şarkı haritaları (`haritalar/`)              | Müzik dosyaları (depoya da yedeğe de girmez)                     |
+| Kullanıcının sözleri (`sozler/`), kapaklar (`kapaklar/`)               | Geçici, gizli ve kısayol dosyalar                                |
+
+Dosya biçimi (`backup/container.rs`): girdi başına ayrı sıkıştırma (deflate) ve SHA-256, sonda manifest (JSON: biçim
+sürümü, şema sürümü, Lyraska sürümü, girdi listesi), manifestin kendi özeti. Veritabanından yalnızca bu tablolar,
+kendi JSON biçimiyle (`veri/kullanici.json`, şema sürümünden bağımsız) ve **tek okuma işleminde** alınır: çalarken
+yazılan geçmişle yarışmaz. Yazılan yedek hemen baştan sona okunup doğrulanır.
+
+Geri yükleme **değiştirir, birleştirmez** ve **ya tamamen olur ya hiç** (`backup/restore.rs`). Çalışan programın
+altındaki dosyalar değişmez: yedek doğrulanıp `geri-yukle-bekliyor.lyraska-yedek` olarak beklemeye alınır (salt okunur yedeğin kopyasından bu işaret kaldırılır), program
+yeniden açılır (eski kopya kilidi bırakana kadar yeni kopya 30 sn bekler; bırakmazsa anlaşılır bir mesaj çıkar;
+kapanış 10 sn'de bitmezse arayüz "kapatıp yeniden açın" der) ve `lib.rs`'te, **yalnızca tek örnek kilidi alınmışsa**
+(`data_dirs::restore_allowed`; kilit dosyası açılamadıysa yedek bekler, günlüğe yazılır; yarım kalmış bir iş de
+kurtarılmaz, `backup::recovery_blocked` kullanıcıya söyler ve güvenli modu yalnızca bellekte açar), hiçbir şey açılmadan
+`backup::apply_pending` çalışır:
+(0) önceki yarım işler kurtarılır (aşağıda; tamamlanamazsa bekleyen yedek uygulanmaz, `.askida` olarak saklanır).
+Sıra kodun adım numaralarıyla aynıdır (`restore_inner`): (1) yedek yeniden doğrulanır, (2) veritabanı açılır: bozuksa
+silinmez, `.bozuk-<zaman>` adıyla kenara alınır (hata mesajlarında da söylenir; `-wal`/`-shm` taşınamazsa taşınanlar
+geri konur, geri konamazsa mesaj "dokunulmadı" demez), daha yeniyse hiçbir şey değişmez,
+(3) **mevcut verinin otomatik yedeği** `otomatik-yedekler/`'e alınır (mevcut çalma listeleri ve geçmiş
+okunamıyorsa ya da yedek alınamıyorsa geri yükleme başlamaz), (4) bütün klasörler ve `settings.json` yan kopyalara
+(`*.geri-yukleniyor`) yazılıp diske işlenir (`sync_all`, **yazma izinli tutamakla**: Windows'ta `FlushFileBuffers` salt
+okunur tutamakta "erişim engellendi" der; Windows'ta klasör senkronu yok), (5) önceki işten kalan `*.onceki` park edilir
+(ad değişikliği klasör eşlenerek diske işlenir) ve günlük `geri-yukleme-gunlugu.json` yazılır, (6) yan kopyalar yerine geçer (eskisi `*.onceki`; ad değiştirme geçici "erişim
+engellendi"de, ör. antivirüs, 10 × 100 ms yeniden denenir; Windows'ta paylaşım/kilit ihlali 32, 33 de), (7) veritabanı tek işlemde
+değişir ve işlemle birlikte günlükteki izi SQLite başlığındaki `application_id`'ye yazar, (8) **veritabanı değiştikten
+sonra** yedek kapsamı dışındaki dosyalar (alt klasör, özel adlı) eski klasörden yeni klasöre taşınır (geri alma
+yolunda bu dosyalar hep `*.onceki`'de kalır, silinmez), günlük silinir, `*.onceki` temizlenir (taşınamayan dosyası
+olan korunur ve söylenir).
+6 ya da 7 hata verirse klasörler `*.onceki`'lerinden geri döner; geri alma da başarısız olursa rapor "veriler kısmen
+değişmiş olabilir" der ve otomatik yedeğin yolunu verir. Başarısız ama geri alınmış denemenin otomatik yedeği
+silinir (iyi yedekleri itmesin). **Kesilme:** program 5–8 arasında kapanırsa açılışta günlüğe bakılır: veritabanı
+izi okunamazsa ileri mi geri mi bilinmez, hiçbir şeye dokunulmaz (günlük `.sorunlu`, rapor otomatik yedeğin yolunu
+verir). İz günlüktekiyle aynıysa DB değişmiştir: iş ileriye tamamlanır (yan kopya duruyorsa yerine konur; hedefte eski içerik
+duruyor ve `.onceki` yoksa, yani ad değişimi diske yazılmadan kesildiyse, değişim yeniden yapılır; 8. adım tekrarlanır;
+eski kopyalar doğrulanmış otomatik yedekte durduğu için temizlenir, taşınamayan dosyası olan korunur); değilse geriye
+alınır (yan kopya hâlâ duruyorsa hedef yedekten gelemez: hedef silinmez, "toparlanamadı" denir, otomatik yedek kalır). Otomatik yedeğe girmemiş `settings.json`'un (okunamadı ya da 16 MB'tan büyük) `.onceki`'si hiçbir yolda
+silinmez.
+Günlük yazılmadan kesilmişse veriye dokunulmamıştır. `X` yok ve `X.onceki` varsa geri adlandırılır; ikisi de
+varsa dokunulmaz ve bir kez söylenir; sonraki geri yüklemenin yolunu tutan eski bir `*.onceki` silinmez, yanına
+park edilir; `.sorunlu` dosyalarının üstüne yazılmaz. Sonuç `geri-yukleme-sonucu.json`'a yazılır; ana ekran
+gösterir (`RestoreNotice`): başarılı sonuç bir kez gelir, başarısız ya da yarım kalmış sonuç kullanıcı "Tamam"
+diyene kadar her açılışta gelir. Ekran güvenli modu geri yüklemede yalnızca sıkılaşır (şimdi açıksa açık kalır;
+yedekteki ayar JSON nesnesi değilse yerine yalnızca `{"visualSafe":true}` yazılır).
+Yeniden başlatma Tauri'nin `restart`'ı değildir (o ilk açılışın argümanlarını aynen geçirir: "Birlikte aç" ile açılan
+programda aynı dosya yeniden çalar ve sürdürmeyi ezerdi): yeni kopya `launch::without_launch_files` argümanlarıyla
+başlatılır, sonra olay döngüsü kapanır. Oturum kaydı (`oturum.json`) yedeğe girmez ve geri yüklemede değişmez; yeniden
+açılış kaldığı yerden sürer; elle açılışta "Birlikte aç" dosyası yine kazanır.
+Otomatik yedekler en çok 5 tane ve 2 GB tutulur: yalnızca `Lyraska-otomatik-yedek-*` adlılar budanır (kullanıcının
+oraya koyduğu dosyalara dokunulmaz), az önce alınan hiç silinmez ve saat geride olsa da en yeni sayılır; yarıda kalmış
+otomatik yedeğin `.tmp`'si sonraki otomatik yedekte silinir. Yazma hatası (disk dolu) yan kopya aşamasında ortaya çıktığı için
+hiçbir veri değişmeden durur; ayrı bir boş disk denetimi yoktur. Yeniden başlatmada kapanış 10 sn'de bitmezse
+süreç 3 sn sonra kapatılır (kullanıcıya "yedek açılışta uygulanacak" denir; kapanış adımları iki kez çalışsa da
+zararsızdır, `commands::shutdown_states` testi); yeni kopya eski kopyanın kilidini 30 sn bekler ve bu sürede
+kullanıcıya bir şey göstermez.
+
+**Başka bilgisayar:** şarkı yolları değişmiş olabilir. Yedekten gelen yol varlık denetimine `playlist_file::on_disk` ile girer: ağ yolları (UNC, `\\?\UNC`, NT yolları `\??\UNC`, `\??\GLOBALROOT`; `playlist_file::is_network_path`) hiç sorulmaz (yerel uzun yollar `\\?\C:\…` de "yok" sayılır: kabul edildi; eşlenmiş ağ sürücüsü `Z:` yerel sayılır: kabul edildi); kütüphane kilidi dosya sistemi sorgusu sırasında tutulmaz. Her yolun yanında etiket özeti (sanatçı, ad, albüm, süre)
+yedeklenir ve geri yüklerken `.m3u8` içe aktarmanın kuralları (`playlist_file::resolve`) bu bilgisayarın kütüphanesine
+uygulanır. **Eşlenemeyen yol özgün haliyle listede kalır** (kaybolmaz) ve `eslesmeyenler.json`'a yazılır; kütüphane
+her değiştiğinde (tarama sonrası, `library/service.rs`) yeniden denenir: eşleşince çalma listesi, dinleme geçmişi
+ve şarkının sözü/kapağı (`sozler/`, `kapaklar/sarki-*`; adları yolun özetidir) yeni yola taşınır.
+Açık: işaretlerin (`isaretler/`) başka bilgisayarda şarkıyla eşleşmesi ayrıca sınanmadı (dosya adı yola ve etikete bağlı).
+
+**Güvenlik:** yedek dosyasına güvenilmez. Kap boyutları sınırlıdır (manifest 32 MB, en çok 100 000 girdi, girdi 256 MB,
+toplam 2 GB); girdi adı yalnızca izinli dört klasörde düz dosya adıdır (`..`, `/`, `\`, `:`, Windows aygıt adları
+(CON, NUL, COM1…), büyük/küçük harf çifti yok; baştaki nokta serbest), böylece klasör dışına yazamaz; açma bildirilen boyutla sınırlıdır (zip bombası yok); her girdi SHA-256 ile
+doğrulanır; Lyraska'nın daha yeni sürümünün yedeği ("Lyraska'nın daha yeni bir sürümüyle alınmış…") reddedilir.
+`unwrap`/panik yoktur.
 
 ## Sürüm numarası
 

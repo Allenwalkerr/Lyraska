@@ -112,20 +112,32 @@ fn is_absolute(path: &str) -> bool {
             && (bytes[2] == b'\\' || bytes[2] == b'/'))
 }
 
-/// Şarkı bu bilgisayarın diskinde var mı. Ağ yolları ("\\sunucu\…", "//sunucu/…") hiç
+/// Şarkı bu bilgisayarın diskinde var mı. Ağ yolları ([`is_network_path`]) hiç
 /// denenmez: başkasından gelen listedeki erişilemeyen sunucu her şarkıda saniyelerce bekletir,
 /// Windows da sunucuya kullanıcının parola özetini gönderir. Kütüphanedeki ağ yolu yine bulunur.
 pub fn on_disk(path: &str) -> bool {
     !is_network_path(path) && Path::new(path).is_file()
 }
 
-/// Yol bir ağ ya da aygıt yolu mu: iki ayırıcıyla (`\` ya da `/`, karışık da olur) başlayanlar
-/// ("\\sunucu\…", "//sunucu/…", "\\?\C:\…", "\\.\pipe\…"). Saf dizgi kuralı; her işletim
-/// sisteminde aynı sonucu verir ve diske hiç dokunmaz.
+/// Yol bir ağ ya da aygıt yolu mu (diske sorulmadan, yalnızca yazılışından)? İki ayırıcıyla (`\`
+/// ya da `/`, karışık da olur) başlayanlar ("\\sunucu\…", "//sunucu/…", "\\?\UNC\…",
+/// "\\?\C:\…", "\\.\pipe\…") ve NT yolları ("\??\UNC\…", "\??\GLOBALROOT\…": Windows olduğu
+/// gibi geçirir); NT yollarından yalnızca "\??\C:\…" biçimi yereldir. Saf dizgi kuralı; her
+/// işletim sisteminde aynı sonucu verir ve diske hiç dokunmaz. "Birlikte aç" (`launch.rs`), çalma
+/// listesi içe aktarma ve yedekten geri yükleme aynı kuralı kullanır.
 pub fn is_network_path(path: &str) -> bool {
-    let mut chars = path.chars();
-    let is_separator = |c: Option<char>| matches!(c, Some('\\' | '/'));
-    is_separator(chars.next()) && is_separator(chars.next())
+    let bytes = path.as_bytes();
+    let sep = |b: u8| b == b'\\' || b == b'/';
+    if bytes.len() >= 2 && sep(bytes[0]) && sep(bytes[1]) {
+        return true;
+    }
+    if bytes.len() >= 4 && sep(bytes[0]) && bytes[1] == b'?' && bytes[2] == b'?' && sep(bytes[3]) {
+        let rest = &bytes[4..];
+        let drive =
+            rest.len() >= 3 && rest[0].is_ascii_alphabetic() && rest[1] == b':' && sep(rest[2]);
+        return !drive;
+    }
+    false
 }
 
 /// `file:///C:/M%C3%BCzik/a.flac` → `C:/Müzik/a.flac`. Bozuk kodlama olduğu gibi kalır.
@@ -509,8 +521,6 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
-    use super::is_network_path;
-
     #[test]
     fn ag_ve_aygit_yollari_dizgi_duzeyinde_taninir() {
         for p in [
@@ -831,6 +841,26 @@ mod tests {
         assert!(!on_disk(r"\\sunucu\paylaşım\a.mp3"));
         assert!(!on_disk("//sunucu/paylaşım/a.mp3"));
         assert!(!on_disk(r"\\?\UNC\sunucu\a.mp3"));
+        // NT yolları da ağa gider; Linux'ta dosya zaten olmadığı için yazılış ayrıca sınanır.
+        for network in [
+            r"\\sunucu\a.mp3",
+            r"\\?\UNC\sunucu\a.mp3",
+            r"\??\UNC\sunucu\a.mp3",
+            r"\??\unc\sunucu\a.mp3",
+            "/??/UNC/sunucu/a.mp3",
+            r"\??\GLOBALROOT\Device\Mup\sunucu\a.mp3",
+        ] {
+            assert!(is_network_path(network), "{network}");
+            assert!(!on_disk(network), "{network}");
+        }
+        for local in [
+            r"C:\Müzik\a.mp3",
+            "/home/m/a.mp3",
+            r"\??\C:\Müzik\a.mp3",
+            "a.mp3",
+        ] {
+            assert!(!is_network_path(local), "{local}");
+        }
         let dir = std::env::temp_dir().join(format!("lyraska-disk-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let song = dir.join("a.flac");

@@ -51,8 +51,8 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 
 ## Unutulmuş işler (11 Kasım taraması; ayrıntı `docs/arastirma/belge-taramasi/`)
 
-- Yolda (yazıldı, inceleme/PR sırasında): yedekle/geri yükle; medya tuşları, sıra ve konumun korunması, "Birlikte aç"
-  ("Sıradakine ekle" #281'de birleşti).
+- Yedek eklendi (Ayarlar → Yedek, `MIMARI.md`; sahibi kendi bilgisayarında deneyecek: DOGRULAMA F3). Medya tuşları,
+  sıra ve konumun korunması (#291), "Birlikte aç" (#297) ve "Sıradakine ekle" (#281) birleşti.
 - Kör geçiş testi aracı (M4a); karneler: ton, yapı, DJ'e hazır, tını (S3). Eski `mutasyon-*`/`-yedek-*`
   dallarından içeriği `main`'de olanlar silinecek.
 - Faz 0 Orta bulguları: KAP-03 izin kapısı, BEL-01 indirme linki, YAY-01/02 kurulum CI'da açılmıyor, CODEOWNERS;

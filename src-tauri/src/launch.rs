@@ -6,8 +6,10 @@
 //! - [`Mailbox`]: program zaten açıksa ikinci kopya yolları çalışan kopyaya yerel bir dosya
 //!   kutusuyla iletir ve kapanır. Ağ yok (soket bile), eklenti yok, `unsafe` yok.
 //! - [`forward`]: ikinci kopyanın iletme yolu (iletildi / iletilemedi / dosya yok).
-//! - [`spawn_receiver`]: çalışan kopyada kutuyu yoklayan iş parçacığı; kilitten hemen sonra başlar.
-//! - [`LaunchInbox`]: çalışan kopyada arayüzün henüz almadığı yollar.
+//! - [`spawn_receiver`]: çalışan kopyada kutuyu yoklayan iş parçacığı; yalnızca tek örnek kilidi
+//!   alındıysa ve bekleyen geri yükleme uygulandıktan sonra, kütüphane açılmadan başlar (`lib.rs`).
+//! - [`LaunchInbox`]: çalışan kopyada arayüzün henüz almadığı yollar; kapanışta kapanır.
+//! - [`without_launch_files`]: yeniden başlatmanın argümanları (dosyalar çıkarılır).
 //!
 //! Neden eklenti (`tauri-plugin-single-instance`) değil: tek örnek kilidi (`data_dirs.rs`) Tauri
 //! kurulmadan önce alınır ve ikinci kopyayı oradan çıkarır; eklenti ise Tauri kurulurken çalışır.
@@ -309,10 +311,13 @@ impl LaunchNotifier {
 /// Kutuyu `poll` aralığıyla yoklayan iş parçacığını (`lyraska-acma`) başlatır: gelen yollar gelen
 /// kutusuna konur, sonra bildirilir. Gelen kutusu bırakılınca (tüm `Arc`'lar) iş parçacığı biter.
 ///
-/// Tek örnek kilidi alınır alınmaz, kütüphane ve Tauri kurulmadan başlatılır: çökme sonrası tam
-/// denetim ya da veritabanı göçü saniyeler sürse de ikinci kopyalar beklerken (`FORWARD_WAIT`)
-/// istekleri alınır; yoksa kapalıyken on dosyayla açılışta dokuz "iletilemedi" penceresi çıkardı.
-/// Bildirim kurulmadan alınanlar gelen kutusunda bekler, arayüz açılırken ilk alışta gelir.
+/// Tek örnek kilidi alındıktan ve bekleyen geri yükleme uygulandıktan hemen sonra, kütüphane ve
+/// Tauri kurulmadan başlatılır (`lib.rs`, `early_start`): çökme sonrası tam denetim ya da
+/// veritabanı göçü saniyeler sürse de ikinci kopyalar beklerken (`FORWARD_WAIT`) istekleri alınır;
+/// yoksa kapalıyken on dosyayla açılışta dokuz "iletilemedi" penceresi çıkardı. Geri yükleme
+/// sürerken gelen istek kutuda bekler (alınmış sayılmaz). Kilidi tutmayan kopya kutuyu dinlemez:
+/// kutu kilidin sahibine aittir. Bildirim kurulmadan alınanlar gelen kutusunda bekler, arayüz
+/// açılırken ilk alışta gelir.
 pub fn spawn_receiver(
     mailbox: Mailbox,
     inbox: &Arc<LaunchInbox>,
@@ -327,39 +332,105 @@ pub fn spawn_receiver(
             let Some(inbox) = inbox.upgrade() else {
                 return;
             };
-            let files = mailbox.collect();
-            if files.is_empty() {
-                continue;
+            match inbox.receive(|| mailbox.collect()) {
+                Received::Closed => return,
+                Received::Nothing => {}
+                Received::Files => notifier.notify(),
             }
-            inbox.push(files);
-            notifier.notify();
         })
+}
+
+/// Alıcının bir yoklamasının sonucu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Received {
+    /// Program kapanıyor ([`LaunchInbox::close`]): kutuya dokunulmadı, iş parçacığı biter.
+    Closed,
+    Nothing,
+    Files,
 }
 
 /// Çalışan kopyada arayüzün henüz almadığı dosyalar. Arayüz açılırken ve [`LAUNCH_FILES_EVENT`]
 /// geldiğinde `launch_files_take` komutuyla alır: dinleyici kurulmadan gelen dosya kaybolmaz.
+///
+/// Kapanışta ([`Self::close`]) alıcı kutudan istek almayı bırakır: kapanan programın aldığı istek
+/// çalınmadan kaybolurdu, ikinci kopya da "iletildi" sanırdı. Kapanıştan sonra bırakılan istek
+/// kutuda kalır; yeni kopya (ör. yedekten geri yüklemeden sonraki yeniden açılış) 5 sn içinde
+/// açılırsa onu alır, açılmazsa ikinci kopya isteği geri çeker ve "iletilemedi" der.
 #[derive(Debug, Default)]
-pub struct LaunchInbox(Mutex<Vec<PathBuf>>);
+pub struct LaunchInbox(Mutex<InboxState>);
 
-impl LaunchInbox {
-    /// Dosyaları sona ekler (en çok [`MAX_FILES`]; tekrarlar atılır).
-    pub fn push(&self, files: Vec<PathBuf>) {
-        let mut inbox = self.0.lock().unwrap_or_else(|e| e.into_inner());
+#[derive(Debug, Default)]
+struct InboxState {
+    files: Vec<PathBuf>,
+    closed: bool,
+}
+
+impl InboxState {
+    fn push(&mut self, files: Vec<PathBuf>) {
         for file in files {
-            if inbox.len() < MAX_FILES && !inbox.contains(&file) {
-                inbox.push(file);
+            if self.files.len() < MAX_FILES && !self.files.contains(&file) {
+                self.files.push(file);
             }
         }
+    }
+}
+
+impl LaunchInbox {
+    fn state(&self) -> std::sync::MutexGuard<'_, InboxState> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Dosyaları sona ekler (en çok [`MAX_FILES`]; tekrarlar atılır).
+    pub fn push(&self, files: Vec<PathBuf>) {
+        self.state().push(files);
     }
 
     /// Bekleyenleri verir ve boşaltır (yollar arayüz için metin).
     pub fn take(&self) -> Vec<String> {
-        let mut inbox = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        std::mem::take(&mut *inbox)
+        std::mem::take(&mut self.state().files)
             .into_iter()
             .filter_map(|p| p.to_str().map(str::to_owned))
             .collect()
     }
+
+    /// Program kapanıyor: alıcı bundan sonra kutudan istek almaz. Kutunun okunması
+    /// ([`Self::receive`]) aynı kilit altında olduğu için dönünce hiçbir istek artık alınmaz.
+    pub fn close(&self) {
+        self.state().closed = true;
+    }
+
+    /// Kapanmadıysa kutuyu okur (`collect`) ve gelenleri ekler; kilit okuma boyunca tutulur.
+    fn receive(&self, collect: impl FnOnce() -> Vec<PathBuf>) -> Received {
+        let mut state = self.state();
+        if state.closed {
+            return Received::Closed;
+        }
+        let files = collect();
+        if files.is_empty() {
+            return Received::Nothing;
+        }
+        state.push(files);
+        Received::Files
+    }
+}
+
+/// Programın yeniden başlatılma argümanları (yedekten geri yüklemeden sonra): "Birlikte aç"
+/// dosyaları çıkarılır, program yolu ve öteki argümanlar kalır. Yoksa ilk açılışın dosyası yeni
+/// kopyada yeniden çalar ve kaldığı yerden sürdürmenin önüne geçerdi (dosya sürdürmeyi yener).
+pub fn without_launch_files<I>(args: I) -> Vec<OsString>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut args = args.into_iter();
+    let program = args.next();
+    program
+        .into_iter()
+        .chain(args.filter(|arg| {
+            absolute(Path::new(arg))
+                .and_then(|path| accept(&path))
+                .is_none()
+        }))
+        .collect()
 }
 
 #[cfg(test)]
@@ -923,5 +994,92 @@ mod tests {
             std::thread::sleep(step);
         }
         assert_eq!(inbox.take(), vec![text(&b)]);
+    }
+
+    #[test]
+    fn kapanan_kopya_kutudan_istek_almaz_istek_yeni_kopyaya_kalir() {
+        // Yedekten geri yüklemede eski kopya kapanırken (kapanış adımları bitti, süreç henüz
+        // sonlanmadı) gelen istek eski kopyaca alınırsa çalınmadan kaybolur, ikinci kopya da
+        // "iletildi" sanır. Kapanan kopya kutuya dokunmaz; istek yeni kopyanın alıcısına kalır.
+        let dir = temp_path("ac-kapanis");
+        let a = song(&dir, "a.flac");
+        let mailbox = Mailbox::new(dir.join("acma-kutusu"));
+        let step = Duration::from_millis(5);
+        let old = Arc::new(LaunchInbox::default());
+        let receiver =
+            spawn_receiver(mailbox.clone(), &old, LaunchNotifier::default(), step).unwrap();
+        old.close();
+        // Kapanmış alıcı biter (gelen kutusu hâlâ yaşasa da).
+        receiver.join().unwrap();
+        assert_eq!(
+            forward(
+                Some(&mailbox),
+                std::slice::from_ref(&a),
+                Duration::from_millis(100),
+                step
+            ),
+            Forward::Failed,
+            "kimse almadıysa ikinci kopya iletilemedi demeli"
+        );
+        assert!(old.take().is_empty());
+        // Yeni kopya açıkken bırakılan istek yeni kopyaya gider.
+        let new = Arc::new(LaunchInbox::default());
+        spawn_receiver(mailbox.clone(), &new, LaunchNotifier::default(), step).unwrap();
+        assert_eq!(
+            forward(
+                Some(&mailbox),
+                std::slice::from_ref(&a),
+                Duration::from_secs(5),
+                step
+            ),
+            Forward::Delivered
+        );
+        assert_eq!(new.take(), vec![a.to_str().unwrap().to_owned()]);
+        // Kapanmış gelen kutusu okumaz bile (kilit altında karar).
+        let read = std::cell::Cell::new(false);
+        assert_eq!(
+            old.receive(|| {
+                read.set(true);
+                Vec::new()
+            }),
+            Received::Closed
+        );
+        assert!(!read.get());
+    }
+
+    #[test]
+    fn yeniden_baslatma_birlikte_ac_dosyalarini_tasimaz() {
+        // İlk açılış "Birlikte aç" ile olduysa, geri yüklemeden sonraki yeniden başlatma aynı
+        // dosyayı yeniden çalıp kaldığı yerden sürdürmeyi ezmesin; öteki argümanlar kalır.
+        let dir = temp_path("ac-yeniden");
+        let a = song(&dir, "a.flac");
+        let text = song(&dir, "not.txt");
+        let missing = dir.join("yok.flac");
+        let given: Vec<OsString> = vec![
+            "lyraska.exe".into(),
+            a.clone().into_os_string(),
+            "--bayrak".into(),
+            text.clone().into_os_string(),
+            missing.clone().into_os_string(),
+        ];
+        let kept = without_launch_files(given.clone());
+        assert_eq!(
+            kept,
+            vec![
+                OsString::from("lyraska.exe"),
+                OsString::from("--bayrak"),
+                text.into_os_string(),
+                missing.into_os_string(),
+            ]
+        );
+        // Kalan argümanlardan yeni kopya hiçbir dosya çıkarmaz; özgün argümanlardan çıkarırdı.
+        assert!(launch_files(kept).is_empty());
+        assert_eq!(launch_files(given), vec![a]);
+        // Program yolu tek başına ya da hiç argüman yoksa olduğu gibi.
+        assert_eq!(
+            without_launch_files(vec![OsString::from("lyraska.exe")]),
+            vec![OsString::from("lyraska.exe")]
+        );
+        assert!(without_launch_files(Vec::new()).is_empty());
     }
 }

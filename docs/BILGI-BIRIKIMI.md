@@ -601,3 +601,11 @@ kısaltılır.
 - **Bulut oturumları ikinci bilgisayar gibi** (12 Kasım 2026; sahibi: "2 bilgisayar çalıştıramaz mısın"): derleme
   isteyen bağımsız işler `create_session` ile ayrı bulut makinelerine verilir (kendi diski, kendi `target/`'ı); sonucu
   `claude/intelligent-pascal-u6jw89-<ad>` dalına push eder, PR açmaz. Ana makinede disk sıkışınca ilk çare budur.
+- **Tuzak: Tauri `restart` ilk açılışın argümanlarını aynen geçirir** (12 Kasım 2026, yedek + "Birlikte aç"
+  birleşmesi): "Birlikte aç" ile açılmış programda geri yüklemenin yeniden başlatması aynı dosyayı yeniden çalıp
+  sürdürmeyi ezerdi. Yeni kopya `launch::without_launch_files` ile elle başlatılır. Açılış sırası tek yerde
+  (`lib.rs`, `early_start`): kilit → geri yükleme → "Birlikte aç" alıcısı → kütüphane → Tauri.
+- **Tuzak: Windows'ta `sync_all` yazma izinli tutamak ister** (12 Kasım 2026, yedek incelemesi): `File::open(yol)?.sync_all()`
+  Linux'ta çalışır, Windows'ta `FlushFileBuffers` "erişim engellendi (os error 5)" döner. Diske işlenecek dosya
+  `OpenOptions::new().write(true)` ile açılır (`backup::sync_handle`; Linux testi `set_len` ile yazma iznini sınar).
+  Windows'ta klasör adı değiştirme antivirüs yüzünden bir an "erişim engellendi" verebilir: kısa yeniden deneme.

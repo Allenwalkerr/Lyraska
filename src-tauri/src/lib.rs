@@ -13,10 +13,13 @@
 //! - [`diagnostics`]: yerel hata ve çökme günlüğü
 //! - [`data_dirs`]: veri klasörleri ve tek örnek kilidi; [`atomic_file`]: bölünmez dosya yazma
 //! - [`launch`]: "Birlikte aç": dosya yoluyla açılış ve çalışan kopyaya iletme
+//! - [`backup`]: kullanıcı verisinin yedeği ve açılışta geri yüklenmesi
+//! - [`session_state`]: kaldığı yerden sürdürme; [`media_keys`]: medya tuşları
 
 pub mod analysis;
 pub mod atomic_file;
 pub mod audio;
+pub mod backup;
 pub mod commands;
 pub mod data_dirs;
 pub mod diagnostics;
@@ -64,11 +67,22 @@ pub fn run() {
     let paths = data_dirs::locate(&context.config().identifier);
     // Tek örnek: kilit her zaman Local'da. Program zaten açıksa ikinci kopya hiçbir dosyaya
     // dokunmadan (taşıma, günlük) kapanır.
-    let lock = paths
+    // Yedekten geri yüklemeden sonraki yeniden başlatmada eski kopya kilidi bırakırken yenisi
+    // açılabilir: bekleyen geri yükleme varsa kilit kısa süre beklenir.
+    let restarting = paths
         .as_ref()
-        .map(|(_, local)| data_dirs::acquire_instance_lock(local));
+        .is_some_and(|(roaming, local)| backup::restore_waiting(&[local, roaming]));
+    let lock = paths.as_ref().map(|(_, local)| {
+        let wait = if restarting {
+            std::time::Duration::from_secs(30)
+        } else {
+            std::time::Duration::ZERO
+        };
+        data_dirs::acquire_instance_lock_waiting(local, wait)
+    });
     // "Birlikte aç": komut satırındaki müzik dosyaları (doğrulanmış; bkz. launch.rs). Dosya kutusu
     // kilidin yanında, Local'da durur: ikinci kopya buraya yazar, çalışan kopya buradan okur.
+    // Geri yüklemeden sonraki yeniden başlatma dosyaları taşımaz (`launch::without_launch_files`).
     let launch_files = launch::launch_files(std::env::args_os());
     let mailbox = paths
         .as_ref()
@@ -80,19 +94,15 @@ pub fn run() {
         match launch::forward(mailbox.as_ref(), &launch_files, FORWARD_WAIT, FORWARD_STEP) {
             launch::Forward::Delivered => {}
             launch::Forward::Failed => forward_failed_notice(),
+            // Geri yüklemeden sonraki yeniden başlatma: eski kopya 30 sn'de kapanamadı.
+            launch::Forward::NoFiles if restarting => diagnostics::notice_dialog(
+                "Lyraska'nın önceki kopyası hâlâ kapanmadı. Birkaç saniye bekleyip Lyraska'yı \
+                 yeniden açın; geri yüklenecek yedek açılışta uygulanır, verilerinize dokunulmadı.",
+                false,
+            ),
             launch::Forward::NoFiles => already_running_notice(),
         }
         return;
-    }
-    // "Birlikte aç" gelen kutusu ve kutuyu yoklayan iş parçacığı kilitten hemen sonra, kütüphane
-    // açılmadan kurulur (bkz. `launch::spawn_receiver`). Açılıştaki dosyalar önce girer: sıra korunur.
-    let inbox = std::sync::Arc::new(launch::LaunchInbox::default());
-    inbox.push(launch_files);
-    let launch_notifier = launch::LaunchNotifier::default();
-    if let Some(mailbox) = mailbox {
-        // Çökmüş eski kopyadan kalan istekler yeni açılışta çalmasın.
-        mailbox.clear_stale();
-        let _ = launch::spawn_receiver(mailbox, &inbox, launch_notifier.clone(), LAUNCH_POLL);
     }
     // Eski sürümün Roaming'e yazdıkları bir kez taşınır (kilitten sonra: iki kopya aynı anda taşımaz).
     let early = paths.map(|(roaming, local)| data_dirs::DataDirs::migrate(roaming, &local));
@@ -103,6 +113,19 @@ pub fn run() {
         log_migration(migration);
     }
     let early = early.map(|(dirs, _)| dirs);
+    // Geri yükleme, sonra "Birlikte aç" alıcısı; ikisi de yalnızca kilit alındıysa (bkz. `early_start`).
+    let EarlyStart {
+        inbox,
+        notifier: launch_notifier,
+        force_visual_safe,
+        ..
+    } = early_start(
+        early.as_ref(),
+        data_dirs::restore_allowed(lock.as_ref()),
+        launch_files,
+        mailbox,
+        LAUNCH_POLL,
+    );
     let _instance = match lock {
         Some(Ok(lock)) => Some(lock),
         Some(Err(data_dirs::LockError::Io(e))) => {
@@ -141,6 +164,7 @@ pub fn run() {
                 }
             };
             app.manage(commands::BigDataDir(big.clone()));
+            app.manage(commands::RoamingDataDir(roaming.clone()));
             // Ritim modeli (Beat This) kurulum dosyasıyla gelir; geliştirme derlemesinde yoktur.
             match app.path().resolve(
                 analysis::rhythm_net::MODEL_FILE,
@@ -181,6 +205,9 @@ pub fn run() {
                     service.set_on_change(move || {
                         let _ = tauri::Emitter::emit(&handle, LIBRARY_CHANGED_EVENT, ());
                     });
+                    if let Ok(dir) = &big {
+                        service.set_backup_dir(dir.clone());
+                    }
                     service.request_scan();
                     service.start_watching();
                 }
@@ -291,6 +318,9 @@ pub fn run() {
                 Err(_) => settings::SettingsStore::in_memory(),
             };
             commands::restore_settings(&app.state::<commands::PlayerState>(), &store);
+            if force_visual_safe {
+                commands::force_visual_safe(&app.state::<commands::PlayerState>());
+            }
             app.manage(store);
 
             // Kaldığı yerden sürdürme: çalma sırası ve konum (`oturum.json`).
@@ -402,6 +432,12 @@ pub fn run() {
             commands::reveal_track,
             commands::playlist_export,
             commands::playlist_import,
+            commands::backup_create,
+            commands::backup_inspect,
+            commands::backup_restore,
+            commands::backup_restore_report,
+            commands::backup_restore_report_clear,
+            commands::backup_open_auto_folder,
             commands::background_image_get,
             commands::background_image_set,
             commands::background_image_clear,
@@ -471,25 +507,94 @@ pub fn run() {
     };
     app.run(move |app, event| {
         if let tauri::RunEvent::Exit = event {
-            // Medya kontrolleri önce bırakılır: yoklama kapanan oynatıcıya bakmasın.
-            app.state::<media_keys::MediaKeys>().stop();
-            // Kaldığı yerden sürdürme: son konum yazılır (ses durmadan önce okunur).
-            let player = app.state::<commands::PlayerState>();
-            let playing = player.track_and_position();
-            app.state::<std::sync::Arc<session_state::SessionStore>>()
-                .finish(playing.as_ref().map(|(path, secs)| (path.as_str(), *secs)));
-            // Ses önce durur: kapanış sırasında aygıtta yarım arabellek kalmasın.
-            commands::stop_on_exit(&app.state::<commands::PlayerState>());
-            // Oynatıcı kapanırken son dinlemeyi kanala bıraktı; kuyruk veritabanına yazılır.
-            app.state::<commands::ListeningState>().finish();
-            app.state::<commands::LibraryState>().shutdown();
-            app.state::<commands::BackgroundState>().shutdown();
-            app.state::<commands::LyricsState>().shutdown();
+            commands::prepare_exit(app);
             if let Some(dir) = &session_dir {
                 data_dirs::end_session(dir);
             }
         }
     });
+}
+
+/// Açılışın kilitten sonraki, kütüphane ve Tauri'den önceki adımlarının sonucu.
+struct EarlyStart {
+    /// "Birlikte aç" gelen kutusu: bu açılışın dosyaları önce, kutudan gelenler sonra.
+    inbox: std::sync::Arc<launch::LaunchInbox>,
+    /// Kutudan dosya gelince pencereyi öne getiren iş (Tauri kurulunca verilir).
+    notifier: launch::LaunchNotifier,
+    /// Kilit yokken yarım kalmış geri yükleme: güvenli mod bu açılış için yalnızca bellekte açılır.
+    force_visual_safe: bool,
+    /// Dosya kutusunu yoklayan iş parçacığı; kilit alınmadıysa `None` (testler bekler).
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "yalnızca testler bekler; üretimde iş parçacığı ayrık kalır"
+        )
+    )]
+    receiver: Option<std::thread::JoinHandle<()>>,
+}
+
+/// Açılış sırası (tek yer; `backup::restore_tests::acilis_*` sınar):
+///
+/// 1. **Bekleyen geri yükleme / yarım işin kurtarılması** ([`backup::apply_pending`]) yalnızca tek
+///    örnek kilidi alındıysa (`lock_held`): veri dosyalarını değiştirmenin tek güvenli anı budur.
+///    Kilit alınamadıysa (G/Ç hatası) başka bir kopya açık olabilir: veriye dokunulmaz, yedek
+///    bekler; yarım iş varsa söylenir ve güvenli mod bu açılış için açılır
+///    ([`backup::recovery_blocked`]).
+/// 2. **"Birlikte aç" gelen kutusu**: bu açılışın dosyaları her durumda girer (kilit olsun olmasın,
+///    kullanıcı o dosyayı açtı).
+/// 3. **Dosya kutusunun alıcısı** yalnızca kilit alındıysa ve geri yüklemeden **sonra**: kutu
+///    kilidin sahibine aittir (ikinci kopyalar ancak kilit birinde olunca iletir; kilitsiz kopya
+///    dinlerse iki kopya aynı isteği kapışırdı). Geri yükleme sürerken gelen istek kutuda bekler,
+///    alınmış sayılmaz: geri yükleme 5 sn'yi aşarsa ikinci kopya isteği geri çeker ve
+///    "iletilemedi" der; istek hiçbir yolda sessizce kaybolmaz.
+///
+/// Sonra `run` kütüphaneyi ve Tauri'yi açar. Kaldığı yerden sürdürmenin kaydı (`oturum.json`,
+/// `oturum-konum.json`) yedeğin kapsamında değildir (bu bilgisayarın dosya yollarından oluşan çalma
+/// durumu; çalma listeleri ve ayarlar gibi kullanıcının kurduğu veri değil): geri yükleme ona
+/// dokunmaz, yeniden açılış eski kopyanın kapanırken yazdığı yerden sürer. "Birlikte aç" dosyası
+/// varsa yine o kazanır (`usePlayback`); geri yüklemenin kendi yeniden başlatması ilk açılışın
+/// dosyalarını taşımaz (`launch::without_launch_files`).
+fn early_start(
+    dirs: Option<&data_dirs::DataDirs>,
+    lock_held: bool,
+    launch_files: Vec<std::path::PathBuf>,
+    mailbox: Option<launch::Mailbox>,
+    poll: std::time::Duration,
+) -> EarlyStart {
+    let mut force_visual_safe = false;
+    if let Some(dirs) = dirs {
+        if lock_held {
+            backup::apply_pending(dirs);
+        } else {
+            force_visual_safe = backup::recovery_blocked(&dirs.big).is_some();
+            if backup::restore_waiting(&[dirs.big.as_path()]) {
+                diagnostics::error(
+                    "Tek örnek kilidi alınamadığı için bekleyen geri yükleme bu açılışta uygulanmadı; \
+                     kilit alınabilen ilk açılışta uygulanır.",
+                );
+            }
+        }
+    }
+    let inbox = std::sync::Arc::new(launch::LaunchInbox::default());
+    inbox.push(launch_files);
+    let notifier = launch::LaunchNotifier::default();
+    let receiver = match mailbox {
+        Some(mailbox) if lock_held => {
+            // Çökmüş eski kopyadan kalan istekler yeni açılışta çalmasın.
+            mailbox.clear_stale();
+            launch::spawn_receiver(mailbox, &inbox, notifier.clone(), poll)
+                .map_err(|e| diagnostics::error(&format!("Dosya kutusu dinlenemiyor: {e}")))
+                .ok()
+        }
+        _ => None,
+    };
+    EarlyStart {
+        inbox,
+        notifier,
+        force_visual_safe,
+        receiver,
+    }
 }
 
 /// Eski kütüphanenin taşınmasının sonucu: Roaming'de kalındıysa hata kaydında görünsün.
