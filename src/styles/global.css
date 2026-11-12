@@ -100,6 +100,9 @@
   --vfd: #6cf6df;
   --vfd-ghost: rgba(108, 246, 223, 0.075);
   --vfd-glow: rgba(108, 246, 223, 0.55);
+  /* VFD renginde ince çerçeve: seçili (güçlü) ve kilitli (hafif) */
+  --vfd-edge: rgba(108, 246, 223, 0.45);
+  --vfd-edge-soft: rgba(108, 246, 223, 0.35);
   --accent: #ffb54c;
   --accent-ghost: rgba(255, 181, 76, 0.08);
   --accent-glow: rgba(255, 181, 76, 0.5);
@@ -5202,6 +5205,217 @@ kbd {
   color: var(--text-muted);
 }
 
+/* ---------- Otomatik DJ ---------- */
+
+.autodj__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.autodj__group legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.autodj__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.autodj__option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.autodj__option input {
+  accent-color: var(--accent);
+}
+
+.autodj__curves {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+
+.autodj__curve {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 10px;
+  background: var(--well);
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: center;
+  cursor: pointer;
+}
+
+.autodj__curve.is-selected {
+  border-color: var(--vfd-edge);
+  color: var(--ink);
+}
+
+.autodj__curve:focus-within {
+  outline: 2px solid var(--vfd);
+  outline-offset: 1px;
+}
+
+/* Gerçek radyo düğmesi ekran okuyucu ve klavye için durur; görünüşü kartın kendisidir. */
+.autodj__radio {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.autodj__curve svg {
+  width: 100%;
+  max-width: 100px;
+  height: 30px;
+}
+
+.autodj__curve-line {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.autodj__curve.is-selected .autodj__curve-line {
+  stroke: var(--vfd);
+}
+
+.autodj__set {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.autodj__summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.autodj__list,
+.autodj__notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.autodj__step {
+  padding: 8px 10px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 10px;
+  background: var(--well);
+}
+
+.autodj__step.is-locked {
+  border-color: var(--vfd-edge-soft);
+}
+
+.autodj__step.is-replacing {
+  opacity: 0.55;
+}
+
+.autodj__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.autodj__num {
+  flex: none;
+  width: 22px;
+  font-family: var(--font-figures);
+  font-size: 12px;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+.autodj__song {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.autodj__title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.autodj__meta {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.autodj__badge {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.autodj__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.autodj__buttons .chip--button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.autodj__why {
+  margin: 8px 0 0 32px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.autodj__why[hidden] {
+  display: none;
+}
+
+.autodj__notes {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
 /* ---------- Kör test (ABX) ---------- */
 
 .abx__files {
@@ -6293,4 +6507,14 @@ kbd {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 6px;
+}
+
+.autodj .hw-button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.autodj__summary:focus-visible {
+  outline: 2px solid var(--vfd);
+  outline-offset: 2px;
 }

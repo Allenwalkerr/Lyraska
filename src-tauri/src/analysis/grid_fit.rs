@@ -27,8 +27,10 @@ const INLIER_GATE_MS: f64 = 30.0;
 /// "DJ'e hazır" artık eşikleri (ms). Yalnızca kare adımının getirdiği hata tekdüze ±10 ms'dir:
 /// ortanca |artık| 5 ms, %95'i 9,5 ms. Ortanca 8 ms (kare adımı + %60 pay) ızgaranın genel olarak
 /// oturduğunu, %95'in 20 ms (bir model karesi) birkaç kayık vuruşa izin verip dağınık ızgarayı
-/// eler. İlk tahmindir: GTZAN'da bayrağın AUC'si (`ritim_olcum`, M1b) bu eşikleri doğrular ya da
-/// düzeltir.
+/// eler. GTZAN ölçümü (12 Kasım 2026, `docs/arastirma/ritim-olcum/README.md`, M1b; modelli, olumlu
+/// = vuruş F ≥ 0,9): bu eşiklerle TPR 0,39, FPR 0,08, kesinlik 0,93. Ön kayıtlı 5 katlı eşik seçimi
+/// gevşetmeyi (ör. ortanca ≤ 10 ms) dış örnekte kesinlik 0,906'ya düşürdü (< 0,92): eşikler bilerek
+/// sıkı tutuldu (yanlış "hazır" kayan hizalı geçiştir).
 pub const RESIDUAL_MEDIAN_MAX_MS: f64 = 8.0;
 pub const RESIDUAL_P95_MAX_MS: f64 = 20.0;
 /// %99 artık sınırı (ms), iki model karesi. Vuruşların %1'inden fazlası (400 vuruşta 5'ten çoğu)

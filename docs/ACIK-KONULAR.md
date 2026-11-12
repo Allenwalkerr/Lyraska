@@ -7,7 +7,7 @@ satır silinir (ayrıntısı devir notunda kalır), yeni iş ya da soru gelince 
 
 Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/README.md` (yedek dallar).
 
-1. **DENETIM-3 §5.2** (`docs/DENETIM-3.md`; D1-05, D1-02, D1-03, ARY-07/08/18 #282 ve DSP-06/07 düzeldi; kalan ARY-04,
+1. **DENETIM-3 §5.2** (`docs/DENETIM-3.md`; D1-05, D1-02, D1-03, ARY-04, ARY-07/08/18 ve DSP-06/07 düzeldi; kalan
    Düşükler sona: sahibinin kararı 10 Kasım), sonra `docs/arastirma/plan-taramasi/README.md` öncelik listesi (yedek dallar silinmez).
 2. Kaynak ayrıştırma (6 Kasım kararı: bütün modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): ölçü aleti
    #226; MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve harman karşılaştırması sürüyor (SDR + başlangıç F1 +
@@ -20,7 +20,7 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
    `-yedek-drop` dalındaki `docs/arastirma/drop/DURUM.md`); önce DnB temposu (sürekli sub bas
    kick kanıtını örtüyor, `tempo.rs`) ve hip-hop drop'u; maksumda yanlış aksak (`meter.rs`).
 
-Açık küçük işler (bulut): ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04; yük altında düşen iki oynatıcı testi
+Açık küçük işler (bulut): M1b kararı (GTZAN, 12 Kasım: bayrak AUC 0,654; ön kayıtlı eşik seçimi kesinliği tutmadı, 0,906 < 0,92, eşik aynı; seçenekler: eşik kalır / sürekli güveni planlayıcıya vermek / bağımsız sette paylı hedef; `ritim-olcum/`); ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04; yük altında düşen iki oynatıcı testi
 (`kor_test_aygiti_acilmakta_olan_sarkiyla_paylasmaz`, `sarki_haritasi_disa_aktarilir…`).
 
 ## Proje sahibinden beklenenler: en sona, sahibinin bilgisayarında

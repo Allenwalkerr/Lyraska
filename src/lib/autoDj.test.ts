@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import type { DjCurve, DjSet, DjStep } from "./backend";
+// Çekirdeğin `curve_target`'ından üretilen tablo (`auto_dj/tests.rs`); elle düzenlenmez.
+import curveTable from "./bindings/DjCurveTargets.json";
+import {
+  DEFAULT_OPTIONS,
+  buildRequest,
+  curvePoints,
+  curveTarget,
+  setSummary,
+  stepKeyText,
+  stepRefs,
+  toggleLock,
+} from "./autoDj";
+
+function step(position: number, locked = false): DjStep {
+  return {
+    position,
+    path: `/m/${position}.flac`,
+    title: `Şarkı ${position}`,
+    artist: "Sanatçı",
+    bpm: 120,
+    key: "8A",
+    durationSecs: 200,
+    explanation: "neden",
+    locked,
+    hardPair: false,
+    discovery: false,
+  };
+}
+
+function set(steps: DjStep[]): DjSet {
+  return { seed: 1, steps, totalSecs: 2890, hardPairs: 2, notes: [] };
+}
+
+describe("Otomatik DJ yardımcıları", () => {
+  it("eğri değerleri çekirdekteki formülle aynı", () => {
+    expect(curveTarget("singlePeak", 0.75)).toBeCloseTo(0.9);
+    expect(curveTarget("singlePeak", 1)).toBeCloseTo(0.4);
+    expect(curveTarget("rising", 0)).toBeCloseTo(0.25);
+    expect(curveTarget("flat", 0.3)).toBe(0.55);
+    expect(curveTarget("peakMiddle", 0.5)).toBeCloseTo(0.9);
+    expect(curveTarget("wave", 0)).toBeCloseTo(0.25);
+  });
+
+  it("eğri tablosu çekirdekten üretilenle birebir aynı (formül kayarsa düşer)", () => {
+    const table = curveTable as {
+      positions: number[];
+      curves: { curve: DjCurve; targets: number[] }[];
+    };
+    expect(table.curves.map((c) => c.curve).sort()).toEqual([
+      "flat",
+      "peakMiddle",
+      "rising",
+      "singlePeak",
+      "wave",
+    ]);
+    for (const { curve, targets } of table.curves) {
+      expect(targets).toHaveLength(table.positions.length);
+      table.positions.forEach((x, i) => {
+        expect(Math.abs(curveTarget(curve, x) - targets[i]!)).toBeLessThan(1e-12);
+      });
+    }
+  });
+
+  it("önizleme çizgisi kutunun içinde kalır", () => {
+    const pts = curvePoints("wave", 100, 30).split(" ");
+    expect(pts).toHaveLength(41);
+    for (const p of pts) {
+      const [x, y] = p.split(",").map(Number);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(100);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(30);
+    }
+  });
+
+  it("istek: şarkı sayısı ya da süre, keşif oranı 0..1", () => {
+    const a = buildRequest({ ...DEFAULT_OPTIONS, tracks: 9, explorationPct: 20 }, null, null);
+    expect(a).toMatchObject({
+      tracks: 9,
+      minutes: null,
+      exploration: 0.2,
+      start: null,
+      seed: null,
+    });
+    const b = buildRequest({ ...DEFAULT_OPTIONS, lengthMode: "minutes", minutes: 45 }, null, null);
+    expect(b).toMatchObject({ tracks: null, minutes: 45 });
+  });
+
+  it("istek: çalan şarkıdan başla yalnızca çalan şarkı varken", () => {
+    const o = { ...DEFAULT_OPTIONS, startFromCurrent: true };
+    expect(buildRequest(o, "/c.flac", null).start).toBe("/c.flac");
+    expect(buildRequest(o, null, null).start).toBeNull();
+  });
+
+  it("istek: kilitli adımlar korunur; çalan şarkıdan başlanıyorsa ilk sıradaki eski kilit atılır", () => {
+    const previous = set([step(0, true), step(1), step(2, true)]);
+    const plain = buildRequest(DEFAULT_OPTIONS, null, previous);
+    expect(plain.locks.map((l) => l.position)).toEqual([0, 2]);
+    const fromCurrent = buildRequest(
+      { ...DEFAULT_OPTIONS, startFromCurrent: true },
+      "/c.flac",
+      previous,
+    );
+    expect(fromCurrent.locks.map((l) => l.position)).toEqual([2]);
+  });
+
+  it("kilidi çevirir, adım listesi ve özet", () => {
+    const s = set([step(0), step(1)]);
+    const locked = toggleLock(s, 1);
+    expect(locked.steps[1]!.locked).toBe(true);
+    expect(s.steps[1]!.locked).toBe(false);
+    expect(stepRefs(locked)).toEqual([
+      { path: "/m/0.flac", locked: false, discovery: false },
+      { path: "/m/1.flac", locked: true, discovery: false },
+    ]);
+    expect(setSummary(s)).toBe("2 şarkı · 48:10 · 2 zor geçiş");
+  });
+
+  it("ton: Türkçe ad, Camelot kodu parantezde; tanınmayan kod olduğu gibi, ton yoksa boş", () => {
+    expect(stepKeyText("8A")).toBe("La minör (8A)");
+    expect(stepKeyText("8B")).toBe("Do majör (8B)");
+    expect(stepKeyText("13A")).toBe("13A");
+    expect(stepKeyText(null)).toBeNull();
+  });
+});

@@ -1618,6 +1618,7 @@ fn crossfeed_sinirlanir_ve_her_oturuma_ulasir() {
     std::fs::remove_file(path).ok();
 }
 
+// Analiz CPU işidir: bitişi süreyle değil durumla beklenir (yükte 5 sn'yi aşıyordu).
 #[test]
 fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
     use crate::analysis::fingerprint::tests::song;
@@ -1640,7 +1641,7 @@ fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
         Err(MapError::NotAnalyzed)
     ));
     let analysis = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
-    assert!(wait_until(|| analysis.is_done()));
+    assert!(wait_until_state(|| analysis.is_done()));
     let exported = player.export_song_map(&info(&original), None).unwrap();
     // Paylaşılan dosya: metin olarak gider gelir.
     let shared = MapFile::parse(&exported.to_json()).unwrap();
@@ -1659,7 +1660,7 @@ fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
     // Aynı kaydın başka dosyası.
     player.load(&copy, false).unwrap();
     let analysis = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
-    assert!(wait_until(|| analysis.is_done()));
+    assert!(wait_until_state(|| analysis.is_done()));
     assert_eq!(player.imported_song_map(&copy), None);
     let status = player
         .import_song_map(&info(&copy), &edited, "gece.lyraska-harita.json")
@@ -1680,7 +1681,7 @@ fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
         spectrogram.beat_grid().unwrap().beats.len(),
         edited.beats.len()
     );
-    assert!(wait_until(|| spectrogram.is_done()));
+    assert!(wait_until_state(|| spectrogram.is_done()));
     assert_eq!(reopened.imported_song_map(&copy), Some(status));
     // Kaldırınca programın analizi geri gelir; bir daha açılınca da uygulanmaz.
     reopened.remove_song_map(&copy).unwrap();
@@ -1703,7 +1704,7 @@ fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
     });
     again.load(&other, false).unwrap();
     let analysis = Arc::clone(&again.analysis.as_ref().unwrap().spectrogram);
-    assert!(wait_until(|| analysis.is_done()));
+    assert!(wait_until_state(|| analysis.is_done()));
     assert!(matches!(
         again.import_song_map(&info(&other), &edited, "gece.json"),
         Err(MapError::NoMatch(_))
@@ -4683,6 +4684,26 @@ fn akilli_gecis_kapatilinca_ustlenilmis_plan_da_bosluksuz_surer() {
     assert!(!shared.controls.levels.is_blended(1));
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn yan_issiz_ozet_durumla_ayni_sarkiyi_ve_konumu_verir() {
+    let path = temp_path("ozet.wav");
+    write_wav(&path, 8_000, 1, 80_000, |f, _| (f % 40) as f64 / 80.0);
+    let mut player = Player::new();
+    assert!(player.is_untouched());
+    let empty = player.now_playing_snapshot();
+    assert_eq!(empty.state, PlaybackState::Idle);
+    assert!(empty.track.is_none());
+    player.load(&path, false).unwrap();
+    assert!(!player.is_untouched());
+    player.seek(4.0).unwrap();
+    let snapshot = player.now_playing_snapshot();
+    let status = player.status();
+    assert_eq!(snapshot.state, status.state);
+    assert_eq!(snapshot.track.map(|t| t.path), status.track.map(|t| t.path));
+    assert!((snapshot.position_secs - status.position_secs).abs() < 0.2);
+    player.shutdown();
 }
 
 /// `decode_with` gibi, ama çözme iş parçacığına dosya sonu kancası kurulur

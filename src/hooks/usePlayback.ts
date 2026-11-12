@@ -1,5 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { setNextTrack, type OpenIntent, type PlaybackStatus } from "../lib/backend";
+import {
+  onMediaButton,
+  sessionLoad,
+  sessionRestoreTrack,
+  sessionSave,
+  sessionSavePosition,
+  setNextTrack,
+  type OpenIntent,
+  type PlaybackStatus,
+} from "../lib/backend";
+import { mediaAction } from "../lib/mediaKeys";
+import {
+  SESSION_SAVE_INTERVAL_MS,
+  queueFromSaved,
+  removedNote,
+  savedFrom,
+  unavailableNote,
+} from "../lib/sessionResume";
 import {
   EMPTY_QUEUE,
   RESTART_THRESHOLD_SECONDS,
@@ -60,6 +77,13 @@ export interface PlaybackControls {
    * `startIndex`: başlanan satırın sırası (aynı şarkı listede iki kez olabilir).
    */
   playList: (paths: string[], start?: string, order?: PlayOrder, startIndex?: number) => void;
+  /**
+   * Hazır bir seti (Otomatik DJ) düz sırayla çalar; karışık çalma kapanır. Setin ilk şarkısı zaten
+   * çalıyorsa yeniden açılmaz (kesinti olmaz): yalnızca sıra kurulur ve ikinci şarkı sıradaki olur;
+   * duraklatılmışsa çalmaya başlar. Çekirdek sıradakini çoktan aldıysa o şarkı önce çalar, set onun
+   * arkasından sürer.
+   */
+  playSet: (paths: string[]) => void;
   /** Karışık çal açık mı (düğmenin durumu; program yeniden açılınca hatırlanır). */
   shuffle: boolean;
   /** Karışık çalı açar/kapatır; çalan sıra da hemen karışır ya da asıl sırasına döner. */
@@ -81,6 +105,11 @@ export interface PlaybackControls {
   upcoming: string | null;
   /** Çalan sıra (akıllı ses yüksekliği: albüm sırası mı). */
   queue: Queue;
+  /**
+   * Kaldığı yerden sürdürmenin tek satırlık bilgisi (ör. silinen şarkılar sıradan çıkarıldı); yeni
+   * bir şarkı seçilince kalkar. Hata değildir.
+   */
+  notice: string | null;
 }
 
 /**
@@ -93,6 +122,12 @@ export function usePlayback(
   { random = Math.random }: PlaybackSetup = {},
 ): PlaybackControls {
   const [queue, setQueue] = useState<Queue>(EMPTY_QUEUE);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Kaldığı yerden sürdürme: açılışta bir kez denenir; bitene kadar oturum kaydı yazılmaz (eski kayıt,
+  // sürdürme kararı verilmeden ezilmesin). `chosen`: kullanıcı bu arada sırayı kendisi kurdu (şarkı
+  // seçti, ekledi, karıştırdı): kayıtlı sıra onun yerine geçmez.
+  const resume = useRef({ started: false, chosen: false });
+  const [resumeReady, setResumeReady] = useState(false);
   const [shuffle, setShuffleState] = useState(loadShuffle);
   const setShuffle = useCallback((on: boolean) => {
     setShuffleState(on);
@@ -130,6 +165,8 @@ export function usePlayback(
     ) {
       const path = currentPath(next);
       if (!path) return;
+      resume.current.chosen = true;
+      setNotice(null);
       setQueue(next);
       setRequested(path);
       setStalled(null);
@@ -255,6 +292,31 @@ export function usePlayback(
     },
     [playQueue, shuffle, setShuffle, random],
   );
+  const playSet = (paths: string[]) => {
+    const first = paths[0];
+    if (first === undefined) return;
+    // Hızlı yol yalnızca setin ilk şarkısı gerçekten çalan (ya da duraklatılmış) şarkıysa: başka bir
+    // şarkı açılırken (`replacing`) o açılınca sıra seti tanımazdı; o zaman setin ilk şarkısı açılır.
+    if (status.track?.path === first && status.state !== "ended" && replacing === null) {
+      // DJ'in kurduğu sıra kullanıcının kurduğu sıradır: kaldığı yerden sürdürme onu ezmez, kayda
+      // o yazılır.
+      resume.current.chosen = true;
+      setNotice(null);
+      setShuffle(false);
+      // Çekirdeğin sıradaki olarak aldığı ama henüz duyulmayan şarkı akışta zaten var ve geri
+      // alınamaz (`set_next` onu iki kez çaldırmamak için yeniden bildirmez): sırada yerinde kalır,
+      // set onun arkasından sürer. Yoksa çekirdek ona geçince sıra onu tanımaz ve çalma durur
+      // (`enqueue`'daki `announced` kuralı).
+      const taken = status.takenNext ?? null;
+      const order =
+        taken !== null && taken !== paths[1] ? [first, taken, ...paths.slice(1)] : paths;
+      setQueue(queueFrom(order, first));
+      // Sürdürmeyle duraklatılmış yüklenen şarkı: "Seti çal" çalmayı da başlatır.
+      if (status.state === "paused") void player.toggle();
+      return;
+    }
+    playList(paths, first, "ordered");
+  };
   // Çekirdek sıradakini aldı ama henüz duyulmuyor (`status.takenNext`): sıranın bir sonraki şarkısı.
   const coreHasUpcoming = upcoming !== null && (status.takenNext ?? null) === upcoming;
   const toggleShuffle = () => {
@@ -262,13 +324,17 @@ export function usePlayback(
     setShuffle(on);
     // Çalan şarkı yerinde kalır (yeniden açılmaz); yalnızca sıradakiler değişir. Çekirdeğin
     // sıradaki olarak aldığı ama henüz duyulmayan şarkı yerinde kalır: akışta zaten var.
-    if (queueActive) setQueue(withShuffle(activeQueue, on, random, coreHasUpcoming));
+    if (queueActive) {
+      resume.current.chosen = true;
+      setQueue(withShuffle(activeQueue, on, random, coreHasUpcoming));
+    }
   };
   const enqueue = (paths: string[], place: EnqueuePlace): EnqueueResult => {
     if (paths.length === 0) return "none";
     if (!queueActive) {
       // Çalan (ya da duraklatılmış) bir şarkı var ama sırada değil ("Dosya aç"): kesilmez, eklenenler onun arkasından gelir.
       if (statusPath !== null && (status.state === "playing" || status.state === "paused")) {
+        resume.current.chosen = true;
         setQueue({ paths: [statusPath, ...paths], index: 0 });
         return "queued";
       }
@@ -279,6 +345,7 @@ export function usePlayback(
     // Çekirdek sıradakini çoktan aldıysa eklenenler onun arkasına girer (aksi halde sıra çekirdekten
     // ayrılır ve çalma durur).
     const announced = place === "next" && coreHasUpcoming;
+    resume.current.chosen = true;
     setQueue(enqueueInQueue(activeQueue, paths, place, announced));
     return "queued";
   };
@@ -293,9 +360,146 @@ export function usePlayback(
     else playQueue(target, false, "previous");
   };
 
+  // Kaldığı yerden sürdürme: kayıtlı sıra geri gelir, çalan şarkı duraklatılmış olarak kaldığı
+  // konumda yüklenir (kendiliğinden çalmaz). Dosyası olmayanlar çekirdekte sıradan çıkarılır.
+  const { available, refresh } = player;
+  useEffect(() => {
+    if (!available || resume.current.started) return;
+    resume.current.started = true;
+    void (async () => {
+      try {
+        const restored = await sessionLoad();
+        // Kullanıcı kayıt okunurken şarkı seçtiyse sürdürülmez: onun seçimi geçerlidir.
+        if (resume.current.chosen) return;
+        if (restored && !restored.session) {
+          // Hiçbir dosya bulunamadı (takılı olmayan disk): kayıt çekirdekte korunur.
+          setNotice(unavailableNote(restored.removed));
+        } else if (restored?.session) {
+          const saved = queueFromSaved(restored.session);
+          const path = currentPath(saved);
+          // Çekirdek yalnızca bu açılışta hiç şarkı açılmadıysa yükler; yanıt gelene kadar kullanıcı
+          // şarkı seçtiyse kayıtlı sıra onun sırasını ezmez (onun şarkısı yüklenenin yerini alır).
+          const loaded =
+            path !== null && (await sessionRestoreTrack(path, restored.session.positionSecs));
+          if (loaded && !resume.current.chosen) {
+            setQueue(saved);
+            setRequested(path);
+            setNotice(removedNote(restored.removed));
+            await refresh();
+          }
+        }
+      } catch {
+        if (!resume.current.chosen) setNotice("Önceki oturumun şarkısı açılamadı.");
+      } finally {
+        setResumeReady(true);
+      }
+    })();
+  }, [available, refresh]);
+
+  // Oturum kaydı iki parçadır: sıra yalnızca sıra ya da çalan şarkı değişince yazılır (büyük olabilir);
+  // konum küçük bir dosyaya yazılır: duraklatınca/sürdürünce, çalarken aralıklarla, pencere
+  // kapanırken. Kapanışta çekirdek konumu bir kez daha tazeler.
+  const saveQueue = useRef(() => {});
+  const savePosition = useRef(() => {});
+  useEffect(() => {
+    const writable = () =>
+      available && resumeReady && queueActive && status.track?.path === currentPath(activeQueue);
+    saveQueue.current = () => {
+      if (!writable()) return;
+      const saved = savedFrom(activeQueue, player.positionNow());
+      if (saved) {
+        sessionSave(saved).catch(() => {
+          /* Yazılamazsa bir sonraki değişimde yeniden denenir. */
+        });
+      }
+    };
+    savePosition.current = () => {
+      const path = currentPath(activeQueue);
+      if (!writable() || path === null) return;
+      sessionSavePosition(path, player.positionNow()).catch(() => {
+        /* Yazılamazsa bir sonraki turda yeniden denenir. */
+      });
+    };
+  });
+  // Sürdürme bitince de yazılır: kullanıcı o arada şarkı seçtiyse onun sırası kayda geçer.
+  useEffect(() => {
+    saveQueue.current();
+  }, [activeQueue, statusPath, resumeReady]);
+  useEffect(() => {
+    savePosition.current();
+  }, [status.state]);
+  useEffect(() => {
+    if (!available || status.state !== "playing") return;
+    const timer = window.setInterval(() => savePosition.current(), SESSION_SAVE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [available, status.state]);
+  useEffect(() => {
+    if (!available) return;
+    const onHide = () => savePosition.current();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") savePosition.current();
+    };
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [available]);
+
+  // Medya tuşları ve Windows medya kontrolleri (ses düzeyi paneli): program arka plandayken de
+  // gelir. Sonraki/Önceki çalma sırasına bağlıdır, bu yüzden burada işlenir.
+  const mediaHandlers = useRef({
+    next,
+    previous,
+    toggle: player.toggle,
+    stop: player.stop,
+    seek: player.seek,
+    positionNow: player.positionNow,
+  });
+  const playing = status.state === "playing";
+  const playingRef = useRef(playing);
+  useEffect(() => {
+    mediaHandlers.current = {
+      next,
+      previous,
+      toggle: player.toggle,
+      stop: player.stop,
+      seek: player.seek,
+      positionNow: player.positionNow,
+    };
+    playingRef.current = playing;
+  });
+  useEffect(() => {
+    if (!available) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    onMediaButton((input) => {
+      const action = mediaAction(input, playingRef.current);
+      const handlers = mediaHandlers.current;
+      if (action === null) return;
+      if (typeof action === "object") {
+        if ("seekBy" in action) void handlers.seek(handlers.positionNow() + action.seekBy);
+        else void handlers.seek(action.seekTo);
+      } else void handlers[action]();
+    })
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {
+        /* Olay yoksa medya tuşları çalışmaz; program yine kullanılır. */
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [available]);
+
   return {
     player,
     playList,
+    playSet,
     shuffle,
     toggleShuffle,
     enqueue,
@@ -308,6 +512,7 @@ export function usePlayback(
         : null,
     upcoming,
     queue: activeQueue,
+    notice,
   };
 }
 
