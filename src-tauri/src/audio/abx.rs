@@ -166,6 +166,10 @@ pub struct AbxRequest {
 
 /// Rastgele tahminle `total` denemenin en az `correct` tanesini bilme olasılığı:
 /// P(K ≥ correct), K ~ Binom(total, 1/2).
+///
+/// Logaritma uzayında hesaplanır: doğrudan `C(n, k) / 2ⁿ` n ≈ 1000'in üstünde taşar (2⁻ⁿ sıfıra
+/// iner, C(n, k) sonsuza çıkar). Her terim `ln C(n, k) − n ln 2`, toplam en büyük terime göre
+/// ölçeklenir (log-sum-exp); her n'de kararlı, küçük n'de eski hesapla aynı (≤ 1e-12).
 pub fn binomial_tail(correct: usize, total: usize) -> f64 {
     if correct == 0 {
         return 1.0;
@@ -173,17 +177,19 @@ pub fn binomial_tail(correct: usize, total: usize) -> f64 {
     if correct > total {
         return 0.0;
     }
-    // C(n, k) / 2ⁿ, k = 0'dan başlayarak ardışık oranla; n ≤ 50 için f64 yeterli.
     let n = total as f64;
-    let mut term = 0.5f64.powi(total as i32);
-    let mut tail = 0.0;
+    // ln C(n, k), k = 0'dan ardışık oranla: ln C(n, k+1) = ln C(n, k) + ln((n − k) / (k + 1)).
+    let mut ln_c = 0.0f64;
+    let mut terms = Vec::with_capacity(total + 1 - correct);
     for k in 0..=total {
         if k >= correct {
-            tail += term;
+            terms.push(ln_c - n * std::f64::consts::LN_2);
         }
-        term *= (n - k as f64) / (k as f64 + 1.0);
+        ln_c += ((n - k as f64) / (k as f64 + 1.0)).ln();
     }
-    tail.min(1.0)
+    let top = terms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let sum: f64 = terms.iter().map(|t| (t - top).exp()).sum();
+    (top + sum.ln()).exp().min(1.0)
 }
 
 /// Denemeler: X'in her denemede gizli seçimi ve verilen yanıtlar.
@@ -341,7 +347,7 @@ fn find_offset(a: &[f64], b: &[f64]) -> (usize, f64) {
 }
 
 /// Bölümün bütünleşik ses yüksekliği (LUFS); ölçülemezse (sessiz) `None`.
-fn loudness(samples: &[Sample], channels: usize, rate: u32) -> Option<f64> {
+pub(crate) fn loudness(samples: &[Sample], channels: usize, rate: u32) -> Option<f64> {
     let mut meter = LoudnessMeter::new(rate, channels);
     for frame in samples.chunks_exact(channels) {
         meter.add(frame);
@@ -351,6 +357,37 @@ fn loudness(samples: &[Sample], channels: usize, rate: u32) -> Option<f64> {
 
 fn peak(samples: &[Sample]) -> f64 {
     samples.iter().fold(0.0, |m, x| m.max(x.abs()))
+}
+
+/// İki bölümün ses yüksekliğini eşitler (bütünleşik LUFS): yüksek olan, alçak olanın düzeyine
+/// kısılır (yükseltilmez: yükseltilen taşabilir); eşitlemeden sonra taşan varsa ikisi birlikte
+/// kısılır, eşitlik bozulmaz. Dönen üçüncü değer eşitlemeden önceki fark (a − b, dB; ölçülemezse
+/// 0). Kör geçiş testi de aynı eşitlemeyi kullanır (`audio::crossfade_abx`).
+pub(crate) fn equalize(
+    a: &[Sample],
+    b: &[Sample],
+    channels: usize,
+    rate: u32,
+) -> (Arc<[Sample]>, Arc<[Sample]>, f64) {
+    let la = loudness(a, channels, rate);
+    let lb = loudness(b, channels, rate);
+    let level_diff_db = match (la, lb) {
+        (Some(la), Some(lb)) => la - lb,
+        _ => 0.0,
+    };
+    let (mut ga, mut gb) = if level_diff_db > 0.0 {
+        (10f64.powf(-level_diff_db / 20.0), 1.0)
+    } else {
+        (1.0, 10f64.powf(level_diff_db / 20.0))
+    };
+    let top = (peak(a) * ga).max(peak(b) * gb);
+    if top > PEAK_LIMIT {
+        ga *= PEAK_LIMIT / top;
+        gb *= PEAK_LIMIT / top;
+    }
+    let a: Arc<[Sample]> = a.iter().map(|x| x * ga).collect();
+    let b: Arc<[Sample]> = b.iter().map(|x| x * gb).collect();
+    (a, b, level_diff_db)
 }
 
 /// İki dosyanın aynı bölümünü hazırlar: çözer, hizalar, ses yüksekliğini eşitler.
@@ -401,27 +438,7 @@ pub(crate) fn prepare(
     let a: Vec<Sample> = a[..frames * channels].to_vec();
     let b: Vec<Sample> = b[best * channels..(best + frames) * channels].to_vec();
     let offset_frames = best as i64 - expected as i64;
-
-    // Ses yüksekliği eşitleme: yüksek olan, alçak olanın düzeyine kısılır.
-    let la = loudness(&a, channels, rate);
-    let lb = loudness(&b, channels, rate);
-    let level_diff_db = match (la, lb) {
-        (Some(la), Some(lb)) => la - lb,
-        _ => 0.0,
-    };
-    let (mut ga, mut gb) = if level_diff_db > 0.0 {
-        (10f64.powf(-level_diff_db / 20.0), 1.0)
-    } else {
-        (1.0, 10f64.powf(level_diff_db / 20.0))
-    };
-    // Eşitlemeden sonra taşan varsa ikisi birlikte kısılır (eşitlik bozulmasın).
-    let top = (peak(&a) * ga).max(peak(&b) * gb);
-    if top > PEAK_LIMIT {
-        ga *= PEAK_LIMIT / top;
-        gb *= PEAK_LIMIT / top;
-    }
-    let a: Arc<[Sample]> = a.iter().map(|x| x * ga).collect();
-    let b: Arc<[Sample]> = b.iter().map(|x| x * gb).collect();
+    let (a, b, level_diff_db) = equalize(&a, &b, channels, rate);
     Ok(Clips {
         a,
         b,
@@ -528,8 +545,9 @@ fn feed(
     }
 }
 
-/// Testin ses tarafı: besleme ve çıkış iş parçacıkları.
-struct Playback {
+/// Testin ses tarafı: besleme ve çıkış iş parçacıkları. Kör geçiş testi de bununla çalar
+/// (`audio::crossfade_abx`: A ve B yerine "1" ve "2").
+pub(crate) struct Playback {
     shared: Arc<SharedState>,
     selected: Arc<AtomicU8>,
     feeder: Option<JoinHandle<()>>,
@@ -539,7 +557,7 @@ struct Playback {
 }
 
 impl Playback {
-    fn start(clips: Clips) -> Result<Self, AudioError> {
+    pub(crate) fn start(clips: Clips) -> Result<Self, AudioError> {
         let spec = OutputSpec {
             sample_rate: clips.rate,
             channels: clips.channels,
@@ -587,17 +605,23 @@ impl Playback {
         })
     }
 
-    fn play(&self, source: AbxSource) {
+    pub(crate) fn play(&self, source: AbxSource) {
         self.selected.store(source.to_u8(), Ordering::Release);
         self.shared.paused.store(false, Ordering::Release);
     }
 
-    fn pause(&self) {
+    pub(crate) fn pause(&self) {
         self.shared.paused.store(true, Ordering::Release);
     }
 
+    /// Çalınmak üzere seçili bölüm (testler için: hangi etiketin hangi bölümü çaldığı).
+    #[cfg(test)]
+    pub(crate) fn selected_source(&self) -> AbxSource {
+        AbxSource::from_u8(self.selected.load(Ordering::Acquire))
+    }
+
     /// Bölüm içindeki duyulan konum (saniye).
-    fn position_secs(&self) -> f64 {
+    pub(crate) fn position_secs(&self) -> f64 {
         let heard = self.shared.output_heard.load(Ordering::Acquire);
         (heard % self.frames.max(1) as u64) as f64 / f64::from(self.rate.max(1))
     }

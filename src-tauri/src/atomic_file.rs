@@ -16,6 +16,12 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let temp = std::path::PathBuf::from(temp_name);
     let written = (|| {
         let mut file = std::fs::File::create(&temp)?;
+        #[cfg(test)]
+        if let Some(n) = fault::take() {
+            // Yazmanın ortasında hata (disk doldu, çökme): ilk `n` bayt yazılır, sonra hata.
+            file.write_all(&bytes[..n.min(bytes.len())])?;
+            return Err(io::Error::other("deneme: yazma ortasında hata"));
+        }
         file.write_all(bytes)?;
         file.sync_all()
     })();
@@ -24,6 +30,25 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         return Err(error);
     }
     std::fs::rename(&temp, path)
+}
+
+/// Testler için yazma ortasında hata enjeksiyonu (iş parçacığına özel; programa girmez).
+#[cfg(test)]
+pub(crate) mod fault {
+    use std::cell::Cell;
+
+    thread_local! {
+        static FAIL_AFTER: Cell<Option<usize>> = const { Cell::new(None) };
+    }
+
+    /// Bu iş parçacığındaki bir sonraki `write` ilk `bytes` baytı yazıp hata verir.
+    pub(crate) fn fail_next_after(bytes: usize) {
+        FAIL_AFTER.with(|f| f.set(Some(bytes)));
+    }
+
+    pub(super) fn take() -> Option<usize> {
+        FAIL_AFTER.with(Cell::take)
+    }
 }
 
 #[cfg(test)]
@@ -50,5 +75,21 @@ mod tests {
         std::fs::create_dir_all(dir.join("ayar.json.tmp")).unwrap();
         assert!(write(&path, b"yeni").is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"eski");
+    }
+
+    #[test]
+    fn yazma_ortasinda_hata_eski_icerigi_bozmaz() {
+        let dir = temp_path("atomik3");
+        let path = dir.join("ayar.json");
+        write(&path, b"eski icerik").unwrap();
+        fault::fail_next_after(3);
+        assert!(write(&path, b"yeni icerik").is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"eski icerik");
+        assert!(!dir.join("ayar.json.tmp").exists());
+        // Çökmeden kalan yarım geçici dosya sonraki yazmayı bozmaz.
+        std::fs::write(dir.join("ayar.json.tmp"), b"yar").unwrap();
+        write(&path, b"yeni").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"yeni");
+        std::fs::remove_dir_all(dir).ok();
     }
 }

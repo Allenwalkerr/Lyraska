@@ -4865,3 +4865,54 @@ fn akilli_gecis_sarki_ortasinda_acilinca_plan_ustlenilir() {
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }
+
+#[test]
+fn kor_gecis_testi_sarkiyi_durdurur_bitince_kaldigi_yerde_acar() {
+    use crate::audio::crossfade_abx::{tests::request, PairLabel};
+    let (pair, dir) = request("kor-gecis-oynatici", 60.0);
+    // Çalan şarkı 60 sn: çift hazırlanırken (saniyeler) bitmesin.
+    let song = pair.outgoing.path.clone();
+    let mut player = Player::new();
+    player.load(&song, true).unwrap();
+    assert!(wait_until(|| player.status().position_secs > 0.4));
+    let status = player.crossfade_abx_start(&pair).unwrap();
+    assert!(status.active && !status.answered);
+    // Ses aygıtı teste geçti: şarkı oturumu kapandı, dönüş noktası saklandı.
+    assert_eq!(player.state(), PlaybackState::Idle);
+    let position = player.abx_resume.as_ref().unwrap().1;
+    assert!(position > 0.3, "{position}");
+    assert_eq!(
+        player.crossfade_abx_select(PairLabel::One).playing,
+        Some(PairLabel::One)
+    );
+    assert!(
+        player
+            .crossfade_abx_answer(PairLabel::Two, None)
+            .unwrap()
+            .answered
+    );
+    // Kör test (ABX) kurulunca kör geçiş testi kapanır; ikisi üst üste çalmaz, dönüş aynı.
+    player.abx_start(&abx_request("kor-gecis-abx")).unwrap();
+    assert!(!player.crossfade_abx_status().active);
+    assert!(player.abx_status().active);
+    player.crossfade_abx_start(&pair).unwrap();
+    assert!(!player.abx_status().active);
+    // Test kapanınca şarkı kaldığı yerde, duraklatılmış.
+    assert!(!player.crossfade_abx_stop().active);
+    assert_eq!(player.state(), PlaybackState::Paused);
+    assert!((player.status().position_secs - position).abs() < 0.2);
+    assert!(player.abx_resume.is_none());
+
+    // Planı yapılamayan çift: çalan şarkı kesilmez, çift "plan yok" diye kaydedilir.
+    player.load(&song, true).unwrap();
+    assert!(wait_until(|| player.status().position_secs > 0.2));
+    let mut unplannable = pair.clone();
+    unplannable.incoming.plan_input.bpm = 90.0;
+    let error = player.crossfade_abx_start(&unplannable).unwrap_err();
+    assert!(error.to_string().contains("planı yapılamadı"), "{error}");
+    assert_eq!(player.state(), PlaybackState::Playing);
+    assert!(player.abx_resume.is_none());
+    let file = crate::audio::crossfade_abx::results::read(&pair.results_path).unwrap();
+    assert_eq!((file.trials.len(), file.skipped.len()), (1, 1));
+    std::fs::remove_dir_all(dir).ok();
+}

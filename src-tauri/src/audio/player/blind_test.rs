@@ -21,6 +21,8 @@ impl Player {
         prepared: Result<PreparedAbx, AudioError>,
     ) -> Result<AbxStatus, AudioError> {
         self.abx = None;
+        // Kör geçiş testi açıksa kapanır (dönüş noktası korunur: test bitince o şarkıya dönülür).
+        self.crossfade_abx = None;
         let prepared = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
@@ -28,6 +30,24 @@ impl Player {
                 return Err(error);
             }
         };
+        self.suspend_for_listening_test();
+        match prepared.start() {
+            Ok(test) => {
+                let status = test.status();
+                self.abx = Some(test);
+                Ok(status)
+            }
+            Err(error) => {
+                // Ses aygıtı açılamadı: şarkı kaldığı yerde geri gelir.
+                self.abx_stop();
+                Err(error)
+            }
+        }
+    }
+
+    /// Kör test (ABX ya da kör geçiş testi) ses aygıtını alırken: çalan şarkı (ya da açılmakta
+    /// olan) dönüş noktası olarak saklanır ve oturum kapanır.
+    pub(super) fn suspend_for_listening_test(&mut self) {
         // Kilit dışında hazırlanan bir şarkı geçişi sürüyorsa iptal edilir: kurulduğunda oturumunu
         // kendisi kapatır (daha yeni bir geçiş var sayar), kör testle üst üste çalmaz. Test bitince
         // dönülecek şarkı, açılmakta olan şarkıdır.
@@ -52,18 +72,11 @@ impl Player {
         // Dinleme bitmez, durur: test bitince şarkı kaldığı yerden sürer.
         self.listening_suspended();
         self.close_session();
-        match prepared.start() {
-            Ok(test) => {
-                let status = test.status();
-                self.abx = Some(test);
-                Ok(status)
-            }
-            Err(error) => {
-                // Ses aygıtı açılamadı: şarkı kaldığı yerde geri gelir.
-                self.abx_stop();
-                Err(error)
-            }
-        }
+    }
+
+    /// Kör test ya da kör geçiş testi kurulu mu (ses aygıtı testte).
+    pub(super) fn listening_test_active(&self) -> bool {
+        self.abx.is_some() || self.crossfade_abx.is_some()
     }
 
     /// Testte A, B ya da X'i çalar.
@@ -100,8 +113,10 @@ impl Player {
 
     /// Testi kapatmanın kilit altındaki adımı (hiç beklemez): şarkıya dönülecekse geçiş başlar;
     /// ses aygıtını açmak kilit dışında yapılır (`commands::abx_stop`).
+    /// Kör geçiş testi de bununla kapanır: iki test aynı anda kurulmaz, ikisi de aynı şarkıya döner.
     pub fn begin_abx_stop(&mut self) -> Option<Transition> {
         self.abx = None;
+        self.crossfade_abx = None;
         let (path, position) = self.abx_resume.take()?;
         Some(self.begin_transition(&path, false, Some(position)))
     }

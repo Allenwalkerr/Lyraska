@@ -39,6 +39,7 @@ use serde::Serialize;
 
 use super::abx::AbxTest;
 use super::crossfade::CrossfadeControl;
+use super::crossfade_abx::CrossfadeAbx;
 use super::crossfeed::{CrossfeedControl, CrossfeedSettings};
 use super::decode::{Decoder, TrackInfo};
 use super::eq::EqControl;
@@ -52,6 +53,7 @@ mod auto_advance;
 mod bit_perfect;
 mod blind_test;
 mod controls;
+mod crossfade_blind;
 mod decode_thread;
 mod listening;
 mod next_track;
@@ -213,6 +215,9 @@ pub struct Player {
     visual_eq: Option<(u64, u32, [f64; BANDS], f64, super::bass::BassBoost)>,
     /// Kurulu kör dinleme testi. Ses aygıtını kullanırken şarkı çalmaz.
     abx: Option<AbxTest>,
+    /// Kurulu kör geçiş testi (`audio::crossfade_abx`); kör testle aynı anda kurulmaz, aynı
+    /// dönüş noktasını (`abx_resume`) kullanır.
+    crossfade_abx: Option<CrossfadeAbx>,
     /// Kör test başlarken çalan şarkı ve konumu: test bitince orada duraklatılmış açılır.
     abx_resume: Option<(PathBuf, f64)>,
     /// Son başlatılan geçişin sırası: eskisi sonradan bitse de takılmaz.
@@ -293,6 +298,7 @@ impl Player {
     pub fn shutdown(&mut self) {
         self.shut_down = true;
         self.abx = None;
+        self.crossfade_abx = None;
         // Dinleme, ses kısılmadan önceki konumla biter; gönderici bırakılır ki günlük yazıcısı
         // kuyruğu boşaltıp bitebilsin.
         self.listening_closed(EndReason::Closed);

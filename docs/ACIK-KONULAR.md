@@ -14,14 +14,13 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
    zarf), sonra kazananın yolu (tract ya da RTX 4050 için GPU: sahibine sorulur). HRPS (#222) klasik yedek.
 3. **Otomatik DJ** (Faz 6–7; `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim `SECIM-ARASTIRMASI.md`, geçiş
    `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5, S1, S2, beğen düğmesi, S4 sessiz seçici ve P6
-   ön çalışması (#277, öneri Signalsmith Stretch) birleşti. Yolda: akıllı geçiş düğmesi, F6 Otomatik DJ paneli (v1). Sırada: S3 tını vektörü karnesi (GTZAN), P7 yankı/süzgeç. Sonra Sahneler v2 (yeni sahne önce
+   ön çalışması (#277, öneri Signalsmith Stretch) birleşti. Akıllı geçiş düğmesi (#287) ve F6 Otomatik DJ paneli v1 (#292) birleşti. Sırada: S3 tını vektörü karnesi (GTZAN), P7 yankı/süzgeç. Sonra Sahneler v2 (yeni sahne önce
    seçenek + önizlemeyle sorulur), en son Faz 8 karnesi; v1.0 çıtası Faz 8'den sonra (6 Kasım).
 4. En son: drop v2, karar **B** (ikisi programda, varsayılan eski, İşaretle'de yan yana; sahibinin işaretiyle seçim;
    `-yedek-drop` dalındaki `docs/arastirma/drop/DURUM.md`); önce DnB temposu (sürekli sub bas
    kick kanıtını örtüyor, `tempo.rs`) ve hip-hop drop'u; maksumda yanlış aksak (`meter.rs`).
 
-Açık küçük işler (bulut): M1b kararı (GTZAN, 12 Kasım: bayrak AUC 0,654; ön kayıtlı eşik seçimi kesinliği tutmadı, 0,906 < 0,92, eşik aynı; seçenekler: eşik kalır / sürekli güveni planlayıcıya vermek / bağımsız sette paylı hedef; `ritim-olcum/`); ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04; yük altında düşen iki oynatıcı testi
-(`kor_test_aygiti_acilmakta_olan_sarkiyla_paylasmaz`, `sarki_haritasi_disa_aktarilir…`).
+Açık küçük işler (bulut): M1b kararı (GTZAN, 12 Kasım: bayrak AUC 0,654; ön kayıtlı eşik seçimi kesinliği tutmadı, 0,906 < 0,92, eşik aynı; seçenekler: eşik kalır / sürekli güveni planlayıcıya vermek / bağımsız sette paylı hedef; `ritim-olcum/`); ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04.
 
 ## Proje sahibinden beklenenler: en sona, sahibinin bilgisayarında
 
@@ -51,9 +50,8 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 
 ## Unutulmuş işler (11 Kasım taraması; ayrıntı `docs/arastirma/belge-taramasi/`)
 
-- Yedek eklendi (Ayarlar → Yedek, `MIMARI.md`; sahibi kendi bilgisayarında deneyecek: DOGRULAMA F3). Medya tuşları,
-  sıra ve konumun korunması (#291), "Birlikte aç" (#297) ve "Sıradakine ekle" (#281) birleşti.
-- Kör geçiş testi aracı (M4a); karneler: ton, yapı, DJ'e hazır, tını (S3). Eski `mutasyon-*`/`-yedek-*`
-  dallarından içeriği `main`'de olanlar silinecek.
+- Yedek (#298), medya tuşları ve sürdürme (#291), "Birlikte aç" (#297), "Sıradakine ekle" (#281) birleşti; sahibi kendi
+  bilgisayarında dener (DOGRULAMA F3, H, I). Kör geçiş testi (M4a): çekirdek bu PR'da, arayüz ("Geçiş" sekmesi) sırada.
+- Karneler: ton, yapı, DJ'e hazır, tını (S3). Eski `mutasyon-*`/`-yedek-*` dallarından içeriği `main`'de olanlar silinecek.
 - Faz 0 Orta bulguları: KAP-03 izin kapısı, BEL-01 indirme linki, YAY-01/02 kurulum CI'da açılmıyor, CODEOWNERS;
   `indexing_slicing` kuralı; oturum içi sarma gecikmesi (N10) hâlâ şikâyet mi.

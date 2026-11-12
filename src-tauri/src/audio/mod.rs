@@ -37,6 +37,7 @@ pub mod abx;
 pub mod bass;
 pub mod biquad;
 pub mod crossfade;
+pub mod crossfade_abx;
 pub mod crossfeed;
 pub mod decode;
 pub mod eq;
@@ -87,6 +88,9 @@ pub enum AudioError {
     /// Kör dinleme testi kurulamadı (ör. iki dosya aynı kayıt değil).
     #[error("Kör test başlatılamadı: {0}")]
     Abx(String),
+    /// Kör geçiş testinde hata (ör. çiftin planı yapılamadı, sonuç kaydedilemedi).
+    #[error("Kör geçiş testi: {0}")]
+    CrossfadeAbx(String),
 }
 
 /// Symphonia'nın İngilizce iç mesajını kullanıcıya anlaşılır bir nedene çevirir.

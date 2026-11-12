@@ -322,8 +322,10 @@ germe; **bit-perfect modda geçiş yok** (sıra seçilir, şarkılar boşluksuz 
       şüphede güvenli geçiş. Çekirdek boşluksuz geçilemeyen şarkı sonunda sıradakini kendisi açar (#263).
 - [x] Bas takası (P5, #265): planlı geçişte alçak raf takası. Gerçek şarkı çiftinde kör tercih ölçülmedi (sahibinin
       bilgisayarında, en sonda). Ayarlar'da "Akıllı geçiş" düğmesi (#287, #289): açıkken plansız çift düz karışmaz,
-      boşluksuz çalar ("düz geçiş istemiyorum" kararı). Sırada: P6 zaman germe (ön çalışma #277, öneri Signalsmith
-      Stretch), P7 yankı/süzgeç, P8 Görsel Yönetmen. Ayrıntılı durum: [`docs/dj/DURUM-12-KASIM.md`](dj/DURUM-12-KASIM.md).
+      boşluksuz çalar ("düz geçiş istemiyorum" kararı). Kör geçiş testinin (M4a) çekirdeği yapıldı
+      (`audio/crossfade_abx.rs`; arayüzü, Kör test panelinde "Geçiş" sekmesi, 2. parçada). Sırada: P6 zaman germe (ön
+      çalışma #277, öneri Signalsmith Stretch), P7 yankı/süzgeç, P8 Görsel Yönetmen. Ayrıntılı durum:
+      [`docs/dj/DURUM-12-KASIM.md`](dj/DURUM-12-KASIM.md).
 
 - [x] (P1, #255) İki desteli çalma: iki şarkı ayrı çözülür ve karıştırılır (parça 1'de çözme tarafında); tempo eşitleme ses iş
       parçacığında değil çözme tarafında yapılır; boşluksuz çalma ayrı mod olarak bozulmadan kalır
