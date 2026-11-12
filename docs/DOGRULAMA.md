@@ -677,6 +677,9 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   Sonra Lyraska'yı açın. Beklenen: ekranın üstünde ya "geri yükleme tamamlandı" ya da "geri alındı, hiçbir şey
   kaybolmadı" kartı; çalma listeleriniz, sözleriniz ve ayarlarınız ya hep eski ya hep yeni (yarısı eski yarısı yeni
   değil). `...\io.github.gozlemesevdalisi.lyraska` klasörlerinde `.onceki` ile biten bir şey kaldıysa kartta adı yazar.
+- Yeniden başlatma: "Evet, geri yükle"den sonra Lyraska kapanıp açılırken ekranda bir şey görünmeyebilir (yeni kopya
+  eskisinin kapanmasını en çok 30 sn bekler). Birkaç saniyeden uzun sürerse ve açılmazsa söyleyin; kapanış takılırsa
+  Lyraska "kapanıyor, yedek açılışta uygulanacak" der ve kendiliğinden kapanır, siz yeniden açarsınız.
 - Ağ yolu: yedek dosyası bir ağ paylaşımındaysa (`\\sunucu\paylasim\...`) seçip geri yüklemeyi deneyin; Lyraska
   dosyayı okuyabilir, ama yedeğin içindeki şarkı yolları ağ yolu ise bu yollar hiç denenmez (bulunamayan sayılır,
   listede kalır). Ağ yolu yüzünden pencere donmamalı.

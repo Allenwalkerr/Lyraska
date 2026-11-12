@@ -613,25 +613,35 @@ altındaki dosyalar değişmez: yedek doğrulanıp `geri-yukle-bekliyor.lyraska-
 yeniden açılır (eski kopya kilidi bırakana kadar yeni kopya 30 sn bekler; bırakmazsa anlaşılır bir mesaj çıkar;
 kapanış 10 sn'de bitmezse arayüz "kapatıp yeniden açın" der) ve `lib.rs`'te, tek örnek kilidinden sonra, hiçbir şey
 açılmadan `backup::apply_pending` çalışır:
-(1) önceki yarım işler kurtarılır (aşağıda), (2) yedek yeniden doğrulanır, (3) veritabanı açılır: bozuksa silinmez,
-`.bozuk-<zaman>` adıyla kenara alınır, daha yeniyse hiçbir şey değişmez, (4) **mevcut verinin otomatik yedeği**
-`otomatik-yedekler/`'e alınır (alınamazsa geri yükleme yapılmaz), (5) bütün klasörler ve `settings.json` yan
-kopyalara (`*.geri-yukleniyor`) yazılıp diske işlenir (`sync_all`; Windows'ta klasör senkronu yok), (6) günlük
-`geri-yukleme-gunlugu.json` yazılır, (7) yan kopyalar yerine geçer (eskisi `*.onceki`; yedek kapsamı dışındaki
-dosyalar yeni klasöre taşınır), (8) veritabanı tek işlemde değişir ve işlemle birlikte günlükteki izi SQLite
-başlığındaki `application_id`'ye yazar, (9) günlük silinir, `*.onceki` temizlenir.
-7 ya da 8 hata verirse klasörler `*.onceki`'lerinden geri döner; geri alma da başarısız olursa rapor "veriler kısmen
+(0) önceki yarım işler kurtarılır (aşağıda; tamamlanamazsa bekleyen yedek uygulanmaz, `.askida` olarak saklanır).
+Sıra kodun adım numaralarıyla aynıdır (`restore_inner`): (1) yedek yeniden doğrulanır, (2) veritabanı açılır: bozuksa
+silinmez, `.bozuk-<zaman>` adıyla kenara alınır (hata mesajlarında da söylenir), daha yeniyse hiçbir şey değişmez,
+(3) **mevcut verinin otomatik yedeği** `otomatik-yedekler/`'e alınır (mevcut çalma listeleri ve geçmiş
+okunamıyorsa ya da yedek alınamıyorsa geri yükleme başlamaz), (4) bütün klasörler ve `settings.json` yan kopyalara
+(`*.geri-yukleniyor`) yazılıp diske işlenir (`sync_all`; Windows'ta klasör senkronu yok), (5) günlük
+`geri-yukleme-gunlugu.json` yazılır, (6) yan kopyalar yerine geçer (eskisi `*.onceki`), (7) veritabanı tek işlemde
+değişir ve işlemle birlikte günlükteki izi SQLite başlığındaki `application_id`'ye yazar, (8) **veritabanı değiştikten
+sonra** yedek kapsamı dışındaki dosyalar (alt klasör, özel adlı) eski klasörden yeni klasöre taşınır (geri alma
+yolunda bu dosyalar hep `*.onceki`'de kalır, silinmez), günlük silinir, `*.onceki` temizlenir (taşınamayan dosyası
+olan korunur ve söylenir).
+6 ya da 7 hata verirse klasörler `*.onceki`'lerinden geri döner; geri alma da başarısız olursa rapor "veriler kısmen
 değişmiş olabilir" der ve otomatik yedeğin yolunu verir. Başarısız ama geri alınmış denemenin otomatik yedeği
-silinir (iyi yedekleri itmesin). **Kesilme:** program 6–9 arasında kapanırsa açılışta günlüğe bakılır:
-veritabanındaki iz günlüktekiyle aynıysa DB değişmiştir, iş ileriye tamamlanır (eskiler `*.onceki` kalır ve kartta
-adı yazılır); değilse geriye alınır. Günlük yazılmadan kesilmişse veriye dokunulmamıştır. `X` yok ve `X.onceki` varsa
-geri adlandırılır; ikisi de varsa dokunulmaz ve söylenir; sonraki geri yüklemenin yolunu tutan eski bir `*.onceki`
-silinmez, yanına park edilir. Sonuç `geri-yukleme-sonucu.json`'a yazılır; ana ekran bir kez gösterir
-(`RestoreNotice`). Ekran güvenli modu geri yüklemede yalnızca sıkılaşır (şimdi açıksa açık kalır). Otomatik yedekler
-en çok 5 tane ve 2 GB tutulur. Yazma hatası (disk dolu) yan kopya aşamasında ortaya çıktığı için hiçbir veri
-değişmeden durur; ayrı bir boş disk denetimi yoktur.
+silinir (iyi yedekleri itmesin). **Kesilme:** program 5–8 arasında kapanırsa açılışta günlüğe bakılır: veritabanı
+izi okunamazsa ileri mi geri mi bilinmez, hiçbir şeye dokunulmaz (günlük `.sorunlu`, rapor otomatik yedeğin yolunu
+verir). İz günlüktekiyle aynıysa DB değişmiştir: iş ileriye tamamlanır (8. adım tekrarlanır; eski kopyalar
+doğrulanmış otomatik yedekte durduğu için temizlenir, taşınamayan dosyası olan korunur); değilse geriye alınır.
+Günlük yazılmadan kesilmişse veriye dokunulmamıştır. `X` yok ve `X.onceki` varsa geri adlandırılır; ikisi de
+varsa dokunulmaz ve bir kez söylenir; sonraki geri yüklemenin yolunu tutan eski bir `*.onceki` silinmez, yanına
+park edilir; `.sorunlu` dosyalarının üstüne yazılmaz. Sonuç `geri-yukleme-sonucu.json`'a yazılır; ana ekran
+gösterir (`RestoreNotice`): başarılı sonuç bir kez gelir, başarısız ya da yarım kalmış sonuç kullanıcı "Tamam"
+diyene kadar her açılışta gelir. Ekran güvenli modu geri yüklemede yalnızca sıkılaşır (şimdi açıksa açık kalır).
+Otomatik yedekler en çok 5 tane ve 2 GB tutulur. Yazma hatası (disk dolu) yan kopya aşamasında ortaya çıktığı için
+hiçbir veri değişmeden durur; ayrı bir boş disk denetimi yoktur. Yeniden başlatmada kapanış 10 sn'de bitmezse
+süreç 3 sn sonra kapatılır (kullanıcıya "yedek açılışta uygulanacak" denir; kapanış adımları iki kez çalışsa da
+zararsızdır, `commands::shutdown_states` testi); yeni kopya eski kopyanın kilidini 30 sn bekler ve bu sürede
+kullanıcıya bir şey göstermez.
 
-**Başka bilgisayar:** şarkı yolları değişmiş olabilir. Yedekten gelen yol varlık denetimine `playlist_file::on_disk` ile girer: ağ yolları (UNC, `\\?\UNC`) hiç sorulmaz; kütüphane kilidi dosya sistemi sorgusu sırasında tutulmaz. Her yolun yanında etiket özeti (sanatçı, ad, albüm, süre)
+**Başka bilgisayar:** şarkı yolları değişmiş olabilir. Yedekten gelen yol varlık denetimine `playlist_file::on_disk` ile girer: ağ yolları (UNC, `\\?\UNC`) hiç sorulmaz (yerel uzun yollar `\\?\C:\…` de "yok" sayılır: kabul edildi; eşlenmiş ağ sürücüsü `Z:` yerel sayılır: kabul edildi); kütüphane kilidi dosya sistemi sorgusu sırasında tutulmaz. Her yolun yanında etiket özeti (sanatçı, ad, albüm, süre)
 yedeklenir ve geri yüklerken `.m3u8` içe aktarmanın kuralları (`playlist_file::resolve`) bu bilgisayarın kütüphanesine
 uygulanır. **Eşlenemeyen yol özgün haliyle listede kalır** (kaybolmaz) ve `eslesmeyenler.json`'a yazılır; kütüphane
 her değiştiğinde (tarama sonrası, `library/service.rs`) yeniden denenir: eşleşince çalma listesi, dinleme geçmişi

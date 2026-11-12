@@ -113,13 +113,31 @@ impl PlayerState {
 /// parçacıkları durur (`lib.rs`, `RunEvent::Exit`; yedekten geri yüklemenin yeniden başlatması).
 pub fn prepare_exit(app: &tauri::AppHandle) {
     use tauri::Manager;
+    shutdown_states(
+        &app.state::<PlayerState>(),
+        &app.state::<ListeningState>(),
+        &app.state::<LibraryState>(),
+        &app.state::<BackgroundState>(),
+        &app.state::<LyricsState>(),
+    );
+}
+
+/// Kapanış adımları. Kaç kez çağrılırsa çağrılsın zararsızdır (her biri yalnızca bir şeyi durdurur):
+/// geri yükleme yeniden başlatması takılıp program yine de kapanırken ikinci kez çalışabilir.
+pub fn shutdown_states(
+    player: &PlayerState,
+    listening: &ListeningState,
+    library: &LibraryState,
+    background: &BackgroundState,
+    lyrics: &LyricsState,
+) {
     // Ses önce durur: kapanış sırasında aygıtta yarım arabellek kalmasın.
-    stop_on_exit(&app.state::<PlayerState>());
+    stop_on_exit(player);
     // Oynatıcı kapanırken son dinlemeyi kanala bıraktı; kuyruk veritabanına yazılır.
-    app.state::<ListeningState>().finish();
-    app.state::<LibraryState>().shutdown();
-    app.state::<BackgroundState>().shutdown();
-    app.state::<LyricsState>().shutdown();
+    listening.finish();
+    library.shutdown();
+    background.shutdown();
+    lyrics.shutdown();
 }
 
 /// Program kapanırken oynatıcıyı kapatır (`lib.rs`, `RunEvent::Exit`).
@@ -1093,10 +1111,19 @@ pub async fn backup_restore(
             .map_err(|e| reported(format!("Kapanış başlatılamadı: {e}")))?;
         match finished.recv_timeout(RESTART_TIMEOUT) {
             Ok(()) => app.restart(),
-            Err(_) => Err(reported(
-                "Lyraska kendiliğinden yeniden başlatılamadı (kapanış takıldı). Yedek hazır: \
-                 Lyraska'yı kapatıp yeniden açın; yedek açılışta uygulanır.",
-            )),
+            Err(_) => {
+                // Yarım kapanmış süreçte çalışmaya devam edilmez (kütüphane ve dinleme günlüğü
+                // durmuş olabilir). SQLite işlemleri kesilmeye karşı korunur; bekleyen yedek
+                // açılışta zaten uygulanır. Mesaj görünsün diye kısa bir süre sonra kapanır.
+                std::thread::spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    std::process::exit(0);
+                });
+                Err(reported(
+                    "Lyraska kapanıyor (kapanış takıldı); yedek açılışta uygulanacak. Birkaç saniye \
+                     sonra Lyraska'yı yeniden açın.",
+                ))
+            }
         }
     })
     .await
@@ -1112,6 +1139,17 @@ pub async fn backup_restore_report(
 ) -> Result<Option<crate::backup::RestoreReport>, String> {
     let dir = big.0.clone()?;
     blocking(move || Ok(crate::backup::take_report(&dir))).await
+}
+
+/// Kullanıcı geri yükleme sonucunu kapattı (başarısız sonuç o ana kadar her açılışta gelir).
+#[tauri::command]
+pub async fn backup_restore_report_clear(big: State<'_, BigDataDir>) -> Result<(), String> {
+    let dir = big.0.clone()?;
+    blocking(move || {
+        crate::backup::clear_report(&dir);
+        Ok(())
+    })
+    .await
 }
 
 /// Geri yüklemeden önce alınan otomatik yedeklerin klasörünü dosya gezgininde açar.
@@ -1930,6 +1968,20 @@ pub async fn playback_status(player: State<'_, PlayerState>) -> Result<PlaybackS
 
 #[cfg(test)]
 mod tests {
+    /// Kapanış adımları iki kez çalışsa da zararsızdır (geri yükleme yeniden başlatması takılıp
+    /// program yine de kapanırken ikinci kez çalışabilir).
+    #[test]
+    fn kapanis_adimlari_iki_kez_calisabilir() {
+        let player = PlayerState::default();
+        let listening = ListeningState(None);
+        let library = LibraryState::new(Err("yok".to_owned()));
+        let background = BackgroundState(None);
+        let lyrics = LyricsState(None);
+        for _ in 0..2 {
+            shutdown_states(&player, &listening, &library, &background, &lyrics);
+        }
+    }
+
     /// Üretimde oynatıcı `PlayerState::default()` ile kurulur (lib.rs): planlı geçişte bas takası
     /// (P5) orada da açık olmalı, yalnızca `Player::new`'de değil.
     #[test]
