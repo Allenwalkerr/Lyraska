@@ -326,6 +326,43 @@ Tür içi FPR küçük olumsuz sayılarından (disco 6, pop 11 olumsuz) gelir; d
 - Sınırlar: GTZAN 30 sn parçalar (60 sn kayma ve uzun şarkıdaki değişken tempo görülmez); işaretlerin kendi hatası
   ölçüye karışır; "iyi"nin tanımı vuruş F'si (oktav hatası olan ama düzgün ızgara olumsuz sayılır).
 
+### M1b ikinci adım: eşik seçimi çapraz doğrulamayla (12 Kasım 2026)
+
+#### Yöntem (ölçümden önce yazıldı; betik [`izgara_esik_secimi.py`](izgara_esik_secimi.py))
+
+- **Veri:** yukarıdaki modelli koşunun 998 şarkısı (`gtzan-izgara-modelli-2026-11-12.jsonl`; ürün modelle geliyor).
+  Bayrağın bütün girdileri (artık ortanca, %95, %99, kapsam, vuruş sayısı, ölçü güveni, bölüm sayısı, değişken tempo,
+  aksak) satırda var; bayrak bunlardan saf bir işlev (kodun eşikleriyle kopya 997/998 uyuşuyor). Yeni ses koşusu
+  yok. Modelsiz koşu yalnızca seçilen kuralın ikincil raporu (seçimde kullanılmaz).
+- **Olumlu:** vuruş F ≥ 0,9 (birincil tanım, değişmedi).
+- **Amaç:** kesinlik ≥ 0,92'yi koruyup TPR'yi en çoğa çıkarmak. Gerekçe: yanlış "hazır" = vuruşa hizalanmış ama
+  kayan geçiş, duyulur hata; kaçırılan "hazır" yalnızca güvenli (hizasız) geçişe düşer.
+- **Sabit koşullar (iki ailede de, ayarlanmaz):** ızgara var, sabit tempo, aksak değil, tek bölüm, kapsam ≥ 32 vuruş
+  ve girişin ≥ %80'i. GTZAN'ın 30 sn'si kapsam eşiğini sınayamaz (her parça ~60 vuruş), bu yüzden ayarlanmaz.
+- **Aile (i), eşik ızgarası:** ortanca ∈ {8, 9, 10, 11, 12, 14, yok}, %95 ∈ {20, 25, 30, 35, 40, yok},
+  %99 ∈ {40, 50, 60, 80, yok} ms, ölçü güveni ∈ {0,5, yok}: 420 kural. Parametre sayısı k = "yok" olmayan eşik sayısı
+  (bugünkü kural k = 4).
+- **Aile (ii), tek puan tek eşik (k = 1):** yalnızca artık %95 ≤ t (t = 10…60 ms, 1 ms adım) ya da yalnızca artık
+  ortanca ≤ t (t = 5…20 ms, 0,5 ms adım); ölçü güveni koşulu yok.
+- **Eğitim kısmında seçim:** eğitim kesinliği ≥ 0,92 ve en az 20 "hazır" olan kurallar arasında en yüksek eğitim
+  TPR'si; TPR'si en iyiden en çok 0,01 düşük olanlar "eşit" sayılır, onlardan en az k'lı, sonra en yüksek kesinlikli,
+  sonra en az "hazır" diyen seçilir.
+- **Dış örnek:** tür × olumlu/olumsuz tabakalı 5 katlı çapraz doğrulama (tohum 20261112). Her katta kural eğitim
+  kısmında (4/5) seçilir, test kısmında (1/5) uygulanır; her şarkı bir kez test edilir. Rapor: birleştirilmiş dış-örnek
+  TPR, FPR, kesinlik ve 2000 bootstrap %95 GA (şarkılar yeniden örneklenir, tohum 20261112); kat kat sayılar; kat
+  atamasının oynaklığı için 20 farklı tohumla tekrar (ortalama ve en küçük–en büyük).
+- **Aile seçimi (karmaşıklık cezası):** önce iki aile ayrı ayrı çapraz doğrulanır. İkisi de dış-örnek kesinlik
+  ≥ 0,92 verirse ve (i)'nin dış-örnek TPR'si (ii)'ninkini 0,02'den fazla geçmiyorsa (ii) seçilir; (ii) kesinliği
+  tutturamıyorsa (i). Seçilen ailenin son eşikleri bütün 998 şarkıda aynı seçim kuralıyla belirlenir.
+- **Tutma denetimi:** `rock` (81 olumlu, 19 olumsuz; hiphop/pop dışı, kütüphanelerde yaygın) tümüyle dışarıda;
+  kural öteki 9 türde seçilir, rock'ta ölçülür. İkincil: her tür için aynısı (türü dışarıda bırak).
+- **Sürekli güven:** seçilen kuralın puanı (sabit koşullar geçmezse en kötü, geçerse −seçilen artık) bütün setin
+  AUC'si ve bootstrap GA'sı (puanın biçimi ayarlanmaz, eşik içermez).
+- **Kabul (önceden):** dış-örnek kesinlik ≥ 0,92 **ve** dış-örnek TPR'nin GA alt ucu > 0,389 (bugünkü işletme
+  noktası). Sürekli güvenin AUC'si ≥ 0,8 ise M1b **kabul**, 0,7–0,8 **sınırda**, < 0,7 plandaki (b) yolu (modelin
+  aktivasyon tepesi; yalnızca raporlanır, yapılmaz). Kabul ya da sınırda ise kural ürüne girer, yalnızca ritim
+  sürümü artar.
+
 ## Sırada
 
 1. Sahibinin bilgisayarında: kütüphanenin yeniden analizi (model ilk açılışta arka planda bütün şarkılarda bir kez
