@@ -54,6 +54,21 @@ Sınama tohumlarında, iki G kütüphanesinde ayrı ayrı:
 
 Tutmazsa ağırlık ürüne girmez; sonuç olduğu gibi yazılır.
 
+## Ek: çeşitlilik koruması (ilk taramadan sonra, sınama tohumlarına bakılmadan)
+
+İlk tarama (ayar tohumları) cezanın **tohumlar arası çeşitliliği** düşürdüğünü gösterdi: mevcut test
+`buyuk_kutuphanede_kisa_liste_dalinda_determinizm_ve_kilit` düştü (iki tohum aynı seti verdi); 1500 şarkılık sentetik
+kütüphanede iki tohumun setlerinde ortak şarkı oranı 0,23 → 0,95. "Set öner"e yeniden basınca başka set gelmesi
+ürünün özelliğidir; önceki koruma şartları bunu kapsamıyordu. Bu yüzden **sonradan** eklendi:
+
+- Tohumlu çeşitlilik payı `v` (her adımda şarkıya `v × tohumdan 0..1`); adaylar {0; 0,03; 0,06; 0,1; 0,15}.
+- Yeni koruma: ayar tohumlarında tohumlar arası ortak şarkı oranı bugünkü seçicininkinden (w = 0, v = 0) büyük değil:
+  G-hepsi, G-dans ve sentetik 1500'lük kütüphanede (sentetik 300'lük küçük kütüphanede bugünkü 0,77 zaten yüksek, o da
+  aşılmaz).
+- Seçim: koruma şartlarını geçen (w, v) çiftlerinden, iki G kütüphanesinin ortalama `Safe` oranı en düşüğe 2 puandan
+  yakın olanlar arasında en küçük w, sonra en küçük v. M3 sanatçı penceresi (5 ardışık şarkı) taramadan önce koda
+  alınır; tarama o kodla yapılır.
+
 ## Sonuçlar
 
 (ölçümden sonra doldurulacak)
