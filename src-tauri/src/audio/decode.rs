@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use serde::Serialize;
 use symphonia::core::audio::Channels;
-use symphonia::core::codecs::audio::well_known::{CODEC_ID_ALAC, CODEC_ID_OPUS};
+use symphonia::core::codecs::audio::well_known::{CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_OPUS};
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as SymphoniaError;
@@ -246,8 +246,9 @@ pub struct Decoder {
     /// Opus paketinin süresi ise ilk baytından kesin bilinir. Dosyanın başından sayılır
     /// (ilk paket ön boşluk kadar eksiden başlar).
     opus_clock: Option<i64>,
-    /// symphonia'nın ALAC 6.1/7.1 kanal hatasının düzeltmesi ([`alac_channel_fix`]).
-    channel_fix: Option<&'static [usize]>,
+    /// Çözülen kanalların yeniden sıralanması: her çıkış kanalı için tampondaki kaynak kanal. ALAC 6.1/7.1
+    /// hatasının düzeltmesi ([`alac_channel_fix`]) ya da CAF kanal tanımları ([`positioned_order`]).
+    channel_fix: Option<Box<[usize]>>,
 }
 
 /// symphonia 0.6.1, ALAC'ın 6.1 ve 7.1 düzeninde bazı kanalları yanlış düzleme yazar (ALAC'ın
@@ -274,13 +275,138 @@ fn alac_channel_fix(params: &AudioCodecParameters) -> Option<&'static [usize]> {
 
 /// İç içe örneklerde kanalları `fix`'e göre yeniden sıralar (bkz. [`alac_channel_fix`]).
 fn reorder_channels(samples: &mut [Sample], fix: &[usize]) {
-    let mut frame = [0.0; 8];
+    let mut frame = [0.0; MAX_CHANNELS];
+    if fix.is_empty() || fix.len() > MAX_CHANNELS {
+        return;
+    }
     for chunk in samples.chunks_exact_mut(fix.len()) {
         frame[..fix.len()].copy_from_slice(chunk);
         for (out, &src) in chunk.iter_mut().zip(fix) {
             *out = frame[src];
         }
     }
+}
+
+/// FLAC'ın Vorbis comment bloğunda kanal maskesini taşıyan etiket (libFLAC, ffmpeg, sox yazar).
+const FLAC_MASK_TAG: &str = "WAVEFORMATEXTENSIBLE_CHANNEL_MASK";
+
+/// Bir Vorbis comment bloğunun gövdesinden kanal maskesi etiketi. Değer "0x3f" ya da ondalık; geçersiz,
+/// taşan ya da yalan söyleyen uzunlukta `None` (hiçbir zaman panik yok).
+fn flac_mask_from_comment(body: &[u8]) -> Option<u32> {
+    fn take<'a>(body: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
+        let (head, tail) = body.split_at_checked(n)?;
+        *body = tail;
+        Some(head)
+    }
+    fn read_u32(body: &mut &[u8]) -> Option<usize> {
+        let bytes = take(body, 4)?;
+        usize::try_from(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])).ok()
+    }
+    let mut body = body;
+    let vendor = read_u32(&mut body)?;
+    take(&mut body, vendor)?;
+    let count = read_u32(&mut body)?;
+    for _ in 0..count {
+        let len = read_u32(&mut body)?;
+        // UTF-8 olmayan ya da "=" içermeyen giriş aramayı bırakmaz; atlanır.
+        let Ok(entry) = std::str::from_utf8(take(&mut body, len)?) else {
+            continue;
+        };
+        let Some((key, value)) = entry.split_once('=') else {
+            continue;
+        };
+        if key.eq_ignore_ascii_case(FLAC_MASK_TAG) {
+            let value = value.trim();
+            let parsed = match value
+                .strip_prefix("0x")
+                .or_else(|| value.strip_prefix("0X"))
+            {
+                Some(hex) => u32::from_str_radix(hex, 16),
+                None => value.parse(),
+            };
+            return parsed.ok();
+        }
+    }
+    None
+}
+
+/// FLAC dosyasının kanal maskesi etiketi (`WAVEFORMATEXTENSIBLE_CHANNEL_MASK`); yoksa ya da okunamazsa
+/// `None`. symphonia FLAC'ta düzeni kanal sayısından uydurur ve bu etiketi okumaz. FLAC belirtimine göre
+/// maske varsa kanallar maskenin artan bit sırasıyla dizilir; çözülen sıra zaten budur, değişen yalnızca
+/// konumların bilinmesidir. Başa eklenmiş ID3v2 atlanır; bloklar tek tek atlanır (kapak resmi okunmaz).
+fn flac_channel_mask(path: &Path) -> Option<u32> {
+    flac_mask_from_reader(File::open(path).ok()?)
+}
+
+/// [`flac_channel_mask`]'ın okuyucu üzerinden çalışan gövdesi (bellekteki baytlarla sınanır).
+fn flac_mask_from_reader<R: std::io::Read + std::io::Seek>(mut file: R) -> Option<u32> {
+    use std::io::SeekFrom;
+    /// Etiket bloğu için makul üst sınır; fazlası gerçek bir etiket bloğu sayılmaz.
+    const MAX_COMMENT_BLOCK: usize = 1 << 20;
+    let mut head = [0u8; 10];
+    file.read_exact(&mut head).ok()?;
+    let start = if &head[0..3] == b"ID3" {
+        // ID3v2 başlığı: 10 bayt + eşzamanlı güvenli boyut (altbilgi bayrağı varsa +10).
+        let size = head[6..10]
+            .iter()
+            .fold(0u64, |acc, b| (acc << 7) | u64::from(b & 0x7F));
+        10 + size + if head[5] & 0x10 != 0 { 10 } else { 0 }
+    } else {
+        0
+    };
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut marker = [0u8; 4];
+    file.read_exact(&mut marker).ok()?;
+    if &marker != b"fLaC" {
+        return None;
+    }
+    for _ in 0..MAX_HEADER_CHUNKS {
+        let mut block = [0u8; 4];
+        file.read_exact(&mut block).ok()?;
+        let last = block[0] & 0x80 != 0;
+        let kind = block[0] & 0x7F;
+        let size = usize::try_from(u32::from_be_bytes([0, block[1], block[2], block[3]])).ok()?;
+        if kind == 4 {
+            if size > MAX_COMMENT_BLOCK {
+                return None;
+            }
+            let mut body = vec![0u8; size];
+            file.read_exact(&mut body).ok()?;
+            return flac_mask_from_comment(&body);
+        }
+        if last {
+            return None;
+        }
+        file.seek(SeekFrom::Current(i64::try_from(size).ok()?))
+            .ok()?;
+    }
+    None
+}
+
+/// CAF'ın kanal tanımlarından (`UseChannelDescriptions`, symphonia'da `Channels::Custom`) düzen: her
+/// kanal tek ve ayrı bir konumsa (konum bitleri, çıkış sırası). Dönen sıra her çıkış kanalı için
+/// dosyadaki kaynak kanalı verir; çıkış, aygıtın beklediği artan konum sırasıdır (WAV maskesi gibi). Ayrık,
+/// ambisonik, tekrarlı ya da birleşik konumda `None`: sıra dosyadaki gibi kalır, düzen bilinmiyor sayılır.
+fn positioned_order(labels: &[symphonia::core::audio::ChannelLabel]) -> Option<(u64, Vec<usize>)> {
+    use symphonia::core::audio::ChannelLabel;
+    if labels.is_empty() || labels.len() > MAX_CHANNELS {
+        return None;
+    }
+    let mut bits = 0u64;
+    let mut keyed = Vec::with_capacity(labels.len());
+    for (index, label) in labels.iter().enumerate() {
+        let ChannelLabel::Positioned(position) = label else {
+            return None;
+        };
+        let bit = position.bits();
+        if bit.count_ones() != 1 || bits & bit != 0 {
+            return None;
+        }
+        bits |= bit;
+        keyed.push((bit, index));
+    }
+    keyed.sort_unstable();
+    Some((bits, keyed.into_iter().map(|(_, index)| index).collect()))
 }
 
 impl Decoder {
@@ -331,7 +457,7 @@ impl Decoder {
                 "örnekleme hızı geçersiz ({sample_rate} Hz)"
             )));
         }
-        let channel_layout = match params.channels.as_ref() {
+        let mut channel_layout = match params.channels.as_ref() {
             Some(Channels::Positioned(positions)) => file_channel_layout(positions.bits(), || {
                 header_declares_layout(
                     path,
@@ -342,7 +468,8 @@ impl Decoder {
             }),
             _ => None,
         };
-        let channel_fix = alac_channel_fix(decoder.codec_params());
+        let mut channel_fix: Option<Box<[usize]>> =
+            alac_channel_fix(decoder.codec_params()).map(Box::from);
         let channels = params
             .channels
             .as_ref()
@@ -353,6 +480,30 @@ impl Decoder {
             return Err(AudioError::Unsupported(format!(
                 "kanal sayısı desteklenmiyor ({channels})"
             )));
+        }
+        if params.codec == CODEC_ID_FLAC {
+            // symphonia FLAC'ın kanal maskesi etiketini okumaz; çok kanalda etiketteki düzen geçer.
+            // Mono ve stereoda dosya ikinci kez açılmaz.
+            let mask = if channels > 2 {
+                flac_channel_mask(path).filter(|&mask| {
+                    mask != 0 && mask >> 18 == 0 && mask.count_ones() as usize == channels
+                })
+            } else {
+                None
+            };
+            if let Some(mask) = mask {
+                channel_layout = Some(u64::from(mask));
+            }
+        } else if decoder.codec_info().short_name.starts_with("pcm_") {
+            // CAF'ın kanal tanımları: kanallar etiketlerin sırasıyla, aygıt sırasına konur.
+            if let Some(Channels::Custom(labels)) = params.channels.as_ref() {
+                if let Some((bits, order)) = positioned_order(labels) {
+                    channel_layout = Some(bits);
+                    if order.iter().enumerate().any(|(out, &src)| out != src) {
+                        channel_fix = Some(order.into_boxed_slice());
+                    }
+                }
+            }
         }
 
         let source_bits = match params.sample_format {
@@ -566,7 +717,7 @@ impl Decoder {
                     }
                     self.buffer.resize(audio.samples_interleaved(), 0.0);
                     audio.copy_to_slice_interleaved(&mut self.buffer);
-                    if let Some(fix) = self.channel_fix {
+                    if let Some(fix) = self.channel_fix.as_deref() {
                         reorder_channels(&mut self.buffer, fix);
                     }
                     // Bozuk kayan noktalı kayıtlarda NaN ya da sonsuz değer olabilir:
@@ -1559,6 +1710,205 @@ mod tests {
         for frame in chunk.chunks_exact(7).take(10) {
             assert_eq!(frame, expected.as_slice(), "kanal-6-1.caf");
         }
+    }
+
+    /// FLAC'ın kanal düzeni `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` etiketinden gelir (iddia denetimi 11).
+    /// symphonia etiketi okumaz, düzeni kanal sayısından uydurur (4 kanal = dörtlü). Dosyalarda k. kanal
+    /// sabit k/16 taşır; kanallar dosyadaki sırayla (maskenin artan bit sırası) çözülür, düzen etiketten gelir.
+    #[test]
+    fn flac_kanal_maskesi_etiketten_okunur() {
+        for (name, channels, layout) in [
+            ("kanal-4-lfe.flac", 4, 0x0F_u64),    // FL FR FC LFE
+            ("kanal-5-1-yan.flac", 6, 0x60F_u64), // FL FR FC LFE SL SR
+        ] {
+            let mut decoder = Decoder::open(&fixture_named(name)).unwrap();
+            assert_eq!(decoder.info().channels, channels, "{name}");
+            assert_eq!(decoder.info().channel_layout, Some(layout), "{name}");
+            let chunk = decoder.next_chunk().unwrap().unwrap().to_vec();
+            let expected: Vec<f64> = (1..=channels).map(|k| k as f64 / 16.0).collect();
+            for frame in chunk.chunks_exact(channels).take(10) {
+                assert_eq!(frame, expected.as_slice(), "{name}");
+            }
+        }
+    }
+
+    /// FLAC maske etiketinin ayrıştırılması: bozuk ya da çelişen değerde yok sayılır, panik yok.
+    #[test]
+    fn flac_maske_etiketi_bozuk_degerde_yok_sayilir() {
+        let comment = |entries: &[&str]| -> Vec<u8> {
+            let mut body = Vec::new();
+            body.extend(5u32.to_le_bytes());
+            body.extend(b"vendr");
+            body.extend((entries.len() as u32).to_le_bytes());
+            for e in entries {
+                body.extend((e.len() as u32).to_le_bytes());
+                body.extend(e.as_bytes());
+            }
+            body
+        };
+        let mask = |entries: &[&str]| flac_mask_from_comment(&comment(entries));
+        assert_eq!(
+            mask(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x60f"]),
+            Some(0x60F)
+        );
+        assert_eq!(
+            mask(&["waveformatextensible_channel_mask=0X3F"]),
+            Some(0x3F)
+        );
+        assert_eq!(
+            mask(&["TITLE=x", "WAVEFORMATEXTENSIBLE_CHANNEL_MASK=63"]),
+            Some(0x3F)
+        );
+        assert_eq!(mask(&["TITLE=x"]), None);
+        assert_eq!(mask(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x"]), None);
+        assert_eq!(mask(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=zzz"]), None);
+        assert_eq!(
+            mask(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0xFFFFFFFFFFFF"]),
+            None
+        );
+        // Yalan söyleyen uzunluklar.
+        let mut lying = comment(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x3f"]);
+        lying[13..17].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(flac_mask_from_comment(&lying), None);
+        let mut lying = comment(&["A=b"]);
+        lying[0..4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(flac_mask_from_comment(&lying), None);
+        // Maskeden önce gelen UTF-8 olmayan ya da "=" içermeyen giriş aramayı bırakmaz.
+        let mut raw = Vec::new();
+        raw.extend(1u32.to_le_bytes());
+        raw.push(b'v');
+        raw.extend(3u32.to_le_bytes());
+        let entries: [&[u8]; 3] = [
+            b"TITLE=Caf\xE9",
+            b"noequals",
+            b"WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x3f",
+        ];
+        for e in entries {
+            raw.extend((e.len() as u32).to_le_bytes());
+            raw.extend(e);
+        }
+        assert_eq!(flac_mask_from_comment(&raw), Some(0x3F));
+        assert_eq!(flac_mask_from_comment(&[]), None);
+        assert_eq!(flac_mask_from_comment(&[1, 2, 3]), None);
+    }
+
+    /// Bellekteki baytlardan FLAC başlığı: isteğe bağlı ID3v2, "fLaC", verilen bloklar (tür, son mu, gövde).
+    fn flac_bytes(id3: Option<(u8, usize)>, blocks: &[(u8, bool, Vec<u8>)]) -> Vec<u8> {
+        let mut out = Vec::new();
+        if let Some((flags, size)) = id3 {
+            out.extend(b"ID3\x04\x00");
+            out.push(flags);
+            // Eşzamanlı güvenli boyut: 7 bit/bayt.
+            out.extend([
+                (size >> 21) as u8 & 0x7F,
+                (size >> 14) as u8 & 0x7F,
+                (size >> 7) as u8 & 0x7F,
+                size as u8 & 0x7F,
+            ]);
+            out.extend(vec![0u8; size + if flags & 0x10 != 0 { 10 } else { 0 }]);
+        }
+        out.extend(b"fLaC");
+        for (kind, last, body) in blocks {
+            out.push(kind | if *last { 0x80 } else { 0 });
+            out.extend(&(body.len() as u32).to_be_bytes()[1..]);
+            out.extend(body);
+        }
+        out
+    }
+
+    fn vorbis_body(entries: &[&str]) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend(1u32.to_le_bytes());
+        body.push(b'v');
+        body.extend((entries.len() as u32).to_le_bytes());
+        for e in entries {
+            body.extend((e.len() as u32).to_le_bytes());
+            body.extend(e.as_bytes());
+        }
+        body
+    }
+
+    #[test]
+    fn flac_maske_okuyucusu_bellekteki_baytlarla() {
+        let read = |bytes: Vec<u8>| flac_mask_from_reader(std::io::Cursor::new(bytes));
+        let mask = vorbis_body(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x3f"]);
+        let info = (0u8, false, vec![0u8; 34]);
+        let comment = (4u8, true, mask.clone());
+        // Düz zincir: STREAMINFO, sonra etiket bloğu.
+        assert_eq!(
+            read(flac_bytes(None, &[info.clone(), comment.clone()])),
+            Some(0x3F)
+        );
+        // ID3v2 önekli (altbilgi bayrağı yok / var).
+        assert_eq!(
+            read(flac_bytes(Some((0, 300)), &[info.clone(), comment.clone()])),
+            Some(0x3F)
+        );
+        assert_eq!(
+            read(flac_bytes(
+                Some((0x10, 5)),
+                &[info.clone(), comment.clone()]
+            )),
+            Some(0x3F)
+        );
+        // `last` bayrağıyla biten, etiketsiz zincir.
+        assert_eq!(read(flac_bytes(None, &[(0, true, vec![0u8; 34])])), None);
+        // 1 MiB'tan büyük etiket bloğu yok sayılır.
+        let mut huge = mask.clone();
+        huge.resize((1 << 20) + 1, 0);
+        assert_eq!(
+            read(flac_bytes(None, &[info.clone(), (4, true, huge)])),
+            None
+        );
+        // Kesik dosya: işaret, blok başlığı, blok gövdesi.
+        let full = flac_bytes(None, &[info.clone(), comment.clone()]);
+        for cut in [0, 3, 4, 6, 8, 20, full.len() - 1] {
+            assert_eq!(read(full[..cut].to_vec()), None, "cut {cut}");
+        }
+        // FLAC değil.
+        assert_eq!(read(b"RIFF0000WAVEfmt ".to_vec()), None);
+    }
+
+    /// CAF `chan` öbeği kanalları tek tek tanımlıyorsa (`UseChannelDescriptions`) her kanal etiketinin
+    /// yerine konur (iddia denetimi 11). Dosyada kanallar LFE, orta, sağ, sol sırasıyla ve k. kanal
+    /// k/16 taşır; çözülen sıra aygıtın sırası (sol, sağ, orta, LFE) olmalı.
+    #[test]
+    fn caf_kanal_tanimlari_yerine_konur() {
+        let mut decoder = Decoder::open(&fixture_named("kanal-4-tanimli.caf")).unwrap();
+        assert_eq!(decoder.info().channels, 4);
+        assert_eq!(decoder.info().channel_layout, Some(0x0F));
+        let chunk = decoder.next_chunk().unwrap().unwrap().to_vec();
+        assert!(chunk.len() >= 40);
+        for frame in chunk.chunks_exact(4).take(10) {
+            assert_eq!(
+                frame,
+                [4.0 / 16.0, 3.0 / 16.0, 2.0 / 16.0, 1.0 / 16.0],
+                "kare"
+            );
+        }
+    }
+
+    /// Etiketlerden düzen çıkarma: yalnızca hepsi tek ve ayrı konumsa; yoksa dosya sırası kalır.
+    #[test]
+    fn kanal_etiketlerinden_yerlesim() {
+        use symphonia::core::audio::{ChannelLabel as L, Position as P};
+        let pos = |p: P| L::Positioned(p);
+        let (bits, order) = positioned_order(&[
+            pos(P::LFE1),
+            pos(P::FRONT_CENTER),
+            pos(P::FRONT_RIGHT),
+            pos(P::FRONT_LEFT),
+        ])
+        .unwrap();
+        assert_eq!(bits, 0x0F);
+        assert_eq!(order, vec![3, 2, 1, 0]);
+        let (bits, order) = positioned_order(&[pos(P::FRONT_LEFT), pos(P::FRONT_RIGHT)]).unwrap();
+        assert_eq!((bits, order), (0x3, vec![0, 1]));
+        // Aynı konum iki kez, ayrık kanal, birleşik konum, boş liste: bilinmiyor.
+        assert!(positioned_order(&[pos(P::FRONT_LEFT), pos(P::FRONT_LEFT)]).is_none());
+        assert!(positioned_order(&[pos(P::FRONT_LEFT), L::Discrete(0)]).is_none());
+        assert!(positioned_order(&[pos(P::FRONT_LEFT | P::FRONT_RIGHT)]).is_none());
+        assert!(positioned_order(&[]).is_none());
     }
 
     #[test]
