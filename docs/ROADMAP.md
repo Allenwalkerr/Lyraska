@@ -292,12 +292,22 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       bilgisayarında yerel paket olarak kullanılabilir ve harmanlanabilir. Ölçü aleti (#226, BSS Eval v4) hazır;
       MUSDB18-HQ'da HTDemucs, SCNet, BS-RoFormer karşılaştırması sürüyor. Klasik yedek: HRPS (#222).
       Sözlerin sese oturtulması buna bağlı değil (ölçüldü: ayrıştırma Türkçe setlerde fark getirmiyor)
-- [ ] **Yedekle / geri yükle** (11 Kasım 2026 taraması): çalma listeleri, dinleme geçmişi, `sozler/` ve `kapaklar/`
-      yerel veri klasöründe ve yedeği yok (`MIMARI.md` "Dikkat"); tek düğmeyle dışa/içe aktarma
-- [ ] **Günlük kullanım** (sahibinin kararı, 11 Kasım 2026; Otomatik DJ ile paralel): "Sıradakine ekle" kaldı
-      ("Birlikte aç" yapıldı: yalnızca listeye girer, varsayılanı değiştirmez) (medya tuşları ve kaldığı yerden sürdürme aşağıda)
+- [x] **Yedekle / geri yükle** (#298, 12 Kasım 2026): çalma listeleri, dinleme geçmişi, ayarlar, işaretler,
+      şarkı haritaları, `sozler/` ve `kapaklar/` tek dosyaya; geri yüklemeden önce mevcut verinin otomatik yedeği
+- [x] **Günlük kullanım** (sahibinin kararı, 11 Kasım 2026): "Sıradakine ekle" / "Sıranın sonuna ekle" (#281),
+      "Birlikte aç" (#297: yalnızca listeye girer, varsayılanı değiştirmez); medya tuşları ve kaldığı yerden sürdürme aşağıda
 - [x] Kapatıp açınca kaldığı yerden (çalma sırası, çalan şarkı, konum; şarkı duraklatılmış yüklenir): `oturum.json`
 - [x] Klavyedeki medya tuşları ve Windows sistem medya kontrolleri (SMTC: şarkı adı, kapak, düğmeler; `souvlaki`)
+- [ ] **Kulaklıkta uzamsal ses** (sahibinin isteği, 12 Kasım 2026; Otomatik DJ'den sonra). İnternette "7D / 8D ses"
+      diye geçen şey bir standart değil, kulaklıkta sesi kafanın etrafında döndüren bir efektin adı. İki ayrı iş:
+  - [ ] **Kulaklıkta 5.1 / 7.1 (binaural, HRTF):** çok kanallı dosyalar kulaklıkta her kanal kendi yönünden
+        (önden, yandan, arkadan) geliyormuş gibi çalar. Bunun için ölçülmüş kulak yanıtı (HRTF) verisi gerekir;
+        lisansı eklemeden önce doğrulanır ve `docs/LISANSLAR.md`'ye yazılır (adaylar ör. MIT KEMAR, SADIE II).
+        Ses yolunda `f64`, bellek ayırmadan; stereo dosyaya dokunmaz; bit-perfect modda kapalı. Kabul ölçütü
+        yazılmadan kod yazılmaz: kör testte (ABX) yön ayırt etme ve sahibinin tercihi.
+  - [ ] **"Dönen ses" efekti (8D benzeri):** isteğe bağlı, varsayılan kapalı eğlence modu; ses yavaşça kafanın
+        etrafında döner (hız ve genişlik ayarlı). Orta ses ve bas düzeyi korunur (bas tek kulağa kaymaz), taşma
+        koruması ve ses yüksekliği eşitlemesi geçerli. Bit-perfect modda kapalı.
 - [ ] Sistem sesi modu (bilgisayarda çalan her sesi görselleştirme)
 - [ ] Video dışa aktarma
 - [ ] Oda ışıkları entegrasyonu

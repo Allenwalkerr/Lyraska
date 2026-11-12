@@ -256,6 +256,16 @@ kısaltılır.
   hızından bağımsız yazılır (olayın göründüğü karenin aralığı); `waitForFunction` yoklaması yerine sayfa içinde beklenir.
 - **Mutasyon deneyinde derleme sonucu denetlenir** (30 Ekim 2026): kasıtlı hata kullanılmayan içe aktarma bırakınca
   `npm run build` sessizce düştü, denetim eski `dist/`'i çalıştırıp "geçti" dedi (hata yakalanmıyor sanıldı).
+- **Söz saati denetimi kare titremesini programın hatası saymaz** (12 Kasım 2026, yavaş Windows koşucusunda "%95'i 9,8 ms,
+  sınır 9,7" düşüşü): kök neden ürün değil ölçümdü. Kareler 16,7 ↔ 33,3 ms arasında salınınca (yazılımla çizim) program
+  sonraki karenin süresini bilemez; son aralıklardan tahmin eder ve tahminle gerçek fark kadar (≈ kare farkı) sapma
+  kaçınılmazdır. Ölçüm tek bir genel ortanca kullanıyordu; 33 ms'lik aralıktan sonra gelen 16,7 ms'lik karede hata −14,6 ms
+  çıkıyordu. Ses gecikmesi (0/100 ms) ilgisizdi. Yerelde `SCENE_CPU_THROTTLE=6` (CDP işlemci yavaşlatma) ile üretildi:
+  %95 14,6 ms → düzeltmeyle 2,0 ms. Düzeltme: görünme anı, programın tahmini (`programFrameMs`, `FrameClock` ile bire bir;
+  parite testi var) ile gelen kare arasındaki aralık sayılır (`shownRange`, scripts/lib/lyricClock.mjs). Sınır gevşemedi:
+  düzenli karede aralık bir noktadır ve +16 ms'lik sistematik gecikme mutasyonu 1× ve 6×'te yine "sapıyor" der. Kalan risk:
+  tahmin işlevi bozulursa aralık genişler; parite testi bunu yakalar. `scripts/check-scenes.mjs` artık %95/%99'u her
+  koşuda yazar. "Kendi resmin" söz denetimi 4–6× yavaşlatmada ayrıca düşüyor (satır belirmesi 170 ms; sahne ağır): ayrı iş.
 - **Zamanlama modeli denetimde tekrarlanmaz:** ilk söz denetimi programla aynı sabiti (1/60 sn, simetrik IPC,
   düzenli kelime aralığı) kullandı; bağımsız inceleme bunu buldu. Ekrana çıkış anı programdan bağımsız ölçülür
   (bir sonraki karenin damgası), değişkeler ağır sahne ve asimetrik IPC içerir.

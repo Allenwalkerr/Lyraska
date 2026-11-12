@@ -28,3 +28,31 @@ export function lyricClockVerdict(errors, frameMs) {
   const p99 = sorted[Math.floor(errors.length * 0.99)] ?? 0;
   return { p95, p99, ok: p95 <= lyricTolerance(frameMs) && p99 <= LYRIC_FRAME_LIMIT_MS };
 }
+
+/** Programın kare süresi tahmini son bu kadar aralığın ortancasıdır (src/lib/clock.ts `FRAME_HISTORY`). */
+export const FRAME_HISTORY = 15;
+
+/**
+ * Programın bir sonraki karenin süresi için o ana dek bildiği tahmin (ms): son `FRAME_HISTORY`
+ * aralığın ortancası, ama son aralıktan uzun değil (`FrameClock.frameMs`, src/lib/clock.ts; 4–240 Hz
+ * sınırı dahil). `gaps`: bu kareye kadar ölçülen ardışık kare aralıkları (ms).
+ */
+export function programFrameMs(gaps) {
+  const recent = gaps.filter((g) => g > 0).slice(-FRAME_HISTORY);
+  if (recent.length === 0) return 1000 / 60;
+  const sorted = [...recent].sort((a, b) => a - b);
+  const estimate = Math.min(sorted[sorted.length >> 1], recent.at(-1));
+  return Math.min(250, Math.max(1000 / 240, estimate));
+}
+
+/**
+ * Söz saati ölçümünde bir karenin ekranda göründüğü anın aralığı (şarkı saniyesi değil, `at` ile aynı
+ * saatte ms): programın tahmini (`predictedMs`) ile gerçekte gelen sonraki karenin (`gapMs`) arasında.
+ * Sonraki kare önceden bilinemez: 16,7 ↔ 33,3 ms arasında titreyen karelerde (yavaş, yazılımla çizen
+ * koşucu) program tahminini son aralıklardan yapar ve tahminle gerçek arasındaki fark kadar sapma
+ * kaçınılmazdır; ölçüm bunu programın hatası saymaz. Kareler düzenliyse (tahmin = gerçek) aralık bir
+ * noktadır ve sistematik gecikme yine tam yakalanır.
+ */
+export function shownRange(at, gapMs, predictedMs) {
+  return { lo: at + Math.min(gapMs, predictedMs), hi: at + Math.max(gapMs, predictedMs) };
+}
