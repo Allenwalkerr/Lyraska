@@ -405,6 +405,11 @@ export function takeRestoreReport(): Promise<RestoreReport | null> {
   return invoke<RestoreReport | null>("backup_restore_report");
 }
 
+/** Kullanıcı geri yükleme sonucunu kapattı; başarısız sonuç bundan sonra gelmez. */
+export function clearRestoreReport(): Promise<void> {
+  return invoke<void>("backup_restore_report_clear");
+}
+
 /** Geri yüklemeden önce alınan otomatik yedeklerin klasörünü açar. */
 export function openAutoBackupFolder(): Promise<void> {
   return invoke<void>("backup_open_auto_folder");

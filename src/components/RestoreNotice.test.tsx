@@ -6,6 +6,7 @@ const backend = vi.hoisted(() => ({
   report: null as unknown,
   reportFails: false,
   folderOpened: 0,
+  cleared: 0,
 }));
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -15,6 +16,9 @@ vi.mock("../lib/backend", async (importOriginal) => {
     takeRestoreReport: async () => {
       if (backend.reportFails) throw new Error("köprü yok");
       return backend.report;
+    },
+    clearRestoreReport: async () => {
+      backend.cleared += 1;
     },
     openAutoBackupFolder: async () => {
       backend.folderOpened += 1;
@@ -29,6 +33,7 @@ describe("RestoreNotice", () => {
     backend.report = null;
     backend.reportFails = false;
     backend.folderOpened = 0;
+    backend.cleared = 0;
   });
   afterEach(cleanup);
 
@@ -59,6 +64,7 @@ describe("RestoreNotice", () => {
     await waitFor(() => expect(backend.folderOpened).toBe(1));
     fireEvent.click(screen.getByRole("button", { name: "Tamam" }));
     expect(screen.queryByRole("status")).toBeNull();
+    await waitFor(() => expect(backend.cleared).toBe(1));
   });
 
   it("başarısız ya da yarıda kesilen geri yüklemeyi uyarı olarak gösterir", async () => {
