@@ -266,6 +266,13 @@ kısaltılır.
   düzenli karede aralık bir noktadır ve +16 ms'lik sistematik gecikme mutasyonu 1× ve 6×'te yine "sapıyor" der. Kalan risk:
   tahmin işlevi bozulursa aralık genişler; parite testi bunu yakalar. `scripts/check-scenes.mjs` artık %95/%99'u her
   koşuda yazar. "Kendi resmin" söz denetimi 4–6× yavaşlatmada ayrıca düşüyor (satır belirmesi 170 ms; sahne ağır): ayrı iş.
+- **"Kendi resmin" söz denetiminin 6×'te düşmesi ürün değil düzenekti** (12 Kasım 2026): sahte çekirdeğin saati sayfa
+  yüklenince başlıyordu, çalma düğmesine basılınca değil. 6× işlemci yavaşlatmada "Kendi resmin" sayfası genel
+  görünümden ~1 sn geç açılıyor (`toggle_playback` 62,3–62,7 sn, genel görünümde 61,3), ilk satır (62,0 sn) sözler
+  istenmeden (`track_lyrics`) biterdi: "satır 1 belirir 170–720 ms geç", "kelime geç". Saat artık ilk `toggle_playback`'te
+  başlar. Gevşetme yok; ürün kodu aynı `lyricTime` yolunu kullanır. Bozma: `lyricTime`'a +40 ms eklenince 1× ve 6×'te
+  her satır "geç" der. "−39 ms erken" olayı bu koşuda yeniden üretilemedi; 6×'te tek tük (−4…−13 ms) erken olay kare
+  titremesidir (bkz. yukarısı), ayrı bir hata değil.
 - **Zamanlama modeli denetimde tekrarlanmaz:** ilk söz denetimi programla aynı sabiti (1/60 sn, simetrik IPC,
   düzenli kelime aralığı) kullandı; bağımsız inceleme bunu buldu. Ekrana çıkış anı programdan bağımsız ölçülür
   (bir sonraki karenin damgası), değişkeler ağır sahne ve asimetrik IPC içerir.
@@ -386,6 +393,9 @@ kısaltılır.
 ## 7. Proje sahibinin kararları (özet; ayrıntı devir notlarında)
 
 - Lyraska **ücretsiz** kalacak, ticarileştirme yok (22 Ekim 2026).
+- **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
+  değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
+  araştırması bu kuralla başladı: aday sırası "en yüksek beklenen isabet".
 - **PR'ları Claude birleştirir** (6 Kasım 2026; önceden sahibi birleştiriyordu): CI tamamen yeşilse, büyük iş
   bağımsız incelemeden geçtiyse; her birleştirme sahibine bildirilir (kural CLAUDE.md "Git ve yayın akışı").
 - **Kod imzası olmayacak** (23 Ekim 2026).
@@ -569,6 +579,12 @@ kısaltılır.
 - **Tuzak: kısa test şarkısı halka tampona sığar** (#264, Windows CI): 2 sn şarkı 2 sn tampona tamamen yazılınca çözme,
   test sıradakini bildirmeden dosyanın sonuna varabilir (yük altında). Boşluksuz geçiş testinde şarkı tampondan uzun
   (4 sn) olur ve duraklatılmış açılır, sıradaki bildirilince çalınır; tampon dolunca çözme bekler, yarış kalkar.
+- **Tuzak: arka planda gelen ölçümün anlık görüntüsü** (12 Kasım 2026, #309 Windows CI): `load` ses yüksekliğini ayrı iş
+  parçacığında ölçer; test beklenen korumayı `current_level()` ile, gerçeğini ardından `equalizer_state()` ile okuyordu.
+  Ölçüm araya girince −12,47 ↔ 0 dB (uzun dosya + araya bekleme ile birebir üretildi). Aygıt hızının `thread_local`'ı
+  değildi: `load` aygıtı test iş parçacığında açar. Ölçüme bağlı karşılaştırmadan önce analiz bitene kadar beklenir
+  (`wait_until_state`). Ek ders: yerelde ölçüm hep önce geliyordu, iddia iki hızda da 0 = 0'dı (boş); her iddianın
+  boş olmadığı ayrıca sınanır (192 ↔ 48 kHz farkı > 1 dB).
 - **Ölçüm aracının hatası önce dışlanır** (11 Kasım): 126 ↔ 124 BPM'de 16 sn örtüşmedeki "tık" motorun değil ölçüm
   tezgâhının bir kare kaymış referansıydı. Kalıntı sabit tek kare gecikmeyse referans, ortada değişiyorsa motordur.
 - **Seçim kararları S-K1…S-K6** (11 Kasım 2026; sahibinin "vizyon kararlarını sen ver" yetkisiyle Claude, önerildiği

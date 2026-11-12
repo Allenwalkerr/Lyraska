@@ -203,6 +203,7 @@ lyraska/
 │   │   │   ├── beats.rs      #   başlangıç gücü, tempo ve vuruşlar (dinamik programlama)
 │   │   │   ├── structure.rs  #   ölçü başları ve ölçü güveni, bölümler (Foote yeniliği), droplar, enerji eğrisi
 │   │   │   ├── tempo.rs      #   tempo oktavı (yarısı / iki katı): kick/snare vuruş arasında mı, yarım tempo hissi, boş aralar
+│   │   │   ├── timbre.rs     #   tını vektörü v1 (Otomatik DJ S3, saf hesap): 32 bant karelerden 107 boyut (göreli bant ortalaması, sapma, kepstrum, eğim, akı, bant arası ilinti), standartlaştırılmış uzaklık; seçiciye bağlı değil (GTZAN karnesi %48,6 < %60)
 │   │   │   ├── meter.rs      #   aksak ölçü (5/8, 7/8, 9/8): sekizlik ızgarası, gruplama, grup başı vuruşlar
 │   │   │   ├── rhythm_model.rs # ritim modelinin (Beat This, MIT) girişi ve çıkışı: log-mel (22 050 Hz, 50 kare/sn, 128 Slaney mel), 30 sn parçalar, logitten vuruş ve ölçü başı; Python koduyla birebir
 │   │   │   ├── rhythm_net.rs #   ritim modelini tract ile çalıştırma: SHA-256 denetimli dosya, 30 sn parçalar kısa ömürlü iş parçacıklarında, vuruş ve ölçü başı zamanları
@@ -221,6 +222,7 @@ lyraska/
 │   │                         # ritim_olcum.rs: ritim analizinin standart setlerde ölçümü (vuruş, ölçü başı, tempo)
 │   │                         # gecis_olcum.rs: akıllı geçişin ölçümü (M2: vuruş farkı, bas, LUFS, dBTP, tık, zaman tabanı)
 │   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu)
+│   │                         # tini_olcum.rs: tını vektörünün GTZAN karnesi (k-NN tür isabeti, fault-filtered bölme, bootstrap)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
 │   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli
 │   │                         # çalıştırıcısının küçük, özgün deneme modelleri)
@@ -380,6 +382,11 @@ Görsel güvenlik (zorunlu):
   paket olarak bulursa kullanır, yoksa lisansı temiz yolla çalışır. Lisansı hiç yazılmamış ya da belirsiz modeller
   de yerel pakette kullanılabilir; en iyi sonuç için modeller harmanlanabilir (ensemble). İkisi de sahibinin
   kararıdır (6 Kasım 2026, "o kuralı kaldır, en iyi şekilde olacak şekilde yapacağız"). Yerel kalma şartı aynen sürer.
+- **Lisans yüzünden kalite kısılmaz** (proje sahibinin kararı, 12 Kasım 2026: "Lisanslı programlardan dolayı kaliteyi
+  kısma, bunu sakın unutma"): bir iş için yöntem ya da model seçilirken lisans **eleme ölçütü değildir**; ölçümle en
+  iyi sonucu veren seçilir. Lisans yalnızca dağıtım yolunu belirler: GPL-3.0 ile uyumluysa programın içinde, değilse
+  (ticari olmayan, araştırma lisanslı, belirsiz) sahibinin bilgisayarında yerel pakette. "Lisansı temiz ama daha kötü"
+  seçenek, daha iyisi yerel pakette çalışabiliyorsa tercih edilmez.
 - İzin verilen lisanslar `src-tauri/deny.toml` içinde listelidir (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0,
   LGPL, GPL-3.0, AGPL-3.0, yazı tipleri için OFL-1.1 vb.). Listede olmayan bir lisans gerekirse önce proje sahibine sorulur.
 - CI iki denetim yapar: `cargo deny check licenses bans sources` ve `npm run check:licenses`.
