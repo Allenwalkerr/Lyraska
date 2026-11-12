@@ -11,8 +11,10 @@ analiz önbelleğine ve veritabanına girmez (o 2. parça; ancak karne kabul ç�
 
 ## Girdi: programın kendi kareleri
 
-`analysis/spectrogram.rs` şarkıyı saniyede 60 kare, 32 bantla saklar. Bantlar 30 Hz – 16 kHz logaritmik aralıklı;
-her bant o banttaki en güçlü FFT bileşeni (Hann, 44,1 kHz'te 2048 örnek), 1 kHz'e göre oktav başına +3 dB eğimli,
+`analysis/spectrogram.rs` şarkıyı saniyede 60 kare, 32 bantla saklar. Bantlar 30 Hz'den
+min(16 kHz, 0,475 · örnekleme hızı)'na logaritmik aralıklı (`band_edges`; 44,1/48 kHz'te 16 kHz'e, GTZAN'ın 22 050 Hz'inde
+10,47 kHz'e kadar; inceleme sonrası düzeltme, ilk sürüm hep "16 kHz" diyordu); her bant o banttaki en güçlü FFT
+bileşeni (Hann, 48 kHz'e kadar 2048 örnek: 44,1 kHz'te 46 ms, 22 050 Hz'te 93 ms), 1 kHz'e göre oktav başına +3 dB eğimli,
 −66…−6 dB aralığı 0…255'e eşlenmiş (`to_level`). Vektör yalnızca bu saklanan karelerden hesaplanır: şarkı yeniden
 çözülmez (2. parçada önbellekteki karelerden üretilebilsin diye). Her seviye desibele geri çevrilir:
 `x = seviye · 60 / 255` (dB, taban üstü).
@@ -52,6 +54,8 @@ istatistiğe girmez. İkincil olarak aynı z-puanlarında kosinüs uzaklığı d
   `marsyas/gtzan` `data/genres.tar.gz` (SHA-256 `b28cc067…af057531`, ritim ölçümüyle aynı yol), yalnızca bulut
   diskinde; depoya girmez. Açılamayan parça (bilinen: `jazz.00054`) atılır ve sayısı raporlanır.
 - **Sınıflandırıcı:** k-NN, çoğunluk oyu; eşitlikte eşit oylu türlerden en yakın komşusu daha yakın olan kazanır.
+  (İnceleme sonrası: tam eşit uzaklıkta da belirlenimli olsun diye "kararlı sıralı listede önce gelen"; ilk kod tam
+  eşitlikte son türü seçiyordu. Yalnızca B'de bir parçayı değiştirdi: GTZAN'ın birebir tekrar kayıtları; A aynı.)
   k ∈ {1, 3, 5, 7, 9, 11, 15, 21}.
 - **A. Fault-filtered bölme (birincil, kabul buna göre):** Kereliuk, Sturm, Larsen 2015 ("Deep learning and music
   adversaries", IEEE Trans. Multimedia 17(11)); Sturm'un GTZAN hata kataloğuna (Sturm 2013, arXiv:1306.1461:
@@ -66,10 +70,10 @@ istatistiğe girmez. İkincil olarak aynı z-puanlarında kosinüs uzaklığı d
 - **Güven aralığı:** test tahminlerinin (A'da 290, B'de bütün parçalar) parça üzerinden 10 000 tekrarlı bootstrap'ı,
   yüzdelik %95 aralık (sabit tohum).
 - **Karışıklık:** A'nın test karışıklık matrisi ve tür başına isabet.
-- **Taban (ölçülecek, aynı protokol):** yalnız göreli bant ortalaması (vektörün ilk 32 boyutu): "ortalama spektrum
+- **Taban (ölçüldü, aynı protokol):** yalnız göreli bant ortalaması (vektörün ilk 32 boyutu): "ortalama spektrum
   biçimi yeter mi?". v1'in tabandan iyi olmaması ek boyutların işe yaramadığını gösterir (rapor edilir, kabulü
   değiştirmez).
-- **Referans (aynı protokolde ölçülecek):** librosa 0.10.2 ile 20 MFCC'nin ortalama + sapması (40 boyut,
+- **Referans (aynı protokolde ölçüldü):** librosa 0.10.2 ile 20 MFCC'nin ortalama + sapması (40 boyut,
   varsayılan ayarlar, dosyanın kendi 22 050 Hz'i), aynı k-NN ve bölmeler. Literatürdeki düzey: Tzanetakis–Cook 2002
   bütün özellik kümesiyle (tını + ritim + perde) rastgele katlamada %61 (GMM); ikincil kaynaklar yalnız MFCC'li k-NN
   için %53–60 aralığı veriyor (birincil tablolar bu oturumda okunamadı, doğrulanmadı). Fault-filtered bölmede
@@ -92,11 +96,13 @@ istatistiğe girmez. İkincil olarak aynı z-puanlarında kosinüs uzaklığı d
 ```
 cargo run --release --example tini_olcum -- cikar <genres klasörü> <bölme klasörü> <sonuç.jsonl>
 cargo run --release --example tini_olcum -- degerlendir <sonuç.jsonl> [taban]
+cargo run --release --example tini_olcum -- karsilastir <a.jsonl> <tam|taban> <oklid|kosinus> <b.jsonl> <tam|taban> <oklid|kosinus>
 ```
 
 `cikar` her parçayı programın kendi analiziyle (`spectrogram::analyze`) açar, kareleri `timbre::timbre_vector`'e
 verir ve satır başına bir parça yazar (parça, tür, bölme, kare sayısı, vektör); dosyada olan parça atlanır (kaldığı
-yerden sürer). `degerlendir` A ve B'yi, k seçimini, bootstrap'ı ve karışıklığı hesaplar. MFCC referansı
+yerden sürer). `degerlendir` A ve B'yi, k seçimini, bootstrap'ı ve karışıklığı hesaplar; `karsilastir` iki vektörü A'nın aynı test
+parçalarında eşli karşılaştırır (eşli bootstrap, McNemar). MFCC referansı
 [`mfcc_cikar.py`](mfcc_cikar.py) ile aynı biçimde jsonl yazar ve aynı `degerlendir` ile ölçülür.
 
 ## Sonuç (12 Kasım 2026)
@@ -113,11 +119,22 @@ bulut makinesi; tam analiz dahil).
 
 | Vektör                        | Boyut | A fault-filtered, Öklid (k) | A, kosinüs (k)         | B rastgele 10 kat, Öklid | B, kosinüs        |
 | ----------------------------- | ----- | --------------------------- | ---------------------- | ------------------------ | ----------------- |
-| **v1 (bu iş)**                | 107   | **%48,6** (43,1–54,5) (15)  | %47,6 (41,7–53,4) (5)  | %66,2 (63,3–69,1)        | %62,8 (59,8–65,7) |
+| **v1 (bu iş)**                | 107   | **%48,6** (43,1–54,5) (15)  | %47,6 (41,7–53,4) (5)  | %66,1 (63,2–69,0)        | %62,9 (59,9–65,8) |
 | Taban: göreli bant ortalaması | 32    | %35,2 (29,7–40,7) (7)       | %33,8 (28,3–39,3) (21) | %53,9 (50,8–57,0)        | %53,7 (50,6–56,7) |
 | Referans: MFCC ort. + sapma   | 40    | %41,4 (35,9–47,2) (11)      | %45,9 (40,0–51,7) (5)  | %65,0 (62,1–67,9)        | %65,1 (62,2–68,0) |
 
 Parantez içi %95 bootstrap GA; A'da test 290 parça, B'de 999. Şans %10.
+
+**Eşli karşılaştırma** (inceleme sonrası eklendi; aynı 290 test parçası, `tini_olcum karsilastir`; eşli bootstrap
+10 000 ve McNemar kesin testi; çıktı [`degerlendirme-esli.txt`](degerlendirme-esli.txt)). İki ayrı GA'nın örtüşmesi
+eşli farkın anlamsız olduğunu göstermez; doğrusu bu:
+
+| Karşılaştırma (A)               | Fark  | Eşli %95 GA | Yalnız ilki / yalnız ikincisi doğru | McNemar p |
+| ------------------------------- | ----- | ----------- | ----------------------------------- | --------- |
+| v1 Öklid − taban Öklid          | +13,4 | +7,9…+19,0  | 58 / 19                             | 1,0·10⁻⁵  |
+| v1 Öklid − MFCC Öklid           | +7,2  | +1,7…+12,4  | 43 / 22                             | 0,013     |
+| v1 Öklid − MFCC kosinüs (%45,9) | +2,8  | −3,1…+8,6   | 41 / 33                             | 0,42      |
+| v1 kosinüs − MFCC kosinüs       | +1,7  | −3,4…+6,9   | 34 / 29                             | 0,62      |
 
 ### Karar: **red** (önceden yazılı eşik %60; v1 %48,6, GA'nın üst sınırı bile %54,5)
 
@@ -125,20 +142,30 @@ Parantez içi %95 bootstrap GA; A'da test 290 parça, B'de 999. Şans %10.
 - **S3b önerilir:** yerel pakette gömme modeli (MERT / MuQ / Essentia) aynı protokolle, aynı bölmede, aynı
   `degerlendir` ile ölçülür (araç jsonl'u boyuttan bağımsız okur). O da %60'ı tutmazsa seçici tempo + ton + enerjiyle
   kalır.
+- **Eşiğin zorluğu (sahibine hatırlatılacak):** %60 planda yazılırken literatürdeki GTZAN düzeyinden alındı, o
+  düzey ise sızıntılı rastgele katlamanın düzeyidir (burada da v1 ve MFCC orada %65–66). Fault-filtered bölmede
+  bilinen MFCC referansı bile %41. Yani eşik bu bölmede zor; ama önceden yazıldı ve değiştirilmez. S3b'de gömme
+  modelleri aynı eşikle ölçülür; eşiğin yeniden düşünülmesi gerekiyorsa bu, ölçümden **önce** sahibinin kararıdır.
 
 ### Okuma
 
-- **Sızıntı büyük:** rastgele katlamada v1 %66,2, fault-filtered'da %48,6 (−18 puan); MFCC'de −24 puan. Rastgele
+- **Sızıntı büyük:** rastgele katlamada v1 %66,1, fault-filtered'da %48,6 (−18 puan); MFCC'de −24 puan. Rastgele
   katlamada aynı sanatçının (ve tekrar kayıtların) eğitimde olması k-NN'i şişiriyor; literatürdeki %60 dolayı GTZAN
   sayıları bu düzende. Eşik birincil bölmede tutmadı; B'nin %60 üstü kabulü değiştirmez.
-- **v1 ek boyutları işe yarıyor:** tabana göre A'da +13,4 puan (GA'lar örtüşmüyor), B'de +12,3. MFCC referansından
-  A'da +7,2 puan önde ama GA'lar örtüşüyor (fark anlamlı sayılmaz); B'de aynı düzey.
+- **v1 ek boyutları işe yarıyor:** tabana göre A'da +13,4 puan (eşli p ≈ 10⁻⁵), B'de +12,2. Öklid'de MFCC
+  referansından +7,2 puan önde ve eşli testte anlamlı (p = 0,013); ama kosinüslü MFCC (%45,9) ile fark anlamlı değil
+  (p = 0,42). Yani v1 en az MFCC düzeyinde; "MFCC'den iyi" demek uzaklık seçimine bağlı. B'de aynı düzey.
 - **Tür başına (v1, A, Öklid):** klasik 0,97, metal 0,74, pop 0,70, caz 0,63, reggae 0,62, country 0,50, disco 0,34,
   rock 0,19, hiphop 0,15, blues 0,06. Blues'un 31 test parçasının 16'sı cazla, hiphop'un 27'sinin 21'i pop ya da
   reggae ile karışıyor; rock dağınık (disco 9, country 5, metal 5). Yani vektör "akustik / elektrik / yoğun gitar /
   temiz pop prodüksiyonu" gibi kaba prodüksiyon eksenlerini ayırıyor, aynı enstrümantasyonlu türleri (blues–caz,
   hiphop–pop–reggae) ayıramıyor. DJ seçimi için "alt tür yakınlığı" tam da bu ince ayrımdır.
 - **Kosinüs Öklid'den iyi değil** (A'da −1,0 puan); ana ölçü seçimi sonucu değiştirmezdi.
+- **Örnekleme hızı:** GTZAN 22 050 Hz olduğu için karne programın bu hızdaki bant düzenini (30 Hz – 10,47 kHz, 93 ms
+  pencere) ölçtü, kullanıcı kütüphanesinin çoğunu oluşturan 44,1/48 kHz düzenini (30 Hz – 16 kHz, 46 ms) değil. MFCC de
+  aynı 22 kHz sesten hesaplandığı için karşılaştırma adil ve red değişmez. S3b ve olası 2. parça için not: bant
+  sınırları örnekleme hızına bağlı olduğundan, düşük hızlı şarkıların (22/32 kHz) vektörünün bantları 44,1 kHz'lik
+  şarkılarınkiyle aynı frekansa düşmez; vektörler farklı hızlar arasında doğrudan karşılaştırılamaz.
 - Ölçülmeyenler: planın ikinci ölçütü (sahibinin 100 etiketli şarkısında "aynı alt tür" komşu ≥ %70), farklı k-NN
   ağırlıklandırmaları ya da öğrenilmiş uzaklık (yöntemde yoktu; eşik tutmadığı için sonradan denenip "kabul"e
   çevrilmez).

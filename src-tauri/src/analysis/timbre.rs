@@ -285,6 +285,38 @@ mod tests {
     }
 
     #[test]
+    fn kepstrum_birinci_katsayidan_baslar() {
+        // Tek kosinüs deseni (k = 1) bir kare var bir kare yok: bandın toplamı değişmez (0. katsayı
+        // sabit), yalnızca 1. katsayı oynar. Vektörün kepstrum dilimi 1…12 ise ilk elemanı büyük,
+        // ötekiler (u8 yuvarlamasının sızıntısı dışında) sıfırdır; dilim 0'dan başlasaydı ilk eleman 0
+        // olurdu.
+        let v = timbre_vector(&levels(200, |t, b| {
+            let wave = (std::f64::consts::PI * (b as f64 + 0.5) / BANDS as f64).cos();
+            if t % 2 == 0 {
+                128
+            } else {
+                (128.0 + 100.0 * wave).round() as u8
+            }
+        }))
+        .unwrap();
+        // c1 = √(2/32) · 100 · Σcos² (= 16) seviye = 400 seviye; 0 ile 400 arasında gidip gelir.
+        let expected = 200.0 * DB_PER_LEVEL;
+        let first = v[CEPSTRUM_START];
+        assert!(
+            (first - expected).abs() < 0.01 * expected,
+            "{first} ≠ {expected}"
+        );
+        for c in 1..CEPSTRA {
+            assert!(
+                v[CEPSTRUM_START + c] < 0.5,
+                "c{}: {}",
+                c + 1,
+                v[CEPSTRUM_START + c]
+            );
+        }
+    }
+
+    #[test]
     fn kazanctan_bagimsiz() {
         let base = levels(300, |t, b| (40 + (t * 7 + b * 13) % 120) as u8);
         let louder: Vec<u8> = base.iter().map(|&l| l + 30).collect();

@@ -9,6 +9,8 @@
 //!   katla). Standartlaştırma yalnız başvuru kümesinden; ana ölçü standartlaştırılmış Öklid, ikincil
 //!   kosinüs; %95 GA parça bootstrap'ı (10 000). `taban`: vektörün yalnız ilk 32 boyutu (göreli bant
 //!   ortalaması).
+//! - `karsilastir <a.jsonl> <tam|taban> <oklid|kosinus> <b.jsonl> <tam|taban> <oklid|kosinus>`: A'nın
+//!   aynı test parçalarında eşli karşılaştırma (isabet farkı, eşli bootstrap %95 GA, McNemar kesin p).
 
 use lyraska_lib::analysis::spectrogram::{analyze, Spectrogram};
 use lyraska_lib::analysis::timbre::{cosine, euclidean, timbre_vector, Standardizer};
@@ -35,7 +37,8 @@ fn main() {
         Some("degerlendir") if args.len() >= 2 => {
             evaluate(&args[1], args.get(2).map(String::as_str) == Some("taban"))
         }
-        _ => Err("kullanım: tini_olcum cikar <genres> <bölme> <sonuç.jsonl> | degerlendir <sonuç.jsonl> [taban]".into()),
+        Some("karsilastir") if args.len() == 7 => compare(&args[1..4], &args[4..7]),
+        _ => Err("kullanım: tini_olcum cikar <genres> <bölme> <sonuç.jsonl> | degerlendir <sonuç.jsonl> [taban] | karsilastir <a.jsonl> <tam|taban> <oklid|kosinus> <b.jsonl> <tam|taban> <oklid|kosinus>".into()),
     };
     if let Err(e) = result {
         eprintln!("hata: {e}");
@@ -161,17 +164,23 @@ fn neighbours(refs: &[(Vec<f64>, usize)], query: &[f64], metric: Metric) -> Vec<
     d
 }
 
-/// k-NN çoğunluk oyu; eşitlikte en yakın komşusu daha yakın olan tür.
+/// k-NN çoğunluk oyu. Eşitlikte, eşit oylu türlerden en yakın komşusu sıralı listede önce gelen
+/// kazanır (sıra konumu tektir, belirlenimli). `sorted` kararlı sıralıdır: eşit uzaklıkta başvuru
+/// kümesinin sırası korunur, bu yüzden tam eşit uzaklıklarda da sonuç her koşuda aynıdır.
 fn vote(sorted: &[(f64, usize)], k: usize, classes: usize) -> usize {
     let mut count = vec![0usize; classes];
-    let mut first = vec![f64::INFINITY; classes];
-    for &(d, g) in sorted.iter().take(k) {
+    let mut first = vec![usize::MAX; classes];
+    for (pos, &(_, g)) in sorted.iter().take(k).enumerate() {
         count[g] += 1;
-        first[g] = first[g].min(d);
+        first[g] = first[g].min(pos);
     }
-    (0..classes)
-        .max_by(|&a, &b| count[a].cmp(&count[b]).then(first[b].total_cmp(&first[a])))
-        .unwrap_or(0)
+    let mut best = 0;
+    for g in 1..classes {
+        if count[g] > count[best] || (count[g] == count[best] && first[g] < first[best]) {
+            best = g;
+        }
+    }
+    best
 }
 
 /// `train` başvuru (standartlaştırma da ondan), `test` sorgu: her k için tahminler.
@@ -278,7 +287,8 @@ fn stratified_folds(
     out
 }
 
-fn evaluate(path: &str, baseline: bool) -> Result<(), String> {
+/// Ölçüm dosyası: parçalar, tür adları (dosyadaki ilk görülüş sırasıyla), vektörü olmayan parçalar.
+fn load(path: &str, baseline: bool) -> Result<(Vec<Item>, Vec<String>, Vec<String>), String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let mut genres: Vec<String> = Vec::new();
     let mut items = Vec::new();
@@ -310,6 +320,11 @@ fn evaluate(path: &str, baseline: bool) -> Result<(), String> {
             vector,
         });
     }
+    Ok((items, genres, skipped))
+}
+
+fn evaluate(path: &str, baseline: bool) -> Result<(), String> {
+    let (items, genres, skipped) = load(path, baseline)?;
     let classes = genres.len();
     let dims = items.first().map_or(0, |i| i.vector.len());
     println!(
@@ -422,4 +437,103 @@ fn evaluate(path: &str, baseline: bool) -> Result<(), String> {
     }
     println!("\nOZET {summary}");
     Ok(())
+}
+
+/// A protokolü (fault-filtered): k doğrulamada seçilir; test parçaları ve tahminleri.
+fn fault_filtered(
+    items: &[Item],
+    metric: Metric,
+    classes: usize,
+) -> (usize, Vec<usize>, Vec<usize>) {
+    let by_split =
+        |s: &str| -> Vec<usize> { (0..items.len()).filter(|&i| items[i].split == s).collect() };
+    let (train, valid, test) = (by_split("egitim"), by_split("dogrulama"), by_split("test"));
+    let valid_pred = predict_all(items, &train, &valid, metric, classes);
+    let scores: Vec<f64> = valid_pred
+        .iter()
+        .map(|p| accuracy(items, &valid, p))
+        .collect();
+    let ki = best_k(&scores);
+    let reference: Vec<usize> = train.iter().chain(&valid).copied().collect();
+    let pred = predict_all(items, &reference, &test, metric, classes).swap_remove(ki);
+    (KS[ki], test, pred)
+}
+
+/// İki vektörün A protokolünde **eşli** karşılaştırması (aynı 290 test parçası): isabet farkı, eşli
+/// bootstrap %95 GA (aynı parçalar birlikte yeniden örneklenir) ve McNemar kesin binom testi (iki
+/// yönlü; yalnız birinin doğru bildiği parçalar).
+fn compare(a: &[String], b: &[String]) -> Result<(), String> {
+    let side = |spec: &[String]| -> Result<(BTreeMap<String, bool>, usize, f64), String> {
+        let baseline = match spec[1].as_str() {
+            "tam" => false,
+            "taban" => true,
+            other => return Err(format!("kip tam ya da taban olmalı: {other}")),
+        };
+        let metric: Metric = match spec[2].as_str() {
+            "oklid" => euclidean,
+            "kosinus" => cosine,
+            other => return Err(format!("ölçü oklid ya da kosinus olmalı: {other}")),
+        };
+        let (items, genres, _) = load(&spec[0], baseline)?;
+        let (k, test, pred) = fault_filtered(&items, metric, genres.len());
+        let correct: BTreeMap<String, bool> = test
+            .iter()
+            .zip(&pred)
+            .map(|(&i, &p)| (items[i].id.clone(), items[i].genre == p))
+            .collect();
+        let acc = correct.values().filter(|&&c| c).count() as f64 / correct.len().max(1) as f64;
+        Ok((correct, k, acc))
+    };
+    let (ca, ka, acc_a) = side(a)?;
+    let (cb, kb, acc_b) = side(b)?;
+    if ca.keys().ne(cb.keys()) {
+        return Err("iki dosyanın test parçaları aynı değil".into());
+    }
+    let pairs: Vec<(bool, bool)> = ca.iter().map(|(id, &x)| (x, cb[id])).collect();
+    let n = pairs.len();
+    let only_a = pairs.iter().filter(|&&(x, y)| x && !y).count();
+    let only_b = pairs.iter().filter(|&&(x, y)| !x && y).count();
+    let mut rng = Rng(SEED ^ 2);
+    let mut diffs: Vec<f64> = (0..BOOTSTRAP)
+        .map(|_| {
+            (0..n)
+                .map(|_| {
+                    let (x, y) = pairs[rng.below(n)];
+                    f64::from(u8::from(x)) - f64::from(u8::from(y))
+                })
+                .sum::<f64>()
+                / n as f64
+        })
+        .collect();
+    diffs.sort_by(f64::total_cmp);
+    let (lo, hi) = (
+        diffs[BOOTSTRAP * 25 / 1000],
+        diffs[BOOTSTRAP * 975 / 1000 - 1],
+    );
+    let p = mcnemar_exact(only_a, only_b);
+    println!(
+        "A eşli: {} {} {} (k {ka}) {acc_a:.4}  ↔  {} {} {} (k {kb}) {acc_b:.4}; {n} parça",
+        a[0], a[1], a[2], b[0], b[1], b[2]
+    );
+    println!(
+        "fark {:+.4} (eşli bootstrap %95 GA {lo:+.4}…{hi:+.4}); yalnız a doğru {only_a}, yalnız b doğru {only_b}; McNemar kesin p = {p:.2e}",
+        acc_a - acc_b
+    );
+    Ok(())
+}
+
+/// McNemar'ın kesin (binom, p = ½) iki yönlü testi.
+fn mcnemar_exact(b: usize, c: usize) -> f64 {
+    let n = b + c;
+    if n == 0 {
+        return 1.0;
+    }
+    // log C(n, i) − n·log 2, küçük kuyruk toplamı.
+    let ln_fact = |m: usize| -> f64 { (1..=m).map(|v| (v as f64).ln()).sum() };
+    let tail: f64 = (0..=b.min(c))
+        .map(|i| {
+            (ln_fact(n) - ln_fact(i) - ln_fact(n - i) - n as f64 * std::f64::consts::LN_2).exp()
+        })
+        .sum();
+    (2.0 * tail).min(1.0)
 }
