@@ -1210,19 +1210,28 @@ fn kor_test_aygiti_acilmakta_olan_sarkiyla_paylasmaz() {
     let next = rts01_song("kor-sira-yeni.wav");
     let (opened_tx, opened) = std::sync::mpsc::channel();
     let (go, go_rx) = std::sync::mpsc::channel::<()>();
+    // Süre değil durum bekler: yük altında (tek çekirdek, meşgul makine) 5 sn'yi aşabilir.
     output::simulated::on_stream_open(&next, move || {
         opened_tx.send(()).ok();
-        go_rx.recv_timeout(Duration::from_secs(5)).ok();
+        go_rx.recv_timeout(Duration::from_secs(60)).ok();
     });
     let mut player = Player::new();
     player.load(&song, true).unwrap();
-    assert!(wait_until(|| player.status().position_secs > 0.2));
+    assert!(wait_until_state(|| player.status().position_secs > 0.2));
     let transition = player.begin_transition(&next, true, None);
     let preparing = std::thread::spawn(move || Player::prepare(transition));
-    opened.recv_timeout(Duration::from_secs(5)).unwrap();
-    // Hazırlık aygıtı açarken durdu; biraz sonra sürecek.
+    opened.recv_timeout(Duration::from_secs(60)).unwrap();
+    // Hazırlık aygıtı açarken durdu. Kör test geçişi eskitene (`abx_install` yeni sıra açana) kadar
+    // sürmez: eskiden sabit 100 ms beklenirdi; yük altında iki dosyanın çözülmesi (`AbxTest::prepare`)
+    // 100 ms'yi aşar, hazırlık henüz eskimemişken biter ve takılmamış (sessiz) oturum akışı açık
+    // kalırdı (`kor_test_takilmamis_sarkiyi_kisar` o yolu sınar). Bırakma, eskime görülünce olur.
+    let gate = player.gate.clone();
+    let seq_before = gate.latest_seq();
     let release = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(100));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while gate.latest_seq() == seq_before && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         go.send(()).ok();
     });
     assert!(player.abx_start(&abx_request("kor-sira")).unwrap().active);
