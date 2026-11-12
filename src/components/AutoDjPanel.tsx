@@ -7,6 +7,7 @@ import {
   TRACKS_RANGE,
   curvePoints,
   setSummary,
+  stepKeyText,
 } from "../lib/autoDj";
 import { formatBpm, formatTime } from "../lib/format";
 
@@ -19,6 +20,10 @@ export interface AutoDjPanelProps {
   /** Seti çalma sırasına koyup ilk şarkıyı çalar. */
   onPlay: (paths: string[]) => void;
 }
+
+/** "Buradan değiştir"in ne yaptığı (görünür ipucu ve düğmenin açıklaması). */
+const REPLACE_HELP =
+  "Bu şarkı ve sonraki kilitsiz şarkılar yeniden seçilir; kilitliler yerinde kalır.";
 
 function CurveChoice({
   id,
@@ -57,7 +62,7 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
   const { options, setOptions, set, busy, replacing, error } = autoDj;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const working = busy || replacing !== null;
-  // Öneri ya da değiştirme sonucu gelince odağın gideceği yer: değiştirilen satırın "Değiştir"i
+  // Öneri ya da değiştirme sonucu gelince odağın gideceği yer: değiştirilen satırın "Buradan değiştir"i
   // (satır yeniden oluşsa da) ya da set özeti. Hata olursa odak olduğu yerde kalır.
   const pendingFocus = useRef<{ kind: "replace"; index: number } | { kind: "summary" } | null>(
     null,
@@ -241,7 +246,7 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
                 const shown = open.has(step.path);
                 const meta = [
                   step.bpm !== null ? formatBpm(step.bpm) : null,
-                  step.key,
+                  stepKeyText(step.key),
                   step.durationSecs !== null ? formatTime(step.durationSecs) : null,
                 ].filter((m) => m !== null);
                 return (
@@ -263,6 +268,7 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
                           {[step.artist, ...meta].filter((m) => m).join(" · ")}
                           {step.discovery && <span className="autodj__badge">keşif</span>}
                           {step.hardPair && <span className="autodj__badge">zor geçiş</span>}
+                          {step.locked && <span className="autodj__badge">kilitli</span>}
                         </span>
                       </span>
                       <span className="autodj__buttons">
@@ -275,6 +281,8 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
                         >
                           Neden?
                         </button>
+                        {/* Aç/kapa düğmesinin adı durumla değişmez (durumu `aria-pressed` söyler);
+                            görünen yazı adın içindedir (WCAG 2.5.3). */}
                         <button
                           type="button"
                           className={`chip chip--button${step.locked ? " is-selected" : ""}`}
@@ -285,12 +293,16 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
                             if (!working) autoDj.toggleLock(index);
                           }}
                         >
-                          {step.locked ? "Kilitli" : "Kilitle"}
+                          Kilitle
                         </button>
+                        {/* Seçici bu adımdan sonrasını yeni şarkıya göre baştan arar: düğme
+                            yalnızca bu satırı değiştiriyormuş gibi görünmesin. */}
                         <button
                           type="button"
                           className="chip chip--button"
-                          aria-label={`Değiştir: ${step.title}`}
+                          aria-label={`Buradan değiştir: ${step.title}`}
+                          aria-describedby="autodj-replace-help"
+                          title={REPLACE_HELP}
                           aria-disabled={step.locked || working}
                           ref={(el) => {
                             replaceButtons.current[index] = el;
@@ -299,7 +311,7 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
                             if (!step.locked) replace(index);
                           }}
                         >
-                          Değiştir
+                          Buradan değiştir
                         </button>
                       </span>
                     </div>
@@ -310,6 +322,9 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
                 );
               })}
             </ol>
+            <p className="sync__caption" id="autodj-replace-help">
+              {REPLACE_HELP}
+            </p>
             {set.notes.length > 0 && (
               <ul className="autodj__notes" aria-label="Set notları">
                 {set.notes.map((note) => (
@@ -333,7 +348,9 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
             </div>
             <p className="sync__caption">
               Set sırayla çalınır ve karışık çalmayı kapatır; şarkılar arasındaki geçiş çalma
-              ayarlarınıza göre yapılır.
+              ayarlarınıza göre yapılır. Tempo ve ton seçimde gözetilir ama akıllı geçiş yalnızca
+              temposu çok yakın (en çok %2 fark) ve vuruşları güvenilir şarkıları vuruşa hizalar;
+              ötekiler vuruşa hizalanmadan geçer ya da art arda boşluksuz çalar.
             </p>
           </div>
         )}

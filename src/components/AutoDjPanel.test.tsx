@@ -101,7 +101,7 @@ describe("Otomatik DJ paneli", () => {
     const items = screen.getAllByRole("listitem").filter((li) => li.className.includes("step"));
     expect(items).toHaveLength(3);
     expect(screen.getByText("Şarkı 1")).toBeInTheDocument();
-    expect(screen.getByText(/Sanatçı 2 · 121 BPM · 8A · 03:20/)).toBeInTheDocument();
+    expect(screen.getByText(/Sanatçı 2 · 121 BPM · La minör \(8A\) · 03:20/)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("3 şarkı · 10:00");
     expect(screen.getByText("Tını benzerliği henüz yok.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Yeniden öner" })).toBeInTheDocument();
@@ -152,11 +152,11 @@ describe("Otomatik DJ paneli", () => {
     expect(lock).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(lock);
     expect(lock).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Değiştir: Şarkı 2" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Değiştir: Şarkı 1" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 1" })).toHaveAttribute(
       "aria-disabled",
       "false",
     );
@@ -177,7 +177,7 @@ describe("Otomatik DJ paneli", () => {
         step(2, { locked: true }),
       ]),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
     expect(await screen.findByText("Yeni Şarkı")).toBeInTheDocument();
     expect(screen.queryByText("Şarkı 2")).not.toBeInTheDocument();
     const [request, current, index] = backend.replace.mock.calls[0]!;
@@ -192,6 +192,67 @@ describe("Otomatik DJ paneli", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("'Buradan değiştir' bu ve sonraki kilitsiz şarkıların yeniden seçileceğini söyler", async () => {
+    render(<Harness />);
+    await suggest();
+    const replace = screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" });
+    expect(replace).toHaveTextContent("Buradan değiştir");
+    expect(replace).toHaveAccessibleDescription(
+      "Bu şarkı ve sonraki kilitsiz şarkılar yeniden seçilir; kilitliler yerinde kalır.",
+    );
+    expect(
+      screen.getByText(
+        "Bu şarkı ve sonraki kilitsiz şarkılar yeniden seçilir; kilitliler yerinde kalır.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("kilit düğmesinin görünen yazısı erişilebilir adının içindedir; kilitli satır rozet taşır", async () => {
+    render(<Harness />);
+    await suggest();
+    const lock = screen.getByRole("button", { name: "Kilitle: Şarkı 2" });
+    const nameHasText = () =>
+      (lock.getAttribute("aria-label") ?? "").includes(String(lock.textContent));
+    expect(nameHasText()).toBe(true);
+    fireEvent.click(lock);
+    expect(lock).toHaveAttribute("aria-pressed", "true");
+    expect(nameHasText()).toBe(true);
+    expect(screen.getByText("kilitli")).toBeInTheDocument();
+  });
+
+  it("kilitli satırın 'Buradan değiştir'i tıklansa da çekirdeğe gitmez", async () => {
+    render(<Harness />);
+    await suggest();
+    fireEvent.click(screen.getByRole("button", { name: "Kilitle: Şarkı 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
+    expect(backend.replace).not.toHaveBeenCalled();
+  });
+
+  it("değiştirme sürerken 'Seti çal' çalmaz (set henüz değişiyor)", async () => {
+    const onPlay = vi.fn();
+    render(<Harness onPlay={onPlay} />);
+    await suggest();
+    let finish: (set: DjSet) => void = () => {};
+    backend.replace.mockReturnValue(new Promise<DjSet>((resolve) => (finish = resolve)));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
+    const play = screen.getByRole("button", { name: "Seti çal" });
+    expect(play).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(play);
+    expect(onPlay).not.toHaveBeenCalled();
+    finish(djSet([step(0), step(1, { path: "/m/9.flac", title: "Yeni Şarkı" }), step(2)]));
+    await screen.findByText("Yeni Şarkı");
+    fireEvent.click(screen.getByRole("button", { name: "Seti çal" }));
+    expect(onPlay).toHaveBeenCalledWith(["/m/0.flac", "/m/9.flac", "/m/2.flac"]);
+  });
+
+  it("ton herkesin dilinde, Camelot kodu yanında; ton yoksa yazılmaz", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0, { key: "8B" }), step(1, { key: null })]));
+    render(<Harness />);
+    await suggest();
+    expect(screen.getByText(/Sanatçı 1 · 120 BPM · Do majör \(8B\) · 03:20/)).toBeInTheDocument();
+    expect(screen.getByText("Sanatçı 2 · 121 BPM · 03:20")).toBeInTheDocument();
   });
 
   it("'Seti çal' bütün yolları setin sırasıyla verir", async () => {
@@ -232,7 +293,7 @@ describe("Otomatik DJ paneli", () => {
     render(<Harness />);
     await suggest();
     backend.replace.mockRejectedValue("Değiştirilecek sıra sette yok.");
-    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 1" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Değiştirilecek sıra sette yok.");
     expect(screen.getByText("Şarkı 1")).toBeInTheDocument();
     expect(screen.getByText("Şarkı 3")).toBeInTheDocument();
@@ -265,7 +326,7 @@ describe("Otomatik DJ paneli", () => {
     expect(backend.suggest.mock.calls[0]![0].start).toBe("/a.flac");
     // "Seti çal" sonrası çalan şarkı setin başka bir şarkısına geçti.
     rerender(<Harness currentPath="/b.flac" />);
-    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
     await waitFor(() => expect(backend.replace).toHaveBeenCalledTimes(1));
     expect(backend.replace.mock.calls[0]![0].start).toBeNull();
   });
@@ -275,13 +336,13 @@ describe("Otomatik DJ paneli", () => {
     await suggest();
     let finish: (set: DjSet) => void = () => {};
     backend.replace.mockReturnValue(new Promise<DjSet>((resolve) => (finish = resolve)));
-    const first = screen.getByRole("button", { name: "Değiştir: Şarkı 1" });
+    const first = screen.getByRole("button", { name: "Buradan değiştir: Şarkı 1" });
     first.focus();
     fireEvent.click(first);
     expect(first).toHaveFocus();
     expect(first).not.toBeDisabled();
     expect(first).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Yeniden öner" }));
     expect(backend.replace).toHaveBeenCalledTimes(1);
     expect(backend.suggest).toHaveBeenCalledTimes(1);
@@ -295,12 +356,12 @@ describe("Otomatik DJ paneli", () => {
     backend.replace.mockResolvedValue(
       djSet([step(0), step(1, { path: "/m/9.flac", title: "Yeni Şarkı" }), step(2)]),
     );
-    const old = screen.getByRole("button", { name: "Değiştir: Şarkı 2" });
+    const old = screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" });
     old.focus();
     fireEvent.click(old);
     await screen.findByText("Yeni Şarkı");
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Değiştir: Yeni Şarkı" })).toHaveFocus(),
+      expect(screen.getByRole("button", { name: "Buradan değiştir: Yeni Şarkı" })).toHaveFocus(),
     );
   });
 
@@ -314,6 +375,9 @@ describe("Otomatik DJ paneli", () => {
     render(<Harness />);
     await suggest();
     expect(screen.getByText(/karışık çalmayı kapatır/)).toBeInTheDocument();
+    // Seçicinin tempo uyumu geçişin hizalanacağı anlamına gelmez: alt yazı bunu söyler.
+    expect(screen.getByText(/en çok %2/)).toBeInTheDocument();
+    expect(screen.getByText(/vuruşa hizalanmadan/)).toBeInTheDocument();
   });
 
   it("başka uygun şarkı yoksa mesaj gelir, set olduğu gibi kalır", async () => {
@@ -322,9 +386,9 @@ describe("Otomatik DJ paneli", () => {
     backend.replace.mockRejectedValue(
       "Bu adım için başka uygun şarkı bulunamadı; set olduğu gibi kaldı.",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("set olduğu gibi kaldı");
-    expect(screen.getAllByRole("button", { name: /^Değiştir: / })).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: /^Buradan değiştir: / })).toHaveLength(3);
     expect(screen.getByText("Şarkı 2")).toBeInTheDocument();
   });
 
@@ -333,7 +397,7 @@ describe("Otomatik DJ paneli", () => {
     render(<Harness />);
     await suggest();
     backend.replace.mockResolvedValue(djSet([step(0, { discovery: true }), step(1), step(2)]));
-    fireEvent.click(screen.getByRole("button", { name: "Değiştir: Şarkı 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 3" }));
     await waitFor(() => expect(backend.replace).toHaveBeenCalledTimes(1));
     expect(backend.replace.mock.calls[0]![1].map((s: DjStepRef) => s.discovery)).toEqual([
       true,

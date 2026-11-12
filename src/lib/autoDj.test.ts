@@ -6,6 +6,7 @@ import {
   curvePoints,
   curveTarget,
   setSummary,
+  stepKeyText,
   stepRefs,
   toggleLock,
 } from "./autoDj";
@@ -93,5 +94,12 @@ describe("Otomatik DJ yardımcıları", () => {
       { path: "/m/1.flac", locked: true, discovery: false },
     ]);
     expect(setSummary(s)).toBe("2 şarkı · 48:10 · 2 zor geçiş");
+  });
+
+  it("ton: Türkçe ad, Camelot kodu parantezde; tanınmayan kod olduğu gibi, ton yoksa boş", () => {
+    expect(stepKeyText("8A")).toBe("La minör (8A)");
+    expect(stepKeyText("8B")).toBe("Do majör (8B)");
+    expect(stepKeyText("13A")).toBe("13A");
+    expect(stepKeyText(null)).toBeNull();
   });
 });

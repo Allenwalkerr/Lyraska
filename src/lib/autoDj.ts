@@ -1,5 +1,6 @@
 import type { DjCurve, DjLock, DjRequest, DjSet, DjStepRef } from "./backend";
 import { formatTime } from "./format";
+import { camelotName } from "./librarySort";
 
 /** Panelin seçenekleri. */
 export interface AutoDjOptions {
@@ -111,6 +112,16 @@ export function setSummary(set: DjSet): string {
   const parts = [`${set.steps.length} şarkı`, formatTime(set.totalSecs)];
   if (set.hardPairs > 0) parts.push(`${set.hardPairs} zor geçiş`);
   return parts.join(" · ");
+}
+
+/**
+ * Adımın tonu: Otomatik DJ paneli DJ görünümü sayılır; ton herkesin dilinde, Camelot kodu yanında
+ * ("La minör (8A)"). Kod tanınmazsa olduğu gibi; ton yoksa `null`.
+ */
+export function stepKeyText(code: string | null): string | null {
+  if (code === null) return null;
+  const name = camelotName(code);
+  return name === null ? code : `${name} (${code})`;
 }
 
 /** Kilidi çevirir (yeni set döner; çekirdeğe gitmez). */

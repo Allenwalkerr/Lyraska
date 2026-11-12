@@ -100,6 +100,9 @@
   --vfd: #6cf6df;
   --vfd-ghost: rgba(108, 246, 223, 0.075);
   --vfd-glow: rgba(108, 246, 223, 0.55);
+  /* VFD renginde ince çerçeve: seçili (güçlü) ve kilitli (hafif) */
+  --vfd-edge: rgba(108, 246, 223, 0.45);
+  --vfd-edge-soft: rgba(108, 246, 223, 0.35);
   --accent: #ffb54c;
   --accent-ghost: rgba(255, 181, 76, 0.08);
   --accent-glow: rgba(255, 181, 76, 0.5);
@@ -5263,7 +5266,7 @@ kbd {
 }
 
 .autodj__curve.is-selected {
-  border-color: rgba(108, 246, 223, 0.45);
+  border-color: var(--vfd-edge);
   color: var(--ink);
 }
 
@@ -5329,7 +5332,7 @@ kbd {
 }
 
 .autodj__step.is-locked {
-  border-color: rgba(108, 246, 223, 0.35);
+  border-color: var(--vfd-edge-soft);
 }
 
 .autodj__step.is-replacing {
