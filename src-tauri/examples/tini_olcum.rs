@@ -287,8 +287,11 @@ fn stratified_folds(
     out
 }
 
+/// Parçalar, tür adları ve vektörü olmayan parçalar.
+type Loaded = (Vec<Item>, Vec<String>, Vec<String>);
+
 /// Ölçüm dosyası: parçalar, tür adları (dosyadaki ilk görülüş sırasıyla), vektörü olmayan parçalar.
-fn load(path: &str, baseline: bool) -> Result<(Vec<Item>, Vec<String>, Vec<String>), String> {
+fn load(path: &str, baseline: bool) -> Result<Loaded, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let mut genres: Vec<String> = Vec::new();
     let mut items = Vec::new();
