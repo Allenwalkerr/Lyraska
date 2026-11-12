@@ -23,10 +23,20 @@ export const KEEP_AWAKE_INTERVAL_MS = 500;
  * onun üzerinden gidilir (tsconfig.scripts.json gevşetilmez).
  */
 
+/**
+ * Sayfa nesnesinin burada kullanılan kısmı.
+ * @typedef {{
+ *   __keepAwake?: ReturnType<typeof setInterval>,
+ *   setInterval: typeof setInterval,
+ *   clearInterval: typeof clearInterval,
+ *   dispatchEvent: (event: Event) => boolean,
+ *   PointerEvent: new (type: string) => Event,
+ * }} KeepAwakeWindow
+ */
+
 /** Sayfada çalışır (`page.evaluate`). */
 export function startKeepAwakeInPage(intervalMs) {
-  /** @type {any} */
-  const win = globalThis;
+  const win = /** @type {KeepAwakeWindow} */ (/** @type {unknown} */ (globalThis));
   win.clearInterval(win.__keepAwake);
   win.__keepAwake = win.setInterval(
     () => win.dispatchEvent(new win.PointerEvent("pointermove")),
@@ -36,8 +46,7 @@ export function startKeepAwakeInPage(intervalMs) {
 
 /** Sayfada çalışır (`page.evaluate`). */
 export function stopKeepAwakeInPage() {
-  /** @type {any} */
-  const win = globalThis;
+  const win = /** @type {KeepAwakeWindow} */ (/** @type {unknown} */ (globalThis));
   win.clearInterval(win.__keepAwake);
   win.__keepAwake = undefined;
 }

@@ -14,23 +14,31 @@ function fakeApp(delay) {
   return state;
 }
 
-/** @type {any} */
-const win = globalThis;
+/**
+ * Testin kurduğu sahte sayfa: Node'un `globalThis`'i, zamanlayıcıları sahte, olay yöntemleri eklenmiş.
+ * @typedef {{
+ *   setTimeout: typeof setTimeout,
+ *   clearTimeout: typeof clearTimeout,
+ *   addEventListener?: (type: string, fn: (e: Event) => void) => void,
+ *   dispatchEvent?: (e: Event) => boolean,
+ *   PointerEvent?: new (type: string) => Event,
+ * }} FakeWindow
+ */
+const win = /** @type {FakeWindow} */ (/** @type {unknown} */ (globalThis));
 
 describe("keepAwake", () => {
-  /** @type {Array<[string, (e: any) => void]>} */
+  /** @type {Array<[string, (e: Event) => void]>} */
   let listeners;
   beforeEach(() => {
     vi.useFakeTimers();
     listeners = [];
-    win.PointerEvent = class {
-      constructor(type) {
-        this.type = type;
-      }
-    };
+    win.PointerEvent = class extends Event {};
     // Sayfada `globalThis` penceredir: zamanlayıcılar sahte, olay yöntemleri burada eklenir.
-    win.addEventListener = (type, fn) => listeners.push([type, fn]);
-    win.dispatchEvent = (e) => listeners.filter(([t]) => t === e.type).forEach(([, fn]) => fn(e));
+    win.addEventListener = (type, fn) => void listeners.push([type, fn]);
+    win.dispatchEvent = (e) => {
+      listeners.filter(([t]) => t === e.type).forEach(([, fn]) => fn(e));
+      return true;
+    };
   });
   afterEach(() => {
     vi.useRealTimers();
