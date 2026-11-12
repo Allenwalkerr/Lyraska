@@ -44,7 +44,7 @@ def main():
             if not os.path.isdir(klasor):
                 continue
             for ad in sorted(os.listdir(klasor)):
-                if not ad.endswith(".wav"):
+                if not ad.endswith(".wav") or ad.startswith("._"):  # macOS "._" eki
                     continue
                 parca = os.path.splitext(ad)[0]
                 if parca in yapilan:
