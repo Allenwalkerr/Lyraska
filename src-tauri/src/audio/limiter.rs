@@ -16,10 +16,13 @@
 //! −0,9 dBTP (çok ince bir ölçerle en kötü −0,82). Eski 16 katsayılı süzgeç Nyquist'e yakın
 //! tizi eksik okuyordu: aynı sinyallerde +0,9 ile +1,1 dBTP.
 //!
-//! **Ölçülmüş tolerans** (Denetim 3, DSP-06; testler bunu denetler). Süzgecin kendisi düzdür;
-//! kalan kaçırma 8× ızgaranın iki noktası arasındaki tepeden gelir ve en çok
-//! `−20·log10(cos(π·f/(8·fs)))` dB'dir: 0,40 fs'e kadar ≤ 0,1 dB, 0,417 fs'te 0,117, 0,45 fs'te
-//! 0,136, 0,47 fs'te 0,149 dB (tam ölçekli sinüste ölçülen en kötü −0,894 dBTP, 0,417 fs).
+//! **Ölçülmüş tolerans** (Denetim 3, DSP-06; testler bunu denetler). Süzgecin kendisi 0,45 fs'e
+//! kadar düzdür (her faz 0 dB'den en çok 0,03 dB sapar; üstünde düşer: 0,46 fs'te −0,25, 0,47
+//! fs'te −1,02 dB). 0,45 fs'e kadar kalan kaçırma 8× ızgaranın iki noktası arasındaki tepeden
+//! gelir ve en çok `−20·log10(cos(π·f/(8·fs)))` dB'dir: yaklaşık 0,385 fs'e kadar ≤ 0,1 dB,
+//! 0,40 fs'te 0,108, 0,417 fs'te 0,117, 0,45 fs'te 0,136, 0,47 fs'te 0,149 dB. Tam ölçekli
+//! sinüste ölçülen en kötü −0,894 dBTP, 0,40 fs'te (bu formülün sınırı orada −0,892; 0,417
+//! fs'te ölçülen −1,003).
 //! Geniş bantlı sinyalde (örnek tepesi 1,4; 44,1 / 48 / 96 kHz) beyaz ve pembe gürültüde (0,45 fs'e
 //! kadar) çıkışın gerçek tepesi −0,95 ile −0,99 dBTP, 0,40–0,47 fs gürültüsünde en kötü −0,86
 //! dBTP. Denetimdeki +0,64 dB, 48 katsayılı süzgeçten önceki duruma aitti. Izgarayı 16×'ya
@@ -667,10 +670,15 @@ mod tests {
     /// toleransla tavanda kalmalı. Girdi örnek tepesi 1,4 (gerçek tepesi daha da yüksek) beyaz,
     /// pembe ve tiz gürültü; tepe sınırlayıcıdan bağımsız, 16× / 128 katsayılı ölçerle okunur.
     ///
-    /// Tolerans iki parçalıdır, ikisi de ölçülmüştür. 0,45 fs'e kadar 0,1 dB. 0,45–0,47 fs
-    /// arasında 0,15 dB: 8× ızgara 0,47 fs'te (44,1 kHz'te 20,7 kHz) iki ızgara noktası arasındaki
-    /// tepeyi en çok cos(π·0,47/8) = 0,147 dB eksik okur; bu pay ızgaradan gelir, süzgeçten değil
-    /// (Blackman yerine Kaiser β = 3–5 denendi: 0,47 fs'te yalnızca 0,10–0,12 dB'ye indi).
+    /// Tolerans iki parçalıdır. 0,45 fs'e kadar 0,1 dB (ölçülen en kötü −0,920 dBTP, payı 0,02 dB).
+    /// 0,40–0,47 fs bandında 0,15 dB: bandın tepesinde 8× ızgara iki ızgara noktası arasındaki
+    /// tepeyi en çok −20·log10 cos(π·0,47/8) = 0,149 dB eksik okur ([`grid_miss_db`]); sınır bu
+    /// çözümsel payın kendisidir, ölçüme uydurulmuş değildir. Ölçülen en kötü −0,859 dBTP (44,1
+    /// kHz): sınıra 0,009 dB. Pay dar ama güvenli: sinyal tohumlu, hesap baştan sona f64 ve
+    /// belirlenimci (makineler arasında yalnızca `sin`'in son bit farkları, ~1e-15 dB). Pay
+    /// gevşetilmez: 16 katsayılı ara değerleyiciyle bu bantta −0,29 dBTP, 4× ızgarayla −0,80
+    /// dBTP ölçülür ve test düşer (Denetim 3 DSP-06 incelemesi). (Blackman yerine Kaiser β = 3–5
+    /// denendi: 0,47 fs'te kaçırma yalnızca 0,10–0,12 dB'ye indi.)
     #[test]
     fn genis_bantli_sinyalde_gercek_tepe_tavani_asmaz() {
         // (ad, alt, üst, eğim, tolerans) — alt ve üst sınır örnekleme hızının oranı (fs).
@@ -699,17 +707,45 @@ mod tests {
         assert!(failures.is_empty(), "tavan aşıldı: {failures:#?}");
     }
 
+    /// Modül belgesindeki "süzgecin kendisi 0,45 fs'e kadar düzdür": 48 katsayılı ara
+    /// değerleyicinin her fazının genliği 0,45 fs'e kadar 0 dB'den en çok 0,05 dB sapar
+    /// (ölçülen en kötü −0,031 dB, 0,45 fs). Üstünde düşer: 0,46 fs'te −0,25, 0,47 fs'te
+    /// −1,02 dB (en kötü faz). Karşılaştırma için 16 katsayı 0,40 fs'te −0,69 dB.
+    #[test]
+    fn ara_degerleyici_045_fs_e_kadar_duz() {
+        let (phases, _) = interpolator(LONG_TAPS);
+        for i in 0..=90 {
+            let f = 0.45 * f64::from(i) / 90.0;
+            let w = 2.0 * PI * f;
+            for (n, phase) in phases.iter().enumerate() {
+                let (mut re, mut im) = (0.0, 0.0);
+                for (k, c) in phase[..LONG_TAPS].iter().enumerate() {
+                    re += c * (w * k as f64).cos();
+                    im += c * (w * k as f64).sin();
+                }
+                let db = 10.0 * (re * re + im * im).log10();
+                assert!(db.abs() <= 0.05, "faz {n}, {f:.3} fs: {db:+.4} dB");
+            }
+        }
+    }
+
     /// 8× ızgaranın iki noktası arasındaki tepeyi en çok eksik okuması (dB): ızgara adımı 1/8
-    /// örnek, en kötü sapma yarım adım; `f` örnekleme hızının oranı. 0,417 fs'te 0,117, 0,45 fs'te
-    /// 0,136, 0,47 fs'te 0,149 dB. Bu pay süzgeçten değil ızgaradan gelir.
+    /// örnek, en kötü sapma yarım adım; `f` örnekleme hızının oranı. 0,40 fs'te 0,108, 0,417 fs'te
+    /// 0,117, 0,45 fs'te 0,136, 0,47 fs'te 0,149 dB (≤ 0,1 dB yaklaşık 0,385 fs'e kadar). Bu pay
+    /// süzgeçten değil ızgaradan gelir.
     fn grid_miss_db(f: f64) -> f64 {
         -20.0 * (PI * f / 8.0).cos().log10()
     }
 
     /// DSP-06 (Denetim 3): tam ölçekli (0 dBTP) sinüste kararlı durum kazancı g ise çıkışın gerçek
-    /// tepesi tam g'dir (genlik × kazanç; ölçerden bağımsız). Tolerans: 0,1 dB, ızgara payı bunu
-    /// aştığında (0,40 fs üstü) payın kendisi + 0,01 dB. İlk sürümde sabit 0,1 dB'di ve 0,417 fs'te
-    /// −0,894 dBTP ile düşüyordu.
+    /// tepesi tam g'dir (genlik × kazanç; ölçerden bağımsız). Tolerans: 0,1 dB; ızgara payı bunu
+    /// aştığında (≈ 0,385 fs üstü) çözümsel pay + 0,01 dB (süzgecin 0,45 fs'e kadarki ≤ 0,03 dB
+    /// dalgası ve geri bırakmanın kararlı durumdaki kalıntısı için). İlk sürümde sabit 0,1 dB'di ve
+    /// 0,40 fs'te −0,894 dBTP ile düşüyordu. Ölçülen 0,40 fs'te −0,894 dBTP: çözümsel en kötü
+    /// −0,892'nin hemen altında, sınır −0,882 (pay 0,012 dB). Pay dar, çünkü ölçülen değer zaten
+    /// kuramsal sınırda; test belirlenimcidir (f64, rastgelelik yok), makineler arası fark ~1e-15
+    /// dB. 16 katsayı (0,40 fs'te −0,846 dBTP) ve 4× ızgara (0,25 fs'te −0,832
+    /// dBTP) testi düşürür.
     #[test]
     fn tam_olcekli_sinus_taramasinda_gercek_tepe_belgedeki_toleransta() {
         let mut failures = Vec::new();
@@ -732,6 +768,10 @@ mod tests {
                     }
                     worst_db = worst_db.max(dbtp(gain_after));
                 }
+                println!(
+                    "{rate} Hz, {ratio} fs: {worst_db:+.4} dBTP, ızgara payı {:.4} dB",
+                    grid_miss_db(ratio)
+                );
                 let tolerance = grid_miss_db(ratio) + 0.01;
                 if worst_db > CEILING_DBTP + tolerance.max(0.1) {
                     failures.push(format!(
