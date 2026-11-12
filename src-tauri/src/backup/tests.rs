@@ -308,7 +308,7 @@ fn otomatik_yedekler_sinirli_sayida_tutulur() {
         );
     }
     write(&dir.join("baska.txt"), b"x");
-    prune_auto(&dir);
+    prune_auto(&dir, None);
     let left: Vec<String> = fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())

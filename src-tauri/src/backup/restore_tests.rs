@@ -402,13 +402,14 @@ fn basarisiz_geri_yuklemeler_iyi_otomatik_yedekleri_itmez() {
 #[test]
 fn otomatik_yedekler_boyut_sinirini_asmaz_en_yenisi_kalir() {
     let dir = temp_path("boyut").with_extension("");
+    let name = |i: usize| format!("Lyraska-otomatik-yedek-2026-01-0{i}-000000.{FILE_EXTENSION}");
     for i in 0..3 {
-        write(&dir.join(format!("y-{i}.{FILE_EXTENSION}")), &[0u8; 100]);
+        write(&dir.join(name(i)), &[0u8; 100]);
     }
-    assert_eq!(prune_auto_with(&dir, 150), 2);
-    assert_eq!(file_names(&dir), vec![format!("y-2.{FILE_EXTENSION}")]);
+    assert_eq!(prune_auto_with(&dir, None, 150), 2);
+    assert_eq!(file_names(&dir), vec![name(2)]);
     // Tek yedek sınırı aşsa da silinmez.
-    assert_eq!(prune_auto_with(&dir, 1), 0);
+    assert_eq!(prune_auto_with(&dir, None, 1), 0);
 }
 
 #[test]
@@ -595,7 +596,7 @@ fn mevcut_veri_okunamazsa_geri_yukleme_baslamaz() {
     set_faults(&[("err-export", false)]);
     let report = apply_pending(&d).unwrap();
     set_faults(&[]);
-    assert!(!report.ok);
+    assert!(!report.ok, "{} {:?}", report.message, file_names(&d.big));
     assert!(
         report.message.contains("Verilerinize dokunulmadı"),
         "{}",
@@ -745,4 +746,318 @@ fn tasima_yarida_kesilip_kurtarmada_tekrar_calisinca_dosyalar_tek_kopya_kalir() 
         "taşınmış olmalı, ikinci kopya kalmamalı"
     );
     assert_no_leftovers(&d);
+}
+
+// ---- Son bağımsız incelemenin bulguları ----
+
+fn suffixed(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+#[test]
+fn esleme_tutamagi_yazma_izinli_acilir() {
+    // Windows'ta `FlushFileBuffers` yazma izni ister: salt okunur açılan dosyada `sync_all`
+    // "erişim engellendi" döner ve yedek hazırlama, günlük yazma hep başarısız olur. Linux'ta
+    // `fsync` salt okunurda da çalıştığı için yazma izni `set_len` (ftruncate) ile sınanır.
+    let path = temp_path("esleme.bin");
+    fs::write(&path, b"icerik").unwrap();
+    let handle = sync_handle(&path).unwrap();
+    handle
+        .set_len(6)
+        .expect("eşleme tutamağı yazma izinli olmalı");
+    handle.sync_all().unwrap();
+    drop(handle);
+    assert_eq!(fs::read(&path).unwrap(), b"icerik");
+}
+
+#[test]
+fn budama_az_once_alinan_otomatik_yedegi_silmez() {
+    // (a) Kullanıcı kendi yedeklerini bu klasöre koymuş (adları "Lyraska-yedek-…", otomatiklerden
+    // sonra sıralanır); (b) saat geride: eski otomatik yedeklerin adı "gelecekte".
+    let cases: [(&str, Vec<String>); 2] = [
+        (
+            "budama-kullanici",
+            (0..AUTO_KEEP)
+                .map(|i| format!("Lyraska-yedek-2026-01-0{i}.{FILE_EXTENSION}"))
+                .collect(),
+        ),
+        (
+            "budama-saat",
+            (0..AUTO_KEEP)
+                .map(|i| format!("Lyraska-otomatik-yedek-2099-01-0{i}-000000.{FILE_EXTENSION}"))
+                .collect(),
+        ),
+    ];
+    for (name, files) in cases {
+        let d = old_state(name);
+        let auto = d.big.join(AUTO_DIR);
+        for file in &files {
+            write(&auto.join(file), b"x");
+        }
+        staged_backup(&d, &format!("{name}-kaynak"));
+        let report = apply_pending(&d).unwrap();
+        assert!(report.ok, "{name}: {}", report.message);
+        let path = PathBuf::from(report.auto_backup.clone().expect("otomatik yedek raporda"));
+        assert!(
+            path.is_file(),
+            "{name}: az önce alınan otomatik yedek silinmemeli ({})",
+            report.message
+        );
+        assert_eq!(
+            open_verified(&path).unwrap().data.playlists[0].name,
+            "Eski liste"
+        );
+        if name == "budama-kullanici" {
+            // Kullanıcının kendi dosyaları otomatik yedek değildir: hiçbiri silinmez.
+            for file in &files {
+                assert!(auto.join(file).is_file(), "{file}");
+            }
+        } else {
+            assert_eq!(file_names(&auto).len(), AUTO_KEEP);
+        }
+    }
+}
+
+#[test]
+fn guvenli_mod_bozuk_yedek_ayariyla_kapanmaz() {
+    let deep = format!("{}1{}", "[".repeat(200), "]".repeat(200));
+    let cases: Vec<Vec<u8>> = vec![
+        b"[1,2]".to_vec(),
+        b"cop { degil json".to_vec(),
+        b"\"metin\"".to_vec(),
+        deep.clone().into_bytes(),
+        format!(r#"{{"visualSafe":false,"derin":{deep}}}"#).into_bytes(),
+    ];
+    for (i, backup_settings) in cases.into_iter().enumerate() {
+        let src = dirs(&format!("gm-bozuk-src-{i}"));
+        write(&src.roaming.join("settings.json"), &backup_settings);
+        let file = temp_path(&format!("gm-bozuk-{i}.lyraska-yedek"));
+        backup_of(&src, &file);
+        let dst = dirs(&format!("gm-bozuk-dst-{i}"));
+        write(
+            &dst.roaming.join("settings.json"),
+            br#"{"visualSafe":true}"#,
+        );
+        assert!(restore_into(&dst, &file).ok, "{i}");
+        let store = crate::settings::SettingsStore::open(&dst.roaming.join("settings.json"));
+        assert!(store.get().visual_safe, "{i}: güvenli mod kapanmamalı");
+    }
+}
+
+#[test]
+fn veritabani_islenip_klasor_degisimi_diske_yazilmadiysa_ileri_tamamlanir() {
+    let d = old_state("ileri-eski-yerinde");
+    let new = staged_backup(&d, "ileri-eski-yerinde-kaynak");
+    set_faults(&[("crash-after-db", true)]);
+    assert!(apply_pending(&d).is_none());
+    set_faults(&[]);
+    // Elektrik kesintisi: veritabanı işlendi ama klasör adı değişimleri diske yazılmadı (Windows'ta
+    // klasör eşlenemez). Hedefte eski içerik, yan kopya duruyor, `.onceki` yok.
+    let mut targets: Vec<PathBuf> = super::container::FOLDERS
+        .iter()
+        .map(|f| folder_dir(&d, f))
+        .collect();
+    targets.push(d.roaming.join("settings.json"));
+    let mut undone = 0;
+    for target in targets {
+        let old = suffixed(&target, ".onceki");
+        if old.exists() {
+            fs::rename(&target, suffixed(&target, ".geri-yukleniyor")).unwrap();
+            fs::rename(&old, &target).unwrap();
+            undone += 1;
+        }
+    }
+    assert!(undone >= 3, "{undone}");
+    let report = apply_pending(&d).unwrap();
+    assert!(report.ok, "{}", report.message);
+    assert_eq!(snapshot(&d), new);
+    assert_no_leftovers(&d);
+}
+
+#[test]
+fn gecici_erisim_engeli_yeniden_denenir() {
+    // Windows'ta antivirüs yeni klasörü bir an tutunca ad değiştirme "erişim engellendi" döner.
+    let d = old_state("erisim-engeli");
+    let new = staged_backup(&d, "erisim-engeli-kaynak");
+    set_denied(3);
+    let report = apply_pending(&d).unwrap();
+    set_denied(0);
+    assert!(report.ok, "{}", report.message);
+    assert_eq!(snapshot(&d), new);
+    assert_no_leftovers(&d);
+}
+
+#[test]
+fn bozuk_veritabaninin_yan_dosyasi_kenara_alinamazsa_ana_dosya_yerinde_kalir() {
+    // Ana dosya kenara alındıktan sonra `-wal` adımı başarısız olur.
+    let d = dirs("bozuk-wal");
+    let garbage = b"bozuk bozuk bozuk bozuk bozuk bozuk bozuk".to_vec();
+    fs::write(d.big.join("library.sqlite3"), &garbage).unwrap();
+    write(&d.big.join("sozler/eski.lrc"), b"eski");
+    staged_backup(&d, "bozuk-wal-kaynak");
+    set_faults(&[("err-aside-wal", false)]);
+    let report = apply_pending(&d).unwrap();
+    set_faults(&[]);
+    assert!(!report.ok, "{} {:?}", report.message, file_names(&d.big));
+    assert!(
+        report.message.contains("Verilerinize dokunulmadı"),
+        "{}",
+        report.message
+    );
+    // "Dokunulmadı" doğru olsun: ana dosya yerine geri konmuş.
+    assert_eq!(fs::read(d.big.join("library.sqlite3")).unwrap(), garbage);
+    assert!(
+        !file_names(&d.big)
+            .iter()
+            .any(|n| n.starts_with("library.sqlite3.bozuk-")),
+        "{:?}",
+        file_names(&d.big)
+    );
+    assert_eq!(fs::read(d.big.join("sozler/eski.lrc")).unwrap(), b"eski");
+}
+
+#[test]
+fn otomatik_yedege_girmeyen_ayar_dosyasinin_eski_kopyasi_silinmez() {
+    // 16 MB'tan büyük ayar dosyası otomatik yedeğe girmez: eski kopyası tek kopyadır.
+    for crash in [false, true] {
+        let name = format!("buyuk-ayar-{crash}");
+        let d = old_state(&name);
+        let big_settings = format!(
+            r#"{{"visualSafe":false,"x":"{}"}}"#,
+            "a".repeat(17 * 1024 * 1024)
+        );
+        write(&d.roaming.join("settings.json"), big_settings.as_bytes());
+        staged_backup(&d, &format!("{name}-kaynak"));
+        if crash {
+            set_faults(&[("crash-after-db", true)]);
+            assert!(apply_pending(&d).is_none());
+            set_faults(&[]);
+        }
+        let report = apply_pending(&d).unwrap();
+        assert!(report.ok, "{crash}: {}", report.message);
+        let kept = d.roaming.join("settings.json.onceki");
+        assert_eq!(
+            fs::read(&kept).map(|b| b.len()).ok(),
+            Some(big_settings.len()),
+            "{crash}: {}",
+            report.message
+        );
+        assert!(
+            report.message.contains("settings.json.onceki"),
+            "{crash}: {}",
+            report.message
+        );
+    }
+}
+
+#[test]
+fn yarim_kalan_otomatik_yedek_atigi_temizlenir() {
+    let d = old_state("tmp-atik");
+    let auto = d.big.join(AUTO_DIR);
+    let leftover = auto.join(format!(
+        "Lyraska-otomatik-yedek-2020-01-01-000000.{FILE_EXTENSION}.tmp"
+    ));
+    write(&leftover, b"yarim");
+    let foreign = auto.join("benim-notum.tmp");
+    write(&foreign, b"benim");
+    staged_backup(&d, "tmp-atik-kaynak");
+    assert!(apply_pending(&d).unwrap().ok);
+    assert!(!leftover.exists());
+    assert!(foreign.is_file(), "başkasının dosyasına dokunulmaz");
+}
+
+#[test]
+fn gercek_disa_aktarma_hatasinda_geri_yukleme_baslamaz() {
+    // Hata enjekte edilmeden: veritabanındaki gerçek bir okuma hatası (tamsayı sütunda metin).
+    // Hatayı yutup boş veri yedekleyen bir değişiklik bu testi düşürür.
+    let d = old_state("export-gercek");
+    open(&d)
+        .execute(
+            "UPDATE playlists SET created = 'tarih degil' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+    assert!(userdata::export(&open(&d)).is_err());
+    let before = snapshot(&d);
+    staged_backup(&d, "export-gercek-kaynak");
+    let report = apply_pending(&d).unwrap();
+    assert!(!report.ok, "{}", report.message);
+    assert!(report.message.contains("okunamadığı"), "{}", report.message);
+    assert_eq!(snapshot(&d), before);
+    assert!(file_names(&d.big.join(AUTO_DIR)).is_empty());
+    assert_no_leftovers(&d);
+}
+
+#[test]
+fn yeniden_deneme_yalnizca_erisim_engelinde_ve_sinirli() {
+    use std::io::{Error, ErrorKind};
+    let zero = std::time::Duration::ZERO;
+    // İlk iki deneme engellenir, üçüncüsü geçer.
+    let mut calls = 0;
+    let result = retry_denied(10, zero, || {
+        calls += 1;
+        if calls <= 2 {
+            Err(Error::from(ErrorKind::PermissionDenied))
+        } else {
+            Ok(calls)
+        }
+    });
+    assert_eq!(result.unwrap(), 3);
+    // Başka hata yeniden denenmez.
+    let mut calls = 0;
+    let result: std::io::Result<()> = retry_denied(10, zero, || {
+        calls += 1;
+        Err(Error::from(ErrorKind::NotFound))
+    });
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::NotFound);
+    assert_eq!(calls, 1);
+    // Engel sürerse en çok `attempts` kez denenir, son hata döner.
+    let mut calls = 0;
+    let result: std::io::Result<()> = retry_denied(4, zero, || {
+        calls += 1;
+        Err(Error::from(ErrorKind::PermissionDenied))
+    });
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::PermissionDenied);
+    assert_eq!(calls, 4);
+}
+
+#[test]
+fn budama_yeni_yedegi_saat_geride_olsa_da_en_yeni_sayar() {
+    let dir = temp_path("budama-keep").with_extension("");
+    let name = |s: &str| format!("Lyraska-otomatik-yedek-{s}.{FILE_EXTENSION}");
+    for stamp in [
+        "2099-01-01-000000",
+        "2099-01-02-000000",
+        "2099-01-02-000000-2",
+    ] {
+        write(&dir.join(name(stamp)), &[0u8; 100]);
+    }
+    write(
+        &dir.join(format!("Lyraska-yedek-elle.{FILE_EXTENSION}")),
+        &[0u8; 100],
+    );
+    let fresh = dir.join(name("2020-01-01-000000"));
+    write(&fresh, &[0u8; 100]);
+    // Boyut sınırı yalnızca yenisine yeter: öteki otomatikler gider, yenisi ve elle konan kalır.
+    assert_eq!(prune_auto_with(&dir, Some(&fresh), 150), 3);
+    assert_eq!(
+        file_names(&dir),
+        vec![
+            name("2020-01-01-000000"),
+            format!("Lyraska-yedek-elle.{FILE_EXTENSION}")
+        ]
+    );
+    // Aynı saniyedeki sıra sayıyla karşılaştırılır ("-10" "-2"den yenidir).
+    let dir = temp_path("budama-sira").with_extension("");
+    for stamp in [
+        "2026-01-01-000000-10",
+        "2026-01-01-000000-2",
+        "2026-01-01-000000",
+    ] {
+        write(&dir.join(name(stamp)), b"x");
+    }
+    assert_eq!(prune_auto_with(&dir, None, 1), 2);
+    assert_eq!(file_names(&dir), vec![name("2026-01-01-000000-10")]);
 }

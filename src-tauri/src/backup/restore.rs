@@ -14,6 +14,7 @@
 //! sessizce silinmez: silinemeyen ya da yerine konamayan her şey kullanıcıya yolu ile bildirilir.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,11 @@ use crate::data_dirs::DataDirs;
 pub(crate) const JOURNAL: &str = "geri-yukleme-gunlugu.json";
 /// Otomatik yedeklerin toplam boyutunun sınırı: aşılırsa en eskiler silinir (en yenisi hariç).
 const AUTO_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Otomatik yedeklerin ad başı: budama yalnızca bu adlı dosyalara dokunur.
+const AUTO_PREFIX: &str = "Lyraska-otomatik-yedek-";
+/// Ad değiştirmede geçici "erişim engellendi" için deneme sayısı ve aralığı.
+const DENIED_ATTEMPTS: u32 = 10;
+const DENIED_DELAY: Duration = Duration::from_millis(100);
 const OLD_SUFFIX: &str = ".onceki";
 const SIDE_SUFFIX: &str = ".geri-yukleniyor";
 
@@ -95,6 +101,57 @@ fn hook(_point: &str) -> Hook {
     Hook::None
 }
 
+// Testte: sonraki `n` ad değiştirme "erişim engellendi" ile başarısız olur (antivirüs benzetimi).
+#[cfg(test)]
+thread_local! {
+    static DENIED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn set_denied(count: u32) {
+    DENIED.with(|d| d.set(count));
+}
+
+fn injected_denied() -> std::io::Result<()> {
+    #[cfg(test)]
+    if DENIED.with(|d| {
+        let left = d.get();
+        d.set(left.saturating_sub(1));
+        left > 0
+    }) {
+        return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+    }
+    Ok(())
+}
+
+/// İşlemi yalnızca "erişim engellendi" hatasında, en çok `attempts` kez, aralarında `delay`
+/// bekleyerek dener. Windows'ta antivirüs ya da arama dizinleyicisi yeni yazılan klasörü bir an
+/// tutunca ad değiştirme bu hatayı verir ve kısa süre sonra geçer. Başka hatalar hemen döner.
+pub(crate) fn retry_denied<T>(
+    attempts: u32,
+    delay: Duration,
+    mut op: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let mut left = attempts.max(1);
+    loop {
+        match op() {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && left > 1 => {
+                left -= 1;
+                std::thread::sleep(delay);
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Klasör ya da dosya adı değiştirme (geçici erişim engelinde yeniden denenir).
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    retry_denied(DENIED_ATTEMPTS, DENIED_DELAY, || {
+        injected_denied()?;
+        std::fs::rename(from, to)
+    })
+}
+
 fn injected(point: &str) -> Result<(), BackupError> {
     if hook(point) == Hook::Error {
         return Err(BackupError::Io(format!("deneme hatası ({point})")));
@@ -137,12 +194,35 @@ pub(crate) fn open_library(big: &Path) -> Result<(Connection, Option<String>), B
         Err(error) if corruption(&error) => {
             let stamp = unix_now();
             let aside = with_suffix(&path, &format!(".bozuk-{stamp}"));
+            // Ana dosya ve `-wal`/`-shm` birlikte taşınır; biri taşınamazsa taşınanlar geri konur
+            // (ana dosya `-wal`'sız açılırsa son işlemleri kaybolur).
+            let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
             for suffix in ["", "-wal", "-shm"] {
                 let from = with_suffix(&path, suffix);
-                if from.exists() {
-                    std::fs::rename(&from, with_suffix(&aside, suffix)).map_err(|e| {
+                let to = with_suffix(&aside, suffix);
+                let step = if suffix == "-wal" && hook("err-aside-wal") == Hook::Error {
+                    Err(std::io::Error::other("deneme hatası (err-aside-wal)"))
+                } else if from.exists() {
+                    rename(&from, &to).map(|()| moved.push((from, to)))
+                } else {
+                    Ok(())
+                };
+                if let Err(e) = step {
+                    let stuck: Vec<String> = moved
+                        .iter()
+                        .rev()
+                        .filter(|(from, to)| rename(to, from).is_err())
+                        .map(|(_, to)| to.display().to_string())
+                        .collect();
+                    return Err(if stuck.is_empty() {
                         BackupError::Io(format!("Bozuk kütüphane dosyası kenara alınamadı: {e}"))
-                    })?;
+                    } else {
+                        BackupError::Moved(format!(
+                            "Bozuk kütüphane dosyası kenara alınamadı ({e}) ve yerine de geri konamadı; şu adlarla duruyor: {}. Lyraska'yı kapatıp bu dosyaların adını \"{}\" olarak geri verin.",
+                            stuck.join(", "),
+                            path.display()
+                        ))
+                    });
                 }
             }
             let conn = open_and_migrate(&path).map_err(|e| BackupError::Database(e.to_string()))?;
@@ -201,50 +281,101 @@ fn fresh_marker(current: Option<i32>) -> i32 {
 
 // ---- Otomatik yedek ----
 
-fn auto_backup(dirs: &DataDirs, data: &UserData) -> Result<PathBuf, BackupError> {
+fn auto_backup(
+    dirs: &DataDirs,
+    data: &UserData,
+) -> Result<(PathBuf, super::BackupSummary), BackupError> {
     let (y, m, d, hh, mm, ss) = super::civil(unix_now());
     let dir = dirs.big.join(AUTO_DIR);
+    remove_auto_temps(&dir);
     let mut dest = dir.join(format!(
-        "Lyraska-otomatik-yedek-{y:04}-{m:02}-{d:02}-{hh:02}{mm:02}{ss:02}.{FILE_EXTENSION}"
+        "{AUTO_PREFIX}{y:04}-{m:02}-{d:02}-{hh:02}{mm:02}{ss:02}.{FILE_EXTENSION}"
     ));
     let mut n = 1;
     while dest.exists() {
         dest = dir.join(format!(
-            "Lyraska-otomatik-yedek-{y:04}-{m:02}-{d:02}-{hh:02}{mm:02}{ss:02}-{n}.{FILE_EXTENSION}"
+            "{AUTO_PREFIX}{y:04}-{m:02}-{d:02}-{hh:02}{mm:02}{ss:02}-{n}.{FILE_EXTENSION}"
         ));
         n += 1;
     }
-    super::create(&dest, dirs, data)?;
-    Ok(dest)
+    let summary = super::create(&dest, dirs, data)?;
+    Ok((dest, summary))
 }
 
-/// En yeni [`AUTO_KEEP`] otomatik yedek kalır; toplam boyut sınırı aşılırsa en eskiler de gider
-/// (en yenisi hariç). Silinenlerin sayısı döner.
-pub(crate) fn prune_auto(dir: &Path) -> usize {
-    prune_auto_with(dir, AUTO_MAX_BYTES)
+/// Yarıda kesilmiş otomatik yedeklerin geçici dosyaları (yalnızca otomatik yedek adlıları; tek örnek
+/// kilidi alınmışken çağrılır, yazılmakta olan başka yedek yoktur).
+fn remove_auto_temps(dir: &Path) {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let suffix = format!(".{FILE_EXTENSION}.tmp");
+    for entry in read.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(AUTO_PREFIX) && name.ends_with(&suffix) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
-pub(crate) fn prune_auto_with(dir: &Path, max_bytes: u64) -> usize {
+/// Otomatik yedek adından sıralama anahtarı: (zaman, aynı saniyedeki sıra). Otomatik yedek adı
+/// değilse `None` (kullanıcının oraya koyduğu dosyalara dokunulmaz).
+fn auto_key(name: &str) -> Option<(String, u64)> {
+    let stem = name
+        .strip_prefix(AUTO_PREFIX)?
+        .strip_suffix(&format!(".{FILE_EXTENSION}"))?;
+    // "2026-11-12-093000" ya da "2026-11-12-093000-2".
+    if let Some((stamp, n)) = stem.split_at_checked(17) {
+        if let Some(n) = n.strip_prefix('-').and_then(|n| n.parse().ok()) {
+            return Some((stamp.to_owned(), n));
+        }
+    }
+    Some((stem.to_owned(), 0))
+}
+
+/// En yeni [`AUTO_KEEP`] otomatik yedek kalır; toplam boyut sınırı aşılırsa en eskiler de gider.
+/// `keep` (az önce alınan yedek) **hiçbir zaman silinmez** ve en yeni sayılır (saat geride olsa
+/// da); `keep` yoksa adına göre en yenisi kalır. Yalnızca `Lyraska-otomatik-yedek-…` adlı dosyalar
+/// budanır. Silinenlerin sayısı döner.
+pub(crate) fn prune_auto(dir: &Path, keep: Option<&Path>) -> usize {
+    prune_auto_with(dir, keep, AUTO_MAX_BYTES)
+}
+
+pub(crate) fn prune_auto_with(dir: &Path, keep: Option<&Path>, max_bytes: u64) -> usize {
     let Ok(read) = std::fs::read_dir(dir) else {
         return 0;
     };
-    let mut files: Vec<(PathBuf, u64)> = read
+    let keep_name = keep.and_then(Path::file_name);
+    let keep_size = keep
+        .and_then(|k| std::fs::metadata(k).ok())
+        .map(|m| m.len());
+    let mut files: Vec<((String, u64), PathBuf, u64)> = read
         .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == FILE_EXTENSION))
-        .map(|p| {
-            let size = std::fs::metadata(&p).map_or(0, |m| m.len());
-            (p, size)
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            if keep_name == Some(name.as_os_str()) {
+                return None;
+            }
+            let key = auto_key(name.to_str()?)?;
+            let meta = std::fs::symlink_metadata(entry.path()).ok()?;
+            meta.is_file().then(|| (key, entry.path(), meta.len()))
         })
         .collect();
     files.sort();
+    // Silinmeyecek en yeni: `keep`, yoksa adına göre en yenisi.
+    let newest = match keep_size {
+        Some(size) => Some(size),
+        None => files.pop().map(|f| f.2),
+    };
+    let Some(newest) = newest else {
+        return 0;
+    };
     let mut removed = 0;
-    while files.len() > 1 {
-        let total: u64 = files.iter().map(|f| f.1).sum();
-        if files.len() <= AUTO_KEEP && total <= max_bytes {
+    while !files.is_empty() {
+        let total: u64 = newest + files.iter().map(|f| f.2).sum::<u64>();
+        if files.len() < AUTO_KEEP && total <= max_bytes {
             break;
         }
-        let (oldest, _) = files.remove(0);
+        let (_, oldest, _) = files.remove(0);
         if std::fs::remove_file(oldest).is_ok() {
             removed += 1;
         }
@@ -279,12 +410,16 @@ fn merge_settings(backup: &[u8], current: &Path) -> Vec<u8> {
     if !now_safe {
         return backup.to_vec();
     }
+    // Yedekteki ayar bir JSON nesnesi değilse (bozuk, dizi, çok derin iç içe) program açılışta onu
+    // varsayılanlara döndürür ve güvenli mod kapanırdı: yerine yalnızca güvenli mod yazılır
+    // (öteki ayarlar zaten varsayılana dönecekti).
+    let safe_only = || br#"{"visualSafe":true}"#.to_vec();
     match serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(backup) {
         Ok(mut map) => {
             map.insert("visualSafe".to_owned(), serde_json::Value::Bool(true));
-            serde_json::to_vec(&map).unwrap_or_else(|_| backup.to_vec())
+            serde_json::to_vec(&map).unwrap_or_else(|_| safe_only())
         }
-        Err(_) => backup.to_vec(),
+        Err(_) => safe_only(),
     }
 }
 
@@ -350,7 +485,7 @@ fn park_leftovers(pairs: &[Pair], notes: &mut Vec<String>) -> Result<(), BackupE
     for pair in pairs {
         if pair.old.exists() {
             let parked = unique_name(&pair.old);
-            std::fs::rename(&pair.old, &parked).map_err(|e| {
+            rename(&pair.old, &parked).map_err(|e| {
                 BackupError::Io(format!("{} kenara alınamadı: {e}", pair.old.display()))
             })?;
             notes.push(format!(
@@ -368,14 +503,12 @@ fn swap(pair: &Pair, first: bool) -> Result<(), BackupError> {
         BackupError::Io(format!("{what} ({}): {e}", pair.target.display()))
     };
     if pair.had_old {
-        std::fs::rename(&pair.target, &pair.old)
-            .map_err(|e| io("Eski veri kenara alınamadı", e))?;
+        rename(&pair.target, &pair.old).map_err(|e| io("Eski veri kenara alınamadı", e))?;
     }
     if first && hook("crash-mid-swap") == Hook::Crash {
         return Err(BackupError::Corrupt); // çağıran `crash` işaretiyle ayırır
     }
-    std::fs::rename(&pair.new, &pair.target)
-        .map_err(|e| io("Yedekteki veri yerine konamadı", e))?;
+    rename(&pair.new, &pair.target).map_err(|e| io("Yedekteki veri yerine konamadı", e))?;
     Ok(())
 }
 
@@ -404,6 +537,12 @@ fn carry_extras(pair: &Pair) -> Vec<String> {
     left
 }
 
+/// Eski kopya (`pair.old`) otomatik yedekte var mı? Klasörlerde yedeğe girmeyen dosyaları
+/// [`carry_extras`] taşır; ayar dosyası ise okunamaz ya da çok büyükse yedeğe hiç girmez.
+fn in_auto_backup(dirs: &DataDirs, pair: &Pair, summary: &super::BackupSummary) -> bool {
+    pair.target != dirs.roaming.join("settings.json") || summary.settings
+}
+
 /// Değişimi geri alır. Başarısız olan adımlar listelenir.
 fn rollback(pairs: &[Pair]) -> Vec<String> {
     let mut failures = Vec::new();
@@ -415,8 +554,8 @@ fn rollback(pairs: &[Pair]) -> Vec<String> {
                     if hook("err-rollback") == Hook::Error {
                         return Err(std::io::Error::other("deneme hatası (err-rollback)"));
                     }
-                    remove_any(&pair.target)?;
-                    std::fs::rename(&pair.old, &pair.target)?;
+                    retry_denied(DENIED_ATTEMPTS, DENIED_DELAY, || remove_any(&pair.target))?;
+                    rename(&pair.old, &pair.target)?;
                 }
                 remove_any(&pair.new)
             } else {
@@ -434,14 +573,26 @@ fn rollback(pairs: &[Pair]) -> Vec<String> {
     failures
 }
 
-/// Veritabanı değişmişse yarım kalan değişimi tamamlar (yan kopya henüz yerine konmadıysa konur).
+/// Veritabanı değişmişse yarım kalan değişimi tamamlar: yan kopya duruyorsa yerine konur.
 fn roll_forward(pairs: &[Pair]) -> Vec<String> {
     let mut failures = Vec::new();
     for pair in pairs {
-        if !pair.target.exists() && pair.new.exists() {
-            if let Err(e) = std::fs::rename(&pair.new, &pair.target) {
-                failures.push(format!("{}: {e}", pair.target.display()));
-            }
+        if !pair.new.exists() {
+            continue; // bu yol değişmiş
+        }
+        let step = if !pair.target.exists() {
+            rename(&pair.new, &pair.target)
+        } else if pair.had_old && !pair.old.exists() {
+            // Hedefte eski içerik duruyor: veritabanı işlendi ama ad değişimleri diske yazılmadan
+            // elektrik kesildi (Windows klasörü eşleyemez). Değişim baştan yapılır.
+            rename(&pair.target, &pair.old).and_then(|()| rename(&pair.new, &pair.target))
+        } else {
+            Err(std::io::Error::other(
+                "yedekteki kopya ile hedef birlikte duruyor; hangisinin güncel olduğu bilinmediği için dokunulmadı",
+            ))
+        };
+        if let Err(e) = step {
+            failures.push(format!("{}: {e}", pair.target.display()));
         }
     }
     failures
@@ -630,7 +781,8 @@ fn recover(dirs: &DataDirs) -> (Option<RestoreReport>, bool) {
                         // Otomatik yedek gerçekten okunup doğrulanır (dosyanın varlığı yetmez).
                         let backed_up = auto
                             .as_ref()
-                            .is_some_and(|p| super::open_verified(p).is_ok());
+                            .and_then(|p| super::open_verified(p).ok())
+                            .map(|v| v.summary);
                         let mut kept: Vec<String> = Vec::new();
                         let mut removed: Vec<String> = Vec::new();
                         for pair in &journal.pairs {
@@ -638,7 +790,10 @@ fn recover(dirs: &DataDirs) -> (Option<RestoreReport>, bool) {
                             if !pair.old.exists() {
                                 continue;
                             }
-                            if backed_up && left.is_empty() && remove_any(&pair.old).is_ok() {
+                            let covered = backed_up
+                                .as_ref()
+                                .is_some_and(|s| in_auto_backup(dirs, pair, s));
+                            if covered && left.is_empty() && remove_any(&pair.old).is_ok() {
                                 removed.push(pair.old.display().to_string());
                             } else {
                                 kept.push(pair.old.display().to_string());
@@ -724,7 +879,7 @@ fn recover(dirs: &DataDirs) -> (Option<RestoreReport>, bool) {
             continue;
         }
         if !target.exists() {
-            match std::fs::rename(&old, &target) {
+            match rename(&old, &target) {
                 Ok(()) => notes.push(format!(
                     "\"{}\" kenara alınmış kalmıştı; yerine geri konuldu.",
                     target.display()
@@ -773,9 +928,14 @@ fn restore(dirs: &DataDirs, file: &Path) -> Option<RestoreReport> {
         Err(error) => {
             // Bozuk kütüphane dosyası kenara alındıysa bu da söylenir (hata yolunda da geçerli).
             let note = aside.map_or(String::new(), |n| format!(" Not: {n}"));
+            let untouched = if matches!(error, BackupError::Moved(_)) {
+                ""
+            } else {
+                " Verilerinize dokunulmadı."
+            };
             Some(report(
                 false,
-                format!("Yedek geri yüklenemedi: {error} Verilerinize dokunulmadı.{note}"),
+                format!("Yedek geri yüklenemedi: {error}{untouched}{note}"),
                 None,
             ))
         }
@@ -808,7 +968,7 @@ fn restore_inner(
                 "Mevcut çalma listeleri ve dinleme geçmişi okunamadığı için ({e}) geri yükleme başlatılmadı."
             ))
         })?;
-    let auto_path = auto_backup(dirs, &before)
+    let (auto_path, auto_summary) = auto_backup(dirs, &before)
         .map_err(|e| BackupError::Io(format!("Mevcut verinin otomatik yedeği alınamadı ({e}).")))?;
     let untouched = |error: BackupError| -> BackupError {
         let _ = std::fs::remove_file(&auto_path);
@@ -918,6 +1078,10 @@ fn restore_inner(
         if kept.iter().any(|k| Path::new(k).starts_with(&pair.old)) {
             continue; // taşınamayan dosyalar var: eski klasör korunur
         }
+        if pair.old.exists() && !in_auto_backup(dirs, pair, &auto_summary) {
+            kept.push(pair.old.display().to_string()); // tek kopyası bu
+            continue;
+        }
         if let Err(e) = remove_any(&pair.old) {
             kept.push(format!("{} ({e})", pair.old.display()));
         }
@@ -945,7 +1109,7 @@ fn restore_inner(
             kept.join(", ")
         ));
     }
-    let removed = prune_auto(&dirs.big.join(AUTO_DIR));
+    let removed = prune_auto(&dirs.big.join(AUTO_DIR), Some(&auto_path));
     if removed > 0 {
         message.push_str(&format!(
             " {removed} eski otomatik yedek silindi (en çok {AUTO_KEEP} yedek ve 2 GB tutulur)."

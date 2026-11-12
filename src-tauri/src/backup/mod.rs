@@ -38,7 +38,7 @@ use userdata::UserData;
 
 pub use restore::{apply_pending, clear_report, take_report};
 #[cfg(test)]
-pub(crate) use restore::{prune_auto, prune_auto_with, set_faults};
+pub(crate) use restore::{prune_auto, prune_auto_with, retry_denied, set_denied, set_faults};
 
 /// Yedeğin içeriğinin biçim sürümü. Yeni bir sürüm eski yedekleri okur; eski sürüm yenisini reddeder.
 pub const FORMAT_VERSION: u32 = 1;
@@ -73,6 +73,9 @@ pub enum BackupError {
     Newer(String),
     #[error("Kütüphane veritabanı hatası: {0}")]
     Database(String),
+    /// Veri dosyaları yarıda yerinden oynadı ve geri konamadı: mesaj "dokunulmadı" demez.
+    #[error("{0}")]
+    Moved(String),
 }
 
 /// Yedeğin içeriği özeti (arayüz onay penceresinde gösterir).
@@ -285,7 +288,13 @@ pub fn stage(file: &Path, big: &Path) -> Result<BackupSummary, BackupError> {
 
 /// Dosyanın içeriğini diske işler (elektrik kesilse de yarım kalmasın).
 pub(crate) fn sync_file(path: &Path) -> std::io::Result<()> {
-    std::fs::File::open(path)?.sync_all()
+    sync_handle(path)?.sync_all()
+}
+
+/// Eşleme için açılan tutamak. **Yazma izniyle** açılır: Windows'ta `FlushFileBuffers` salt okunur
+/// tutamakta "erişim engellendi" (os error 5) döner.
+pub(crate) fn sync_handle(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new().write(true).open(path)
 }
 
 /// Klasörün girdilerini diske işler (dosyanın adı değişti / dosya eklendi). Windows klasörü bu
