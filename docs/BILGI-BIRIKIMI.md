@@ -281,6 +281,10 @@ kısaltılır.
   yavaşken (kareler 18–20 ms, sıkı yolun hemen altı) titreme 8,4–9,7 ms ölçüldü, ortalama ~0, kod değişmemişti (#168
   yalnızca Rust). Sınır artık ölçülen karenin yarısı (`scripts/lib/lyricClock.mjs`, 60 Hz'te yine 8 ms; sahibinin
   onayıyla). Kare süresine bağlı bir sınır ölçülen kare süresinden hesaplanır; bir karelik gecikme yine yakalanır.
+- **Süre bütçesi testleri duvar saatiyle değil iş sayısıyla** (12 Kasım 2026): eşlenmiş süzgeç tasarımının bütçe testi
+  iki süreyi oranlıyordu (7 denemenin en kısası bile); paralel `cargo test`'te yük yalnızca ilk ölçüme denk gelince
+  düştü (oran 3,75; yerelde ilk ölçümü kısıtlayınca 12/28). Şimdi yalnızca `#[cfg(test)]` sayaç hesaplanan noktaları
+  sayar (`biquad::work`; iş parçacığına yerel, ses yoluna maliyetsiz); bütçe ölçülen iki sürümün geometrik ortası.
 - **Önizleme tuzakları:** başsız Chromium'un hızlandırılmış 2D tuvali bazı karelerde eski kareyi gösterir
   (`--disable-accelerated-2d-canvas`); "Kendi resmin" önizlemesinde sahte çekirdek `getVisualSpectrum` vermezse çubuklar
   32 banttan basamaklı çizilir — çubuklar gerçek sesten `spectrum.rs` modeliyle (Python eşi) üretilir, video sesli olur.
