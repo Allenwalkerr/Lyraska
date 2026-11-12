@@ -266,6 +266,13 @@ kısaltılır.
   düzenli karede aralık bir noktadır ve +16 ms'lik sistematik gecikme mutasyonu 1× ve 6×'te yine "sapıyor" der. Kalan risk:
   tahmin işlevi bozulursa aralık genişler; parite testi bunu yakalar. `scripts/check-scenes.mjs` artık %95/%99'u her
   koşuda yazar. "Kendi resmin" söz denetimi 4–6× yavaşlatmada ayrıca düşüyor (satır belirmesi 170 ms; sahne ağır): ayrı iş.
+- **"Kendi resmin" söz denetiminin 6×'te düşmesi ürün değil düzenekti** (12 Kasım 2026): sahte çekirdeğin saati sayfa
+  yüklenince başlıyordu, çalma düğmesine basılınca değil. 6× işlemci yavaşlatmada "Kendi resmin" sayfası genel
+  görünümden ~1 sn geç açılıyor (`toggle_playback` 62,3–62,7 sn, genel görünümde 61,3), ilk satır (62,0 sn) sözler
+  istenmeden (`track_lyrics`) biterdi: "satır 1 belirir 170–720 ms geç", "kelime geç". Saat artık ilk `toggle_playback`'te
+  başlar. Gevşetme yok; ürün kodu aynı `lyricTime` yolunu kullanır. Bozma: `lyricTime`'a +40 ms eklenince 1× ve 6×'te
+  her satır "geç" der. "−39 ms erken" olayı bu koşuda yeniden üretilemedi; 6×'te tek tük (−4…−13 ms) erken olay kare
+  titremesidir (bkz. yukarısı), ayrı bir hata değil.
 - **Zamanlama modeli denetimde tekrarlanmaz:** ilk söz denetimi programla aynı sabiti (1/60 sn, simetrik IPC,
   düzenli kelime aralığı) kullandı; bağımsız inceleme bunu buldu. Ekrana çıkış anı programdan bağımsız ölçülür
   (bir sonraki karenin damgası), değişkeler ağır sahne ve asimetrik IPC içerir.
