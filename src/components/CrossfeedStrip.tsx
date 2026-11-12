@@ -189,7 +189,11 @@ export function CrossfeedStrip({
         </figcaption>
       </figure>
 
-      {error && <p className="library__notice library__problem hp__error">{error}</p>}
+      {error && (
+        <p className="library__notice library__problem hp__error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
