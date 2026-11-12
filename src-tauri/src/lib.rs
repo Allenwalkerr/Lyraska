@@ -91,9 +91,17 @@ pub fn run() {
     }
     let early = early.map(|(dirs, _)| dirs);
     // Bekleyen yedek geri yüklemesi: veri dosyalarını hiçbir şey açılmadan önce değiştirmenin tek
-    // güvenli anı budur (tek örnek kilidi alınmış, kütüphane ve ayarlar henüz açılmamış).
+    // güvenli anı budur (tek örnek kilidi alınmış, kütüphane ve ayarlar henüz açılmamış). Kilit
+    // alınamadıysa (G/Ç hatası) başka bir kopya açık olabilir: veriye dokunulmaz, yedek bekler.
     if let Some(dirs) = &early {
-        backup::apply_pending(dirs);
+        if data_dirs::restore_allowed(lock.as_ref()) {
+            backup::apply_pending(dirs);
+        } else if backup::restore_waiting(&[dirs.big.as_path()]) {
+            diagnostics::error(
+                "Tek örnek kilidi alınamadığı için bekleyen geri yükleme bu açılışta uygulanmadı; \
+                 kilit alınabilen ilk açılışta uygulanır.",
+            );
+        }
     }
     let _instance = match lock {
         Some(Ok(lock)) => Some(lock),

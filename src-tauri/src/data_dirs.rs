@@ -75,6 +75,12 @@ pub enum LockError {
     Io(io::Error),
 }
 
+/// Açılışta bekleyen geri yükleme uygulanabilir mi? Yalnızca tek örnek kilidi alınmışsa: kilit
+/// dosyası açılamadıysa başka bir kopyanın açık olmadığı bilinmez.
+pub fn restore_allowed<T>(lock: Option<&Result<T, LockError>>) -> bool {
+    matches!(lock, Some(Ok(_)))
+}
+
 /// `dir/lyraska.lock` üzerinde tek örnek kilidini alır.
 pub fn acquire_instance_lock(dir: &Path) -> Result<InstanceLock, LockError> {
     std::fs::create_dir_all(dir).map_err(LockError::Io)?;
@@ -241,6 +247,19 @@ pub fn big_data_dir(roaming: &Path, local: &Path) -> (PathBuf, Migration) {
 mod tests {
     use super::*;
     use crate::audio::test_util::temp_path;
+
+    #[test]
+    fn geri_yukleme_yalnizca_kilit_alininca_uygulanir() {
+        // Kilit alınamadıysa (G/Ç hatası) başka bir kopya açık olabilir: veri dosyaları onun
+        // altından değiştirilmez.
+        assert!(restore_allowed(Some(&Ok::<(), LockError>(()))));
+        let io = LockError::Io(io::Error::other("kilit dosyası açılamadı"));
+        assert!(!restore_allowed(Some(&Err::<(), _>(io))));
+        assert!(!restore_allowed(Some(&Err::<(), _>(
+            LockError::AlreadyRunning
+        ))));
+        assert!(!restore_allowed::<()>(None));
+    }
 
     #[test]
     fn eski_kutuphane_bir_kez_local_klasore_tasinir() {
