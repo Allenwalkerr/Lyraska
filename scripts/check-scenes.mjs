@@ -1642,10 +1642,18 @@ async function checkLyricsTiming(
     `${initScript(view.scene, {})}
     (() => {
       const base = window.__TAURI_INTERNALS__.invoke;
-      const started = performance.now();
+      // Konum, çalma düğmesine basıldığı anda 60. saniyeden başlar (gerçek çekirdek de çalmayla başlar). Sayfa
+      // yüklenince başlatılsaydı yavaş açılışta (ör. 6× işlemci yavaşlatma, "Kendi resmin") ilk satır sözler
+      // istenmeden önce biter ve sapma olarak ölçülürdü.
+      let started = performance.now();
       window.__coreStarted = started;
       const wait = (ms) => new Promise((done) => setTimeout(done, ms));
       window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+        if (cmd === "toggle_playback" && !window.__corePlayed) {
+          window.__corePlayed = true;
+          started = performance.now();
+          window.__coreStarted = started;
+        }
         if (cmd === "track_lyrics") return ${JSON.stringify(lyrics)};
         if (cmd === "audio_delay_get") return ${delayMs};
         // Sahne dinlenir (görsel verisi yok): ekran kartsız makinede de her kare çizilsin.
