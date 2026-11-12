@@ -1519,7 +1519,7 @@ mod tests {
     /// tümünde ≤ 0,1 dB. Hızlar ayrı iş parçacıklarında (test süresi).
     #[test]
     fn eslenmis_bagimsiz_olcerde_rbj_den_en_cok_az_kotu() {
-        let results: Vec<(usize, (f64, String), (f64, String))> = std::thread::scope(|scope| {
+        let results: Vec<SweepResult> = std::thread::scope(|scope| {
             let handles: Vec<_> = [44_100.0, 48_000.0, 96_000.0, 192_000.0]
                 .map(|rate| scope.spawn(move || sweep_against_rbj(rate)))
                 .into_iter()
@@ -1530,7 +1530,7 @@ mod tests {
                 .collect()
         });
         let count: usize = results.iter().map(|r| r.0).sum();
-        let pick = |f: fn(&(usize, (f64, String), (f64, String))) -> &(f64, String)| {
+        let pick = |f: fn(&SweepResult) -> &(f64, String)| {
             results
                 .iter()
                 .map(f)
@@ -1547,8 +1547,11 @@ mod tests {
         assert!(worst_all.0 <= 0.1, "tümü: {}", worst_all.1);
     }
 
+    /// Ayar sayısı, Q ≤ 8'de ve tümünde en kötü fazla (dB, açıklama).
+    type SweepResult = (usize, (f64, String), (f64, String));
+
     /// Bir hızdaki tarama: ayar sayısı, Q ≤ 8'de ve tümünde eşlenmişin RBJ'den en büyük fazlası.
-    fn sweep_against_rbj(rate: f64) -> (usize, (f64, String), (f64, String)) {
+    fn sweep_against_rbj(rate: f64) -> SweepResult {
         let (mut worst_low_q, mut worst_all) = ((0.0f64, String::new()), (0.0f64, String::new()));
         let mut count = 0;
         for kind in KINDS {
