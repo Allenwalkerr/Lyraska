@@ -346,6 +346,9 @@ struct ParsedApo {
     master_off: bool,
     /// Lyraska'nın yazdığı `# Lyraska tasarım: ...` işareti; yoksa APO ile aynı (RBJ).
     design: DesignMethod,
+    /// `# Lyraska bantlar: 1 2 4`: ana anahtar kapalıyken açık olan bantlar (1'den başlar). Yoksa
+    /// bant durumu satırların ON/OFF alanından alınır.
+    open_bands: Option<Vec<usize>>,
 }
 
 /// Equalizer APO metnini okur. `keep_off` kapalıysa `OFF` filtreler atlanır, açıksa kapalı
@@ -359,12 +362,22 @@ fn parse_apo(text: &str, keep_off: bool) -> Result<ParsedApo, ProfileError> {
     let mut both_channels = true;
     let mut master_off = false;
     let mut design = DesignMethod::Rbj;
+    let mut open_bands = None;
     for (index, raw) in text.lines().enumerate() {
         let line = index + 1;
         let trimmed = raw.trim().trim_start_matches('\u{feff}');
         if let Some(comment) = trimmed.strip_prefix('#') {
             // Lyraska'nın kendi yazdığı işaretler: ana anahtar ve tasarım yöntemi.
-            match comment.trim().to_lowercase().as_str() {
+            let comment = comment.trim().to_lowercase();
+            if let Some(list) = comment.strip_prefix("lyraska bantlar:") {
+                open_bands = Some(
+                    list.split_whitespace()
+                        .filter_map(|w| w.parse().ok())
+                        .collect(),
+                );
+                continue;
+            }
+            match comment.as_str() {
                 "lyraska: kapalı" => master_off = true,
                 "lyraska tasarım: matched" => design = DesignMethod::Matched,
                 "lyraska tasarım: rbj" => design = DesignMethod::Rbj,
@@ -458,6 +471,7 @@ fn parse_apo(text: &str, keep_off: bool) -> Result<ParsedApo, ProfileError> {
         filters,
         master_off,
         design,
+        open_bands,
     })
 }
 
@@ -861,12 +875,16 @@ impl ParametricSettings {
                 .filters
                 .iter()
                 .take(MAX_BANDS)
-                .map(|(f, on)| ParametricBand {
+                .enumerate()
+                .map(|(i, (f, on))| ParametricBand {
                     kind: f.kind,
                     freq_hz: f.freq_hz,
                     gain_db: f.gain_db,
                     q: f.q,
-                    enabled: *on,
+                    enabled: match &parsed.open_bands {
+                        Some(open) => open.contains(&(i + 1)),
+                        None => *on,
+                    },
                 })
                 .collect(),
             design: parsed.design,
@@ -898,12 +916,24 @@ impl ParametricSettings {
 
     /// Equalizer APO biçiminde metin (Equalizer APO, Peace, Wavelet ve REW okur). Ön kazanç en
     /// büyük yükseltme kadar düşürülür: başka programda da ses taşmasın.
+    ///
+    /// Biçim: Lyraska'nın kendi `#` işaretleri (`# Lyraska: kapalı` ana anahtar,
+    /// `# Lyraska tasarım: matched`, `# Lyraska bantlar: 1 2 4`), `Preamp:` ve bant başına bir
+    /// `Filter n: ON|OFF ...` satırı. Ana anahtar kapalıysa APO'da da kapalı kalsın diye her satır
+    /// `OFF` yazılır ve bantların gerçek durumu `# Lyraska bantlar:` ile (açık olanlar) saklanır;
+    /// [`Self::from_apo`] işaret varsa durumu ondan okur. APO `#` satırlarını yok sayar.
     pub fn to_apo(&self) -> String {
         let boost = reference_peak_db(&self.filters(), self.design).max(0.0);
         let mut text = String::from("# Lyraska parametrik ekolayzer (Equalizer APO biçimi)\n");
         if !self.enabled {
             // Ana anahtar süzgeçlerin ON/OFF alanına karıştırılmaz: bantlar kendi durumunu korur.
             text.push_str("# Lyraska: kapalı\n");
+            let open: Vec<String> = (1..)
+                .zip(&self.bands)
+                .filter(|(_, b)| b.enabled)
+                .map(|(i, _)| i.to_string())
+                .collect();
+            text.push_str(&format!("# Lyraska bantlar: {}\n", open.join(" ")));
         }
         if self.design == DesignMethod::Matched {
             text.push_str("# Lyraska tasarım: matched\n");
@@ -913,7 +943,11 @@ impl ParametricSettings {
         }
         text.push_str(&format!("Preamp: {:.2} dB\n", -boost));
         for (i, b) in self.bands.iter().enumerate() {
-            let state = if b.enabled { "ON" } else { "OFF" };
+            let state = if self.enabled && b.enabled {
+                "ON"
+            } else {
+                "OFF"
+            };
             let (fc, g, q) = (b.freq_hz, b.gain_db, b.q);
             let body = match b.kind {
                 FilterKind::Peaking => format!("PK Fc {fc:.2} Hz Gain {g:.2} dB Q {q:.4}"),
@@ -2077,6 +2111,63 @@ Filter 4: ON PK Fc 19000 Hz Gain 8 dB Q 3.0
         );
     }
 
+    /// İnceleme bulgusu: Equalizer APO `#` satırlarını yok sayar; ana anahtar kapalıyken dosyadaki
+    /// her süzgeç `OFF` olmalı (APO'da da kapalı), bantların gerçek durumu işaretten geri gelmeli.
+    #[test]
+    fn kapali_ekolayzer_apo_da_kapali_bant_durumu_isaretten_gelir() {
+        let mut settings = ParametricSettings {
+            enabled: false,
+            ..ParametricSettings::default()
+        };
+        settings.bands[0].gain_db = 3.0;
+        settings.bands[1].gain_db = 4.5;
+        settings.bands[1].freq_hz = 311.0;
+        settings.bands[1].q = 2.5;
+        settings.bands[2].enabled = false;
+        settings.bands[4].enabled = false;
+        let text = settings.to_apo();
+        for line in text.lines().filter(|l| l.starts_with("Filter")) {
+            assert!(line.contains(": OFF "), "{line}");
+        }
+        assert!(text.contains("# Lyraska bantlar: 1 2 4\n"), "{text}");
+        let back = ParametricSettings::from_apo(&text).unwrap();
+        assert!(!back.enabled);
+        assert_eq!(back.design, settings.design);
+        assert_eq!(back.bands.len(), 5);
+        for (a, b) in settings.bands.iter().zip(&back.bands) {
+            assert_eq!(a.kind, b.kind);
+            assert_eq!(a.enabled, b.enabled, "{a:?} {b:?}");
+            assert!((a.freq_hz - b.freq_hz).abs() < 0.006, "{a:?} {b:?}");
+            assert!((a.gain_db - b.gain_db).abs() < 0.006);
+            assert!((a.q - b.q).abs() < 1e-4);
+        }
+        // Profil okuyucusu (APO'nun gördüğü) bu dosyada hiç filtre görmez.
+        assert_eq!(
+            HeadphoneProfile::parse(&text, "x"),
+            Err(ProfileError::Empty)
+        );
+        // Hepsi kapalı bantlı dosya da geri yüklenir (Empty değil).
+        for b in &mut settings.bands {
+            b.enabled = false;
+        }
+        settings.enabled = true;
+        let back = ParametricSettings::from_apo(&settings.to_apo()).unwrap();
+        assert_eq!(back.bands.len(), 5);
+        assert!(back.bands.iter().all(|b| !b.enabled));
+    }
+
+    #[test]
+    fn autoeq_dosyasi_parametrik_ekolayzere_okunur() {
+        let back = ParametricSettings::from_apo(AUTOEQ_SAMPLE).unwrap();
+        let profile = HeadphoneProfile::parse(AUTOEQ_SAMPLE, "x").unwrap();
+        assert!(back.enabled && back.design == DesignMethod::Rbj);
+        // Profil okuyucusu OFF satırı atlar (4 filtre); parametrik EQ onu kapalı bant olarak tutar.
+        assert_eq!(profile.filters.len(), 4);
+        assert_eq!(back.bands.len(), 5);
+        assert_eq!(back.bands.iter().filter(|b| b.enabled).count(), 4);
+        assert!(!back.bands[3].enabled);
+    }
+
     /// İnceleme bulgusu: kapalı satırlar okunamasa da dosya alınır (eski `parse` böyleydi).
     #[test]
     fn parametrik_ice_aktarma_kapali_satirlara_hosgorulu() {
@@ -2090,7 +2181,11 @@ Filter 4: ON PK Fc 19000 Hz Gain 8 dB Q 3.0
         let mut many = String::new();
         for i in 0..30 {
             let state = if i % 10 == 0 { "ON" } else { "OFF" };
-            many.push_str(&format!("Filter {}: {state} PK Fc {} Hz Gain 1 dB Q 1\n", i + 1, 100 + i));
+            many.push_str(&format!(
+                "Filter {}: {state} PK Fc {} Hz Gain 1 dB Q 1\n",
+                i + 1,
+                100 + i
+            ));
         }
         let back = ParametricSettings::from_apo(&many).unwrap();
         assert_eq!(back.bands.len(), MAX_BANDS);
@@ -2099,7 +2194,10 @@ Filter 4: ON PK Fc 19000 Hz Gain 8 dB Q 3.0
         let on: String = (0..21)
             .map(|i| format!("Filter {}: ON PK Fc {} Hz Gain 1 dB Q 1\n", i + 1, 100 + i))
             .collect();
-        assert_eq!(ParametricSettings::from_apo(&on), Err(ProfileError::TooManyFilters));
+        assert_eq!(
+            ParametricSettings::from_apo(&on),
+            Err(ProfileError::TooManyFilters)
+        );
     }
 
     /// Karşılaştırma telafisi, müziğe benzer seste (pembe gürültü, K ağırlıklı) ses yüksekliği

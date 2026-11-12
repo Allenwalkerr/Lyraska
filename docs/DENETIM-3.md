@@ -18,7 +18,9 @@ Denetlenen kod: `main` @ `5805853` (0.0.55; Faz 3'ün son PR'ları #83 ve #93 il
 > devlog 31 Ekim – 6 Kasım). §5.2 izlemeye `docs/ACIK-KONULAR.md`'de alındı. D1-05/ARY-05 (Equalizer APO `Preamp:`
 > satırları toplanıyor, kanal kanal ayrı düzeltmede anlaşılır hata), D1-02 ve D1-03 (EQ grafiği) #257 ile düzeldi.
 > ARY-04 (kapalı ekolayzerin dosyası) 12 Kasım'da kapandı: dosyaya `# Lyraska: kapalı` ve `# Lyraska tasarım:` işaretleri
-> yazılır, `ParametricSettings::from_apo` kapalı bantları korur (test `ary_kapali_ekolayzer_kaydedilip_geri_yuklenir`).
+> yazılır; ana anahtar kapalıyken her süzgeç satırı `OFF` olur (Equalizer APO'da da kapalı) ve bantların durumu
+> `# Lyraska bantlar:` işaretinde saklanır. `ParametricSettings::from_apo` kapalı bantları korur (testler
+> `ary_kapali_ekolayzer_kaydedilip_geri_yuklenir`, `kapali_ekolayzer_apo_da_kapali_bant_durumu_isaretten_gelir`).
 > ARY-18 (tanımsız `--glass`) 10 Kasım'da kodda açıktı, sonra yeniden bakılmadı. ARY-07, ARY-08, DSP-06, DSP-07 ve
 > Düşükler yeniden denetlenmedi.
 
