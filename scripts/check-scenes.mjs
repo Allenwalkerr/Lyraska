@@ -21,6 +21,7 @@
 //   SCENE_BROWSER_ARGS     ek tarayıcı argümanları (boşlukla ayrılmış)
 //   SCENE_EXPECT           "webgl" (varsayılan) ya da "fallback": WebGL kapalı bir
 //                          tarayıcıda gece göğünün 2D yedek çizimle (Lyra dahil) göründüğü denetlenir
+//   SCENE_CPU_THROTTLE     ör. "4": söz zamanlaması denetiminde işlemciyi 4× yavaşlatır (yavaş koşucuyu taklit)
 //   SCENE_SHARD            "2/3": denetimlerin yalnızca bu parçası (CI'da üç paralel iş; boşsa hepsi)
 //
 // Ayrıca parlaklık freni (src/lib/flashGuard.ts) güvenli modda zamana bağlı ölçülür
@@ -56,6 +57,8 @@ import {
   LYRIC_FRAME_LIMIT_MS,
   LYRIC_TOLERANCE_MS,
   lyricClockVerdict,
+  programFrameMs,
+  shownRange,
   lyricTolerance,
 } from "./lib/lyricClock.mjs";
 import { parseShard, pickShard } from "./lib/shard.mjs";
@@ -1599,6 +1602,14 @@ const LYRIC_VIEWS = {
   },
 };
 
+/** `SCENE_CPU_THROTTLE=4`: sayfanın işlemcisi 4× yavaşlatılır (yavaş CI koşucusunu yerelde taklit eder). */
+async function throttleCpu(page) {
+  const rate = Number(process.env.SCENE_CPU_THROTTLE ?? 1);
+  if (!(rate > 1)) return;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+}
+
 async function checkLyricsTiming(
   browser,
   { delayMs = 0, heavyMs = 0, ipc = "simetrik", view = LYRIC_VIEWS.overlay } = {},
@@ -1614,6 +1625,7 @@ async function checkLyricsTiming(
     deviceScaleFactor: SCALE,
   });
   page.setDefaultTimeout(SLOW);
+  await throttleCpu(page);
   await page.route("**/*", async (route) => {
     if (route.request().resourceType() !== "document") return route.continue();
     const response = await route.fetch();
@@ -1785,13 +1797,20 @@ async function checkLyricsTiming(
   // Programın söz saati: söylenen kelimenin ilerlemesinden (0 < p < 1) geri hesaplanan zaman, karenin
   // olması gereken zamanıyla karşılaştırılır (ms; + geç).
   const clock = [];
-  for (const s of shown) {
+  for (const [si, s] of shown.entries()) {
     if (!s.current || !(s.current.p > 0 && s.current.p < 1)) continue;
     const line = lyrics.lines.find((l) => l.text === s.text);
     const word = line?.words[s.current.k];
     if (!word) continue;
+    // Programın bu kareyi çizerken bildiği kare süresi (önceki aralıklardan) ile gerçekte gelen sonraki
+    // karenin süresi arasındaki fark kaçınılmazdır: görünme anı bu aralıkta sayılır (`shownRange`).
+    const range = shownRange(s.at, samples[si + 1].at - s.at, programFrameMs(gaps.slice(0, si)));
     clock.push(
-      distance(s.earliestTime, s.lyricTime, word.start + s.current.p * (word.end - word.start)),
+      distance(
+        songTime(range.lo),
+        songTime(range.hi),
+        word.start + s.current.p * (word.end - word.start),
+      ),
     );
   }
   const clockMean = clock.reduce((a, b) => a + b, 0) / Math.max(1, clock.length);
@@ -1814,6 +1833,11 @@ async function checkLyricsTiming(
       `${longFrameEvents} olay uzun karede) · kelimeler: ${stat(wordErrors)} · ` +
       `satırlar: ${stat(lineErrors)} · söz saati (${clock.length} kare): ortalama ${clockMean.toFixed(1)} ms, ` +
       `en kötü ${clockWorst.toFixed(1)} ms`,
+  );
+  const shownVerdict = lyricClockVerdict(clock, frameMs);
+  console.log(
+    `${label}: söz saati %95 ${shownVerdict.p95.toFixed(1)} ms, %99 ${shownVerdict.p99.toFixed(1)} ms ` +
+      `(sınır ${lyricTolerance(frameMs).toFixed(1)} / ${LYRIC_FRAME_LIMIT_MS} ms)`,
   );
   const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
   if (frameMs > LYRIC_STRICT_FRAME_MS || heavyMs > 0) {
