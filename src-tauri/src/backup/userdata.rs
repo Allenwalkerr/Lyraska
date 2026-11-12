@@ -600,7 +600,7 @@ fn move_if_free(from: &Path, to: &Path) {
 }
 
 /// Yedekten gelen yol bu bilgisayarın diskinde var mı. Ağ yolları (`\\sunucu\…`, `//sunucu/…`,
-/// `\\?\UNC\…`) hiç denenmez: Windows sunucuya bağlanır (parola özeti gider), erişilemeyen sunucu
+/// `\\?\UNC\…`, `\??\UNC\…`) hiç denenmez: Windows sunucuya bağlanır (parola özeti gider), erişilemeyen sunucu
 /// saniyelerce bekletir ve programın tek ağ isteği sözü internette aramadır
 /// ([`playlist_file::on_disk`]; `.m3u8` içe aktarmayla aynı kural).
 pub fn playlist_exists(path: &str) -> bool {

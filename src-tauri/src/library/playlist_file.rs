@@ -116,9 +116,25 @@ fn is_absolute(path: &str) -> bool {
 /// denenmez: başkasından gelen listedeki erişilemeyen sunucu her şarkıda saniyelerce bekletir,
 /// Windows da sunucuya kullanıcının parola özetini gönderir. Kütüphanedeki ağ yolu yine bulunur.
 pub fn on_disk(path: &str) -> bool {
-    let mut start = path.chars().take(2);
-    let network = start.all(|c| c == '\\' || c == '/') && path.len() >= 2;
-    !network && Path::new(path).is_file()
+    !network_path(path) && Path::new(path).is_file()
+}
+
+/// Ağ yolu mu (diske sorulmadan, yalnızca yazılışından)? "\\sunucu\…", "//sunucu/…",
+/// "\\?\UNC\…", "\\.\…" ve NT yolları ("\??\UNC\…", "\??\GLOBALROOT\…": Windows olduğu gibi
+/// geçirir). Yalnızca "\??\C:\…" biçimi yereldir.
+pub fn network_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    let sep = |b: u8| b == b'\\' || b == b'/';
+    if bytes.len() >= 2 && sep(bytes[0]) && sep(bytes[1]) {
+        return true;
+    }
+    if bytes.len() >= 4 && sep(bytes[0]) && bytes[1] == b'?' && bytes[2] == b'?' && sep(bytes[3]) {
+        let rest = &bytes[4..];
+        let drive =
+            rest.len() >= 3 && rest[0].is_ascii_alphabetic() && rest[1] == b':' && sep(rest[2]);
+        return !drive;
+    }
+    false
 }
 
 /// `file:///C:/M%C3%BCzik/a.flac` → `C:/Müzik/a.flac`. Bozuk kodlama olduğu gibi kalır.
@@ -799,6 +815,26 @@ mod tests {
         assert!(!on_disk(r"\\sunucu\paylaşım\a.mp3"));
         assert!(!on_disk("//sunucu/paylaşım/a.mp3"));
         assert!(!on_disk(r"\\?\UNC\sunucu\a.mp3"));
+        // NT yolları da ağa gider; Linux'ta dosya zaten olmadığı için yazılış ayrıca sınanır.
+        for network in [
+            r"\\sunucu\a.mp3",
+            r"\\?\UNC\sunucu\a.mp3",
+            r"\??\UNC\sunucu\a.mp3",
+            r"\??\unc\sunucu\a.mp3",
+            "/??/UNC/sunucu/a.mp3",
+            r"\??\GLOBALROOT\Device\Mup\sunucu\a.mp3",
+        ] {
+            assert!(network_path(network), "{network}");
+            assert!(!on_disk(network), "{network}");
+        }
+        for local in [
+            r"C:\Müzik\a.mp3",
+            "/home/m/a.mp3",
+            r"\??\C:\Müzik\a.mp3",
+            "a.mp3",
+        ] {
+            assert!(!network_path(local), "{local}");
+        }
         let dir = std::env::temp_dir().join(format!("lyraska-disk-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let song = dir.join("a.flac");
