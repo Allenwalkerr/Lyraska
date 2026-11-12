@@ -65,6 +65,26 @@ describe("Birlikte aç (çalışırken)", () => {
     await waitFor(() => expect(onFiles).toHaveBeenCalledWith(["C:/Müzik/b.mp3", "C:/Müzik/c.ogg"]));
   });
 
+  it("StrictMode'da (çift bağlanış) açılıştaki dosya bir kez çalar, kaybolmaz", async () => {
+    backend.pending = [["C:/Müzik/a.flac"]];
+    const onFiles = vi.fn();
+    let mounts = 0;
+    // `reactStrictMode`: etki bağlanır, sökülür, yeniden bağlanır (StrictMode sarmalayıcısı
+    // renderHook'ta etkileri çift çalıştırmıyor).
+    renderHook(
+      () => {
+        mounts += 1;
+        useLaunchFiles(onFiles, true);
+      },
+      { reactStrictMode: true },
+    );
+    // StrictMode gerçekten açık (bileşen iki kez çizilir).
+    expect(mounts).toBeGreaterThan(1);
+    await waitFor(() => expect(onFiles).toHaveBeenCalledWith(["C:/Müzik/a.flac"]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onFiles).toHaveBeenCalledTimes(1);
+  });
+
   it("kapanınca dinleme bırakılır", async () => {
     const { unmount } = renderHook(() => useLaunchFiles(vi.fn(), true));
     await waitFor(() => expect(backend.onEvent).not.toBeNull());

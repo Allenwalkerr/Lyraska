@@ -22,6 +22,8 @@ const backend = vi.hoisted(() => ({
   opens: [] as string[],
   /** Çekirdeğin "Birlikte aç" gelen kutusu (`launch_files_take` her çağrıda boşaltır). */
   launch: [] as string[][],
+  /** `launch_files_take` reddedilir (çekirdeğe ulaşılamadı). */
+  launchFails: false,
   button: null as ((button: string | { seekTo: number }) => void) | null,
 }));
 
@@ -57,7 +59,10 @@ vi.mock("../lib/backend", async (importOriginal) => {
   return {
     ...actual,
     isDesktop: () => true,
-    launchFilesTake: async () => backend.launch.shift() ?? [],
+    launchFilesTake: async () => {
+      if (backend.launchFails) throw new Error("çekirdeğe ulaşılamadı");
+      return backend.launch.shift() ?? [];
+    },
     sessionLoad: async () => backend.restored,
     sessionRestoreTrack: async (path: string, startSecs: number) => {
       backend.restores.push({ path, startSecs });
@@ -139,6 +144,7 @@ beforeEach(() => {
   backend.stops = 0;
   backend.opens = [];
   backend.launch = [];
+  backend.launchFails = false;
   backend.button = null;
 });
 
@@ -420,9 +426,36 @@ describe("Birlikte aç ile açılış", () => {
 
   it("çekirdeğe ulaşılamazsa sürdürme yine uygulanır", async () => {
     backend.restored = { session: saved(), removed: 0 };
-    backend.launch = [];
-    renderHook(() => usePlayback(["flac"]));
+    backend.launchFails = true;
+    const { result } = renderHook(() => usePlayback(["flac"]));
     await settle();
-    expect(backend.restores).toHaveLength(1);
+    expect(backend.restores).toEqual([{ path: "B", startSecs: 83.5 }]);
+    expect(result.current.notice).toBeNull();
+    expect(result.current.launchReady).toBe(true);
+  });
+
+  it("kapalıyken açılış: tek alıştaki dosyalar sırayı kurar, sonradan gelenler toplama penceresine eklenir", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(10_000);
+      backend.restored = { session: saved(), removed: 0 };
+      // İlk kopyanın dosyası ve kurulum sürerken kutudan alınan, çekirdekten tek alışta gelir.
+      backend.launch = [["1.flac", "2.flac"]];
+      const { result } = renderHook(() => usePlayback(["flac"]));
+      await settle();
+      expect(backend.restores).toEqual([]);
+      expect(backend.opens).toEqual(["1.flac"]);
+      // Kalan süreçlerin partileri olayla, pencere içinde gelir: sıra yeniden kurulmaz.
+      for (const name of ["3.flac", "4.flac"]) {
+        vi.setSystemTime(Date.now() + 500);
+        act(() => result.current.playLaunched([name]));
+        await settle();
+      }
+      expect(backend.opens).toEqual(["1.flac"]);
+      expect(result.current.queue.paths).toEqual(["1.flac", "2.flac", "3.flac", "4.flac"]);
+      expect(result.current.queue.index).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

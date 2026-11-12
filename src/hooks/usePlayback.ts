@@ -22,7 +22,6 @@ import {
 import {
   EMPTY_QUEUE,
   RESTART_THRESHOLD_SECONDS,
-  appendToQueue,
   currentPath,
   enqueue as enqueueInQueue,
   followQueue,
@@ -347,7 +346,12 @@ export function usePlayback(
       launchWindow.current = decision.window;
       if (decision.mode === "append") {
         // Gerçek sıraya eklenir: pencere içinde Sonraki ya da karışık çal kullanılmış olabilir.
-        setQueue((prev) => appendToQueue(prev, paths));
+        // Sıra bu arada boşaldıysa (temizlendi) parti yeni sıra olur, kendiliğinden çalmaz.
+        setQueue((prev) =>
+          currentPath(prev) === null
+            ? queueFrom(paths, first)
+            : enqueueInQueue(prev, paths, "last"),
+        );
       } else {
         playQueue(queueFrom(paths, first));
       }

@@ -1,4 +1,4 @@
-; "Birlikte aç" (Windows): müzik dosyasına sağ tık → "Birlikte aç → Lyraska".
+﻿; "Birlikte aç" (Windows): müzik dosyasına sağ tık → "Birlikte aç → Lyraska".
 ;
 ; Bilerek `bundle.fileAssociations` KULLANILMAZ: Tauri'nin APP_ASSOCIATE makrosu her uzantının
 ; varsayılan sınıfını (HKCU\Software\Classes\.mp3 = ...) kendisine çevirir; kullanıcının

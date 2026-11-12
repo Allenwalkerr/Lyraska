@@ -810,7 +810,8 @@ bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
 
 Bu madde yalnızca Windows'ta kurulum dosyasıyla denenir. `.mp4` ve `.webm` dosyalarının "Birlikte aç" listesinde
 Lyraska **olmaması** doğrudur (video kapları bilerek kayıtta yok; sürükle-bırak ve Dosya aç yine çalar). Geliştirme
-bilgisayarında (Linux) kurulum betiği ve kayıt defteri yazımı derlenemedi, yalnızca yol doğrulaması ve dosya kutusu testlerle sınandı. Hiçbiri gerçek Windows'ta denenmedi.
+bilgisayarında (Linux) kurulum kancaları (`hooks.nsh`) makensis 3.09 ile derlendi (Tauri şablonunun tanımları elle verilerek); kayıt defteri
+yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sınandı. Hiçbiri gerçek Windows'ta denenmedi.
 
 1. Test sürümünü kurun. Bir `.flac` ya da `.mp3` dosyasına sağ tıklayın → "Birlikte aç": listede **Lyraska** görünmeli
    (başka çaların listesi ve varsayılan çalar değişmemiş olmalı: çift tıklayınca eski çaları açmaya devam etmeli).
