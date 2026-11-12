@@ -130,6 +130,63 @@ impl PlayerState {
     }
 }
 
+/// Programın kapanışındaki ortak adımlar: medya kontrolleri bırakılır, "Birlikte aç" alıcısı durur,
+/// oturumun son konumu yazılır, ses durur, son dinleme yazılır, tarama ve analiz iş parçacıkları
+/// durur (`lib.rs`, `RunEvent::Exit`; yedekten geri yüklemenin yeniden başlatması).
+pub fn prepare_exit(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    shutdown_states(
+        &ExitStates {
+            media: &app.state::<crate::media_keys::MediaKeys>(),
+            inbox: &app.state::<Arc<crate::launch::LaunchInbox>>(),
+            session: &app.state::<Arc<SessionStore>>(),
+        },
+        &app.state::<PlayerState>(),
+        &app.state::<ListeningState>(),
+        &app.state::<LibraryState>(),
+        &app.state::<BackgroundState>(),
+        &app.state::<LyricsState>(),
+    );
+}
+
+/// Kapanışta oynatıcıdan önce bırakılanlar.
+pub struct ExitStates<'a> {
+    pub media: &'a crate::media_keys::MediaKeys,
+    pub inbox: &'a crate::launch::LaunchInbox,
+    pub session: &'a SessionStore,
+}
+
+/// Kapanış adımları. Kaç kez çağrılırsa çağrılsın zararsızdır (her biri yalnızca bir şeyi durdurur):
+/// geri yükleme yeniden başlatması takılıp program yine de kapanırken ikinci kez çalışabilir; yeniden
+/// başlatma da `RunEvent::Exit`'i ayrıca çalıştırır.
+pub fn shutdown_states(
+    early: &ExitStates<'_>,
+    player: &PlayerState,
+    listening: &ListeningState,
+    library: &LibraryState,
+    background: &BackgroundState,
+    lyrics: &LyricsState,
+) {
+    // Medya kontrolleri önce bırakılır: yoklama kapanan oynatıcıya bakmasın.
+    early.media.stop();
+    // Kapanan kopya "Birlikte aç" isteği almaz: istek kutuda yeni kopyaya kalır ya da ikinci kopya
+    // "iletilemedi" der (bkz. `launch::LaunchInbox::close`).
+    early.inbox.close();
+    // Kaldığı yerden sürdürme: son konum yazılır (ses durmadan önce okunur; ikinci çağrıda çalan
+    // şarkı kalmadığı için hiçbir şey yazılmaz).
+    let playing = player.track_and_position();
+    early
+        .session
+        .finish(playing.as_ref().map(|(path, secs)| (path.as_str(), *secs)));
+    // Ses önce durur: kapanış sırasında aygıtta yarım arabellek kalmasın.
+    stop_on_exit(player);
+    // Oynatıcı kapanırken son dinlemeyi kanala bıraktı; kuyruk veritabanına yazılır.
+    listening.finish();
+    library.shutdown();
+    background.shutdown();
+    lyrics.shutdown();
+}
+
 /// Program kapanırken oynatıcıyı kapatır (`lib.rs`, `RunEvent::Exit`).
 pub fn stop_on_exit(player: &PlayerState) {
     if let Ok(mut player) = player.0.lock() {
@@ -217,6 +274,15 @@ pub fn restore_settings(player: &PlayerState, store: &SettingsStore) {
     }
 }
 
+/// Ekran güvenli modunu yalnızca bu açılış için açar; kayıtlı ayara yazılmaz (yarım kalmış geri
+/// yükleme kilitsiz açılışta toparlanamadı: `backup::recovery_blocked`). Kullanıcı Ayarlar'dan
+/// değiştirebilir.
+pub fn force_visual_safe(player: &PlayerState) {
+    if let Ok(mut player) = player.lock() {
+        player.set_visual_safe(true);
+    }
+}
+
 /// Analiz önbelleğini oynatıcıya bağlar ve kütüphanenin arka plan analizini başlatır
 /// (program açılırken). Oynatıcının kendi analizleri sürerken arka plan bekler.
 pub fn start_analysis_cache(
@@ -266,6 +332,9 @@ impl LyricsState {
 
 /// Büyük, yeniden üretilebilir verinin klasörü (Windows'ta Local; bulunamadıysa neden).
 pub struct BigDataDir(pub Result<PathBuf, String>);
+
+/// Küçük, kullanıcıya ait verinin klasörü (Windows'ta Roaming; bulunamadıysa neden).
+pub struct RoamingDataDir(pub Result<PathBuf, String>);
 
 /// Tauri'nin yönettiği dinleme günlüğü yazıcısı (kütüphane açılamadıysa yok).
 pub struct ListeningState(pub Option<ListeningWriter>);
@@ -334,6 +403,14 @@ impl LibraryState {
 #[tauri::command]
 pub fn app_info() -> AppInfo {
     AppInfo::current()
+}
+
+/// "Birlikte aç" ile gelen ve arayüzün henüz almadığı dosyalar (doğrulanmış yollar; bir kez verilir).
+#[tauri::command]
+pub fn launch_files_take(
+    inbox: State<'_, std::sync::Arc<crate::launch::LaunchInbox>>,
+) -> Vec<String> {
+    inbox.take()
 }
 
 /// Şarkıyı açar ve çalmaya başlar. Dosyayı açma, ön dolum ve ses aygıtını açma yüzlerce ms
@@ -1110,6 +1187,206 @@ pub async fn playlist_export(
         Ok(Some(target.to_string_lossy().into_owned()))
     })
     .await
+}
+
+/// Yedek alındı: dosyanın yolu ve içeriğin özeti.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct BackupCreated {
+    pub path: String,
+    pub summary: crate::backup::BackupSummary,
+}
+
+/// Kullanıcı verisinin yedeğini kullanıcının seçtiği tek dosyaya yazar (yerel; ağ yok). Kaydedilen
+/// dosya ve özeti döner; kullanıcı vazgeçtiyse `null`. `file_name` yalnızca önerilen addır.
+#[tauri::command]
+pub async fn backup_create(
+    file_name: Option<String>,
+    app: tauri::AppHandle,
+    library: State<'_, LibraryState>,
+    big: State<'_, BigDataDir>,
+    roaming: State<'_, RoamingDataDir>,
+) -> Result<Option<BackupCreated>, String> {
+    let dirs = backup_dirs(&big, &roaming)?;
+    let suggested = file_name
+        .filter(|name| {
+            name.strip_suffix(&format!(".{}", crate::backup::FILE_EXTENSION))
+                .is_some_and(crate::backup::container::valid_file_name)
+        })
+        .unwrap_or_else(|| crate::backup::suggested_name(crate::backup::unix_now()));
+    let Some(target) = ask_save_path(
+        app,
+        "Yedeği kaydet",
+        suggested,
+        ("Lyraska yedeği", crate::backup::FILE_EXTENSION),
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    // Veritabanı tek okuma işleminde okunur (çalma sürerken yazılan geçmişle yarışmaz).
+    let data = library.run(|service| service.export_user_data()).await?;
+    blocking(move || {
+        let summary = crate::backup::create(&target, &dirs, &data).map_err(reported)?;
+        Ok(Some(BackupCreated {
+            path: target.display().to_string(),
+            summary,
+        }))
+    })
+    .await
+}
+
+/// Yedek dosyasını baştan sona denetler ve içeriğini özetler (hiçbir şey değişmez). Geri yükleme
+/// onayında gösterilir; bozuk, elle değiştirilmiş ya da daha yeni sürümün yedeği açık hatayla döner.
+#[tauri::command]
+pub async fn backup_inspect(file: PathBuf) -> Result<crate::backup::BackupSummary, String> {
+    blocking(move || {
+        crate::backup::open_verified(&file)
+            .map(|verified| verified.summary)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Yedeği geri yüklemek üzere hazırlar ve programı yeniden başlatır: veri dosyaları açılışın en
+/// başında, hiçbir şey açılmadan değiştirilir; önce mevcut verinin otomatik yedeği alınır.
+#[tauri::command]
+pub async fn backup_restore(
+    file: PathBuf,
+    app: tauri::AppHandle,
+    big: State<'_, BigDataDir>,
+) -> Result<(), String> {
+    let dir = big.0.clone()?;
+    blocking({
+        let dir = dir.clone();
+        move || {
+            crate::backup::stage(&file, &dir)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        }
+    })
+    .await?;
+    // Kapanış adımları yeni kopya başlatılmadan önce burada yapılır (oturumun son konumu yazılmış,
+    // veritabanı kapanmış olsun; `RunEvent::Exit` onları sonra yeniden, zararsızca çalıştırır). Bir adım
+    // takılırsa (kilitli veritabanı, ses aygıtı) arayüz sonsuza dek beklemesin: süre dolunca
+    // kullanıcıya ne yapacağı söylenir (yedek zaten beklemeye alındı, açılışta uygulanır).
+    blocking(move || {
+        let (done, finished) = std::sync::mpsc::channel();
+        let handle = app.clone();
+        let session = dir.clone();
+        std::thread::Builder::new()
+            .name("lyraska-kapanis".to_owned())
+            .spawn(move || {
+                prepare_exit(&handle);
+                crate::data_dirs::end_session(&session);
+                let _ = done.send(());
+            })
+            .map_err(|e| reported(format!("Kapanış başlatılamadı: {e}")))?;
+        match finished.recv_timeout(RESTART_TIMEOUT) {
+            Ok(()) => restart_without_launch_files(&app),
+            Err(_) => {
+                // Yarım kapanmış süreçte çalışmaya devam edilmez (kütüphane ve dinleme günlüğü
+                // durmuş olabilir). SQLite işlemleri kesilmeye karşı korunur; bekleyen yedek
+                // açılışta zaten uygulanır. Mesaj görünsün diye kısa bir süre sonra kapanır.
+                // `end_session` bilerek çağrılmaz: takılan adım kütüphane olabilir; oturum işareti
+                // kalırsa sonraki açılış veritabanını tam denetler (zararsız, daha güvenli).
+                std::thread::spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    std::process::exit(0);
+                });
+                Err(reported(
+                    "Lyraska kapanıyor (kapanış takıldı); yedek açılışta uygulanacak. Birkaç saniye \
+                     sonra Lyraska'yı yeniden açın.",
+                ))
+            }
+        }
+    })
+    .await
+}
+
+/// Programı yeniden başlatır ve bu süreci kapatır; dönmez. Tauri'nin `restart`'ı ilk açılışın
+/// argümanlarını aynen geçirirdi: program "Birlikte aç" ile açıldıysa aynı dosya yeni kopyada yeniden
+/// çalar, kaldığı yerden sürdürmenin önüne geçerdi. Bu yüzden yeni kopya dosyasız başlatılır
+/// (`launch::without_launch_files`); öteki argümanlar kalır. Yeni kopya eski kopyanın kilidi
+/// bırakmasını bekler (`lib.rs`, en çok 30 sn). Başlatılamazsa kullanıcıya söylenir ve kapanılır:
+/// bekleyen yedek bir sonraki açılışta uygulanır.
+fn restart_without_launch_files(app: &tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let env = app.env();
+    let started = tauri::process::current_binary(&env).and_then(|binary| {
+        let args = crate::launch::without_launch_files(env.args_os.iter().cloned());
+        std::process::Command::new(binary)
+            .args(args.iter().skip(1))
+            .spawn()
+    });
+    match started {
+        Ok(_) => {
+            // Olay döngüsü kapanır (`RunEvent::Exit` kapanış adımlarını yeniden, zararsızca
+            // çalıştırır). Süreç kapanana kadar komut dönmez (arayüz "bitti" sanıp düğmeyi açmasın).
+            app.exit(0);
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+            }
+        }
+        Err(e) => {
+            // Kapanış adımları bitti, program sürdürülemez: mesaj görünsün diye kısa süre sonra kapanır.
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                handle.exit(0);
+            });
+            Err(reported(format!(
+                "Lyraska yeniden açılamadı ({e}); kapanıyor. Lyraska'yı elle açın: yedek açılışta \
+                 uygulanır."
+            )))
+        }
+    }
+}
+
+/// Geri yüklemeden önce kapanış adımlarının en çok beklenecek süresi.
+const RESTART_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Geri yüklemenin sonucu (program yeniden açılınca); yalnızca bir kez döner.
+#[tauri::command]
+pub async fn backup_restore_report(
+    big: State<'_, BigDataDir>,
+) -> Result<Option<crate::backup::RestoreReport>, String> {
+    let dir = big.0.clone()?;
+    blocking(move || Ok(crate::backup::take_report(&dir))).await
+}
+
+/// Kullanıcı geri yükleme sonucunu kapattı (başarısız sonuç o ana kadar her açılışta gelir).
+#[tauri::command]
+pub async fn backup_restore_report_clear(big: State<'_, BigDataDir>) -> Result<(), String> {
+    let dir = big.0.clone()?;
+    blocking(move || {
+        crate::backup::clear_report(&dir);
+        Ok(())
+    })
+    .await
+}
+
+/// Geri yüklemeden önce alınan otomatik yedeklerin klasörünü dosya gezgininde açar.
+#[tauri::command]
+pub async fn backup_open_auto_folder(big: State<'_, BigDataDir>) -> Result<(), String> {
+    let dir = big.0.clone()?.join(crate::backup::AUTO_DIR);
+    blocking(move || {
+        std::fs::create_dir_all(&dir).map_err(|e| reported(format!("Klasör açılamadı: {e}")))?;
+        crate::file_manager::open_folder(&dir)
+            .map_err(|e| reported(format!("Klasör açılamadı: {e}")))
+    })
+    .await
+}
+
+fn backup_dirs(
+    big: &BigDataDir,
+    roaming: &RoamingDataDir,
+) -> Result<crate::data_dirs::DataDirs, String> {
+    Ok(crate::data_dirs::DataDirs {
+        roaming: roaming.0.clone()?,
+        big: big.0.clone()?,
+    })
 }
 
 /// `.m3u8`/`.m3u` dosyasından yeni liste kurar; şarkılar bu bilgisayarın kütüphanesinde aranır.
@@ -1906,6 +2183,28 @@ pub async fn playback_status(player: State<'_, PlayerState>) -> Result<PlaybackS
 
 #[cfg(test)]
 mod tests {
+    /// Kapanış adımları iki kez çalışsa da zararsızdır (geri yükleme yeniden başlatması takılıp
+    /// program yine de kapanırken ikinci kez çalışabilir).
+    #[test]
+    fn kapanis_adimlari_iki_kez_calisabilir() {
+        let player = PlayerState::default();
+        let listening = ListeningState(None);
+        let library = LibraryState::new(Err("yok".to_owned()));
+        let background = BackgroundState(None);
+        let lyrics = LyricsState(None);
+        let media = crate::media_keys::MediaKeys::default();
+        let inbox = crate::launch::LaunchInbox::default();
+        let session = SessionStore::in_memory();
+        let early = ExitStates {
+            media: &media,
+            inbox: &inbox,
+            session: &session,
+        };
+        for _ in 0..2 {
+            shutdown_states(&early, &player, &listening, &library, &background, &lyrics);
+        }
+    }
+
     /// Üretimde oynatıcı `PlayerState::default()` ile kurulur (lib.rs): planlı geçişte bas takası
     /// (P5) orada da açık olmalı, yalnızca `Player::new`'de değil.
     #[test]
@@ -2087,6 +2386,17 @@ mod tests {
         .unwrap();
         assert!(!settings.enabled);
         assert_eq!(settings.gains_db[0], 1.0);
+    }
+
+    #[test]
+    fn guvenli_mod_bellekte_acilir_kayitli_ayar_degismez() {
+        let store = SettingsStore::in_memory();
+        let player = PlayerState::default();
+        restore_settings(&player, &store);
+        assert!(!player.lock().unwrap().visual_safe());
+        force_visual_safe(&player);
+        assert!(player.lock().unwrap().visual_safe());
+        assert!(!store.get().visual_safe, "diske yazılmaz");
     }
 
     #[test]

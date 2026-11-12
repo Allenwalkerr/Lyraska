@@ -3,6 +3,7 @@ import {
   isAlbumOrder,
   EMPTY_QUEUE,
   currentPath,
+  enqueue,
   followQueue,
   isShuffled,
   nextInQueue,
@@ -227,5 +228,29 @@ describe("albüm sırası (akıllı ses yüksekliği kapsamı)", () => {
     expect(isAlbumOrder({ paths: ["a1"], index: 0 }, look)).toBe(false);
     expect(isAlbumOrder({ paths: ["a1", "bilinmeyen"], index: 0 }, look)).toBe(false);
     expect(isAlbumOrder({ paths: [], index: -1 }, look)).toBe(false);
+  });
+});
+
+describe('sıranın sonuna ekleme (Birlikte aç: enqueue "last")', () => {
+  it("çalan şarkı yerinde kalır, eklenenler sona gelir", () => {
+    const queue = enqueue(queueFrom(["a", "b"], "a"), ["c", "d"], "last");
+    expect(queue).toEqual({ paths: ["a", "b", "c", "d"], index: 0 });
+    expect(walk(queue)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("karışık sırada asıl listenin de sonuna eklenir; karışık çal kapanınca yerinde durur", () => {
+    const shuffledQueue = withShuffle(queueFrom(list.slice(0, 6), list[0]!), true, seededRandom(3));
+    const grown = enqueue(shuffledQueue, ["x.flac", "y.flac"], "last");
+    expect(isShuffled(grown)).toBe(true);
+    expect(grown.paths.slice(-2)).toEqual(["x.flac", "y.flac"]);
+    expect(grown.original).toEqual([...list.slice(0, 6), "x.flac", "y.flac"]);
+    const back = withShuffle(grown, false);
+    expect(back.paths).toEqual([...list.slice(0, 6), "x.flac", "y.flac"]);
+    expect(currentPath(back)).toBe(currentPath(grown));
+  });
+
+  it("boş liste sırayı değiştirmez", () => {
+    const queue = queueFrom(["a"], "a");
+    expect(enqueue(queue, [], "last")).toBe(queue);
   });
 });

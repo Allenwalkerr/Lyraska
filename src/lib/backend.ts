@@ -9,6 +9,8 @@ import type { AbxStatus } from "./bindings/AbxStatus";
 import type { Annotation } from "./bindings/Annotation";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { AutoVerdict } from "./bindings/AutoVerdict";
+import type { BackupCreated } from "./bindings/BackupCreated";
+import type { BackupSummary } from "./bindings/BackupSummary";
 import type { BeatEvaluation } from "./bindings/BeatEvaluation";
 import type { BeatFrame } from "./bindings/BeatFrame";
 import type { ButterchurnPreset } from "./bindings/ButterchurnPreset";
@@ -52,6 +54,7 @@ import type { PlaylistImport } from "./bindings/PlaylistImport";
 import { parseMediaPayload } from "./mediaKeys";
 import type { RestoredSession } from "./bindings/RestoredSession";
 import type { SavedSession } from "./bindings/SavedSession";
+import type { RestoreReport } from "./bindings/RestoreReport";
 import type { LyricLine } from "./bindings/LyricLine";
 import type { LyricWord } from "./bindings/LyricWord";
 import type { Lyrics } from "./bindings/Lyrics";
@@ -76,6 +79,9 @@ import type { VisualFrame } from "./bindings/VisualFrame";
 // Rust → arayüz veri tipleri Rust tanımlarından üretilir (ts-rs: `cd src-tauri && cargo test`,
 // çıktı `./bindings/`). Elle yazılmaz; CI üretilenin depodakiyle aynı olduğunu denetler.
 export type {
+  BackupCreated,
+  BackupSummary,
+  RestoreReport,
   ListenSource,
   OpenIntent,
   AbxChoice,
@@ -379,6 +385,51 @@ export function setTrackFeedback(path: string, value: number): Promise<boolean> 
 export async function clearListening(): Promise<void> {
   await invoke<void>("clear_listening");
   window.dispatchEvent(new Event(LISTENING_CLEARED_EVENT));
+}
+
+/**
+ * Kullanıcı verisinin (çalma listeleri, dinleme geçmişi, sözler, kapaklar, işaretler, ayarlar)
+ * yedeğini seçilen tek dosyaya yazar. Kaydetme penceresini çekirdek açar; vazgeçilirse `null`.
+ */
+export async function createBackup(fileName: string): Promise<BackupCreated | null> {
+  if (!isTauri()) return null;
+  return invoke<BackupCreated | null>("backup_create", { fileName });
+}
+
+/** Yedek dosyası seçme penceresi. */
+export async function pickBackupFile(): Promise<string | null> {
+  const selected = await open({
+    title: "Yedek dosyası seçin",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Lyraska yedeği", extensions: ["lyraska-yedek"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Yedeğin içini denetler ve özetler; bozuk ya da daha yeni sürümün yedeği hata verir. */
+export function inspectBackup(file: string): Promise<BackupSummary> {
+  return invoke<BackupSummary>("backup_inspect", { file });
+}
+
+/** Yedeği geri yüklemek üzere hazırlar ve programı yeniden başlatır (dönmez). */
+export function restoreBackup(file: string): Promise<void> {
+  return invoke<void>("backup_restore", { file });
+}
+
+/** Geri yüklemenin sonucu (program yeniden açılınca); yalnızca bir kez döner. */
+export function takeRestoreReport(): Promise<RestoreReport | null> {
+  return invoke<RestoreReport | null>("backup_restore_report");
+}
+
+/** Kullanıcı geri yükleme sonucunu kapattı; başarısız sonuç bundan sonra gelmez. */
+export function clearRestoreReport(): Promise<void> {
+  return invoke<void>("backup_restore_report_clear");
+}
+
+/** Geri yüklemeden önce alınan otomatik yedeklerin klasörünü açar. */
+export function openAutoBackupFolder(): Promise<void> {
+  return invoke<void>("backup_open_auto_folder");
 }
 
 /** Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar (kütüphanenin analizi bitmiş olmalı). */
@@ -967,6 +1018,27 @@ export async function pickSongMapFile(): Promise<string | null> {
     filters: [{ name: "Lyraska şarkı haritası", extensions: ["json"] }],
   });
   return typeof selected === "string" ? selected : null;
+}
+
+/** Çekirdeğin, çalışırken yeni bir dosya "Birlikte aç"ıldığında gönderdiği olay (`launch.rs`: LAUNCH_FILES_EVENT). */
+export const LAUNCH_FILES_EVENT = "dosya-geldi";
+
+/**
+ * "Birlikte aç" ile (sağ tık ya da çift tık) gelen ve henüz alınmamış dosyalar: çekirdek yolları
+ * doğrulamıştır (var olan, desteklenen uzantılı, yerel dosya). Bir kez verilir, sonra boşalır.
+ */
+export function launchFilesTake(): Promise<string[]> {
+  return invoke<string[]>("launch_files_take");
+}
+
+/**
+ * Program çalışırken başka bir dosya "Birlikte aç"ılınca haber verir (dosyaları `launchFilesTake`
+ * verir). Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
+ */
+export async function onLaunchFiles(handler: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen(LAUNCH_FILES_EVENT, () => handler());
 }
 
 /** Çekirdeğin kütüphane bir taramayla değişince gönderdiği olay (`lib.rs`: LIBRARY_CHANGED_EVENT). */

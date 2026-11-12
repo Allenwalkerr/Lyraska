@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlaybackStatus, SavedSession, TrackInfo } from "../lib/backend";
+import { useLaunchFiles } from "./useLaunchFiles";
 import { usePlayback } from "./usePlayback";
 
 // Kaldığı yerden sürdürme ve medya tuşları: çekirdek sahte, arayüz gerçek.
@@ -20,6 +21,16 @@ const backend = vi.hoisted(() => ({
   toggles: 0,
   stops: 0,
   opens: [] as string[],
+  /** Çekirdeğin "Birlikte aç" gelen kutusu (`launch_files_take` her çağrıda boşaltır). */
+  launch: [] as string[][],
+  /** `launch_files_take` reddedilir (çekirdeğe ulaşılamadı). */
+  launchFails: false,
+  /** Verilirse `launch_files_take` yanıtı bu söz bitince gelir (gelen kutusu geç okunur). */
+  launchGate: null as Promise<void> | null,
+  /** `session_load` çağrı sayısı. */
+  loads: 0,
+  /** `useLaunchFiles`'ın kaydettiği `dosya-geldi` dinleyicisi (yoksa olay kaybolur, kutuda bekler). */
+  launchListener: null as (() => void) | null,
   button: null as ((button: string | { seekTo: number }) => void) | null,
   /** Verilirse `session_load` yanıtı bu söz bitince gelir (açılışın yavaş okunması). */
   loadGate: null as Promise<void> | null,
@@ -70,8 +81,21 @@ vi.mock("../lib/backend", async (importOriginal) => {
   return {
     ...actual,
     isDesktop: () => true,
+    launchFilesTake: async () => {
+      if (backend.launchFails) throw new Error("çekirdeğe ulaşılamadı");
+      if (backend.launchGate) await backend.launchGate;
+      return backend.launch.shift() ?? [];
+    },
+    onLaunchFiles: async (handler: () => void) => {
+      backend.launchListener = handler;
+      return () => {
+        backend.launchListener = null;
+      };
+    },
+    logFrontendError: async () => {},
     sessionLoad: async () => {
       if (backend.loadGate) await backend.loadGate;
+      backend.loads += 1;
       return backend.restored;
     },
     sessionRestoreTrack: async (path: string, startSecs: number) => {
@@ -159,6 +183,11 @@ beforeEach(() => {
   backend.toggles = 0;
   backend.stops = 0;
   backend.opens = [];
+  backend.launch = [];
+  backend.launchFails = false;
+  backend.launchGate = null;
+  backend.loads = 0;
+  backend.launchListener = null;
   backend.button = null;
   backend.loadGate = null;
   backend.restoreGate = null;
@@ -461,5 +490,234 @@ describe("medya tuşları", () => {
     await act(async () => backend.button?.({ seekTo: 120 }));
     await settle();
     expect(backend.seeks.at(-1)).toBe(120);
+  });
+});
+
+/** PlayerScreen'deki gibi: oynatıcı + çalışırken gelen dosyalar (açılış kararı verilince). */
+const useWithLaunch = () => {
+  const playback = usePlayback(["flac"]);
+  useLaunchFiles(playback.playLaunched, playback.launchReady);
+  return playback;
+};
+
+/** İkinci kopya dosyayı çalışan kopyanın gelen kutusuna bırakır; çekirdek `dosya-geldi` yollar. */
+const deliver = async (paths: string[]) => {
+  backend.launch.push(paths);
+  await act(async () => backend.launchListener?.());
+  await settle();
+  await settle();
+};
+
+describe("Birlikte aç ile sürdürme (uçtan uca)", () => {
+  it("dosyayla açılışta kayıtlı sıra uygulanmaz, kayıt okunmaz; kayda yalnızca açılan dosyanın sırası yazılır", async () => {
+    // Kayıtta takılı olmayan diskte şarkılar var: çekirdek okursa onları geçici çıkarırdı.
+    backend.restored = { session: saved({ paths: ["A", "B", "C"] }), removed: 1 };
+    backend.launch = [["X.flac"]];
+    const { result } = renderHook(useWithLaunch);
+    await settle();
+    await settle();
+    // Kayıt hiç okunmadı (`session_load` yok): bulunamayan şarkılar çekirdekte el değmeden kalır.
+    expect(backend.loads).toBe(0);
+    expect(backend.restores).toEqual([]);
+    expect(result.current.notice).toBeNull();
+    expect(result.current.queue.paths).toEqual(["X.flac"]);
+    // Kayda eski sıranın kırpılmış hâli asla yazılmadı; yalnızca dosyanın sırası.
+    expect(backend.saves.length).toBeGreaterThan(0);
+    expect(backend.saves.every((s) => s.paths.join() === "X.flac")).toBe(true);
+  });
+
+  it("dosyayla açılışta dosya açılamazsa kayıt hiç yazılmaz (eski oturum bozulmaz)", async () => {
+    backend.restored = { session: saved(), removed: 1 };
+    backend.launch = [["X.flac"]];
+    backend.broken = ["X.flac"];
+    renderHook(useWithLaunch);
+    await settle();
+    await settle();
+    expect(backend.loads).toBe(0);
+    expect(backend.restores).toEqual([]);
+    expect(backend.saves).toEqual([]);
+    expect(backend.positionSaves).toEqual([]);
+  });
+
+  it("çalışan kopyaya toplama penceresinde gelen dosyalar sıranın sonuna eklenir ve kayda yazılır", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(10_000);
+      backend.launch = [["1.flac"]];
+      const { result } = renderHook(useWithLaunch);
+      await settle();
+      await settle();
+      expect(backend.opens).toEqual(["1.flac"]);
+      vi.setSystemTime(Date.now() + 500);
+      await deliver(["2.flac", "3.flac"]);
+      expect(backend.opens).toEqual(["1.flac"]);
+      expect(result.current.queue.paths).toEqual(["1.flac", "2.flac", "3.flac"]);
+      expect(backend.saves.at(-1)?.paths).toEqual(["1.flac", "2.flac", "3.flac"]);
+      expect(backend.saves.at(-1)?.index).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sürdürülen oturuma sonradan gelen dosya çalar ve kayda yazılır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const { result } = renderHook(useWithLaunch);
+    await settle();
+    await settle();
+    expect(result.current.queue.paths).toEqual(["A", "B", "C"]);
+    await deliver(["X.flac"]);
+    expect(result.current.player.status.track?.path).toBe("X.flac");
+    expect(backend.saves.at(-1)?.paths).toEqual(["X.flac"]);
+  });
+
+  it("kayıt okunurken gelen dosya kutuda bekler, karar verilince çalar: dosya kazanır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const load = gate();
+    backend.loadGate = load.promise;
+    const { result } = renderHook(useWithLaunch);
+    await settle();
+    // Dinleyici henüz yok (karar verilmedi): olay kaybolur ama yol çekirdeğin kutusunda bekler.
+    expect(backend.launchListener).toBeNull();
+    await deliver(["X.flac"]);
+    await act(async () => load.open());
+    await settle();
+    await settle();
+    await settle();
+    expect(result.current.player.status.track?.path).toBe("X.flac");
+    expect(result.current.queue.paths).toEqual(["X.flac"]);
+    expect(backend.saves.at(-1)?.paths).toEqual(["X.flac"]);
+  });
+
+  it("sürdürme yanıtı gelmeden dosya açılırsa kayıtlı sıra onun yerini almaz", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const restore = gate();
+    backend.restoreGate = restore.promise;
+    const { result } = renderHook(useWithLaunch);
+    await settle();
+    expect(backend.restores).toHaveLength(1);
+    act(() => result.current.playLaunched(["X.flac"]));
+    await settle();
+    await act(async () => restore.open());
+    await settle();
+    await settle();
+    expect(result.current.queue.paths).toEqual(["X.flac"]);
+    expect(result.current.player.status.track?.path).toBe("X.flac");
+    expect(backend.saves.every((s) => s.paths.join() === "X.flac")).toBe(true);
+  });
+});
+
+describe("Birlikte aç ile açılış", () => {
+  it("açılış dosyası varsa sürdürme uygulanmaz, dosya çalar; yoksa sürdürme uygulanır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    backend.launch = [["X.flac"]];
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(backend.restores).toEqual([]);
+    expect(backend.opens).toEqual(["X.flac"]);
+    expect(result.current.player.status.track?.path).toBe("X.flac");
+    expect(result.current.launchReady).toBe(true);
+    cleanup();
+
+    backend.launch = [];
+    backend.opens = [];
+    renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(backend.restores).toEqual([{ path: "B", startSecs: 83.5 }]);
+    expect(backend.opens).toEqual([]);
+  });
+
+  it("açılışta birkaç dosya gelirse sıra olur, ilki çalar (karışık çal açık olsa bile)", async () => {
+    window.localStorage.setItem("lyraska.playback.shuffle", "1");
+    backend.launch = [["A.flac", "B.flac", "C.flac"]];
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    window.localStorage.removeItem("lyraska.playback.shuffle");
+    expect(backend.opens).toEqual(["A.flac"]);
+    expect(result.current.queue.paths).toEqual(["A.flac", "B.flac", "C.flac"]);
+  });
+
+  it("toplama penceresi: pencere içinde gelen partiler sona eklenir, kapandıktan sonra gelen değiştirir", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(10_000);
+      const { result } = renderHook(() => usePlayback(["flac"]));
+      await settle();
+      act(() => result.current.playLaunched(["1.flac"]));
+      await settle();
+      expect(backend.opens).toEqual(["1.flac"]);
+      for (const name of ["2.flac", "3.flac"]) {
+        vi.setSystemTime(Date.now() + 400);
+        act(() => result.current.playLaunched([name]));
+      }
+      await settle();
+      // Yalnızca ilki açıldı; öteki ikisi sıranın sonuna eklendi.
+      expect(backend.opens).toEqual(["1.flac"]);
+      expect(result.current.queue.paths).toEqual(["1.flac", "2.flac", "3.flac"]);
+      expect(result.current.queue.index).toBe(0);
+      // Pencere kapandı: yeni açılış sırayı değiştirir.
+      vi.setSystemTime(Date.now() + 5000);
+      act(() => result.current.playLaunched(["9.flac"]));
+      await settle();
+      expect(backend.opens).toEqual(["1.flac", "9.flac"]);
+      expect(result.current.queue.paths).toEqual(["9.flac"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pencere içinde Sonraki'ye basılırsa sonradan gelen parti sırayı geri sarmaz", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(10_000);
+      const { result } = renderHook(() => usePlayback(["flac"]));
+      await settle();
+      act(() => result.current.playLaunched(["1.flac", "2.flac"]));
+      await settle();
+      act(() => result.current.next());
+      await settle();
+      expect(result.current.queue.index).toBe(1);
+      vi.setSystemTime(Date.now() + 300);
+      act(() => result.current.playLaunched(["3.flac"]));
+      await settle();
+      expect(result.current.queue.paths).toEqual(["1.flac", "2.flac", "3.flac"]);
+      expect(result.current.queue.index).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("çekirdeğe ulaşılamazsa sürdürme yine uygulanır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    backend.launchFails = true;
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(backend.restores).toEqual([{ path: "B", startSecs: 83.5 }]);
+    expect(result.current.notice).toBeNull();
+    expect(result.current.launchReady).toBe(true);
+  });
+
+  it("kapalıyken açılış: tek alıştaki dosyalar sırayı kurar, sonradan gelenler toplama penceresine eklenir", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(10_000);
+      backend.restored = { session: saved(), removed: 0 };
+      // İlk kopyanın dosyası ve kurulum sürerken kutudan alınan, çekirdekten tek alışta gelir.
+      backend.launch = [["1.flac", "2.flac"]];
+      const { result } = renderHook(() => usePlayback(["flac"]));
+      await settle();
+      expect(backend.restores).toEqual([]);
+      expect(backend.opens).toEqual(["1.flac"]);
+      // Kalan süreçlerin partileri olayla, pencere içinde gelir: sıra yeniden kurulmaz.
+      for (const name of ["3.flac", "4.flac"]) {
+        vi.setSystemTime(Date.now() + 500);
+        act(() => result.current.playLaunched([name]));
+        await settle();
+      }
+      expect(backend.opens).toEqual(["1.flac"]);
+      expect(result.current.queue.paths).toEqual(["1.flac", "2.flac", "3.flac", "4.flac"]);
+      expect(result.current.queue.index).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

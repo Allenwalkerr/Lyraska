@@ -702,6 +702,32 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 
 ---
 
+**F3. Yedek ve geri yükleme (11 Kasım 2026; sürüm numarası yayınlanınca yazılır)**
+
+- Nasıl: **Ayarlar → Yedek → Yedekle**'ye basın, masaüstüne kaydedin (ad `Lyraska-yedek-<bugünün tarihi>.lyraska-yedek`).
+  Sonra Lyraska'da bir çalma listesini silin ve bir şarkının sözünü değiştirin. **Yedekten geri yükle**'ye basıp
+  dosyayı seçin; çıkan özeti (kaç çalma listesi, dinleme kaydı, söz, kapak) okuyup "Evet, geri yükle" deyin.
+- Neye bakılır: Lyraska kendiliğinden kapanıp yeniden açılır (birkaç saniye); silinen çalma listesi geri gelmiş,
+  söz yedekteki haline dönmüş; açılışta ekranın üstünde "Yedek geri yüklendi: …" kartı ve "Otomatik yedekler
+  klasörünü aç" düğmesi çıkar. Ayarlar (ekolayzer, güvenli mod) yedekteki gibi.
+- Ek deneme: yedek dosyasının adını `.zip` yapıp ya da Not Defteri'yle açıp kaydetmek dosyayı bozar; geri yüklemeyi
+  denerseniz Lyraska "bozuk ya da elle değiştirilmiş" demeli ve hiçbir şey değiştirmemeli.
+- Başka bilgisayar (varsa): yedeği oraya taşıyın, müzik klasörlerini ekleyin, geri yükleyin. Çalma listelerindeki
+  şarkılar sanatçı ve adla bulunmalı; bulunamayanlar listede kalmalı, klasörü sonradan ekleyince eşleşmeli.
+- Kesilme denemesi: geri yüklemeyi başlatıp Lyraska kapanıp yeniden açılırken (birkaç saniye) **Görev
+  Yöneticisi'nden Lyraska'yı sonlandırın** (ya da bilgisayarın fişini çekmeden önce yedeğinizi başka yere kopyalayın).
+  Sonra Lyraska'yı açın. Beklenen: ekranın üstünde ya "geri yükleme tamamlandı" ya da "geri alındı, hiçbir şey
+  kaybolmadı" kartı; çalma listeleriniz, sözleriniz ve ayarlarınız ya hep eski ya hep yeni (yarısı eski yarısı yeni
+  değil). `...\io.github.gozlemesevdalisi.lyraska` klasörlerinde `.onceki` ile biten bir şey kaldıysa kartta adı yazar.
+- Yeniden başlatma: "Evet, geri yükle"den sonra Lyraska kapanıp açılırken ekranda bir şey görünmeyebilir (yeni kopya
+  eskisinin kapanmasını en çok 30 sn bekler). Birkaç saniyeden uzun sürerse ve açılmazsa söyleyin; kapanış takılırsa
+  Lyraska "kapanıyor, yedek açılışta uygulanacak" der ve kendiliğinden kapanır, siz yeniden açarsınız.
+- Ağ yolu: yedek dosyası bir ağ paylaşımındaysa (`\\sunucu\paylasim\...`) seçip geri yüklemeyi deneyin; Lyraska
+  dosyayı okuyabilir, ama yedeğin içindeki şarkı yolları ağ yolu ise bu yollar hiç denenmez (bulunamayan sayılır,
+  listede kalır). Ağ yolu yüzünden pencere donmamalı.
+- Güvenli mod: Epilepsi güvenli modunu açıp, kapalıyken alınmış eski bir yedeği geri yükleyin; mod açık kalmalı.
+- Bildirin: yedek alma/geri yükleme ne kadar sürdü, eksik kalan bir şey oldu mu.
+
 ## G. Geliştirme bilgisayarında Claude'un ölçtükleri
 
 31 Ekim 2026'dan beri Claude proje sahibinin bilgisayarında da çalışıyor (AMD Ryzen 7 7435HS, 8 çekirdek / 16 iş
@@ -832,6 +858,33 @@ bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
 - Durum: şarkıların tür ve yıl etiketi kütüphane veritabanına okunuyor (Otomatik DJ'in seçimi için), ama arayüzde
   görünmüyor (şarkı listesinde sütun aramadım). Şu an elle denenecek bir şey yok; kütüphaneyi yeniden tarayınca
   program hata vermeden çalışmalı, hepsi bu. Doğrulamadım.
+
+**H12. Birlikte aç (dosyayla açılış)**
+
+Bu madde yalnızca Windows'ta kurulum dosyasıyla denenir. `.mp4` ve `.webm` dosyalarının "Birlikte aç" listesinde
+Lyraska **olmaması** doğrudur (video kapları bilerek kayıtta yok; sürükle-bırak ve Dosya aç yine çalar). Geliştirme
+bilgisayarında (Linux) kurulum kancaları (`hooks.nsh`) makensis 3.09 ile derlendi (Tauri şablonunun tanımları elle verilerek); kayıt defteri
+yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sınandı. Hiçbiri gerçek Windows'ta denenmedi.
+
+1. Test sürümünü kurun. Bir `.flac` ya da `.mp3` dosyasına sağ tıklayın → "Birlikte aç": listede **Lyraska** görünmeli
+   (başka çaların listesi ve varsayılan çalar değişmemiş olmalı: çift tıklayınca eski çaları açmaya devam etmeli).
+2. Listeden Lyraska'yı seçin: program açılıp o şarkıyı çalmalı (önceki oturumdan kalan sıra ya da şarkı değil).
+3. "Birlikte aç → Başka uygulama seç → Lyraska → Her zaman" derseniz çift tıklama da Lyraska'da açmalı.
+4. Lyraska açıkken (hatta küçültülmüşken) başka bir şarkıya "Birlikte aç → Lyraska" yapın: yeni pencere açılmamalı,
+   çalışan Lyraska şarkıyı çalmalı ve pencere öne gelmeli. **Bilinen sınır:** Windows'un ön plan kilidi yüzünden
+   pencere bazen öne gelmez, yalnızca görev çubuğunda yanıp söner (`unsafe` açılmadığı için bunu aşan çağrı yok);
+   bu hata sayılmaz ama ne sıklıkla olduğunu yazın.
+   **Çoklu seçim:** Explorer'da 10 dosyayı birlikte seçip "Birlikte aç → Lyraska" yapın. Windows her dosya için ayrı
+   bir Lyraska süreci başlatır. Beklenen: ilk gelen dosya çalar, yaklaşık 1,5 sn içinde gelen diğerleri sıranın
+   SONUNA eklenir (sıra "1 / 10" gibi görünür); yalnızca sonuncusu çalıyorsa hata. Birkaç saniye sonra başka bir
+   dosya açarsanız o sırayı değiştirir. Lyraska kapalıyken aynı 10 dosyayla açmak da aynı sonucu vermeli.
+   Kaldığı yerden sürdürme kaydı varken dosyayla açarsanız eski oturum DEĞİL, açtığınız dosya çalmalı.
+5. Ağ yolundaki bir dosyayla (`\\sunucu\paylaşım\a.flac`) açmayı deneyin: hiçbir şey çalmamalı, program takılmamalı.
+6. "Birlikte aç" listesinde Lyraska **iki kez** görünmemeli (ProgID ve Applications kaydı tek girdi vermeli).
+   Windows Ayarlar → Uygulamalar → Varsayılan uygulamalar'da Lyraska görünmeli.
+7. Lyraska'yı kaldırın (Ayarlar → Uygulamalar). Sonra aynı dosyada sağ tık → "Birlikte aç": Lyraska listede
+   **olmamalı**; `regedit`te `HKCU\Software\Classes\Lyraska.Audio` ve `HKCU\Software\RegisteredApplications\Lyraska`
+   kalmamalı. Yeni sürüme güncellemede de ilişkilendirme bozulmamalı.
 
 ---
 
