@@ -6,14 +6,14 @@ Kaynak: bağımsız Opus ajanının belge + kod taraması (`origin/main` 51cdf8a
 
 ## Ölçütler (M)
 
-| Kod                      | Kabul                                                             | Durum        | Ölçüldü mü                                          |
-| ------------------------ | ----------------------------------------------------------------- | ------------ | --------------------------------------------------- |
-| M1 ızgara zaman hatası   | sentetik ≤ 2 ms/60 sn; GTZAN ortanca (YOL:52)                     | araç main'de | sentetik ≤ 0,55 ms; GTZAN hayır                     |
-| M1b "DJ'e hazır" bayrağı | GTZAN AUC ≥ 0,8; öldürme < 0,7 (YOL:53,148-152)                   | kod #261     | hayır (bulutta yapılabilir)                         |
-| M2 geçiş nesnel ölçüsü   | vuruş %95 ≤ 10 ms, bas ≤ +1 dB, ≤ 1 LU, ≤ −1 dBTP, tık yok        | #260/#266    | yalnız sentetik; gerçek çift yok (Y4)               |
-| M3 set ölçütleri         | tempo ≤ %6, sanatçı ≤ 5 ardışık, 656'da < 1 sn, 40 000'de < 60 sn | S4 #273      | kısmen: süre assert yok, sanatçı testi yalnız komşu |
-| M4a kör çift tercihi     | 20 çiftte ≥ 15                                                    | yazılıyor    | hayır (sahibi)                                      |
-| M4b "elle seçmiş gibi"   | 3×10'da ≥ %70                                                     | yok          | hayır (sahibi)                                      |
+| Kod                      | Kabul                                                             | Durum        | Ölçüldü mü                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| M1 ızgara zaman hatası   | sentetik ≤ 2 ms/60 sn; GTZAN ortanca (YOL:52)                     | araç main'de | sentetik ≤ 0,55 ms; GTZAN hayır                                                                                               |
+| M1b "DJ'e hazır" bayrağı | GTZAN AUC ≥ 0,8; öldürme < 0,7 (YOL:53,148-152)                   | kod #261     | hayır (bulutta yapılabilir)                                                                                                   |
+| M2 geçiş nesnel ölçüsü   | vuruş %95 ≤ 10 ms, bas ≤ +1 dB, ≤ 1 LU, ≤ −1 dBTP, tık yok        | #260/#266    | yalnız sentetik; gerçek çift yok (Y4)                                                                                         |
+| M3 set ölçütleri         | tempo ≤ %6, sanatçı ≤ 5 ardışık, 656'da < 1 sn, 40 000'de < 60 sn | S4 #273, S7  | evet (sentetik + GTZAN satırları): süre iş sayısıyla, 5'lik pencere, güvenli geçiş %61 → %0 / %78 → %0,7 (`S7-ON-DENETIM.md`) |
+| M4a kör çift tercihi     | 20 çiftte ≥ 15                                                    | yazılıyor    | hayır (sahibi)                                                                                                                |
+| M4b "elle seçmiş gibi"   | 3×10'da ≥ %70                                                     | yok          | hayır (sahibi)                                                                                                                |
 
 ## Akıllı geçiş (P)
 
@@ -31,7 +31,9 @@ F1=S2 #271 (~12 ms Linux) · F2=S3 yok (GTZAN k-NN ≥ %60) · F3=S4 #273 (korel
 
 1. Güvenli geçiş: plan "şüphede düz geçiş", kod düğme açıkken plansız çifti boşluksuz çalıyor ("düz geçiş istemiyorum"
    kararıyla uyumlu; ROADMAP/YOL güncellenmemiş).
-2. **Seçici–motor uyumsuz:** seçici %6 tempo farkını tam uyum sayıyor (`score.rs:57`), motor yalnız ≤ %2'de hizalıyor
+2. **Giderildi (S7 hafif, `docs/dj/S7-ON-DENETIM.md`):** seçici çifti planlayıcının `alignment_block`'uyla sınar, güvenli
+   geçişe düşecek çift cezalı; GTZAN satırlarıyla güvenli geçiş %61,2 → %0 (G-hepsi), %78,4 → %0,7 (G-dans). Eski not:
+   **Seçici–motor uyumsuz:** seçici %6 tempo farkını tam uyum sayıyor (`score.rs:57`), motor yalnız ≤ %2'de hizalıyor
    (`transition_plan.rs:37`) → %2–6 çiftleri geçişsiz çalar; S7 ve "güvenli geçişe düşme oranı" yok. Panelin
    metni dürüstleştirildi (F6 v1 incelemesi): gerekçe ≤ %2'ye "hizalanabilir", %2–6'ya "geçiş vuruşa hizalanmaz"
    der; puan aynı kaldı (tutarlılık ayrı iş, aşağıda 4. adım).
@@ -39,9 +41,11 @@ F1=S2 #271 (~12 ms Linux) · F2=S3 yok (GTZAN k-NN ≥ %60) · F3=S4 #273 (korel
 4. 8 ölçülük cümle hizası ölçülmeden ürüne girdi (`transition_plan.rs:61,349-352`; plan ≥ %60 doğru faz şartı koymuştu).
 5. Seçicinin ton puanı yalnız Camelot × güven (kroma ilintisi yok).
 6. Zor çiftte vokal yok; tür/yıl seçicide kullanılmıyor.
-7. Sanatçı penceresi 3 adım; M3 "ardışık ≤ 5" diyor.
+7. Giderildi: sanatçı penceresi 5 ardışık şarkı (M3), testli.
 8. F4: plan `set_next(path, plan)` diyordu; kod `refresh_plan` ile çekirdekte yapıyor; çift başına elle düzeltme yok.
-9. Dinleme günlüğünde "Otomatik DJ" bağlamı yok (`StartReason`); S6 için gerekecek.
+9. Dinleme günlüğünde "Otomatik DJ" bağlamı yok (`StartReason`); S6 için gerekecek. Ayrı iş: göç gerekmez (kod tamsayı),
+   ama arayüz ("Seti çal"), `ListenSource` bağları ve yedekten geri yüklemede bilinmeyen kodun eski sürümde okunması
+   birlikte değişir.
 10. Ağırlıklar: plan "tını > tempo > ton"; kodda hedef 0,30 > tempo 0,25, tını 0.
 
 Belge çelişkileri: DJ sayısı (20/36/8+12); kör test boyu (20 vs 30 çift; M4b ↔ S5; 20 çiftte güç 0,62); K9 ve DOGRULAMA
@@ -66,5 +70,5 @@ varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa
 2. M4a kör geçiş aracı (yolda); düzeltmeler: aynı pencere, bas takası ayrı karşılaştırma, 30 çift/binom, Safe çiftler
    "atlandı".
 3. F6 v1 PR'ı (main'e oturtma, K8 önizleme, ROADMAP/YOL).
-4. Seçici–motor tutarlılığı (S7 hafif): seçici `plan_transition` ile ön denetim; M3 assert'leri; "Otomatik DJ" bağlamı.
+4. ~~Seçici–motor tutarlılığı (S7 hafif); M3 assert'leri~~ yapıldı; "Otomatik DJ" bağlamı ayrı iş (yukarıda 9).
 5. S3 tını vektörü + GTZAN karnesi; ardından ton karnesi ve P6 1. PR.

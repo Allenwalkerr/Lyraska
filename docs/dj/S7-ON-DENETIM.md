@@ -79,6 +79,38 @@ adımlar puana sadık kalır, çeşitlilik açılıştan yayılır. Adaylar v_op
 kuralı ve koruma şartları Ek 1'deki gibi, ayrıca mevcut testlerin hepsi geçer. Sınama tohumları (6–10) görüldüğü için
 son kabul **yeni tohumlarla (11–15)** yapılır; 6–10'un sonucu da raporlanır.
 
-## Sonuçlar
+## Sonuçlar (12 Kasım 2026)
 
-(ölçümden sonra doldurulacak)
+Komut: `cd src-tauri && cargo test --lib selector::gtzan_tests -- --nocapture` (tarama: `LYRASKA_S7_TARAMA=1`).
+"Bugünkü" = S7 terimleri kapalı (w = 0, v = 0), sanatçı penceresi yeni; gerçekten eski kodla (sanatçı penceresi 3, cezalı)
+ilk taramada ayar tohumlarında G-hepsi %59,5, G-dans %79,3 güvenli geçiş ölçüldü (aynı düzey).
+
+**Ön denetim = planlayıcı:** iki kütüphanede 20 000'er rastgele çiftte kartla verilen karar planlayıcının kendi
+kararıyla (neden dahil) birebir aynı; "kurallar geçti ama plan güvenli" (geometri) 0. Rastgele çiftte hizalı oran
+G-hepsi %0,6, G-dans %2,4; hizaya uygun şarkı (hazır + 4/4 + ölçü güveni) %28,3 ve %56,4.
+
+**Son kabul, sınama tohumları 11–15** (kütüphane başına 20 set × 29 = 580 çift):
+
+| Kütüphane | Seçici  | Güvenli geçiş       | Nedenler                     | Korelasyon en küçük / ort. | Zor çift | Tempo ≤ %6 | 5'lik pencerede sanatçı | Tohumlar arası ortak |
+| --------- | ------- | ------------------- | ---------------------------- | -------------------------- | -------- | ---------- | ----------------------- | -------------------- |
+| G-hepsi   | bugünkü | 355/580 = **%61,2** | %2–8 kayma 310, 4/4 değil 45 | 0,992 / 0,994              | %0       | %100       | 0                       | 1,00                 |
+| G-hepsi   | S7      | 0/580 = **%0**      | —                            | 0,967 / 0,984              | %0       | %100       | 0                       | 0,60                 |
+| G-dans    | bugünkü | 455/580 = **%78,4** | %2–8 kayma 425, 4/4 değil 30 | 0,992 / 0,995              | %0       | %100       | 0                       | 1,00                 |
+| G-dans    | S7      | 4/580 = **%0,7**    | %2–8 kayma 4                 | 0,964 / 0,981              | %0       | %100       | 0                       | 0,77                 |
+
+İşaret testi: iki kütüphanede 20 set iyileşti, 0 kötüleşti, p = 9,5·10⁻⁷. İlk sınama tohumları (6–10): G-hepsi %0, G-dans
+%0,5. **Kabul ölçütü 1–4 tuttu.** Bugünkü seçici "hazır olmayan" şarkıları zaten eliyordu (zor çift cezası); kalan
+kaybın nedeni %2–6 tempo penceresi ve kartın ölçüyü bilmemesiydi (hazır ama 2/4 ya da 3/4 şarkılar).
+
+**Seçilen ağırlıklar:** `safe_transition = 0,2`, `variety = 0,5` (yalnızca açılış). Sentetik S4 kütüphaneleri: korelasyon
+en küçük 0,941 (≥ 0,8), zor çift 0/290, zor kütüphane 9/90 (%10, sınırda), LUFS sıçraması 6/90.
+
+**Tutmayan koruma (Ek 1):** 1500'lük sentetik kütüphanede tohumlar arası ortak şarkı bugünkü 0,21'e inmedi (0,60;
+300'lükte 0,78 → 0,58, G'lerde 1,00 → 0,60/0,77 iyileşti). Her adıma eklenen pay (v = 0,1) bunu sağlıyordu (0,14) ama
+tercihi boğuyordu; ikisi birden sağlanamadı. Bilinen bedel; karar ana oturumda/sahibinde.
+
+**Yan bulgu:** M3 sanatçı penceresi (5 ardışık) tek başına zor sentetik kütüphanede zor çifti 6/90'dan 12/90'a çıkarıyor
+(14 sanatçı, 72 şarkı, 4 tempo kümesi); S7 terimleriyle 9/90.
+
+**Sınırlar:** GTZAN 30 sn parçalar, süre ve ölçü başları sentetik; ön denetim cümle başı ve süreye bakmaz (tam uzunluklu
+şarkıda ölçülen payı 0); sahibinin kütüphanesinin tür karışımı farklı. Gerçek setlerde M2 (vuruş ≤ 10 ms) ölçülmedi.
