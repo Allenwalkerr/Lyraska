@@ -1944,7 +1944,19 @@ async function checkPhotoChooseButton(browser) {
   }
   const settleMs = Date.now() - hoverStarted;
   try {
-    await button.click({ timeout: 5000 });
+    try {
+      await button.click({ timeout: 5000 });
+    } catch (first) {
+      // Sayfa sakinleştikten sonra bile makine takılabiliyor (#280: fare geldikten 14 sn sonra tıklama 5 sn'yi
+      // aştı, aynı koşuda ağ kaynağı da tükenmişti). Yalnızca zaman aşımı için, tıklamayı örten bir öğe
+      // YOKSA, bir kez daha denenir ve günlüğe yazılır; "intercepts" (örtülü düğme) hiç yeniden denenmez.
+      const text = String(first);
+      if (!/TimeoutError/.test(text) || /intercepts/.test(text)) throw first;
+      console.warn(
+        `${label}: tıklama 5 sn'de olmadı, bir kez daha deneniyor (${text.split("\n")[0]})`,
+      );
+      await button.click({ timeout: 5000 });
+    }
     await page.waitForFunction(() => window.__dialogOpened === true, null, { timeout: 5000 });
     console.log(
       `${label}: tıklanınca dosya seçme penceresi açılıyor (fare geldikten sonra sayfa ${settleMs} ms'de ` +
