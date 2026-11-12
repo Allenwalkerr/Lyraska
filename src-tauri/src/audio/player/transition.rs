@@ -125,6 +125,12 @@ impl TransitionGate {
         self.latest.store(seq, Ordering::Release);
     }
 
+    /// En son başlatılan geçişin sırası (testler: geçişin eskidiği anı beklemek için).
+    #[cfg(test)]
+    pub(super) fn latest_seq(&self) -> u64 {
+        self.latest.load(Ordering::Acquire)
+    }
+
     fn superseded(&self, seq: u64) -> bool {
         self.latest.load(Ordering::Acquire) != seq
     }
