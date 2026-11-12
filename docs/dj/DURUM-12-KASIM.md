@@ -23,7 +23,7 @@ P4a #261 · P4b #264 (gerçek ≥ 20 EDM çifti ve %30 öldürme ölçülmedi) �
 
 ## Otomatik DJ (F, S)
 
-F1=S2 #271 (~12 ms Linux) · F2=S3 yok (GTZAN k-NN ≥ %60) · F3=S4 #273 (korelasyon 0,982–0,993, zor çift %6,7) · F4 yok
+F1=S2 #271 (~12 ms Linux) · F2=S3 1. parça ölçüldü, **red** (GTZAN fault-filtered k-NN %48,6 < %60; rastgele kat %66,2; `analysis/timbre.rs`, `docs/arastirma/tini-olcum/`) → S3b yerel paket gömmesi; tını terimi 0 · F3=S4 #273 (korelasyon 0,982–0,993, zor çift %6,7) · F4 yok
 (çekirdek planlıyor) · F5=S7 ön denetim yok (≥ %90 M2) · F6 dalda (`dj-panel-2`), K8 önizleme yok · S1 #269 · beğen
 #272 · S5 yok · S6 yok (8 hafta).
 
@@ -67,4 +67,5 @@ varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa
    "atlandı".
 3. F6 v1 PR'ı (main'e oturtma, K8 önizleme, ROADMAP/YOL).
 4. Seçici–motor tutarlılığı (S7 hafif): seçici `plan_transition` ile ön denetim; M3 assert'leri; "Otomatik DJ" bağlamı.
-5. S3 tını vektörü + GTZAN karnesi; ardından ton karnesi ve P6 1. PR.
+5. ~~S3 tını vektörü + GTZAN karnesi~~ (yapıldı: red, %48,6); S3b (yerel paket gömmesi, aynı `tini_olcum degerlendir`);
+   ardından ton karnesi ve P6 1. PR.
