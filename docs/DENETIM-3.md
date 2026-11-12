@@ -17,7 +17,9 @@ Denetlenen kod: `main` @ `5805853` (0.0.55; Faz 3'ün son PR'ları #83 ve #93 il
 > taraması, `docs/arastirma/plan-taramasi/donem-20-29-ekim.md` A1). §5.1 yapıldı (RTS-03, D1-01, DSP-01…03, RTS-01;
 > devlog 31 Ekim – 6 Kasım). §5.2 izlemeye `docs/ACIK-KONULAR.md`'de alındı. D1-05/ARY-05 (Equalizer APO `Preamp:`
 > satırları toplanıyor, kanal kanal ayrı düzeltmede anlaşılır hata), D1-02 ve D1-03 (EQ grafiği) #257 ile düzeldi.
-> ARY-18 (tanımsız `--glass`) 10 Kasım'da kodda açıktı, sonra yeniden bakılmadı. ARY-04, ARY-07, ARY-08, DSP-06, DSP-07 ve
+> ARY-04 (kapalı ekolayzerin dosyası) 12 Kasım'da kapandı: dosyaya `# Lyraska: kapalı` ve `# Lyraska tasarım:` işaretleri
+> yazılır, `ParametricSettings::from_apo` kapalı bantları korur (test `ary_kapali_ekolayzer_kaydedilip_geri_yuklenir`).
+> ARY-18 (tanımsız `--glass`) 10 Kasım'da kodda açıktı, sonra yeniden bakılmadı. ARY-07, ARY-08, DSP-06, DSP-07 ve
 > Düşükler yeniden denetlenmedi.
 
 ## 0. Yönetici özeti (proje sahibi için)
@@ -136,7 +138,7 @@ yeniden çalıştırdı, iddiayı ikinci bir yoldan göstermeye çalıştı ve �
 | ARY-01                            | Orta             | KISMEN              | Düşük    | düzenek doğru; program bozuk bant yazamıyor, ulaşma yolları varsayımsal                                                       |
 | ARY-02                            | Orta             | KISMEN              | Düşük    | kilit kaydetme boyunca tutuluyor (3,5–5,3 ms); görsel döngü cevabı beklemiyor                                                 |
 | ARY-03                            | Orta             | KISMEN              | Orta     | DSP-02 ile aynı kök (birleşti)                                                                                                |
-| ARY-04                            | Orta             | DOĞRULANDI          | Orta     | kapalıyken kaydedilen dosya `Err(Empty)`; kapalı bant ve tasarım gidiş-dönüşte kayboluyor                                     |
+| ARY-04                            | Orta             | DOĞRULANDI          | Orta     | **KAPANDI (12 Kasım 2026):** kapalıyken kaydedilen dosya `Err(Empty)`; kapalı bant ve tasarım gidiş-dönüşte kayboluyor        |
 | ARY-05                            | Orta             | DOĞRULANDI          | Orta     | sol/sağ düzeltme iki kanala birden; hata verilmiyor                                                                           |
 | ARY-06                            | Orta             | KISMEN              | Düşük    | doğru, ama değer ekranda anında değişiyor ("sessizce" abartılı)                                                               |
 | ARY-07                            | Orta             | DOĞRULANDI          | Orta     | üç hata paragrafında ekran okuyucu duyurusu yok (WCAG 4.1.3)                                                                  |
@@ -181,7 +183,7 @@ TST doğrulaması: TST
 - **DSP-01** 20 Hz altındaki süzgeçlerin korumaya bildirilmemesi.
 - **DSP-06** sınırlayıcının ara değerleyicisi tizde zayıf: belgedeki "0,1 dB tolerans" geniş bantta tutmuyor.
 - **DSP-07** "eşlenmiş tasarım hiçbir ayarda RBJ'den kötü olamaz" iddiası yüksek Q'lu raflarda yanlış.
-- **ARY-04** kapalı ekolayzerin kaydedilen dosyası geri yüklenemiyor.
+- **ARY-04** (kapandı, 12 Kasım 2026) kapalı ekolayzerin kaydedilen dosyası geri yüklenemiyordu.
 - **ARY-07, ARY-08** erişilebilirlik: hata duyurusu ve kontrast.
 - **TST-04** A/B telafisinin işareti ters çevrilse ya da korumaya bildirim 0'a indirilse bile bütün testler geçiyor.
 - **TST-05** kararsız bileşen testi (5 sn zaman aşımının %95–99'unda bitiyor).
@@ -216,8 +218,8 @@ Her madde önce hatayı yakalayan testle (kanıt testleri hazır: `docs/denetim-
 ### 5.2 Sonra (kullanım ve dosya biçimi)
 
 6. **D1-02** sürükleme başında grafik ölçeğini dondurmak. **D1-03** tekerleği yalnız düğüm üstünde/odakta yakalamak.
-7. **D1-05 / ARY-05** `Channel:` görülünce anlaşılır hata; `Preamp:` satırlarını toplamak. **ARY-04** kapalı
-   ekolayzeri geri yüklenebilir biçimde kaydetmek (ya da kaydetmeyi kapalıyken engellemek).
+7. **D1-05 / ARY-05** `Channel:` görülünce anlaşılır hata; `Preamp:` satırlarını toplamak. **ARY-04** (kapandı) kapalı
+   ekolayzeri geri yüklenebilir biçimde kaydetmek.
 8. **ARY-07, ARY-08** hata duyurusu (`role="alert"`) ve dB ölçeğinin kontrastı; **ARY-18** tanımsız `--glass`.
 9. **DSP-06** sınırlayıcının ara değerleyicisine geçiş bandı payı; **DSP-07** eşlenmiş tasarımın ızgarasına kutup
    bölgesini eklemek; belgedeki iki iddiayı ölçülene göre düzeltmek.

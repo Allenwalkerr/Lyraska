@@ -1369,13 +1369,13 @@ pub async fn parametric_import(
     player: State<'_, PlayerState>,
     store: State<'_, SettingsStore>,
 ) -> Result<ParametricState, String> {
-    let profile = blocking(move || {
+    let settings = blocking(move || {
         let text = std::fs::read_to_string(&path)
             .map_err(|e| reported(format!("Dosya okunamadı: {e}")))?;
-        HeadphoneProfile::parse(&text, "").map_err(reported)
+        ParametricSettings::from_apo(&text).map_err(reported)
     })
     .await?;
-    apply_parametric(ParametricSettings::from_profile(&profile), &player, &store)
+    apply_parametric(settings, &player, &store)
 }
 
 /// Kaydetme penceresini çekirdek açar: yazılacak yol arayüzden gelmez. Arayüzde bir hata yüzünden
