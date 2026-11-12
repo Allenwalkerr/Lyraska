@@ -213,8 +213,118 @@ ACC'de tempo bulunamayan parça yanlış sayılır (bu yüzden eski ACC1 yukarı
 LYRASKA_RITIM_MODELI=<model.onnx> cargo run --release --example ritim_olcum -- <gtzan sesleri> <gtzan işaretleri> <sonuç klasörü>
 ```
 
-Ballroom için aynı komut. **11 Kasım 2026: kod yazıldı ve sentetik olarak sınandı (`grid_fit`, `evaluate`, örneğin
-birim testleri); GTZAN/Ballroom ölçümü henüz çalıştırılmadı.** Sonuçlar gelince bu bölüme tablo ve `.jsonl` eklenir.
+Ballroom için aynı komut. 11 Kasım 2026: kod yazıldı ve sentetik olarak sınandı. **12 Kasım 2026: GTZAN'da ölçüldü**
+(aşağıda); Ballroom ölçülmedi (kabul ölçütü GTZAN'da; ritim modeli Ballroom'u eğitimde gördü).
+
+### GTZAN'da M1 ve M1b (12 Kasım 2026)
+
+**Önceden yazılan tanımlar** (ölçümden önce, [`izgara_guven.py`](izgara_guven.py) başında):
+
+- **İyi ızgara (birincil, yol haritası M1b):** vuruş F ≥ 0,9 (±70 ms). **İkincil:** uydurulmuş ızgaranın kendi
+  vuruşlarının (bölümlerden `anchor + k·60/bpm`) F'si ≥ 0,9; DJ'in kullandığı şey ızgaranın kendisi.
+- Izgarası kurulamayan şarkı: bayrak 0, artık +∞. AUC: Mann–Whitney (eşitlikte yarım). %95 GA: 2000 bootstrap,
+  tohum 20261112, yüzdelik aralığı.
+- **Karar kuralı:** bayrağın AUC'si ≥ 0,8 kabul; 0,7–0,8 sınırda; < 0,7 öldürme yolu (yol haritası §3.3: güven
+  modelin aktivasyon tepesinden). Kod değişmez; karar ana oturumda.
+
+**Yeniden üretme:** depo `927daa0` (`ritim_olcum`'a ızgara ve bayrak bileşenleri eklendi; ürün kodu aynı), ritim
+modeli `scripts/ritim-modeli.sh` (ONNX SHA-256 `5e63d01b…`), sesler HF `marsyas/gtzan` `data/genres.tar.gz` (SHA-256
+`b28cc067…`, `tür.NNNNN.wav` → `gtzan_tür_NNNNN.wav` adlandırıldı), işaretler `TempoBeatDownbeat/gtzan_tempo_beat`
+`fd9cafde`. Modelli koşu iki süreçte (türler ikiye bölündü; model 2 iş parçacığı), sonuçlar birleştirildi. Tablolar:
+`python3 -I izgara_guven.py <jsonl>`. 998 parça (`jazz_00054` açılmıyor; bir parça işaretsiz).
+**Ham sonuçlar:** [`gtzan-izgara-modelli-2026-11-12.jsonl`](gtzan-izgara-modelli-2026-11-12.jsonl),
+[`gtzan-izgara-modelsiz-2026-11-12.jsonl`](gtzan-izgara-modelsiz-2026-11-12.jsonl). Bayrağın bileşenlerinin
+kopyası (eşik karşılaştırması için) kodun bayrağıyla modellide 995/998, modelsizde 998/998 uyuşuyor.
+
+#### M1: vuruş zaman hatası (eşleşen vuruşlar, şarkı başına değerin dağılımı, ms)
+
+| Ölçüt                       | Modelli: ortanca [%95 GA] | Ç1–Ç3      | Modelsiz: ortanca [%95 GA] | Ç1–Ç3      |
+| --------------------------- | ------------------------- | ---------- | -------------------------- | ---------- |
+| Vuruşlar: ortanca \|hata\|  | **11,0** [10,0–11,0]      | 8,0–16,0   | 9,6 [9,2–10,0]             | 6,7–14,4   |
+| Vuruşlar: %95 \|hata\|      | 29,0 [28,0–30,0]          | 21,0–44,0  | 28,1 [26,9–29,8]           | 18,8–41,6  |
+| Vuruşlar: işaretli ortalama | **−4,6** [−5,1 – −4,0]    | −9,8 – 1,0 | −3,0 [−3,4 – −2,5]         | −7,4 – 1,8 |
+| Izgara: ortanca \|hata\|    | 12,0 [11,4–12,6]          | 7,3–19,8   | 11,5 [10,7–12,6]           | 6,7–21,5   |
+| Izgara: %95 \|hata\|        | 30,2 [27,3–33,2]          | 16,0–53,3  | 29,9 [27,1–33,2]           | 15,9–56,2  |
+| Uydurma artığı ortanca      | 10,0 [9,2–10,7]           | 6,0–17,3   | 11,0 [10,3–12,0]           | 5,8–22,2   |
+| Uydurma artığı %95          | 28,6 [26,1–33,4]          | 16,1–73,5  | 44,8 [39,3–48,4]           | 19,6–99,7  |
+
+n: modelli 996 (vuruş), 927 (ızgara); modelsiz 922 ve 861 (ızgarası/isabeti olmayan şarkı dışarıda). Vuruş F ≥ 0,9
+olan 727 şarkıda (modelli) vuruş ortancası 10,0 ms, ızgara 10,6 ms.
+
+- **Ortanca hata ~10–11 ms**, kare adımının tek başına getirdiğinden (5 ms) iki kat: farkın bir kısmı işaretlerin
+  kendi oynaklığı (GTZAN işaretleri elle). Taban çizgisi bu.
+- **Sistematik kayma:** model işaretlerden ortalama **4,6 ms erken** (GA sıfırı içermiyor; türe göre −0,8 ile
+  −13,8 ms, en büyük klasik). İşaretlerin kendi kayması bilinmediği için ızgaraya sabit telafi önerilmez; iki şarkı
+  aynı modelle hizalanacağı için ortak kayma geçişte birbirini götürür.
+- **60 sn kayma** GTZAN'da ölçülemez (30 sn parçalar); sentetik sonuç (≤ 0,55 ms) geçerli kalır.
+
+#### M1b: "DJ'e hazır" bayrağı
+
+| Puan (birincil tanım)                  | Modelli AUC [%95 GA]    | Modelsiz AUC [%95 GA] |
+| -------------------------------------- | ----------------------- | --------------------- |
+| **Bayrak (0/1, kodun eşikleri)**       | **0,654** [0,630–0,679] | 0,578 [0,561–0,596]   |
+| −artık %95 (sürekli)                   | **0,806** [0,775–0,836] | 0,836 [0,809–0,860]   |
+| −artık ortanca (sürekli)               | 0,807 [0,774–0,839]     | 0,837 [0,812–0,862]   |
+| Bayrak, ikincil tanım (ızgara F ≥ 0,9) | 0,699 [0,676–0,721]     | 0,587 [0,569–0,605]   |
+| −artık %95, ikincil tanım              | 0,898 [0,877–0,918]     | 0,871 [0,849–0,892]   |
+
+Olumlu: modelli 727/998, modelsiz 540/998 (ikincilde 621 ve 496).
+
+**Kodun eşiklerinin işletme noktası** (modelli, birincil): hazır 305/998, **TPR 0,389, FPR 0,081, kesinlik 0,928**.
+Modelsiz: hazır 110, TPR 0,181, FPR 0,026, kesinlik 0,891. İkili bayrağın AUC'si tek noktanın dengeli doğruluğudur,
+(TPR + 1 − FPR)/2: bayrak az yanlış "hazır" der ama iyi ızgaraların %61'ini kaçırır.
+
+Eşik karşılaştırması (modelli, birincil; koşullar kodla aynı, yalnızca adı geçen değişir):
+
+| Eşik takımı                         | Hazır | TPR   | FPR   | Kesinlik | AUC (tek nokta) |
+| ----------------------------------- | ----- | ----- | ----- | -------- | --------------- |
+| kod: 8/20/40 ms, 32 vuruş, ölçü 0,5 | 308   | 0,392 | 0,085 | 0,925    | 0,654           |
+| ölçü güveni koşulu yok              | 310   | 0,392 | 0,092 | 0,919    | 0,650           |
+| %99 koşulu yok                      | 309   | 0,393 | 0,085 | 0,926    | 0,654           |
+| sıkı: 6/15/30                       | 175   | 0,232 | 0,022 | 0,966    | 0,605           |
+| gevşek: 10/25/50                    | 395   | 0,501 | 0,114 | 0,922    | 0,693           |
+| gevşek: 12/30/60                    | 455   | 0,571 | 0,148 | 0,912    | 0,712           |
+| yalnızca tek bölüm + kapsam         | 879   | 0,975 | 0,627 | 0,807    | 0,674           |
+
+(Kopyanın sayımı kodunkinden 3 fazla: 308 / 305.) Yalnızca −artık %95 eşiği (başka koşul yok), modelli: ≤ 15 ms
+TPR 0,248 / FPR 0,026; ≤ 20 ms 0,406 / 0,092; ≤ 25 ms 0,517 / 0,133; ≤ 30 ms 0,593 / 0,177; ≤ 40 ms 0,657 / 0,236.
+
+Tür kırılımı (modelli, birincil; her türde ~100 parça, tür içi GA geniş):
+
+| Tür       | Olumlu | Hazır | TPR   | FPR   | AUC bayrak | AUC −artık %95 | Ortanca \|hata\| ms | İşaretli ort. ms |
+| --------- | ------ | ----- | ----- | ----- | ---------- | -------------- | ------------------- | ---------------- |
+| blues     | 62     | 5     | 0,081 | 0,000 | 0,540      | 0,732          | 14,2                | −2,7             |
+| classical | 20     | 0     | 0,000 | 0,000 | 0,500      | 0,724          | 23,0                | −13,8            |
+| country   | 79     | 31    | 0,342 | 0,190 | 0,576      | 0,624          | 9,0                 | −0,8             |
+| disco     | 94     | 45    | 0,457 | 0,333 | 0,562      | 0,613          | 8,0                 | −4,0             |
+| hiphop    | 93     | 78    | 0,828 | 0,143 | 0,843      | 0,957          | 9,0                 | −6,1             |
+| jazz      | 65     | 0     | 0,000 | 0,000 | 0,500      | 0,835          | 14,0                | −7,0             |
+| metal     | 71     | 11    | 0,127 | 0,069 | 0,529      | 0,616          | 10,2                | −1,1             |
+| pop       | 89     | 82    | 0,876 | 0,364 | 0,756      | 0,863          | 7,0                 | −3,6             |
+| reggae    | 73     | 34    | 0,370 | 0,269 | 0,550      | 0,596          | 10,0                | −0,9             |
+| rock      | 81     | 19    | 0,210 | 0,105 | 0,552      | 0,765          | 10,5                | −4,8             |
+
+Tür içi FPR küçük olumsuz sayılarından (disco 6, pop 11 olumsuz) gelir; dikkatle okunmalı.
+
+#### Okuma ve karar
+
+- **Önceden yazılan kurala göre: bayrak AUC 0,654 < 0,7 → öldürme yolu.** GA'nın üst ucu da 0,7'nin altında.
+- **Ama artığın kendisi ayırıyor:** sürekli −artık %95 AUC 0,806 (GA alt ucu 0,775: sınırda), ikincil tanımda 0,898.
+  Yani "artık tabanlı güven" ayırt edemiyor değil; ikili bayrağın **eşikleri çok sıkı**: kare adımından türetilen
+  8 ms ortanca eşiği, gerçek veride iyi şarkıların (vuruş F ≥ 0,9) artık ortancasının ortancasına (modelli 8,4 ms)
+  denk: iyi şarkıların %54'ü bu koşula takılıyor. Bayrağı kapatan
+  koşul neredeyse her zaman artık; ölçü güveni ve %99 koşulu sonucu değiştirmiyor; kapsam GTZAN'ın 30 sn'sinde de
+  sorun değil.
+- Plandaki öldürme yolu (aktivasyon tepesi) **ölçülmedi**: model çıkışının tepe değeri saklanmıyor; denemek `net_beats`
+  sürümünü artırıp kütüphanede modeli yeniden çalıştırmayı gerektirir.
+- **Öneri (ürün eşiği değişmedi; karar ana oturumda):** (a) önce ucuz yol: güveni sürekli artıktan (%95) vermek ve
+  "hazır" eşiğini istenen yanlış hazır oranına göre seçmek; örn. 10/25/50 (TPR 0,50, FPR 0,11, kesinlik 0,92) ya da
+  12/30/60 (0,57 / 0,15 / 0,91). Yalnızca ritim sürümü artar, model yeniden çalışmaz. (b) Bu da hedefi karşılamazsa
+  plandaki aktivasyon tepesi. DJ için pahalı hata yanlış "hazır" (kesinlik); bugünkü eşik onu 0,93'te tutuyor.
+- **Modelsiz yol** bayrakta daha kötü (0,578; yalnızca 110 hazır), sürekli artıkta biraz daha iyi (0,836): modelsizde
+  iyi şarkı az, kalanlar kolay şarkılar.
+- Sınırlar: GTZAN 30 sn parçalar (60 sn kayma ve uzun şarkıdaki değişken tempo görülmez); işaretlerin kendi hatası
+  ölçüye karışır; "iyi"nin tanımı vuruş F'si (oktav hatası olan ama düzgün ızgara olumsuz sayılır).
 
 ## Sırada
 
