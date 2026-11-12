@@ -13,7 +13,7 @@ use super::next_track::{attach_blend, attach_next, open_next};
 use super::planned_blend::{Fed, PlannedBlend, SongClock};
 use super::session::{SharedState, DECODE_IDLE, PREFILL_SECONDS};
 use crate::analysis::spectrogram::Spectrogram;
-use crate::audio::crossfade::{album_order, overlap_for_incoming, TailHold};
+use crate::audio::crossfade::{album_order, overlap_for_incoming, CrossfadeSettings, TailHold};
 use crate::audio::decode::Decoder;
 use crate::audio::output::{OutputMode, OutputSpec};
 use crate::audio::resample::Converter;
@@ -129,8 +129,12 @@ pub(super) fn decode_loop(
                 ended = false;
                 continue;
             }
+            // Geçiş ayarı turda bir kez okunur: bekletilen sonun uzunluğu ve aşağıdaki düz geçiş
+            // kararı aynı değerden verilir (ikisi ayrı okununca kullanıcı akıllı geçişi tam dosya
+            // sonunda kapatırsa 2 sn'lik bekletmeyle düz geçiş yapılıyordu).
+            let fade = shared.controls.crossfade.snapshot();
             // Geçiş açıksa şarkının son bu kadar örneği bekletilir.
-            let keep = hold_samples(shared, spec);
+            let keep = hold_samples(fade, spec);
             if keep == 0 {
                 // Geçiş kapatıldı: kuyruk boşalınca belleği bırakılır.
                 tail.trim(0);
@@ -158,6 +162,8 @@ pub(super) fn decode_loop(
             };
             if matches!(chunk, Ok(None)) {
                 ended = true;
+                #[cfg(test)]
+                test_hook::end_of_file(shared);
             }
             // Çözülen dilim aygıt biçimine çevrilir; şarkı bitince dönüştürücünün
             // içinde kalanlar da alınır.
@@ -171,10 +177,12 @@ pub(super) fn decode_loop(
                     // şarkının ardından da yapılır (dönüştürücüsü zaten boşaltıldı; yeniden
                     // boşaltmak bir şey vermez).
                     // Akıllı geçiş kipinde (yalnızca planlı) bu düz geçiş yapılmaz: plan yoksa ya da
-                    // pencere açılamadıysa şarkılar boşluksuz art arda çalar.
+                    // pencere açılamadıysa şarkılar boşluksuz art arda çalar. Karar bekletilen sona
+                    // değil turun başında okunan düz geçiş süresine bağlıdır (süre 0 iken hiç
+                    // yapılmaz).
                     Some(mut next)
                         if keep > 0
-                            && !shared.controls.crossfade.planned_only()
+                            && fade.flat_seconds() > 0
                             && !tail.is_empty()
                             && !album_order(
                                 shared.controls.loudness.album_in_order(),
@@ -367,6 +375,35 @@ pub(super) fn decode_loop(
     shared.decode_done.store(true, Ordering::Release);
 }
 
+/// Testlerin çözme iş parçacığına kancası: ayarın bir turun ortasında değiştiği yarışı zamanlamaya
+/// dayanmadan kurmak için. Kanca, kuran iş parçacığında çalışan `decode_loop`'a özeldir.
+#[cfg(test)]
+pub(super) mod test_hook {
+    use std::cell::RefCell;
+
+    use super::SharedState;
+
+    type Hook = Box<dyn FnMut(&SharedState)>;
+
+    thread_local! {
+        static END_OF_FILE: RefCell<Option<Hook>> = const { RefCell::new(None) };
+    }
+
+    /// Çözücü dosyanın sonuna varınca, aynı turda sıradaki açılmadan hemen önce çağrılacak kanca
+    /// (o turun geçiş ayarı okunduktan sonra).
+    pub(in crate::audio::player) fn set_end_of_file(hook: impl FnMut(&SharedState) + 'static) {
+        END_OF_FILE.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
+    }
+
+    pub(super) fn end_of_file(shared: &SharedState) {
+        END_OF_FILE.with(|slot| {
+            if let Some(hook) = slot.borrow_mut().as_mut() {
+                hook(shared);
+            }
+        });
+    }
+}
+
 /// Oturumun ilk şarkısının saati: sarılmışsa başlangıç noktası şarkı zamanında yazılıdır.
 fn first_clock(shared: &SharedState) -> SongClock {
     let (start_frame, rate, speed) = shared
@@ -406,15 +443,11 @@ pub(super) fn recycle(pending: &mut Vec<Sample>) {
 /// Geçiş açıksa şarkının sonunda bekletilecek örnek sayısı: geçişin uzunluğu, bellek sınırıyla
 /// ([`crate::audio::crossfade::MAX_HOLD_SAMPLES`]). Bit-perfect'te 0: örnekler değişmeden gitmeli,
 /// geçiş yapılmaz (boşluksuz çalınır).
-pub(super) fn hold_samples(shared: &SharedState, spec: OutputSpec) -> usize {
+pub(super) fn hold_samples(fade: CrossfadeSettings, spec: OutputSpec) -> usize {
     if !matches!(spec.mode, OutputMode::Shared) {
         return 0;
     }
-    shared
-        .controls
-        .crossfade
-        .hold_frames(spec.sample_rate, spec.channels)
-        * spec.channels
+    fade.hold_frames(spec.sample_rate, spec.channels) * spec.channels
 }
 
 /// Akıllı geçişten sonra çözmenin sürdüğü yer.

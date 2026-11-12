@@ -3533,9 +3533,12 @@ fn geciste_bekletilen_son_bellek_sinirini_asmaz() {
         mode: OutputMode::Shared,
     };
     // Olağan aygıtta tam 10 sn.
-    assert_eq!(hold_samples(&shared, spec(48_000, 2)), 960_000);
+    assert_eq!(
+        hold_samples(shared.controls.crossfade.snapshot(), spec(48_000, 2)),
+        960_000
+    );
     // 192 kHz 7.1'de 10 sn 15,4 milyon örnek (123 MB) olurdu: sınırda kalır, tam karelerle.
-    let samples = hold_samples(&shared, spec(192_000, 8));
+    let samples = hold_samples(shared.controls.crossfade.snapshot(), spec(192_000, 8));
     assert!(
         samples <= MAX_HOLD_SAMPLES && samples.is_multiple_of(8),
         "{samples}"
@@ -3555,7 +3558,10 @@ fn geciste_bekletilen_son_bellek_sinirini_asmaz() {
         mode: OutputMode::Exclusive(crate::audio::output::IntFormat::new(32, 32)),
         ..spec(48_000, 2)
     };
-    assert_eq!(hold_samples(&shared, exclusive), 0);
+    assert_eq!(
+        hold_samples(shared.controls.crossfade.snapshot(), exclusive),
+        0
+    );
 }
 
 /// Arayüz gibi çalar: sıradaki şarkı ancak bir önceki "çalan şarkı" olunca (sınır duyulunca)
@@ -4531,6 +4537,46 @@ fn oynatici_akilli_gecis_secenegi_kalici_ve_kapaliyken_plan_yok() {
         .set_playback_options(super::super::PlaybackOptions::default())
         .unwrap();
     assert!(!player.playback_options().smart_transition);
+
+    // Kapalıyken plan yok: analizi hazır, hizalanabilir çiftte düğme açıkken plan yapılır;
+    // kapatılınca bir sonraki durum sorgusunda geri alınır, açılınca yeniden yapılır.
+    output::simulated::set_device_rate(Some(48_000));
+    let (sa, mut sb) = crate::audio::crossfade::synthetic::pair(90.0);
+    sb.bpm = 121.0;
+    let (a, b) = (
+        temp_path("akilli-kalici-a.wav"),
+        temp_path("akilli-kalici-b.wav"),
+    );
+    sa.write_wav(&a).unwrap();
+    sb.write_wav(&b).unwrap();
+    player.set_playback_options(smart_options()).unwrap();
+    player.load(&a, false).unwrap();
+    player.set_next(Some(b.clone()));
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    assert!(wait_until_state(|| {
+        player.status();
+        shared.next_plan_for(&a, &b).is_some()
+    }));
+    player
+        .set_playback_options(super::super::PlaybackOptions::default())
+        .unwrap();
+    player.status();
+    assert!(
+        shared.next_plan_for(&a, &b).is_none(),
+        "kapalıyken plan olmamalı"
+    );
+    player.status();
+    assert!(shared.next_plan_for(&a, &b).is_none());
+    player.set_playback_options(smart_options()).unwrap();
+    player.status();
+    assert!(
+        shared.next_plan_for(&a, &b).is_some(),
+        "açılınca plan yeniden yapılır"
+    );
+    player.stop().unwrap();
+    reset_device();
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
 }
 
 #[test]
@@ -4635,6 +4681,166 @@ fn akilli_gecis_kapatilinca_ustlenilmis_plan_da_bosluksuz_surer() {
     handle.join().unwrap();
     assert!(received == expected, "kapatılınca plan uygulanmamalı");
     assert!(!shared.controls.levels.is_blended(1));
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+/// `decode_with` gibi, ama çözme iş parçacığına dosya sonu kancası kurulur
+/// ([`super::decode_thread::test_hook`]) ve isteğe bağlı plan verilir.
+fn decode_with_end_hook(
+    songs: &[&Path],
+    controls: RenderControls,
+    plan: Option<crate::audio::crossfade::planned::EnginePlan>,
+    hook: impl FnMut(&SharedState) + Send + 'static,
+) -> (Vec<Sample>, Arc<SharedState>) {
+    let decoder = Decoder::open(songs[0]).unwrap();
+    let converter = Converter::new(8_000, 2, 8_000, 2).unwrap();
+    let spec = OutputSpec {
+        sample_rate: 8_000,
+        channels: 2,
+        mode: OutputMode::Shared,
+    };
+    let (producer, mut consumer) = RingBuffer::<Sample>::new(4_096);
+    let shared = Arc::new(SharedState::new(false, test_segment(), controls));
+    shared.set_next(songs.get(1).map(|p| p.to_path_buf()));
+    if let Some(plan) = plan {
+        shared.set_next_plan(Some(super::session::NextPlan {
+            from: songs[0].to_path_buf(),
+            to: songs[1].to_path_buf(),
+            plan,
+        }));
+    }
+    let thread_shared = Arc::clone(&shared);
+    let handle = std::thread::spawn(move || {
+        super::decode_thread::test_hook::set_end_of_file(hook);
+        decode_loop(decoder, converter, spec, producer, &thread_shared, None)
+    });
+    let mut received = Vec::new();
+    while !(shared.decode_done.load(Ordering::Acquire) && consumer.is_empty()) {
+        match consumer.pop() {
+            Ok(sample) => received.push(sample),
+            Err(_) => std::thread::yield_now(),
+        }
+    }
+    handle.join().unwrap();
+    (received, shared)
+}
+
+#[test]
+fn akilli_gecis_dosya_sonunda_kapatilinca_tek_seferlik_duz_karisim_olmaz() {
+    // Yarış (inceleme bulgusu): bekletilen sonun uzunluğu (akıllı geçiş kipinde 2 sn) turun başında
+    // okunur; kullanıcı düğmeyi tam çözücü dosyanın sonuna vardığı turda kapatırsa düz geçiş kararı
+    // "kapalı" okur ve 2 sn'lik düz eşit güçlü karışım yapılırdı (düz geçiş süresi 0 iken). Kanca
+    // bayrağı tam o iki okumanın arasında çevirir: zamanlamaya dayanmaz.
+    let a = tone_song("akilli-yaris-a.wav", 440.0, 24_000);
+    let b = tone_song("akilli-yaris-b.wav", 660.0, 20_000);
+    let mut expected = decoded(&a);
+    expected.extend(decoded(&b));
+    let (received, shared) = decode_with_end_hook(&[&a, &b], planned_only(), None, |shared| {
+        shared.controls.crossfade.set_planned_only(false);
+    });
+    assert!(!shared.controls.crossfade.planned_only(), "kanca çalıştı");
+    assert!(
+        !shared.controls.levels.is_blended(1),
+        "düz geçiş süresi 0: karışım olmamalı"
+    );
+    assert!(received == expected, "A ve B boşluksuz art arda");
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+/// `decode_planned` gibi, ama tüketici her örneği aldıktan sonra `watch` çağrılır (alınan örnek
+/// sayısı ve ortak durumla): ayarı akışın belli bir yerinde değiştirmek için. Çözme halka tamponla
+/// (4 096 örnek) ve bekletilen sonla sınırlıdır; tüketicinin önüne bundan fazla geçemez.
+fn decode_planned_watching(
+    songs: &[&Path],
+    controls: RenderControls,
+    plan: crate::audio::crossfade::planned::EnginePlan,
+    mut watch: impl FnMut(usize, &SharedState),
+) -> (Vec<Sample>, Arc<SharedState>) {
+    let decoder = Decoder::open(songs[0]).unwrap();
+    let converter = Converter::new(8_000, 2, 8_000, 2).unwrap();
+    let spec = OutputSpec {
+        sample_rate: 8_000,
+        channels: 2,
+        mode: OutputMode::Shared,
+    };
+    let (producer, mut consumer) = RingBuffer::<Sample>::new(4_096);
+    let shared = Arc::new(SharedState::new(false, test_segment(), controls));
+    shared.set_next(Some(songs[1].to_path_buf()));
+    shared.set_next_plan(Some(super::session::NextPlan {
+        from: songs[0].to_path_buf(),
+        to: songs[1].to_path_buf(),
+        plan,
+    }));
+    let thread_shared = Arc::clone(&shared);
+    let handle = std::thread::spawn(move || {
+        decode_loop(decoder, converter, spec, producer, &thread_shared, None)
+    });
+    let mut received = Vec::new();
+    while !(shared.decode_done.load(Ordering::Acquire) && consumer.is_empty()) {
+        match consumer.pop() {
+            Ok(sample) => {
+                received.push(sample);
+                watch(received.len(), &shared);
+            }
+            Err(_) => std::thread::yield_now(),
+        }
+    }
+    handle.join().unwrap();
+    (received, shared)
+}
+
+#[test]
+fn akilli_gecis_karisim_akarken_kapatilinca_karisim_sonuna_kadar_surer() {
+    // A: 10 sn, B: 8 sn. Plan: A'nın 2. saniyesinden 6 sn, B'nin 0,5. saniyesinden. Karışım
+    // başlayınca ("çalan şarkı" listesine B eklenince) düğme kapatılır. Çözme tüketicinin en çok
+    // bekletilen son (2 sn) + halka tampon + bir dilim önündedir: tüketici pencere başından önceyse
+    // çözme 6 sn'lik pencerenin (2.–8. sn) içindedir. Karışım yarıda kesilmez; akış hiç kapatılmamış
+    // akışla bit bit aynı.
+    let a = tone_song("akilli-akarken-a.wav", 440.0, 80_000);
+    let b = tone_song("akilli-akarken-b.wav", 660.0, 64_000);
+    let plan = engine_plan(2.0, 0.5, 6.0, 1.0);
+    let (reference, _) = decode_planned(&[&a, &b], 8_000, planned_only(), Some(plan), None);
+    let mut closed_at = None;
+    let (received, shared) =
+        decode_planned_watching(&[&a, &b], planned_only(), plan, |count, shared| {
+            if closed_at.is_none() && shared.segments.lock().unwrap().len() == 2 {
+                shared.controls.crossfade.set_planned_only(false);
+                closed_at = Some(count / 2);
+            }
+        });
+    // Kapatıldığında tüketici pencere başından öndedir: çözme ≤ 2 + 2 + 0,26 sn + dilim < 8 sn.
+    let closed_at = closed_at.expect("karışım başladı");
+    assert!(closed_at < 16_000, "kapatma karesi {closed_at}");
+    assert!(!shared.controls.crossfade.active());
+    assert!(shared.controls.levels.is_blended(1));
+    assert_eq!(received.len(), reference.len());
+    assert!(received == reference, "karışım sonuna kadar sürmeli");
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn akilli_gecis_sarki_ortasinda_acilinca_plan_ustlenilir() {
+    // Düğme kapalıyken çalmaya başlanır (bekletme yok); şarkının başında açılır. Çözme halka
+    // tamponla sınırlı, plan penceresi (8. saniye) çok ilerde: plan üstlenilir, akış baştan açık
+    // olan akışla bit bit aynı.
+    let a = tone_song("akilli-acilir-a.wav", 440.0, 80_000);
+    let b = tone_song("akilli-acilir-b.wav", 660.0, 20_000);
+    let plan = engine_plan(8.0, 0.5, 1.0, 1.0);
+    let (reference, _) = decode_planned(&[&a, &b], 8_000, planned_only(), Some(plan), None);
+    let (received, shared) =
+        decode_planned_watching(&[&a, &b], crossfading(0, false), plan, |count, shared| {
+            if count == 1_000 {
+                shared.controls.crossfade.set_planned_only(true);
+            }
+        });
+    assert!(shared.controls.levels.is_blended(1), "plan üstlenildi");
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments[1].first_output_frame, 8 * 8_000 + 4_000);
+    assert_eq!(received.len(), reference.len());
+    assert!(received == reference, "baştan açık akışla aynı olmalı");
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }
