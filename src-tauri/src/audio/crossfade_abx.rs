@@ -1,25 +1,32 @@
 //! Kör geçiş testi (M4a, `docs/dj/YOL-HARITASI-TASLAK.md` §3.10): aynı şarkı çiftinin iki geçişi,
-//! hangisinin hangisi olduğu bilinmeden dinlenir ve biri tercih edilir.
+//! hangisinin hangisi olduğu bilinmeden dinlenir ve biri tercih edilir. İki karşılaştırma türü
+//! vardır ([`ComparisonKind`]); her çiftte akıllı çizim aynıdır:
 //!
 //! - **Akıllı** çizim: oynatıcının yaptığı planlı geçiş (P4b planı, vuruş ve cümle hizası,
 //!   varispeed) ve bas takası (P5, oynatıcının varsayılanı).
-//! - **Düz** çizim: aynı çiftin, gidenin sonunda 5 sn'lik eşit güçlü geçişi (planı olmayan
-//!   oynatıcının yaptığı).
+//! - Karşısında **düz** çizim (`SmartVsFlat`): aynı yerde 5 sn'lik eşit güçlü geçiş, hız eşitleme
+//!   ve hizalama yok. Geçişin ortası akıllınınkiyle aynı şarkı anlarına denk gelir: gidenin aynı
+//!   bölümü, gelenin aynı bölümü, aynı uzunluk; yalnızca karışım yöntemi farklıdır (şarkı sonunda
+//!   ayrı bir yerde yapılsaydı kulak farklı müzik bölümlerini karşılaştırırdı).
+//! - Ya da **bas takasısız planlı** çizim (`BassSwapVsNoSwap`): aynı plan, eşit güçlü karışım; P5'in
+//!   öldürme ölçütü (20 çiftte < 12 ise bas takası varsayılan olmaz) bununla sınanır.
 //!
 //! İkisi de oynatıcının gerçek yolundan aygıtsız çalınır ([`render_offline_with`]: çözme,
 //! dönüştürücü, karışım, eşitleme, taşma koruması); dinletilen, programın çalacağının aynısıdır.
-//! Her çizim kendi geçişinin ortasına (çalan şarkının değiştiği ana) göre ortalanır ve ikisi aynı
-//! uzunlukta kesilir: akıllı geçişin örtüşmesi + iki yanda [`ROLL_SECS`]. Uzunluk farkı ele
-//! vermesin, "aynı konum" iki çizimde geçişe göre aynı yer olsun diye.
+//! Her çizim geçişinin ortasına (çalan şarkının değiştiği ana) göre ortalanır ve ikisi aynı
+//! uzunlukta kesilir: akıllı geçişin örtüşmesi + iki yanda [`ROLL_SECS`].
 //!
-//! Ses yükseklikleri ABX'teki gibi eşitlenir ([`abx::equalize`]): tercih yükseklik farkından
-//! gelmesin. Hangi çizimin "1", hangisinin "2" olduğu tohumdan ([`label_for_seed`]) çıkar; tohum
-//! kayda yazılır, atama yeniden üretilebilir. Çalma ABX'in düzeneğiyle yapılır ([`Playback`]:
-//! paylaşımlı mod, ekolayzer ve kulaklık düzeltmesi atlanır; bit-perfect ayarı bu testi
-//! etkilemez, ABX gibi). Sonuçlar yalnızca yerel bir JSON'a yazılır ([`results`]).
+//! ABX'ten (`abx.rs`, ayırt etme testi: X hangisi?) yalnızca ses yüksekliği eşitlemesi
+//! ([`abx::equalize`]) ve işlemsiz çalıcı ([`Playback`]) alınır; iki dosyayı hizalama ve "farklı
+//! kayıtlar reddedilir" denetimi tercih testine uymaz (iki çizim zaten aynı çalma zamanında, ama
+//! farklı karışımdır), kullanılmaz. Eşitleme tercihi yükseklik farkı belirlemesin diye; çalıcı
+//! paylaşımlı modda, ekolayzer ve kulaklık düzeltmesi atlanır (bit-perfect ayarı bu testi
+//! etkilemez, ABX gibi). Hangi çizimin "1", hangisinin "2" olduğu tohumdan ([`label_for_seed`])
+//! çıkar; tohum kayda yazılır, atama yeniden üretilebilir. Sonuçlar yalnızca yerel bir JSON'a
+//! yazılır ([`results`]).
 //!
-//! Planı yapılamayan çift (`Safe`: tempo uymuyor, analiz eksik…) dinletilmez: "plan yok" olarak
-//! ayrıca kaydedilir, özete girmez.
+//! Planı yapılamayan çift (`Safe`: tempo uymuyor, analiz eksik…) denemeye girmez: "atlandı" diye
+//! gerekçesiyle ayrıca kaydedilir, özete girmez.
 
 pub mod results;
 
@@ -28,8 +35,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-pub use self::results::{CrossfadeSummary, CrossfadeVerdict, RESULTS_FILE_NAME};
-use self::results::{PairRecord, PlanKind, PlanRecord, ResultsError, SkippedPair, TARGET_PAIRS};
+pub use self::results::{CrossfadeSummary, KindSummary, Threshold, RESULTS_FILE_NAME};
+use self::results::{PairRecord, PlanKind, PlanRecord, ResultsError, SkippedPair, REVEAL_PAIRS};
 use super::abx::{self, AbxSource, Clips, Playback};
 use super::crossfade::bass_swap;
 use super::crossfade::planned::EnginePlan;
@@ -45,7 +52,7 @@ use crate::analysis::cache::{AnalysisCache, FileStamp};
 use crate::analysis::map_file::MapStore;
 use crate::analysis::spectrogram::{Spectrogram, FRAMES_PER_SECOND};
 
-/// Düz çizimin süresi (saniye): planı olmayan oynatıcının güvenli geçişi.
+/// Düz çizimin örtüşmesi (saniye): planı olmayan oynatıcının güvenli geçişinin uzunluğu.
 pub const FLAT_SECS: u8 = SAFE_SECONDS as u8;
 /// Geçişin iki yanında dinletilen süre (saniye): gidenin akışına girilsin (120 BPM'de 3 ölçü),
 /// gelen oturduktan sonra da duyulsun. Toplam uzunluk akıllı örtüşme + 2 × bu.
@@ -60,6 +67,42 @@ const RENDER_MARGIN_SECS: f64 = 1.0;
 
 // Düz çizim, oynatıcının güvenli geçişiyle aynı uzunlukta olmalı (kayıp dönüşüm olmasın).
 const _: () = assert!(FLAT_SECS as f64 == SAFE_SECONDS);
+
+/// Akıllı çizim neyle karşılaştırılıyor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub enum ComparisonKind {
+    /// Aynı yerde 5 sn düz eşit güçlü geçiş (hız eşitleme ve hizalama yok).
+    SmartVsFlat,
+    /// Aynı plan, bas takasısız (eşit güçlü karışım): P5'in öldürme ölçütü.
+    BassSwapVsNoSwap,
+}
+
+impl ComparisonKind {
+    pub const ALL: [Self; 2] = [Self::SmartVsFlat, Self::BassSwapVsNoSwap];
+
+    /// Karşı çizimin motor planı ve bas takası: akıllı planın aynı ortası etrafında.
+    fn baseline(self, smart: EnginePlan) -> (EnginePlan, bool) {
+        match self {
+            Self::SmartVsFlat => {
+                let flat = f64::from(FLAT_SECS).min(smart.overlap_secs);
+                // Ortası akıllınınkiyle aynı şarkı anlarında: giden `out + overlap/2`, gelen
+                // `in + overlap/2 · hız` (akıllıda gelen o ana hızla varır); düz geçiş normal hızda.
+                let plan = EnginePlan {
+                    out_at_secs: smart.out_at_secs + (smart.overlap_secs - flat) / 2.0,
+                    in_at_secs: (smart.in_at_secs + smart.overlap_secs / 2.0 * smart.speed
+                        - flat / 2.0)
+                        .max(0.0),
+                    overlap_secs: flat,
+                    speed: 1.0,
+                };
+                (plan, false)
+            }
+            Self::BassSwapVsNoSwap => (smart, false),
+        }
+    }
+}
 
 /// İki çizimin etiketi: dinleyici yalnızca bunu görür.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,18 +235,22 @@ pub struct CrossfadeAbxRequest {
     pub results_path: PathBuf,
     /// Etiket atamasının tohumu; `None`: rastgele ([`random_seed`]).
     pub seed: Option<u64>,
+    /// Akıllı çizim neyle karşılaştırılıyor (oturumda seçilir, kayda yazılır).
+    pub kind: ComparisonKind,
 }
 
 /// İki çizim: aynı uzunlukta, aygıt hızında, kanallar iç içe; eşitlenmemiş.
 #[derive(Debug, Clone)]
 pub(crate) struct Drawings {
     pub smart: Vec<Sample>,
-    pub flat: Vec<Sample>,
+    /// Karşı çizim (düz ya da bas takasısız planlı).
+    pub baseline: Vec<Sample>,
     pub channels: usize,
     pub rate: u32,
     /// Bölümde geçişin ortasının (çalan şarkının değiştiği anın) yeri (kare); iki çizimde aynı.
     pub mid_frame: usize,
     pub engine: EnginePlan,
+    pub baseline_engine: EnginePlan,
 }
 
 impl Drawings {
@@ -212,24 +259,65 @@ impl Drawings {
     }
 }
 
-/// Çevrimdışı çalmadan geçişin ortası (tampondaki kare: taşma korumasının gecikmesi dahil).
-fn switch_frame(render: &OfflineRender, what: &str) -> Result<usize, AudioError> {
-    match render.segments.get(1) {
-        Some(next) if render.blended => {
-            Ok(next.first_output_frame as usize + render.latency_frames)
+/// Planlı bir çizimi (gidenin `half` sn önce başlayıp geçişin ortasından `half` sn sonrasına kadar)
+/// oynatıcının yolundan çalar. Dönen ikinci değer geçişin ortasının tampondaki karesi. Plan
+/// uygulanmadıysa (giden çıkış noktasında, gelen giriş noktasında aynı karede değilse) hata.
+fn render_planned(
+    outgoing: &PairSide,
+    incoming: &PairSide,
+    engine: EnginePlan,
+    bass_swap: bool,
+    half: f64,
+    device_rate: u32,
+) -> Result<(OfflineRender, usize), AudioError> {
+    let dev = f64::from(device_rate);
+    let mid_song = engine.out_at_secs + engine.overlap_secs / 2.0;
+    let start = (mid_song - half - RENDER_MARGIN_SECS)
+        .max(0.0)
+        .min(engine.out_at_secs);
+    let frames = mid_song - start + half + RENDER_MARGIN_SECS;
+    let request = OfflineRequest {
+        first: outgoing.path.clone(),
+        next: Some(incoming.path.clone()),
+        start_secs: start,
+        device_rate,
+        crossfade_secs: FLAT_SECS,
+        normalize: true,
+        first_loudness: outgoing.loudness,
+        next_loudness: incoming.loudness,
+        max_frames: Some((frames * dev).ceil() as usize),
+        plan: Some(engine),
+        first_speed: 1.0,
+    };
+    let render = render_offline_with(&request, bass_swap)?;
+    let mid = match render.segments.get(1) {
+        Some(next) if render.blended => next.first_output_frame as usize + render.latency_frames,
+        _ => {
+            return Err(AudioError::CrossfadeAbx(
+                "geçiş çizilemedi (şarkılar üst üste binmedi).".to_owned(),
+            ))
         }
-        _ => Err(AudioError::CrossfadeAbx(format!(
-            "{what} geçiş çizilemedi (şarkılar üst üste binmedi)."
-        ))),
+    };
+    if let [first, next, ..] = render.segments.as_slice() {
+        let out_frame = first.output_frame(engine.out_at_secs);
+        let in_frame = next.output_frame(engine.in_at_secs);
+        if (out_frame - in_frame).abs() > PLAN_TOLERANCE_FRAMES {
+            return Err(AudioError::CrossfadeAbx(format!(
+                "geçiş planlandığı yerde yapılmadı (giden {out_frame:.0}. karede, gelen \
+                 {in_frame:.0}. karede)"
+            )));
+        }
     }
+    Ok((render, mid))
 }
 
 /// İki çizimi oynatıcının yolundan çalar ve geçişlerinin ortasına göre aynı uzunlukta keser.
-/// `plan`: planlayıcının planı (`Aligned` olmalı). `device_rate`: aygıtın hızı.
+/// `plan`: planlayıcının planı (`Aligned` olmalı). Karşı çizim `kind`'a göre aynı ortada.
 pub(crate) fn draw(
     outgoing: &PairSide,
     incoming: &PairSide,
     plan: &TransitionPlan,
+    kind: ComparisonKind,
     device_rate: u32,
 ) -> Result<Drawings, AudioError> {
     let engine = EnginePlan::from_plan(plan, 1.0).ok_or_else(|| {
@@ -237,61 +325,24 @@ pub(crate) fn draw(
     })?;
     let dev = f64::from(device_rate);
     let half = engine.overlap_secs / 2.0 + ROLL_SECS;
-    let request = |start_secs: f64, frames: f64, plan: Option<EnginePlan>| OfflineRequest {
-        first: outgoing.path.clone(),
-        next: Some(incoming.path.clone()),
-        start_secs,
-        device_rate,
-        crossfade_secs: FLAT_SECS,
-        normalize: true,
-        first_loudness: outgoing.loudness,
-        next_loudness: incoming.loudness,
-        max_frames: Some((frames * dev).ceil() as usize),
-        plan,
-        first_speed: 1.0,
-    };
-
-    // Akıllı: planın çıkış noktasından `ROLL_SECS` önce başlar.
-    let smart_start = (engine.out_at_secs - ROLL_SECS).max(0.0);
-    let smart_mid_song = engine.out_at_secs + engine.overlap_secs / 2.0;
-    let smart = render_offline_with(
-        &request(
-            smart_start,
-            smart_mid_song - smart_start + half + RENDER_MARGIN_SECS,
-            Some(engine),
-        ),
+    let (smart, smart_mid) = render_planned(
+        outgoing,
+        incoming,
+        engine,
         bass_swap::DEFAULT_ENABLED,
+        half,
+        device_rate,
     )?;
-    let smart_mid = switch_frame(&smart, "Akıllı")?;
-    // Plan gerçekten uygulandı mı: giden çıkış noktasında, gelen giriş noktasında aynı karede.
-    if let [first, next, ..] = smart.segments.as_slice() {
-        let out_frame = first.output_frame(engine.out_at_secs);
-        let in_frame = next.output_frame(engine.in_at_secs);
-        if (out_frame - in_frame).abs() > PLAN_TOLERANCE_FRAMES {
-            return Err(AudioError::CrossfadeAbx(format!(
-                "akıllı geçiş planlandığı yerde yapılmadı (giden {out_frame:.0}. karede, gelen \
-                 {in_frame:.0}. karede)"
-            )));
-        }
-    }
-
-    // Düz: gidenin sonundaki 5 sn'lik geçiş; ortası gidenin bitişinden 2,5 sn önce.
-    let duration = Decoder::open(&outgoing.path)?
-        .info()
-        .duration_secs
-        .unwrap_or(outgoing.plan_input.duration_secs);
-    let flat_mid_song = duration - f64::from(FLAT_SECS) / 2.0;
-    let flat_start = (flat_mid_song - half - RENDER_MARGIN_SECS).max(0.0);
-    let flat = render_offline_with(
-        &request(
-            flat_start,
-            flat_mid_song - flat_start + half + 2.0 * RENDER_MARGIN_SECS,
-            None,
-        ),
-        false,
+    let (baseline_engine, baseline_swap) = kind.baseline(engine);
+    let (baseline, baseline_mid) = render_planned(
+        outgoing,
+        incoming,
+        baseline_engine,
+        baseline_swap,
+        half,
+        device_rate,
     )?;
-    let flat_mid = switch_frame(&flat, "Düz")?;
-    if smart.channels != flat.channels || smart.sample_rate != flat.sample_rate {
+    if smart.channels != baseline.channels || smart.sample_rate != baseline.sample_rate {
         return Err(AudioError::CrossfadeAbx(
             "iki çizimin biçimi farklı çıktı".to_owned(),
         ));
@@ -299,10 +350,10 @@ pub(crate) fn draw(
 
     // Ortak bölüm: geçişin ortasının iki yanında, iki çizimde de bulunan kadar.
     let half_frames = (half * dev).round() as usize;
-    let before = half_frames.min(smart_mid).min(flat_mid);
+    let before = half_frames.min(smart_mid).min(baseline_mid);
     let after = half_frames
         .min(smart.frames().saturating_sub(smart_mid))
-        .min(flat.frames().saturating_sub(flat_mid));
+        .min(baseline.frames().saturating_sub(baseline_mid));
     if ((before + after) as f64) < MIN_CLIP_SECS * dev {
         return Err(AudioError::CrossfadeAbx(
             "şarkılar bu geçişi dinletmeye yetecek kadar uzun değil".to_owned(),
@@ -314,23 +365,24 @@ pub(crate) fn draw(
     };
     Ok(Drawings {
         smart: cut(&smart, smart_mid),
-        flat: cut(&flat, flat_mid),
+        baseline: cut(&baseline, baseline_mid),
         channels,
         rate: device_rate,
         mid_frame: before,
         engine,
+        baseline_engine,
     })
 }
 
 /// Eşitlenmiş iki çizimi etiketlerine göre ABX çalıcısının bölümlerine yerleştirir: "1" = A,
-/// "2" = B. Dönen ikinci değer eşitlemeden önce akıllının düzden yüksekliği (dB).
+/// "2" = B. Dönen ikinci değer eşitlemeden önce akıllının karşı çizimden yüksekliği (dB).
 pub(crate) fn label_clips(drawings: &Drawings, smart_label: PairLabel) -> (Clips, f64) {
     let (one, two) = match smart_label {
-        PairLabel::One => (&drawings.smart, &drawings.flat),
-        PairLabel::Two => (&drawings.flat, &drawings.smart),
+        PairLabel::One => (&drawings.smart, &drawings.baseline),
+        PairLabel::Two => (&drawings.baseline, &drawings.smart),
     };
     let (a, b, diff_one_minus_two) = abx::equalize(one, two, drawings.channels, drawings.rate);
-    let smart_minus_flat = match smart_label {
+    let smart_minus_baseline = match smart_label {
         PairLabel::One => diff_one_minus_two,
         PairLabel::Two => -diff_one_minus_two,
     };
@@ -344,7 +396,7 @@ pub(crate) fn label_clips(drawings: &Drawings, smart_label: PairLabel) -> (Clips
         offset_frames: 0,
         similarity: 0.0,
     };
-    (clips, smart_minus_flat)
+    (clips, smart_minus_baseline)
 }
 
 fn file_name(path: &Path) -> String {
@@ -364,6 +416,8 @@ fn results_error(error: ResultsError) -> AudioError {
 pub struct CrossfadeAbxStatus {
     /// Çift kurulu mu?
     pub active: bool,
+    /// Karşılaştırma türü (kurulu değilken `SmartVsFlat`).
+    pub kind: ComparisonKind,
     pub outgoing_name: String,
     pub incoming_name: String,
     /// Dinletilen bölümün uzunluğu ve içindeki duyulan konum (saniye).
@@ -375,10 +429,11 @@ pub struct CrossfadeAbxStatus {
     pub playing: Option<PairLabel>,
     /// Bu çift yanıtlandı mı (yanıt kaydedildi).
     pub answered: bool,
-    /// Sonuç dosyasında kayıtlı çift sayısı ve hükmün istediği.
+    /// Bu türde sonuç dosyasında kayıtlı çift sayısı ve özetin görünmesi için gereken.
     pub recorded_pairs: usize,
-    pub target_pairs: usize,
-    /// Özet: ancak 20 çift kaydedilince (öncesinde `None`: ara sonuç görülüp tercih etkilenmesin).
+    pub reveal_pairs: usize,
+    /// Özet (her tür ayrı; kaç çift, p değeri, bilgi olarak eşikler): ancak bu türde
+    /// `reveal_pairs` çift kaydedilince (öncesinde `None`: ara sonuç görülüp tercih etkilenmesin).
     pub summary: Option<CrossfadeSummary>,
     /// Aygıtın örnekleme hızı.
     pub sample_rate: u32,
@@ -391,6 +446,7 @@ impl CrossfadeAbxStatus {
     pub fn inactive() -> Self {
         Self {
             active: false,
+            kind: ComparisonKind::SmartVsFlat,
             outgoing_name: String::new(),
             incoming_name: String::new(),
             clip_secs: 0.0,
@@ -399,7 +455,7 @@ impl CrossfadeAbxStatus {
             playing: None,
             answered: false,
             recorded_pairs: 0,
-            target_pairs: TARGET_PAIRS,
+            reveal_pairs: REVEAL_PAIRS,
             summary: None,
             sample_rate: 0,
             notice: None,
@@ -407,13 +463,27 @@ impl CrossfadeAbxStatus {
     }
 }
 
-/// Sonuç dosyasının sayısı ve (20 çift varsa) özeti; okunamıyorsa not.
-fn results_overview(path: &Path) -> (usize, Option<CrossfadeSummary>, Option<String>) {
+/// Bu türde kayıtlı çift sayısı ve özet (yalnızca o türde `REVEAL_PAIRS` çift varsa).
+fn overview_of(
+    file: &results::ResultsFile,
+    kind: ComparisonKind,
+) -> (usize, Option<CrossfadeSummary>) {
+    let pairs = results::summarize_kind(file, kind).pairs;
+    (
+        pairs,
+        (pairs >= REVEAL_PAIRS).then(|| results::summarize(file)),
+    )
+}
+
+/// Sonuç dosyasının özeti; okunamıyorsa not.
+fn results_overview(
+    path: &Path,
+    kind: ComparisonKind,
+) -> (usize, Option<CrossfadeSummary>, Option<String>) {
     match results::read(path) {
         Ok(file) => {
-            let summary = results::summarize(&file);
-            let shown = (file.trials.len() >= TARGET_PAIRS).then_some(summary);
-            (file.trials.len(), shown, None)
+            let (pairs, summary) = overview_of(&file, kind);
+            (pairs, summary, None)
         }
         Err(error) => (0, None, Some(error.to_string())),
     }
@@ -435,7 +505,7 @@ impl PreparedCrossfadeAbx {
         let rate = self.clips.rate;
         let mid_secs = self.mid_frame as f64 / f64::from(rate);
         let playback = Playback::start(self.clips)?;
-        let (recorded, summary, notice) = results_overview(&self.results_path);
+        let (recorded, summary, notice) = results_overview(&self.results_path, self.record.kind);
         Ok(CrossfadeAbx {
             playback,
             record: self.record,
@@ -513,13 +583,14 @@ impl CrossfadeAbx {
             Some(device) => device.sample_rate,
             None => Decoder::open(&outgoing.path)?.info().sample_rate,
         };
-        let drawings = draw(outgoing, incoming, plan, rate)?;
+        let drawings = draw(outgoing, incoming, plan, request.kind, rate)?;
         let seed = request.seed.unwrap_or_else(random_seed);
         let smart_label = label_for_seed(seed);
-        let (clips, smart_minus_flat) = label_clips(&drawings, smart_label);
+        let (clips, smart_minus_baseline) = label_clips(&drawings, smart_label);
         let clip_secs = clips.frames as f64 / f64::from(rate);
         let engine = drawings.engine;
         let record = PairRecord {
+            kind: request.kind,
             outgoing: outgoing.path.clone(),
             incoming: incoming.path.clone(),
             plan: PlanRecord {
@@ -532,14 +603,14 @@ impl CrossfadeAbx {
                 reason: plan.reason.clone(),
             },
             bass_swap: bass_swap::DEFAULT_ENABLED,
-            flat_secs: FLAT_SECS,
+            baseline_overlap_secs: drawings.baseline_engine.overlap_secs,
             seed,
             smart_label,
             // Yanıtlanınca yazılır.
             preference: smart_label,
             decision_secs: 0.0,
             clip_secs,
-            level_diff_db: smart_minus_flat,
+            level_diff_db: smart_minus_baseline,
             recorded_at: 0,
         };
         Ok(PreparedCrossfadeAbx {
@@ -584,8 +655,7 @@ impl CrossfadeAbx {
         };
         let file = results::append_trial(&self.results_path, record).map_err(results_error)?;
         self.answered = true;
-        self.recorded_pairs = file.trials.len();
-        self.summary = (file.trials.len() >= TARGET_PAIRS).then(|| results::summarize(&file));
+        (self.recorded_pairs, self.summary) = overview_of(&file, self.record.kind);
         self.notice = None;
         Ok(())
     }
@@ -593,6 +663,7 @@ impl CrossfadeAbx {
     pub fn status(&self) -> CrossfadeAbxStatus {
         CrossfadeAbxStatus {
             active: true,
+            kind: self.record.kind,
             outgoing_name: file_name(&self.record.outgoing),
             incoming_name: file_name(&self.record.incoming),
             clip_secs: self.record.clip_secs,
@@ -601,7 +672,7 @@ impl CrossfadeAbx {
             playing: self.playing,
             answered: self.answered,
             recorded_pairs: self.recorded_pairs,
-            target_pairs: TARGET_PAIRS,
+            reveal_pairs: REVEAL_PAIRS,
             summary: self.summary.clone(),
             sample_rate: self.sample_rate,
             notice: self.notice.clone(),
@@ -609,8 +680,8 @@ impl CrossfadeAbx {
     }
 }
 
-/// Sonuç dosyasının özeti (arayüzün sonuç ekranı için; 20 çiftten önce de okunabilir, ama
-/// arayüz bunu ancak dinleyici isterse göstermeli).
+/// Sonuç dosyasının özeti (arayüzün sonuç ekranı için; `REVEAL_PAIRS`'tan önce de okunabilir,
+/// ama arayüz bunu ancak dinleyici isterse göstermeli).
 pub fn summary_of(results_path: &Path) -> Result<CrossfadeSummary, AudioError> {
     results::read(results_path)
         .map(|file| results::summarize(&file))

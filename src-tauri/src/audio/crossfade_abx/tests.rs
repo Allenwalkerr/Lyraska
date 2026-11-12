@@ -77,6 +77,7 @@ pub(crate) fn request(name: &str, seconds: f64) -> (CrossfadeAbxRequest, PathBuf
         incoming: side(pb, &b),
         results_path: dir.join(RESULTS_FILE_NAME),
         seed: Some(7),
+        kind: ComparisonKind::SmartVsFlat,
     };
     (request, dir)
 }
@@ -124,14 +125,26 @@ fn etiket_tohumla_belirlenimci_ve_dengeli() {
     assert_ne!(random_seed(), random_seed());
 }
 
-#[test]
-fn iki_cizim_farkli_akilli_planli_duz_sonda() {
-    let (request, dir) = request("kor-gecis-cizim", 60.0);
+fn corr(x: &[Sample], y: &[Sample]) -> f64 {
+    let dot: f64 = x.iter().zip(y).map(|(a, b)| a * b).sum();
+    let ex: f64 = x.iter().map(|a| a * a).sum();
+    let ey: f64 = y.iter().map(|a| a * a).sum();
+    dot / (ex * ey).sqrt()
+}
+
+fn drawn(name: &str, kind: ComparisonKind) -> Drawings {
+    let (request, dir) = request(name, 60.0);
     let plan = planned(&request);
-    let d = draw(&request.outgoing, &request.incoming, &plan, 48_000).unwrap();
+    let d = draw(&request.outgoing, &request.incoming, &plan, kind, 48_000).unwrap();
     std::fs::remove_dir_all(dir).ok();
+    d
+}
+
+#[test]
+fn iki_cizim_ayni_yerde_yalnizca_karisim_farkli() {
+    let d = drawn("kor-gecis-cizim", ComparisonKind::SmartVsFlat);
     let (ch, rate) = (d.channels, d.rate);
-    assert_eq!(d.smart.len(), d.flat.len());
+    assert_eq!(d.smart.len(), d.baseline.len());
     let secs = d.frames() as f64 / f64::from(rate);
     let mid = d.mid_frame as f64 / f64::from(rate);
     // Uzunluk akıllı örtüşme + iki yanda ROLL_SECS; geçişin ortası bölümün ortasında.
@@ -144,6 +157,17 @@ fn iki_cizim_farkli_akilli_planli_duz_sonda() {
     assert!(d.engine.overlap_secs > f64::from(FLAT_SECS));
     let speed = d.engine.speed;
     assert!((speed - 120.0 / 122.0).abs() < 1e-9, "{speed}");
+    // Düz geçiş akıllının ortasında: gidenin ve gelenin aynı şarkı anları, 5 sn, normal hız.
+    let (e, f) = (d.engine, d.baseline_engine);
+    assert_eq!((f.overlap_secs, f.speed), (f64::from(FLAT_SECS), 1.0));
+    assert!((f.out_at_secs + 2.5 - (e.out_at_secs + e.overlap_secs / 2.0)).abs() < 1e-9);
+    assert!(
+        (f.in_at_secs + 2.5 - (e.in_at_secs + e.overlap_secs / 2.0 * e.speed)).abs() < 1e-9,
+        "{e:?} {f:?}"
+    );
+    // Aynı giden bölüm: iki geçişten önceki ilk 3 sn örnek örnek aynı (ilinti ~1).
+    let head = |s: &[Sample]| window(s, ch, rate, 0.5, 3.5);
+    assert!(corr(&head(&d.smart), &head(&d.baseline)) > 0.999);
 
     let amp = |s: &[Sample], from: f64, to: f64, hz: f64| {
         let w = window(s, ch, rate, from, to);
@@ -155,8 +179,8 @@ fn iki_cizim_farkli_akilli_planli_duz_sonda() {
     let slow = 82.0 * speed;
     let smart_slow = amp(&d.smart, end_from, end_to, slow);
     let smart_fast = amp(&d.smart, end_from, end_to, 82.0);
-    let flat_slow = amp(&d.flat, end_from, end_to, slow);
-    let flat_fast = amp(&d.flat, end_from, end_to, 82.0);
+    let flat_slow = amp(&d.baseline, end_from, end_to, slow);
+    let flat_fast = amp(&d.baseline, end_from, end_to, 82.0);
     assert!(smart_slow > 5.0 * smart_fast, "{smart_slow} {smart_fast}");
     assert!(flat_fast > 5.0 * flat_slow, "{flat_fast} {flat_slow}");
 
@@ -168,7 +192,7 @@ fn iki_cizim_farkli_akilli_planli_duz_sonda() {
         mid - 1.0,
         slow,
     );
-    let flat_in_before_mid = amp(&d.flat, mid - 1.5, mid - 0.5, 82.0);
+    let flat_in_before_mid = amp(&d.baseline, mid - 1.5, mid - 0.5, 82.0);
     assert!(
         smart_in_first_half < 0.1 * smart_slow,
         "{smart_in_first_half} {smart_slow}"
@@ -179,44 +203,62 @@ fn iki_cizim_farkli_akilli_planli_duz_sonda() {
     );
     // Düzde gidenin bası geçişin ortasından 3 sn sonra bitmiştir (5 sn'lik geçiş; kalan, gelenin
     // 60 Hz'lik kick'inin sızıntısı); akıllıda ortadan önceki 3 sn'de gidenin bası tam açıktır.
-    let flat_out_after = amp(&d.flat, mid + 3.0, mid + 6.0, 55.0);
-    let flat_out_before = amp(&d.flat, 0.5, 2.5, 55.0);
+    let flat_out_after = amp(&d.baseline, mid + 3.0, mid + 6.0, 55.0);
+    let flat_out_before = amp(&d.baseline, 0.5, 2.5, 55.0);
     assert!(flat_out_after < 0.2 * flat_out_before, "{flat_out_after}");
     let smart_out_after = amp(&d.smart, mid - 3.0, mid - 1.0, 55.0);
     assert!(smart_out_after > 0.9 * flat_out_before, "{smart_out_after}");
 }
 
 #[test]
+fn bas_takasi_karsilastirmasinda_yalnizca_bas_takasi_farkli() {
+    let d = drawn("kor-gecis-bas", ComparisonKind::BassSwapVsNoSwap);
+    let (ch, rate) = (d.channels, d.rate);
+    assert_eq!(d.baseline_engine, d.engine);
+    assert_eq!(d.smart.len(), d.baseline.len());
+    let secs = d.frames() as f64 / f64::from(rate);
+    let mid = d.mid_frame as f64 / f64::from(rate);
+    let part = |s: &[Sample], from: f64, to: f64| window(s, ch, rate, from, to);
+    // Geçişten önce ve sonra iki çizim aynı (aynı plan, aynı hız; raf yalnızca örtüşmede).
+    assert!(corr(&part(&d.smart, 0.5, 3.5), &part(&d.baseline, 0.5, 3.5)) > 0.999);
+    let tail = (secs - 3.0, secs);
+    assert!(
+        corr(
+            &part(&d.smart, tail.0, tail.1),
+            &part(&d.baseline, tail.0, tail.1)
+        ) > 0.99
+    );
+    // Örtüşmenin ilk yarısında gelenin bası: bas takasında kısık, takassızda duyulur.
+    let slow = 82.0 * d.engine.speed;
+    let first_half = (mid - d.engine.overlap_secs / 2.0 + 1.0, mid - 1.0);
+    let amp = |s: &[Sample]| fit(&part(s, first_half.0, first_half.1), slow, rate).0;
+    let full = fit(&part(&d.smart, tail.0, tail.1), slow, rate).0;
+    assert!(amp(&d.smart) < 0.1 * full, "{} {full}", amp(&d.smart));
+    assert!(amp(&d.baseline) > 0.3 * full, "{} {full}", amp(&d.baseline));
+}
+
+#[test]
 fn ses_yukseklikleri_esitlenir_ve_etiketler_dogru_yere() {
-    let (request, dir) = request("kor-gecis-esit", 60.0);
-    let plan = planned(&request);
-    let mut d = draw(&request.outgoing, &request.incoming, &plan, 48_000).unwrap();
-    std::fs::remove_dir_all(dir).ok();
+    let mut d = drawn("kor-gecis-esit", ComparisonKind::SmartVsFlat);
     // Sentetik çiftte iki çizim zaten yakın yükseklikte: düz çizim 6 dB kısılır ki eşitlemenin
     // gerçekten iş yaptığı görülsün (eşitleme kapatılınca bu test düşer).
-    for x in &mut d.flat {
+    for x in &mut d.baseline {
         *x *= 0.5;
     }
     let lufs = |s: &[Sample]| abx::loudness(s, d.channels, d.rate).unwrap();
-    let before = lufs(&d.smart) - lufs(&d.flat);
+    let before = lufs(&d.smart) - lufs(&d.baseline);
     assert!(before > 5.0, "{before}");
     for smart_label in [PairLabel::One, PairLabel::Two] {
-        let (clips, smart_minus_flat) = label_clips(&d, smart_label);
-        assert!((smart_minus_flat - before).abs() < 1e-9);
+        let (clips, smart_minus_baseline) = label_clips(&d, smart_label);
+        assert!((smart_minus_baseline - before).abs() < 1e-9);
         // Eşitlemeden sonra fark < 0,1 dB (ölçümle).
         let after = lufs(&clips.a) - lufs(&clips.b);
         assert!(after.abs() < 0.1, "önce {before} sonra {after}");
         assert_eq!(clips.frames, d.frames());
         // "1" (A bölümü) gerçekten etiketin çizimi: ilinti ~1 (yalnızca ölçek farkı).
         let (one, two) = match smart_label {
-            PairLabel::One => (&d.smart, &d.flat),
-            PairLabel::Two => (&d.flat, &d.smart),
-        };
-        let corr = |x: &[Sample], y: &[Sample]| {
-            let dot: f64 = x.iter().zip(y).map(|(a, b)| a * b).sum();
-            let ex: f64 = x.iter().map(|a| a * a).sum();
-            let ey: f64 = y.iter().map(|a| a * a).sum();
-            dot / (ex * ey).sqrt()
+            PairLabel::One => (&d.smart, &d.baseline),
+            PairLabel::Two => (&d.baseline, &d.smart),
         };
         assert!(corr(&clips.a, one) > 0.999);
         assert!(corr(&clips.b, two) > 0.999);
@@ -237,7 +279,8 @@ fn plan_yapilamayan_cift_dinletilmez_ayrica_kaydedilir() {
     assert_eq!(file.skipped.len(), 1);
     assert_eq!(file.skipped[0].outgoing, request.outgoing.path);
     assert!(!file.skipped[0].reason.is_empty());
-    assert_eq!(results::summarize(&file).pairs, 0);
+    assert_eq!(results::summarize(&file).skipped, 1);
+    assert!(results::summarize(&file).kinds.iter().all(|k| k.pairs == 0));
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -253,7 +296,14 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
         let mut r = prepared.record.clone();
         r.preference = r.smart_label;
         r.recorded_at = i;
-        prior.trials.push(r);
+        prior.trials.push(r.clone());
+        // Öteki türün kayıtları bu türün sayısına girmez.
+        if i < 5 {
+            prior.trials.push(PairRecord {
+                kind: ComparisonKind::BassSwapVsNoSwap,
+                ..r
+            });
+        }
     }
     crate::atomic_file::write(&request.results_path, &serde_json::to_vec(&prior).unwrap()).unwrap();
 
@@ -279,12 +329,19 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
     let status = test.status();
     assert!(status.answered);
     assert_eq!(status.recorded_pairs, 20);
+    assert_eq!(status.kind, ComparisonKind::SmartVsFlat);
     let summary = status.summary.unwrap();
-    assert_eq!((summary.verdict_pairs, summary.verdict_smart), (20, 19));
-    assert_eq!(summary.verdict, CrossfadeVerdict::TargetMet);
+    let flat_kind = &summary.kinds[0];
+    assert_eq!(flat_kind.kind, ComparisonKind::SmartVsFlat);
+    assert_eq!((flat_kind.pairs, flat_kind.smart_preferred), (20, 19));
+    assert_eq!(flat_kind.p_value, crate::audio::abx::binomial_tail(19, 20));
+    assert_eq!(
+        (summary.kinds[1].pairs, summary.kinds[1].smart_preferred),
+        (5, 5)
+    );
 
     let file = results::read(&request.results_path).unwrap();
-    assert_eq!(file.trials.len(), 20);
+    assert_eq!(file.trials.len(), 25);
     let last = file.trials.last().unwrap();
     assert_eq!(last.seed, 7);
     assert_eq!(last.smart_label, smart);
@@ -294,7 +351,8 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
     assert_eq!(last.plan.kind, PlanKind::Aligned);
     assert_eq!(last.plan.overlap_secs, plan.overlap_secs);
     assert!(last.bass_swap);
-    assert_eq!(last.flat_secs, FLAT_SECS);
+    assert_eq!(last.kind, ComparisonKind::SmartVsFlat);
+    assert_eq!(last.baseline_overlap_secs, f64::from(FLAT_SECS));
     assert!(last.recorded_at > 0);
     assert_eq!(summary_of(&request.results_path).unwrap(), summary);
     std::fs::remove_dir_all(dir).ok();

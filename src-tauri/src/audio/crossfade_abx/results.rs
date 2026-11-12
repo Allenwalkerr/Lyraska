@@ -11,19 +11,32 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::PairLabel;
+use super::{ComparisonKind, PairLabel};
 use crate::audio::abx::binomial_tail;
 
 /// Dosya biçiminin sürümü.
 pub const RESULTS_VERSION: u32 = 1;
 /// Sonuç dosyasının adı (uygulama veri klasöründe).
 pub const RESULTS_FILE_NAME: &str = "gecis-testi.json";
-/// Ön kayıtlı protokol (`docs/dj/OLCUM-PROTOKOLU.md` M4a): hüküm ilk 20 çiftten verilir.
-pub const TARGET_PAIRS: usize = 20;
-/// 20 çiftte akıllı geçiş bundan az seçildiyse bas takası varsayılan olmaz.
-pub const KILL_BELOW: usize = 12;
-/// 20 çiftte en az bu kadar akıllı geçiş tercihi hedeftir (binom p < 0,05).
-pub const TARGET_AT_LEAST: usize = 15;
+/// Bir karşılaştırma türünde bu kadar çift kaydedilmeden özet dinleyiciye gösterilmez (ara sonuç
+/// görülüp tercih etkilenmesin). Oturumun boyu sabit değildir: özet her zaman kaç çift yapıldığını
+/// ve p değerini verir, eşikler ([`THRESHOLDS`]) yalnızca bilgidir.
+pub const REVEAL_PAIRS: usize = 20;
+/// Bilgi olarak gösterilen eşikler: `(çift, öldürme sınırı, hedef)`. 20 çiftte < 12 akıllı tercih
+/// ise (bas takası karşılaştırmasında) bas takası varsayılan olmaz, ≥ 15 hedef (YOL-HARITASI M4);
+/// 30 çiftte (S-K5, iki gün; güç 0,89) hedef ≥ 20 (binom p ≈ 0,049).
+pub const THRESHOLDS: [Threshold; 2] = [
+    Threshold {
+        pairs: 20,
+        kill_below: Some(12),
+        target_at_least: 15,
+    },
+    Threshold {
+        pairs: 30,
+        kill_below: None,
+        target_at_least: 20,
+    },
+];
 
 /// Planın türü (kayıt için).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,16 +65,18 @@ pub struct PlanRecord {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PairRecord {
+    /// Neyin neyle karşılaştırıldığı.
+    pub kind: ComparisonKind,
     pub outgoing: PathBuf,
     pub incoming: PathBuf,
     pub plan: PlanRecord,
     /// Akıllı çizimde bas takası açık mıydı (oynatıcının varsayılanı).
     pub bass_swap: bool,
-    /// Düz çizimin süresi (saniye).
-    pub flat_secs: u8,
+    /// Karşı çizimin örtüşmesi (saniye): düz geçişte 5, bas takasısız planlıda planınki.
+    pub baseline_overlap_secs: f64,
     /// Etiket atamasının tohumu: akıllı geçişin etiketi `label_for_seed(seed)`'dir.
     pub seed: u64,
-    /// Akıllı geçişin etiketi ("1" ya da "2"); düz geçiş ötekidir.
+    /// Akıllı geçişin etiketi ("1" ya da "2"); karşı çizim ötekidir.
     pub smart_label: PairLabel,
     /// Dinleyicinin tercihi.
     pub preference: PairLabel,
@@ -69,7 +84,7 @@ pub struct PairRecord {
     pub decision_secs: f64,
     /// Dinletilen bölümün uzunluğu (saniye; iki çizimde aynı).
     pub clip_secs: f64,
-    /// Eşitlemeden önce akıllının düzden ne kadar yüksek olduğu (dB, LUFS farkı).
+    /// Eşitlemeden önce akıllının karşı çizimden ne kadar yüksek olduğu (dB, LUFS farkı).
     pub level_diff_db: f64,
     /// Kayıt zamanı (Unix saniyesi).
     pub recorded_at: u64,
@@ -212,62 +227,64 @@ pub fn append_skipped(path: &Path, skipped: SkippedPair) -> Result<ResultsFile, 
     update(path, now, |file| file.skipped.push(skipped))
 }
 
-/// Hüküm (ilk 20 çiftten).
+/// Bilgi olarak gösterilen bir eşik.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-pub enum CrossfadeVerdict {
-    /// Henüz 20 çift yok.
-    Insufficient,
-    /// 20 çiftte < 12 akıllı tercih: bas takası varsayılan olmaz, düz geçiş yeğleniyor.
-    BassSwapNotDefault,
-    /// 12–14: ne öldürme ne hedef.
-    Inconclusive,
-    /// ≥ 15: hedef (binom p < 0,05).
-    TargetMet,
+pub struct Threshold {
+    pub pairs: usize,
+    /// Akıllı tercih bundan azsa öldürme (bas takası varsayılan olmaz); yoksa tanımsız.
+    pub kill_below: Option<usize>,
+    /// Hedef: en az bu kadar akıllı tercih.
+    pub target_at_least: usize,
 }
 
-/// Sonuçların özeti.
+/// Bir karşılaştırma türünün sonucu.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct KindSummary {
+    pub kind: ComparisonKind,
+    /// Kaydedilen çiftler ve onlarda akıllının seçildiği.
+    pub pairs: usize,
+    pub smart_preferred: usize,
+    /// Rastgele tercihle en az bu kadar akıllı tercih olasılığı (tek yönlü binom, H0: p = 1/2).
+    pub p_value: f64,
+}
+
+/// Sonuçların özeti: her karşılaştırma türü ayrı.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CrossfadeSummary {
-    /// Kaydedilen bütün çiftler ve onlarda akıllının seçildiği.
-    pub pairs: usize,
-    pub smart_preferred: usize,
+    pub kinds: Vec<KindSummary>,
     /// Planı yapılamadığı için dinletilmeyen çiftler.
     pub skipped: usize,
-    /// Hükmün dayandığı ilk 20 çift (ön kayıtlı protokol: sonradan çift ekleyip eşiği aşmak
-    /// "durdurma yanlılığı" olurdu) ve onlarda akıllı tercih.
-    pub verdict_pairs: usize,
-    pub verdict_smart: usize,
-    /// Rastgele tercihle en az `verdict_smart` akıllı tercih olasılığı (tek yönlü binom).
-    pub p_value: f64,
-    pub verdict: CrossfadeVerdict,
+    /// Bilgi olarak eşikler.
+    pub thresholds: Vec<Threshold>,
+}
+
+/// Bir türün özeti.
+pub fn summarize_kind(file: &ResultsFile, kind: ComparisonKind) -> KindSummary {
+    let trials: Vec<&PairRecord> = file.trials.iter().filter(|t| t.kind == kind).collect();
+    let smart = trials.iter().filter(|t| t.smart_preferred()).count();
+    KindSummary {
+        kind,
+        pairs: trials.len(),
+        smart_preferred: smart,
+        p_value: binomial_tail(smart, trials.len()),
+    }
 }
 
 /// Dosyanın özeti.
 pub fn summarize(file: &ResultsFile) -> CrossfadeSummary {
-    let smart = file.trials.iter().filter(|t| t.smart_preferred()).count();
-    let first: Vec<&PairRecord> = file.trials.iter().take(TARGET_PAIRS).collect();
-    let verdict_smart = first.iter().filter(|t| t.smart_preferred()).count();
-    let verdict = if first.len() < TARGET_PAIRS {
-        CrossfadeVerdict::Insufficient
-    } else if verdict_smart < KILL_BELOW {
-        CrossfadeVerdict::BassSwapNotDefault
-    } else if verdict_smart >= TARGET_AT_LEAST {
-        CrossfadeVerdict::TargetMet
-    } else {
-        CrossfadeVerdict::Inconclusive
-    };
     CrossfadeSummary {
-        pairs: file.trials.len(),
-        smart_preferred: smart,
+        kinds: ComparisonKind::ALL
+            .iter()
+            .map(|&kind| summarize_kind(file, kind))
+            .collect(),
         skipped: file.skipped.len(),
-        verdict_pairs: first.len(),
-        verdict_smart,
-        p_value: binomial_tail(verdict_smart, first.len()),
-        verdict,
+        thresholds: THRESHOLDS.to_vec(),
     }
 }
 
@@ -278,6 +295,7 @@ mod tests {
 
     fn record(smart: PairLabel, preference: PairLabel, n: u64) -> PairRecord {
         PairRecord {
+            kind: ComparisonKind::SmartVsFlat,
             outgoing: PathBuf::from(format!("/m/giden-{n}.flac")),
             incoming: PathBuf::from(format!("/m/gelen-{n}.flac")),
             plan: PlanRecord {
@@ -290,7 +308,7 @@ mod tests {
                 reason: "16 ölçü".to_owned(),
             },
             bass_swap: true,
-            flat_secs: 5,
+            baseline_overlap_secs: 5.0,
             seed: u64::MAX - n,
             smart_label: smart,
             preference,
@@ -318,38 +336,39 @@ mod tests {
     }
 
     #[test]
-    fn ozet_esikleri_yirmi_ciftte() {
-        let cases = [
-            (11, 20, CrossfadeVerdict::BassSwapNotDefault),
-            (12, 20, CrossfadeVerdict::Inconclusive),
-            (14, 20, CrossfadeVerdict::Inconclusive),
-            (15, 20, CrossfadeVerdict::TargetMet),
-            (20, 20, CrossfadeVerdict::TargetMet),
-            (19, 19, CrossfadeVerdict::Insufficient),
-            (0, 0, CrossfadeVerdict::Insufficient),
-        ];
-        for (wins, total, verdict) in cases {
-            let s = summarize(&file_with(wins, total));
-            assert_eq!(s.verdict, verdict, "{wins}/{total}");
-            assert_eq!(s.smart_preferred, wins);
-            assert_eq!(s.pairs, total);
+    fn ozet_cift_sayisi_ve_p_degeri_verir_oturum_boyu_sabit_degil() {
+        for (wins, total) in [(15, 20), (14, 20), (20, 30), (19, 30), (3, 7), (0, 0)] {
+            let s = summarize_kind(&file_with(wins, total), ComparisonKind::SmartVsFlat);
+            assert_eq!((s.pairs, s.smart_preferred), (total, wins));
+            assert_eq!(s.p_value, binomial_tail(wins, total));
         }
-        // 15/20 binom p < 0,05 (hedefin gerekçesi), 14/20 değil.
-        assert!(summarize(&file_with(15, 20)).p_value < 0.05);
-        assert!(summarize(&file_with(14, 20)).p_value > 0.05);
+        // Eşiklerin gerekçesi: 20'de 15 ve 30'da 20 tek yönlü p < 0,05; 14/20 ve 19/30 değil.
+        let p = |w, t| summarize_kind(&file_with(w, t), ComparisonKind::SmartVsFlat).p_value;
+        assert!(p(15, 20) < 0.05 && p(14, 20) > 0.05);
+        assert!(p(20, 30) < 0.05 && p(19, 30) > 0.05);
+        let t = summarize(&ResultsFile::default()).thresholds;
+        assert_eq!(
+            (t[0].pairs, t[0].kill_below, t[0].target_at_least),
+            (20, Some(12), 15)
+        );
+        assert_eq!((t[1].pairs, t[1].target_at_least), (30, 20));
     }
 
     #[test]
-    fn hukum_ilk_yirmi_ciftten_verilir() {
-        // İlk 20'de 11 akıllı (öldürme); sonradan eklenen 10 akıllı tercih hükmü değiştirmez.
+    fn ozet_her_karsilastirma_turu_icin_ayri() {
         let mut file = file_with(11, 20);
-        file.trials
-            .extend((0..10).map(|i| record(PairLabel::One, PairLabel::One, 100 + i)));
+        file.trials.extend((0..10).map(|i| PairRecord {
+            kind: ComparisonKind::BassSwapVsNoSwap,
+            ..record(PairLabel::One, PairLabel::One, 100 + i)
+        }));
         let s = summarize(&file);
-        assert_eq!(s.pairs, 30);
-        assert_eq!(s.smart_preferred, 21);
-        assert_eq!((s.verdict_pairs, s.verdict_smart), (20, 11));
-        assert_eq!(s.verdict, CrossfadeVerdict::BassSwapNotDefault);
+        assert_eq!(s.kinds.len(), 2);
+        let of = |k| s.kinds.iter().find(|x| x.kind == k).unwrap().clone();
+        let flat = of(ComparisonKind::SmartVsFlat);
+        let swap = of(ComparisonKind::BassSwapVsNoSwap);
+        assert_eq!((flat.pairs, flat.smart_preferred), (20, 11));
+        assert_eq!((swap.pairs, swap.smart_preferred), (10, 10));
+        assert_eq!(swap.p_value, binomial_tail(10, 10));
     }
 
     #[test]
@@ -362,8 +381,8 @@ mod tests {
             recorded_at: 1,
         });
         let s = summarize(&file);
-        assert_eq!((s.pairs, s.skipped), (20, 1));
-        assert_eq!(s.verdict, CrossfadeVerdict::TargetMet);
+        assert_eq!(s.skipped, 1);
+        assert_eq!(s.kinds[0].pairs, 20);
     }
 
     #[test]
