@@ -317,12 +317,29 @@ mod tests {
         assert!(!playback.normalize && playback.bit_perfect);
         assert_eq!(playback.crossfade_secs, 0);
         assert_eq!(PlaybackOptions::default().crossfade_secs, 0);
+        assert!(
+            !playback.smart_transition,
+            "akıllı geçiş eski dosyada kapalı"
+        );
         // Seçilen süre kaydedilir.
         let store = SettingsStore::open(&path);
         store.update(|s| s.playback.crossfade_secs = 5).unwrap();
         assert_eq!(SettingsStore::open(&path).get().playback.crossfade_secs, 5);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("\"crossfadeSecs\": 5"), "{text}");
+    }
+
+    #[test]
+    fn akilli_gecis_ayari_kalicidir() {
+        let path = temp_path("akilli-gecis-ayarlar.json");
+        let store = SettingsStore::open(&path);
+        assert!(!store.get().playback.smart_transition);
+        store
+            .update(|s| s.playback.smart_transition = true)
+            .unwrap();
+        assert!(SettingsStore::open(&path).get().playback.smart_transition);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"smartTransition\": true"), "{text}");
     }
 
     #[test]

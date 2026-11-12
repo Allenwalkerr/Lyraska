@@ -112,17 +112,20 @@ fn is_absolute(path: &str) -> bool {
             && (bytes[2] == b'\\' || bytes[2] == b'/'))
 }
 
-/// Şarkı bu bilgisayarın diskinde var mı. Ağ yolları ("\\sunucu\…", "//sunucu/…") hiç
+/// Şarkı bu bilgisayarın diskinde var mı. Ağ yolları ([`is_network_path`]) hiç
 /// denenmez: başkasından gelen listedeki erişilemeyen sunucu her şarkıda saniyelerce bekletir,
 /// Windows da sunucuya kullanıcının parola özetini gönderir. Kütüphanedeki ağ yolu yine bulunur.
 pub fn on_disk(path: &str) -> bool {
-    !network_path(path) && Path::new(path).is_file()
+    !is_network_path(path) && Path::new(path).is_file()
 }
 
-/// Ağ yolu mu (diske sorulmadan, yalnızca yazılışından)? "\\sunucu\…", "//sunucu/…",
-/// "\\?\UNC\…", "\\.\…" ve NT yolları ("\??\UNC\…", "\??\GLOBALROOT\…": Windows olduğu gibi
-/// geçirir). Yalnızca "\??\C:\…" biçimi yereldir.
-pub fn network_path(path: &str) -> bool {
+/// Yol bir ağ ya da aygıt yolu mu (diske sorulmadan, yalnızca yazılışından)? İki ayırıcıyla (`\`
+/// ya da `/`, karışık da olur) başlayanlar ("\\sunucu\…", "//sunucu/…", "\\?\UNC\…",
+/// "\\?\C:\…", "\\.\pipe\…") ve NT yolları ("\??\UNC\…", "\??\GLOBALROOT\…": Windows olduğu
+/// gibi geçirir); NT yollarından yalnızca "\??\C:\…" biçimi yereldir. Saf dizgi kuralı; her
+/// işletim sisteminde aynı sonucu verir ve diske hiç dokunmaz. "Birlikte aç" (`launch.rs`), çalma
+/// listesi içe aktarma ve yedekten geri yükleme aynı kuralı kullanır.
+pub fn is_network_path(path: &str) -> bool {
     let bytes = path.as_bytes();
     let sep = |b: u8| b == b'\\' || b == b'/';
     if bytes.len() >= 2 && sep(bytes[0]) && sep(bytes[1]) {
@@ -518,6 +521,29 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ag_ve_aygit_yollari_dizgi_duzeyinde_taninir() {
+        for p in [
+            r"\\x",
+            "//x",
+            r"\/x",
+            r"/\x",
+            r"\\sunucu\paylasim\a.flac",
+            "//sunucu/paylasim/a.flac",
+            r"\\?\C:\a.flac",
+            r"\\.\pipe\a",
+            r"\\?\UNC\sunucu\a",
+            r"\\",
+            "//",
+        ] {
+            assert!(is_network_path(p), "{p}");
+        }
+        for p in [
+            "", "/", r"\", "x", r"C:\x", "C:/x", "/home/x", r"\x", "a//b", r"a\\b",
+        ] {
+            assert!(!is_network_path(p), "{p}");
+        }
+    }
     use super::*;
     use std::path::PathBuf;
 
@@ -824,7 +850,7 @@ mod tests {
             "/??/UNC/sunucu/a.mp3",
             r"\??\GLOBALROOT\Device\Mup\sunucu\a.mp3",
         ] {
-            assert!(network_path(network), "{network}");
+            assert!(is_network_path(network), "{network}");
             assert!(!on_disk(network), "{network}");
         }
         for local in [
@@ -833,7 +859,7 @@ mod tests {
             r"\??\C:\Müzik\a.mp3",
             "a.mp3",
         ] {
-            assert!(!network_path(local), "{local}");
+            assert!(!is_network_path(local), "{local}");
         }
         let dir = std::env::temp_dir().join(format!("lyraska-disk-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

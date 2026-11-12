@@ -67,6 +67,7 @@ impl Player {
             bit_perfect: self.bit_perfect,
             loudness_scope: self.loudness.scope(),
             crossfade_secs: self.crossfade.seconds(),
+            smart_transition: self.crossfade.planned_only(),
         }
     }
 
@@ -78,6 +79,7 @@ impl Player {
         self.loudness.set_scope(options.loudness_scope);
         // Geçiş çalan oturumda da hemen geçerli (bir sonraki şarkı sınırında).
         self.crossfade.set(options.crossfade_secs);
+        self.crossfade.set_planned_only(options.smart_transition);
         if options.bit_perfect == self.bit_perfect {
             return Ok(());
         }

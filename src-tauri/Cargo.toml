@@ -94,6 +94,9 @@ wasapi = "0.25"
 # Ses iş parçacığına MMCSS "Pro Audio" önceliği (yalnızca output/wasapi.rs; wasapi zaten bu
 # crate'i kullanır, yeni paket gelmez).
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Threading"] }
+# Klavyedeki medya tuşları ve Windows sistem medya kontrolleri (SMTC; src/media_keys.rs). MIT; WinRT
+# çağrılarının `unsafe`'i kütüphanenin içinde kalır. Linux'ta (D-Bus gerektirir) bağımlılık değildir.
+souvlaki = { version = "0.9", default-features = false }
 
 [dev-dependencies]
 allocation-counter = "0.8.1"

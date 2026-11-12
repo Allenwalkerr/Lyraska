@@ -28,6 +28,9 @@ silinir, yeni iş eklenir. İkisinin de satır sınırı vardır (`check:docs`).
 - Bağımsız işler paralel ajanlara verilir (ayrı çalışma kopyası; ajanlar push etmez, PR açmaz); her büyük değişiklik
   ayrı bir ajanın **bağımsız incelemesinden** geçer, bulgular önce testle yakalanıp düzeltilir.
 - PR açmadan önce `main` yeniden çekilir: başka oturumlar aynı anda birleştirmiş olabilir.
+- **Karışık PR düzeni** (proje sahibinin kararı, 12 Kasım 2026): birbirine dokunmayan küçük işler aynı anda ayrı PR'larla
+  açılır ve devir notuna dokunmaz; büyük özellikler sırayla açılır ve araya giren paralel PR'ları devir notuna toplu yazar.
+- **Riskli iş Opus'a** (aynı gün): kullanıcı verisi, gerçek zamanlı ses yolu ve eşzamanlılık işlerini Opus yazar ve inceler.
 - Proje sahibi "dur" derse çalışan ajanlar durdurulur; "sorma" dediği konu bir daha sorulmaz.
 
 ## Ürün
@@ -74,8 +77,8 @@ lyraska/
 │   │                         # şeridi, LyricsOverlay kinetik sözler (LyricSky: satırın lir teli ve takımyıldızı), PhotoLyrics "Kendi resmin" başlığının altındaki söz satırı; sahneler SceneStage'de, galeri ShaderScene + SceneGallery, MilkDropScene kullanıcının .milk görselleri, PhotoScene kullanıcının resmi ve ışık çizgisi, PhotoLyricSettings onun sözlerinin boyutu, yeri, rengi ve zemini; sağdan açılan çekmecede kütüphane, ekolayzer, işaretleme, senkron, kör test,
 │   │                         # ayarlar; her panel ve sahne bir ErrorBoundary içinde: hata yalnızca o bölümü kapatır).
 │   │                         # Klasik sahneler SkyScene, HighwayScene, DriveScene, VuScene (VuMeter), SpectrumView
-│   │                         # (DotMatrix, SpectrumDemo karşılama gösterisi); paneller LibraryPanel (AlbumGrid albüm ızgarası, AlbumPage albüm sayfası: kapak, Çal, albüm sırasıyla şarkılar, ArtistGrid sanatçı levhaları, ArtistPage sanatçı sayfası: levha, albümler, şarkılar, TrackTable sayfaların şarkı listesi, SkyView gökyüzü: ton ve tempoya göre yıldızlar, PlaylistGrid ve PlaylistPage çalma listeleri, PlaylistCover kapak ya da kolaj, AddToPlaylist "Listeye ekle" menüsü, RevealButton şarkı satırında "dosya konumunu aç", SongCoverMenu şarkı satırında kapak seçme, songCoverContext onun işlemleri), EqualizerPanel
-│   │                         # (CrossfeedStrip, ParametricEq), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AbxPanel, SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme; BackupSettings: yedekle ve yedekten geri yükle; RestoreNotice: geri yüklemenin sonucu ana ekranda);
+│   │                         # (DotMatrix, SpectrumDemo karşılama gösterisi); paneller LibraryPanel (AlbumGrid albüm ızgarası, AlbumPage albüm sayfası: kapak, Çal, albüm sırasıyla şarkılar, ArtistGrid sanatçı levhaları, ArtistPage sanatçı sayfası: levha, albümler, şarkılar, TrackTable sayfaların şarkı listesi, SkyView gökyüzü: ton ve tempoya göre yıldızlar, PlaylistGrid ve PlaylistPage çalma listeleri, PlaylistCover kapak ya da kolaj, AddToPlaylist "Listeye ekle" menüsü, RevealButton şarkı satırında "dosya konumunu aç", QueueAdd şarkı satırında ve albüm, sanatçı, liste sayfalarında "Sıradakine ekle" / "Sıranın sonuna ekle" (queueContext: işlemleri; kısayol Q, Shift+Q), SongCoverMenu şarkı satırında kapak seçme, songCoverContext onun işlemleri), EqualizerPanel
+│   │                         # (CrossfeedStrip, ParametricEq), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AutoDjPanel (Otomatik DJ v1: seçenekler, eğri önizlemesi, önerilen sıra, "Neden?", kilit, değiştir, "Seti çal"), AbxPanel, SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme; BackupSettings: yedekle ve yedekten geri yükle; RestoreNotice: geri yüklemenin sonucu ana ekranda);
 │   │                         # Dock alttaki cam (şerit, süre, çalma düğmeleri), DropOverlay sürükle-bırak, FlashWarning ilk açılışta ışığa duyarlılık uyarısı, Marquee kayan
 │   │                         # yazı, icons simgeler
 │   ├── hooks/                # usePlayer (oynatıcı: aç, çal, sar), usePlayback (oynatıcı + çalma sırası), useLibrary,
@@ -85,15 +88,15 @@ lyraska/
 │   │                         # useIdle (sinema görünümü), useKeyboardFocus (klavye odağı sinema görünümünü tutar),
 │   │                         # useVisualSafe (epilepsi güvenli modu), useTrackFeedback (beğen / beğenme düğmeleri; Dock'ta), usePlaybackOptions (ses yüksekliği eşitleme),
 │   │                         # useSkyLook (gece göğünün manzarası: göl, korona, karlı vadi), useCover (kapak),
-│   │                         # useAbx (kör test), useSongKey (çalan şarkının tonu), useParametric (elle
+│   │                         # useAutoDj (Otomatik DJ paneli: seçenekler, önerilen set, kilit), useAbx (kör test), useSongKey (çalan şarkının tonu), useParametric (elle
 │   │                         # parametrik EQ), useCrossfeed (crossfeed), useMapFile (şarkı haritası dosyası),
 │   │                         # useLyrics (şarkı sözleri, şarkı başına söz kaydırma: Alt+←/→), useLyricEffect (sözlerin görünümü), useScenePresets (galeri sahnelerinin görünümü ve
-│   │                         # hazır ayarlar), useMilkdrop (MilkDrop klasörü, görseller, önceki/sonraki), useBackgroundImage ("Kendi resmin" sahnesinin resmi), useBackgroundSource (resim sabit mi hareketli mi; hareketlinin kareleri), usePhotoParticles ("Kendi resmin" parçacıkları: Kıvılcım, Kar, Kapalı), usePhotoLyricLook ("Kendi resmin" sözlerinin görünümü), useAlbums (albüm listesi), useArtists (sanatçı listesi), usePlaylists (çalma listeleri)
+│   │                         # hazır ayarlar), useMilkdrop (MilkDrop klasörü, görseller, önceki/sonraki), useBackgroundImage ("Kendi resmin" sahnesinin resmi), useBackgroundSource (resim sabit mi hareketli mi; hareketlinin kareleri), usePhotoParticles ("Kendi resmin" parçacıkları: Kıvılcım, Kar, Kapalı), usePhotoLyricLook ("Kendi resmin" sözlerinin görünümü), useLaunchFiles ("Birlikte aç": çalışırken gelen dosyalar; açılıştakileri usePlayback karşılar), useAlbums (albüm listesi), useArtists (sanatçı listesi), usePlaylists (çalma listeleri)
 │   ├── lib/                  # Saf yardımcılar (format, meter, dotFont, vu, sky, highway, queue, sync, songMap,
 │   │                         # analysis: BPM sütunu, drop: bırakma bildirimi, eq: ekolayzer bantları,
 │   │                         # timeline, cover, abx, stageLight, musicalKey, parametric, crossfeed, mapFile, lyrics, lyricMotion: sözlerin hareketi (yay, ışık cephesi, lir teli, meteor, takımyıldız),
-│   │                         # clock: akıcı oynatma saati, onlineLyrics: internette arama sonucunun notu, marks: işaret hesapları, scene: sahne listesi,
-│   │                         # sceneClock: sahne iç saatleri, virtual: uzun listede görünen satırlar, menuSide: açılır menünün panele sığdığı yan, librarySort: kütüphane sıralaması ve ton adı, printCover: kapağı olmayan albümün baskı kapağı, albumCovers: kapak sırası ve önbelleği, artistPlate: sanatçı adından yıldız atlası levhası, skyMap: gökyüzünde şarkının yeri, photoScene: "Kendi resmin" sahnesinin çubukları ve parlama sınırı (parlaklık ve kırmızı; hareketli arka planın zarfı ve payları), photoMeasure: onun ölçümü ayrı iş parçacığında (photoMeasure.worker.ts, işi photoMeasureJob.ts), photoLyricLook: "Kendi resmin" sözlerinin görünümü ve yazıyla 7:1 karşıtlık için zemin, photoParticles: çizgiden doğan parçacıklar (Kıvılcım yukarı, Kar aşağı; tohumlu, sabit havuz), animatedImage: hareketli arka planı tanıma, WebView'da çözme, kare zamanı, spectrumBars: ham dalgadan ince spektrum, listeningEvents: dinleme geçmişi silinince gönderilen olay),
+│   │                         # clock: akıcı oynatma saati, onlineLyrics: internette arama sonucunun notu, marks: işaret hesapları, autoDj: Otomatik DJ seçenekleri, eğri önizlemesi, çekirdeğe giden istek, scene: sahne listesi,
+│   │                         # sceneClock: sahne iç saatleri, virtual: uzun listede görünen satırlar, menuSide: açılır menünün panele sığdığı yan, librarySort: kütüphane sıralaması ve ton adı, printCover: kapağı olmayan albümün baskı kapağı, albumCovers: kapak sırası ve önbelleği, artistPlate: sanatçı adından yıldız atlası levhası, skyMap: gökyüzünde şarkının yeri, photoScene: "Kendi resmin" sahnesinin çubukları ve parlama sınırı (parlaklık ve kırmızı; hareketli arka planın zarfı ve payları), photoMeasure: onun ölçümü ayrı iş parçacığında (photoMeasure.worker.ts, işi photoMeasureJob.ts), photoLyricLook: "Kendi resmin" sözlerinin görünümü ve yazıyla 7:1 karşıtlık için zemin, photoParticles: çizgiden doğan parçacıklar (Kıvılcım yukarı, Kar aşağı; tohumlu, sabit havuz), animatedImage: hareketli arka planı tanıma, WebView'da çözme, kare zamanı, spectrumBars: ham dalgadan ince spektrum, listeningEvents: dinleme geçmişi silinince gönderilen olay, launchBatch: "Birlikte aç" toplama penceresi (ilk parti sırayı değiştirir, sonrakiler sona eklenir), mediaKeys: medya düğmesinin işi (Çal çalarken iş yapmaz), sessionResume: oturum kaydı ile çalma sırası arasında dönüşüm),
 │   │                         # usePrefersReducedMotion ("animasyonları azalt"), browserGuard (sürümde F5, sağ tık
 │   │                         # menüsü, geri gibi tarayıcı davranışlarını kapatır), Rust köprüsü (backend.ts; veri tipleri
 │   │                         # bindings/ altında Rust'tan üretilir, elle düzenlenmez), arayüz hatalarını günlüğe yazma
@@ -113,7 +116,7 @@ lyraska/
 │   │   ├── lib.rs            # Tauri kurulumu, komut kaydı
 │   │   ├── commands.rs       # Arayüzün çağırdığı ince Tauri komutları
 │   │   ├── audio/            # Ses motoru
-│   │   │   ├── decode.rs     #   symphonia ile çözme → f64 örnekler (ALAC 6.1/7.1 kanal sırası düzeltmesi, FLAC kanal maskesi etiketi, PCM CAF kanal tanımları), etiketler (WebM: Segment başlığı etiket yoksa şarkı adı), Matroska Opus'un sondaki dolgusu (DiscardPadding), kapak resmi, gömülü sözler
+│   │   │   ├── decode.rs     #   symphonia ile çözme → f64 örnekler (ALAC 6.1/7.1 kanal sırası düzeltmesi, FLAC kanal maskesi etiketi, PCM CAF kanal tanımları), etiketler (WebM: Segment başlığı etiket yoksa şarkı adı), Matroska Opus'un sondaki dolgusu (DiscardPadding), Opus çıkış kazancı (OpusHead, RFC 7845 §5.1; symphonia'nın bağdaştırıcısı uygulamaz, çözme girişinde bir kez çarpılır), kapak resmi, gömülü sözler
 │   │   │   ├── lyrics.rs     #   şarkı sözleri: kullanıcının düzenlediği, yan .lrc ya da gömülü; LRC, kelime zamanları, Türkçe kodlamalar
 │   │   │   ├── tag_meta.rs   #   etiketten tür ve yıl (saf metin): ID3v1 tür numaraları, "(13)", çok türlü değerler (";", "/", NUL), büyük-küçük harf ve boşluk temizliği, "2019-03-05" / "05.03.2019" gibi tarihlerden yıl
 │   │   │   ├── matroska.rs   #   Matroska/WebM'den symphonia'nın vermediği iki bilgi: Segment başlığı ve son bloğun DiscardPadding'i (dosya yalnızca gereken yerlerden okunur)
@@ -155,6 +158,7 @@ lyraska/
 │   │   │   ├── playlist_file.rs # çalma listesini taşıma: .m3u8 yazma/okuma, şarkıyı yol/etiket/dosya adıyla bulma
 │   │   │   ├── playlists.rs  #   çalma listeleri: ad, sıra (yolla; aynı şarkı iki kez olabilir), kolaj için albümler
 │   │   │   ├── covers.rs     #   kullanıcının albüme ve çalma listesine seçtiği kapaklar, "Kendi resmin" arka planı (hareketli resim en çok 600 kare / 50 milyon piksel; veri klasöründe `kapaklar/`; müzik dosyalarına dokunulmaz)
+│   │   │   ├── auto_dj.rs    #   Otomatik DJ paneli için çekirdek katmanı (F6 v1, durumsuz): istek doğrulama, tohum ve saat, seçici çıktısını şarkı bilgisiyle (ad, sanatçı, BPM, Camelot) zenginleştirme, anlaşılır Türkçe hatalar (boş kütüphane, analiz bitmedi); komutlar `dj_suggest`, `dj_replace`
 │   │   │   ├── feature_card.rs #  özellik kartı (Otomatik DJ F1): şarkı başına tek satır; etiket, tür, yıl, hassas BPM + DJ'e hazır, ton + güven, LUFS, enerji özeti, drop, söz zamanı var mı, dinleme sayıları; yeni tablo yok, tek sorgu (analiz önbelleğinin büyük blokları okunmaz)
 │   │   │   ├── selector/     #   sessiz seçici v1 (Otomatik DJ S4; saf hesap, ses yoluna ve veritabanına dokunmaz): `mod.rs` istek, çıktı, hedef enerji eğrisi (düz / yükselen / dalga / zirve ortada / yükselen tek tepe), `select_set` ve `replace_step` (sıradakini değiştir); `score.rs` puan terimleri ve tek yerde ağırlıklar (tempo oktavdan bağımsız, Camelot × ton güveni, enerji sürekliliği, zor çift cezası, tercih, hedefe uyum, tekrar, sanatçı, keşif; tını terimi 0: S3 yok); `search.rs` ışın araması (genişlik 32, konum başına kısa liste, kilitler, tohumlu keşif adımları); `explain.rs` her adımın Türkçe gerekçesi; `tests.rs` sentetik kütüphane testleri
 │   │   │   ├── listening.rs  #   dinleme günlüğü (`plays`: süre, bitiş nedeni, bağlam, saat; yalnızca yerel, Ayarlar'dan silinir; yazıcı iş parçacığı `lyraska-dinleme`)
@@ -166,6 +170,7 @@ lyraska/
 │   │   ├── data_dirs.rs      # veri klasörleri (Roaming küçük, Local büyük; eskiyi bir kez taşır), tek örnek kilidi
 │   │   ├── atomic_file.rs    # bölünmez dosya yazma (geçici dosya + sync_all + ad değiştirme): ayarlar, işaretler
 │   │   ├── backup/           # Kullanıcı verisinin yedeği ve geri yüklemesi (Ayarlar → Yedek): mod.rs yedek alma ve doğrulama; restore.rs açılışta geri yükleme (`apply_pending`: ya tamamen ya hiç, günlük, kesilme kurtarması, öncesinde otomatik yedek), ayrıntı MIMARI.md; container.rs tek dosya kabı (girdi başına deflate + SHA-256, sonda manifest, boyut sınırları, yol kaçışı ve zip bombası reddi); userdata.rs çalma listeleri ve dinleme geçmişi (tek okuma işleminde dışa, tek işlemde içe; yollar etiketle eşlenir, eşlenemeyen kalır ve kütüphane taranınca yeniden denenir); tests.rs ve restore_tests.rs (kesilme ve hata enjeksiyonu)
+│   │   ├── launch.rs         # "Birlikte aç": komut satırındaki dosyanın doğrulanması, çalışan kopyaya iletme (yerel dosya kutusu `acma-kutusu/`), arayüzün alacağı gelen kutusu
 │   │   ├── file_manager.rs   # dosya gezginini açma (günlük, işaret klasörü); Windows'ta dosyayı seçili gösterir
 │   │   ├── milkdrop/         # MilkDrop sahnesi: kullanıcının .milk klasörü (listeleme, yalnızca o klasörden açma);
 │   │   │                     # parse.rs: .milk → Butterchurn JSON (program preset içermez); shader.rs: HLSL → GLSL
@@ -174,6 +179,8 @@ lyraska/
 │   │   │                     # eel.rs: döngü kuralı (loop MilkDrop sınırına kırpılır, iç içe/piksel başına döngü yok)
 │   │   ├── storage.rs        # library.sqlite3 şeması ve sıralı göçleri (kütüphane + analiz önbelleği)
 │   │   ├── diagnostics.rs    # Yerel hata ve çökme günlüğü (logs/lyraska.log; gerçek zamanlı yoldan çağrılmaz)
+│   │   ├── session_state.rs  # Kaldığı yerden sürdürme: çalma sırası, çalan şarkı ve konum oturum dosyasında (doğrulama, silinmiş dosyayı ayıklama, bölünmez yazma, kapanışta konum tazeleme); sıranın kendisi arayüzde yaşar
+│   │   ├── media_keys.rs     # Klavyedeki medya tuşları ve Windows sistem medya kontrolleri (SMTC, souvlaki kütüphanesi, yalnızca Windows): düğme basışı arayüze olay, çalan şarkı panele; saf kısım (ne zaman yazılır) her yerde sınanır
 │   │   ├── settings.rs       # Kalıcı ayarlar (settings.json; ekolayzer, kulaklık, parametrik EQ, crossfeed, eşitleme, güvenli mod, ses gecikmesi)
 │   │   ├── analysis/         # Şarkı haritası: beat, ölçü, bölüm, drop, enerji, ton
 │   │   │   ├── spectrogram.rs #  şarkı açılınca arka planda spektrum (60 kare/sn, 32 bant), seviyeler, LUFS, bas tepeleri
@@ -222,6 +229,7 @@ lyraska/
 │   ├── soz-modeli/           # söz modelinin harf listesi (tokens.txt, programa gömülür; bayt bayt aynı kalır) ve
 │   │                         # LICENSE (Omnilingual ASR, Apache-2.0); model dosyasının kendisi depoya girmez
 │   ├── vendor/hlslparser/    # projectM'in hlslparser'ı (MIT, 349b7cc2db31; LYRASKA işaretli iki küçük yama)
+│   ├── windows/hooks.nsh     # NSIS kurulum kancaları: "Birlikte aç" kaydı (varsayılan çaları değiştirmeden), kaldırınca temizlik
 │   ├── tauri.conf.json       # Pencere, güvenlik, Windows NSIS kurulum ayarları
 │   ├── tauri.ritim.conf.json # kurulum derlemesinde ritim modelini kaynak olarak ekler (CI ve test sürümü)
 │   └── deny.toml             # cargo-deny lisans kuralları
@@ -408,7 +416,7 @@ Her oturumun sonunda `docs/devlog/YYYY-AA-GG.md` dosyasına (aynı gün ikinci o
 kısa bir Türkçe devir notu yazılır, commit edilir ve push edilir.
 
 Devir notunun **"Durum"** ve **"Sıradaki adım"** bölümleri oturum sonunu beklemeden **her PR'dan sonra** güncellenir:
-her PR, o günün devir notundaki bu iki bölümü kendi içinde günceller (CI durumu, açık PR'lar, biten iş artık
+her sıralı PR (paralel küçük PR'lar hariç, bkz. "Karışık PR düzeni"), o günün devir notundaki bu iki bölümü kendi içinde günceller (CI durumu, açık PR'lar, biten iş artık
 "Sıradaki adım"da durmaz). Bir PR birleştikten sonra değişen durum bir sonraki PR'da yazılır.
 
 Şablon:

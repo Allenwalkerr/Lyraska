@@ -1,0 +1,70 @@
+# Otomatik DJ (Faz 6–7) durum haritası — 12 Kasım 2026
+
+Kaynak: bağımsız Opus ajanının belge + kod taraması (`origin/main` 51cdf8a). Kısaltmalar: YOL =
+`docs/dj/YOL-HARITASI-TASLAK.md`, SEC = `docs/dj/SECIM-ARASTIRMASI.md`, OLC = `docs/dj/OLCUM-PROTOKOLU.md`, TAS =
+`docs/arastirma/akilli-gecis/TASARIM.md`. Satır numaraları o kopyaya göredir.
+
+## Ölçütler (M)
+
+| Kod                      | Kabul                                                             | Durum        | Ölçüldü mü                                          |
+| ------------------------ | ----------------------------------------------------------------- | ------------ | --------------------------------------------------- |
+| M1 ızgara zaman hatası   | sentetik ≤ 2 ms/60 sn; GTZAN ortanca (YOL:52)                     | araç main'de | sentetik ≤ 0,55 ms; GTZAN hayır                     |
+| M1b "DJ'e hazır" bayrağı | GTZAN AUC ≥ 0,8; öldürme < 0,7 (YOL:53,148-152)                   | kod #261     | hayır (bulutta yapılabilir)                         |
+| M2 geçiş nesnel ölçüsü   | vuruş %95 ≤ 10 ms, bas ≤ +1 dB, ≤ 1 LU, ≤ −1 dBTP, tık yok        | #260/#266    | yalnız sentetik; gerçek çift yok (Y4)               |
+| M3 set ölçütleri         | tempo ≤ %6, sanatçı ≤ 5 ardışık, 656'da < 1 sn, 40 000'de < 60 sn | S4 #273      | kısmen: süre assert yok, sanatçı testi yalnız komşu |
+| M4a kör çift tercihi     | 20 çiftte ≥ 15                                                    | yazılıyor    | hayır (sahibi)                                      |
+| M4b "elle seçmiş gibi"   | 3×10'da ≥ %70                                                     | yok          | hayır (sahibi)                                      |
+
+## Akıllı geçiş (P)
+
+P1 #255 (kulak denemesi yok) · P2 #260 (ölçüldü) · P3a #261 (M1b yok) · P3b yok · P3c yok (cümle fazı; Raveform, Y3) ·
+P4a #261 · P4b #264 (gerçek ≥ 20 EDM çifti ve %30 öldürme ölçülmedi) · P5 #265 (yalnız sentetik 12 sn; kör tercih yok)
+· P6 yalnız ön çalışma #277 · P7, P8 yok · düğme #287, #289.
+
+## Otomatik DJ (F, S)
+
+F1=S2 #271 (~12 ms Linux) · F2=S3 yok (GTZAN k-NN ≥ %60) · F3=S4 #273 (korelasyon 0,982–0,993, zor çift %6,7) · F4 yok
+(çekirdek planlıyor) · F5=S7 ön denetim yok (≥ %90 M2) · F6 dalda (`dj-panel-2`), K8 önizleme yok · S1 #269 · beğen
+#272 · S5 yok · S6 yok (8 hafta).
+
+## Kod–plan sapmaları
+
+1. Güvenli geçiş: plan "şüphede düz geçiş", kod düğme açıkken plansız çifti boşluksuz çalıyor ("düz geçiş istemiyorum"
+   kararıyla uyumlu; ROADMAP/YOL güncellenmemiş).
+2. **Seçici–motor uyumsuz:** seçici %6 tempo farkını tam uyum sayıyor (`score.rs:57`), motor yalnız ≤ %2'de hizalıyor
+   (`transition_plan.rs:37`) → %2–6 çiftleri geçişsiz çalar; S7 ve "güvenli geçişe düşme oranı" yok. Panelin
+   metni dürüstleştirildi (F6 v1 incelemesi): gerekçe ≤ %2'ye "hizalanabilir", %2–6'ya "geçiş vuruşa hizalanmaz"
+   der; puan aynı kaldı (tutarlılık ayrı iş, aşağıda 4. adım).
+3. Planlayıcı tonu görmüyor (`PlanInput`'ta ton yok; plan KeyMap istiyordu).
+4. 8 ölçülük cümle hizası ölçülmeden ürüne girdi (`transition_plan.rs:61,349-352`; plan ≥ %60 doğru faz şartı koymuştu).
+5. Seçicinin ton puanı yalnız Camelot × güven (kroma ilintisi yok).
+6. Zor çiftte vokal yok; tür/yıl seçicide kullanılmıyor.
+7. Sanatçı penceresi 3 adım; M3 "ardışık ≤ 5" diyor.
+8. F4: plan `set_next(path, plan)` diyordu; kod `refresh_plan` ile çekirdekte yapıyor; çift başına elle düzeltme yok.
+9. Dinleme günlüğünde "Otomatik DJ" bağlamı yok (`StartReason`); S6 için gerekecek.
+10. Ağırlıklar: plan "tını > tempo > ton"; kodda hedef 0,30 > tempo 0,25, tını 0.
+
+Belge çelişkileri: DJ sayısı (20/36/8+12); kör test boyu (20 vs 30 çift; M4b ↔ S5; 20 çiftte güç 0,62); K9 ve DOGRULAMA
+B18/H10 eskimiş; TAS:6-9 eskimiş; ROADMAP birkaç satır eskimiş; ACIK:17 P7'yi P6'dan önce yazıyor; YOL hâlâ "taslak".
+
+## Ölçülmeden varsayılan olanlar
+
+Bas takası `DEFAULT_ENABLED = true` ve ayarları (200 Hz, −30 dB, 60 ms); "DJ'e hazır" eşikleri (8/20/40 ms, 32 vuruş, 0,8);
+ölçü güveni ≥ 0,5; 10 ms kayma (bilinçli mühendislik hedefi); varispeed ≤ %2 (sahibinin kararı, ABX yok); tempo hata
+tabanı; 8 ölçülük faz; çıkış noktası puanları; örtüşme sonrası hız; varsayılan eğri; seçici ağırlıkları, keşif %15, 90 dk,
+sanatçı penceresi 3; ton güveni ≥ 0,35 (ton karnesi hiç yapılmadı); %6 tempo penceresi (B1'e dayanır ama motorla
+uyumsuz). Ölçüme dayananlar: %8 tempo sınırı ve 16 ölçülük örtüşme (B1).
+
+## Bekleyen sahibi soruları
+
+K2 (8 DJ'den sonra dur?), K5 (Rubber Band lisansı), K7 (tez seçimi; Aşama C yazılmadı), K8 (panel görünümü), K9 (geçiş
+varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa modelin yeniden çalıştırılması.
+
+## Sıradaki 5 adım (öneri)
+
+1. M1 + M1b GTZAN/Ballroom ölçümü (kod yok; AUC ≥ 0,8, < 0,7 öldürme).
+2. M4a kör geçiş aracı (yolda); düzeltmeler: aynı pencere, bas takası ayrı karşılaştırma, 30 çift/binom, Safe çiftler
+   "atlandı".
+3. F6 v1 PR'ı (main'e oturtma, K8 önizleme, ROADMAP/YOL).
+4. Seçici–motor tutarlılığı (S7 hafif): seçici `plan_transition` ile ön denetim; M3 assert'leri; "Otomatik DJ" bağlamı.
+5. S3 tını vektörü + GTZAN karnesi; ardından ton karnesi ve P6 1. PR.

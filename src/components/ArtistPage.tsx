@@ -21,6 +21,7 @@ import {
   type LibraryTrack,
 } from "../lib/backend";
 import { albumCoverRequest } from "../lib/albumCovers";
+import { QueueAddMenu } from "./QueueAdd";
 import type { PlayOrder } from "../hooks/usePlayback";
 
 const NUMBER = new Intl.NumberFormat("tr-TR");
@@ -208,6 +209,7 @@ export function ArtistPage({
               <span>Karışık çal</span>
             </button>
             {addToPlaylist?.(paths ?? [])}
+            <QueueAddMenu paths={paths ?? []} label="Sanatçıyı sıraya ekle" />
           </div>
         </div>
       </div>

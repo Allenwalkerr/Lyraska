@@ -185,6 +185,21 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Neye bakılır: BPM şarkının hissettirdiği hızda; DnB 87, dubstep 70 ya da Türkçe pop 190 gibi yarısı/iki katı yok.
 - Olmadıysa: şarkının adını ve görünen BPM'i yazın ("dubstep 128" çıkan şarkının adı da istenir).
 
+**A17. Sıradakine ekle / Sıranın sonuna ekle (bu sürüm)**
+
+- Nasıl: Kütüphanede bir albümü çalmaya başlayın, çekmeceyi yeniden açın (Kütüphane düğmesi). Şarkı satırının
+  üstüne gelin: adın sonunda iki küçük düğme çıkar (üç satırlı simgeler). Birincisi **Sıradakine ekle**, ikincisi
+  **Sıranın sonuna ekle**. Satırı seçip `Q` (sıradakine) ve `Shift+Q` (sona) tuşlarını da deneyin. Albüm, sanatçı ve
+  çalma listesi sayfalarındaki **+ Sıraya ekle** menüsü sayfadaki bütün şarkıları ekler. Aynı şarkıyı iki kez
+  ekleyebilirsiniz. **Karışık çal** açıkken de deneyin.
+- Neye bakılır: eklenince listenin üstünde kısa bir yazı çıkar ("Sıradakine eklendi: …"). Çalan şarkı kesilmez.
+  **Sıradakine ekle** denen şarkı çalandan hemen sonra, karışık çal açıkken de, çalar (alttaki sıra sayacı 1 büyür);
+  **Sona ekle** denen şarkı sıranın en sonunda çalar. Şarkılar arasında boşluksuz geçiş bozulmaz. Hiçbir şey çalmıyorken
+  eklerseniz eklenen şarkı(lar) hemen çalmaya başlar.
+  Akıllı geçiş açıkken şarkının son saniyelerinde de ekleyin. Karışık çal kapalıyken eklenen şarkılar, sonra karışık
+  çal açılırsa yeniden karışır (eklediğiniz sıra korunmaz).
+- Olmadıysa: hangi düğmeye bastığınızı, karışık çal açık mıydı ve ne çaldığını yazın.
+
 ## B. Çalma ve ses
 
 **B1. Ses kalitesi (#25)**
@@ -356,6 +371,18 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   iyileştirmeleri açıkken de kapalıyken de aynı duyulur. Günlükte "sürücü Raw modu desteklemiyor" yazıyorsa ses
   kartı sürücüsü bu modu sunmuyor demektir; o zaman iyileştirmeleri Windows'tan kapatmak gerekir.
 
+**B18. Akıllı geçiş: planlı geçiş ve bas takası (düğme, K9 kör testi)**
+
+- Önce: kütüphanede tempoları birbirine yakın (en çok %8 fark) dans/elektronik iki üç şarkı; analizleri bitmiş olsun
+  (kütüphane ilerlemesi sönmüş). **Ayarlar → Ses → Akıllı geçiş** başta **Kapalı** görünür; **Açık** yapın.
+- Nasıl: o şarkıları karışık sırada çalın, şarkı kendiliğinden bitsin (elle "Sonraki" geçiş yapmaz). Sonra aynı
+  şarkıları **Kapalı** ile bir kez daha çalın. Ayrıca: bir albümü sırasıyla ve **Bit-perfect** açıkken çalın.
+- Neye bakılır: Açıkken hizalanabilen çiftlerde şarkılar vuruşu tutturup birbirine geçer; geçişin ortasında bas bir
+  şarkıdan ötekine devrilir (iki bas üst üste binmez), ses zıplamaz. Hizalanamayan çiftte (tempo çok farklı, ritmi
+  belirsiz) karışım olmaz, şarkılar boşluksuz art arda çalar; hiçbir yerde düz eşit güçlü solma duyulmaz. Albüm sırasında
+  ve bit-perfect'te geçiş yok. Kapalıyken eskisi gibi boşluksuz. Hangisini beğendiğinizi (Açık / Kapalı) yazın:
+  varsayılan buna göre belirlenecek.
+
 ## C. Ekolayzer ve bas
 
 **C1. Bas ve Derinlik (0.0.29)**
@@ -502,6 +529,21 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   yüksek yerde ekranın ortasını aşmıyor; bas ağırlıklı şarkıda (trap, rap) bas çubukları tepede donmuyor. Çubuk rengi
   saf ve canlı (kızıl-pembe resimde saf kırmızı); mavi ya da yeşil bir resimle de bir kez bakın.
 - Bildirin: fazla mı uzun, hâlâ pasif mi.
+
+**D14. Otomatik DJ paneli, ilk sürüm (F6 v1)**
+
+- Nasıl: kütüphanenizde şarkıların analizi bitmişken sağ çekmecede "Otomatik DJ" sekmesini açın; "Set öner"e basın
+  (önce varsayılanlarla: 12 şarkı, yükselen tek tepe, keşif %15), sonra "Seti çal". Bir de bir şarkı çalarken
+  "Çalan şarkıdan başla"yı deneyin; ayrıca bir adımı "Kilitle" deyip "Yeniden öner"e, başka bir adımda "Buradan değiştir"e basın.
+- Neye bakılır: (1) her şarkının "Neden?" açıklaması anlaşılır ve doğru mu (tempo, ton, enerji, keşif sözleri
+  duyduğunuzla uyuşuyor mu); (2) geçişler hoş mu (tempo ve ton yakışıyor mu, "zor geçiş" rozetli çiftler gerçekten
+  zor mu); (3) aynı sanatçı art arda ya da çok yakın geliyor mu; (4) kilitli şarkı yerinden oynamıyor, "Buradan değiştir"
+  o adımı ve sonraki kilitsiz adımları yeniden kuruyor mu; (5) büyük kütüphanede "Hazırlanıyor…" kısa sürüyor, pencere
+  donmuyor mu; (6) analizi bitmemiş kütüphanede mesaj anlaşılır mı; (7) "Seti çal" setin sırasıyla çalıyor, ilk
+  şarkıyı açıyor, çekmece kapanıyor mu. Tını henüz karşılaştırılmıyor: set notunda yazar, eksiklik sayılmaz.
+  Gerekçede "hizalanabilir tempo" (fark ≤ %2) ile "yakın tempo, geçiş vuruşa hizalanmaz" (%2–6) ayrımı duyduğunuzla
+  uyuşuyor mu.
+- Bildirin: hangi açıklama anlaşılmadı, hangi geçiş kötüydü, sanatçı tekrarı oldu mu, kaç saniye beklediniz.
 
 ## E. Senkron ve işaretleme
 
@@ -816,6 +858,66 @@ bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
 - Durum: şarkıların tür ve yıl etiketi kütüphane veritabanına okunuyor (Otomatik DJ'in seçimi için), ama arayüzde
   görünmüyor (şarkı listesinde sütun aramadım). Şu an elle denenecek bir şey yok; kütüphaneyi yeniden tarayınca
   program hata vermeden çalışmalı, hepsi bu. Doğrulamadım.
+
+**H12. Birlikte aç (dosyayla açılış)**
+
+Bu madde yalnızca Windows'ta kurulum dosyasıyla denenir. `.mp4` ve `.webm` dosyalarının "Birlikte aç" listesinde
+Lyraska **olmaması** doğrudur (video kapları bilerek kayıtta yok; sürükle-bırak ve Dosya aç yine çalar). Geliştirme
+bilgisayarında (Linux) kurulum kancaları (`hooks.nsh`) makensis 3.09 ile derlendi (Tauri şablonunun tanımları elle verilerek); kayıt defteri
+yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sınandı. Hiçbiri gerçek Windows'ta denenmedi.
+
+1. Test sürümünü kurun. Bir `.flac` ya da `.mp3` dosyasına sağ tıklayın → "Birlikte aç": listede **Lyraska** görünmeli
+   (başka çaların listesi ve varsayılan çalar değişmemiş olmalı: çift tıklayınca eski çaları açmaya devam etmeli).
+2. Listeden Lyraska'yı seçin: program açılıp o şarkıyı çalmalı (önceki oturumdan kalan sıra ya da şarkı değil).
+3. "Birlikte aç → Başka uygulama seç → Lyraska → Her zaman" derseniz çift tıklama da Lyraska'da açmalı.
+4. Lyraska açıkken (hatta küçültülmüşken) başka bir şarkıya "Birlikte aç → Lyraska" yapın: yeni pencere açılmamalı,
+   çalışan Lyraska şarkıyı çalmalı ve pencere öne gelmeli. **Bilinen sınır:** Windows'un ön plan kilidi yüzünden
+   pencere bazen öne gelmez, yalnızca görev çubuğunda yanıp söner (`unsafe` açılmadığı için bunu aşan çağrı yok);
+   bu hata sayılmaz ama ne sıklıkla olduğunu yazın.
+   **Çoklu seçim:** Explorer'da 10 dosyayı birlikte seçip "Birlikte aç → Lyraska" yapın. Windows her dosya için ayrı
+   bir Lyraska süreci başlatır. Beklenen: ilk gelen dosya çalar, yaklaşık 1,5 sn içinde gelen diğerleri sıranın
+   SONUNA eklenir (sıra "1 / 10" gibi görünür); yalnızca sonuncusu çalıyorsa hata. Birkaç saniye sonra başka bir
+   dosya açarsanız o sırayı değiştirir. Lyraska kapalıyken aynı 10 dosyayla açmak da aynı sonucu vermeli.
+   Kaldığı yerden sürdürme kaydı varken dosyayla açarsanız eski oturum DEĞİL, açtığınız dosya çalmalı.
+5. Ağ yolundaki bir dosyayla (`\\sunucu\paylaşım\a.flac`) açmayı deneyin: hiçbir şey çalmamalı, program takılmamalı.
+6. "Birlikte aç" listesinde Lyraska **iki kez** görünmemeli (ProgID ve Applications kaydı tek girdi vermeli).
+   Windows Ayarlar → Uygulamalar → Varsayılan uygulamalar'da Lyraska görünmeli.
+7. Lyraska'yı kaldırın (Ayarlar → Uygulamalar). Sonra aynı dosyada sağ tık → "Birlikte aç": Lyraska listede
+   **olmamalı**; `regedit`te `HKCU\Software\Classes\Lyraska.Audio` ve `HKCU\Software\RegisteredApplications\Lyraska`
+   kalmamalı. Yeni sürüme güncellemede de ilişkilendirme bozulmamalı.
+
+---
+
+## I. Günlük kullanım
+
+**I1. Kapatıp açınca kaldığı yerden**
+
+- Nasıl: bir albümü ya da listeyi çalın (karışık da deneyin), şarkının ortasına sarın, programı kapatıp yeniden açın.
+- Neye bakılır: aynı şarkı **duraklatılmış** olarak yaklaşık kaldığı saniyede yüklenir (kendiliğinden çalmaz); "3 / 10"
+  gibi sıra yerinde; Sonraki ve Önceki sıradan devam eder; karışık çalıyorsanız sıra aynı. Çal'a basınca kaldığı yerden çalar.
+- Ayrıca: harici diskteki bir albümle kapatıp diski çıkararak açın: program açılır, sürdürmez, başlıkta "Kayıt korundu"
+  yazar. Başka şarkı açmadan diski takıp programı yeniden açarsanız kaldığı yerden sürer; başka bir şarkı açarsanız
+  kayıt yenisiyle değişir (beklenen).
+- Ayrıca: kapatmadan önce o albümden bir dosyayı başka klasöre taşıyıp açın: program açılır, o şarkı bu açılışta
+  sıradan çıkar ve başlıkta tek satır bilgi görünür. Sırayı değiştirmeden (yalnızca Sonraki/Önceki) kapatın, dosyayı geri
+  taşıyıp açın: şarkı yeniden sırada olmalı. Sırayı kendiniz değiştirirseniz (başka liste, ekleme) eksik şarkı kayıttan
+  düşer (beklenen).
+- Ayrıca: program açılırken (sürdürme yüklenirken) hemen başka bir şarkıya tıklayın: tıkladığınız şarkı çalmalı, sıra da
+  onunki olmalı (eski şarkı ya da eski sıra geri gelmemeli). Görev yöneticisinden programı sonlandırırsanız en çok son 15 sn kaybolur.
+- Bildirin: kaldığı konum ne kadar şaştı; açılış yavaşladı mı.
+
+**I2. Medya tuşları ve Windows ses paneli**
+
+- Nasıl: bir şarkı çalarken başka bir programa geçin (Lyraska arka planda), klavyedeki Çal/Duraklat, Sonraki, Önceki
+  tuşlarına basın. Sonra Windows'un ses düzeyi paneline (hoparlör simgesine tıklayınca) ya da kilit ekranına bakın.
+- Neye bakılır: tuşlar Lyraska'yı yönetir (başka bir programın çalmasını değil); panelde şarkı adı, sanatçı ve kapak
+  görünür, panelin düğmeleri de çalışır; şarkı değişince panel güncellenir. Küçültülmüşken Sonraki'ye basınca
+  sıradaki şarkıya geçer.
+- Ayrıca: Lyraska küçültülmüşken tuşlar çalışıyor mu; sanatçısı ya da kapağı olmayan bir şarkıya geçince panelde
+  önceki şarkının sanatçısı/kapağı kalıyor mu (kalmamalı, kapak boş görünür); panelin ilerleme çubuğundan sarma ve
+  hızlı ileri/geri (5 sn) çalışıyor mu; programda duraklatıp hemen panelin Çal düğmesine basınca çalıyor mu (tek basış
+  yetmeli).
+- Bildirin: panelde kapak ya da ad eksik mi; başka bir müzik programı açıksa tuş hangisine gidiyor.
 
 ---
 

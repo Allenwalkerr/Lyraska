@@ -14,6 +14,9 @@
 //!   %95 |hata| ve işaretli ortanca/ortalama (modelin sistematik kayması: hep geç ya da hep erken mi).
 //! - **Izgara güveni (M1b)**: uydurma artığı (ortanca, %95; `analysis::grid_fit`), yuvarlanmamış tempo ve
 //!   "DJ'e hazır" bayrağı; raporda bayrağın ve −%95 artık puanının AUC'si (olumlu: vuruş F ≥ 0,9).
+//!   Ayrıca uydurulmuş ızgaranın kendisi (`izgara_*`: bölümlerden üretilen vuruşların F'si ve ms
+//!   hatası) ve bayrağın bileşenleri (%99 artık, kapsam, bölüm sayısı, değişken tempo, aksak): eşik
+//!   karşılaştırması `docs/arastirma/ritim-olcum/izgara_guven.py` ile jsonl'dan yapılır.
 //!
 //! Sonuçlar `sonuclar.jsonl`'a satır satır yazılır; `rapor.md` tür (üst klasör) başına ortalamaları verir.
 //!
@@ -23,7 +26,7 @@
 use lyraska_lib::analysis::evaluate::{
     f_measure, interval_bpm, matched_errors, roc_auc, BEAT_TOLERANCE,
 };
-use lyraska_lib::analysis::grid_fit::GridFit;
+use lyraska_lib::analysis::grid_fit::{GridFit, GridSegment};
 use lyraska_lib::analysis::rhythm_net::{RhythmNet, MODEL_SHA256};
 use lyraska_lib::analysis::spectrogram::{analyze_source_with, NetRun, Spectrogram};
 use lyraska_lib::audio::decode::Decoder;
@@ -167,6 +170,8 @@ struct Found {
     meter_confidence: Option<f32>,
     net_downbeats: Option<Vec<f64>>,
     grid_fit: Option<GridFit>,
+    variable_tempo: bool,
+    irregular: bool,
 }
 
 /// Lyraska'nın analizi (programdaki gibi; model verilmişse onunla): şarkı haritasıyla.
@@ -189,6 +194,8 @@ fn run_analysis(song: &Path, net: Option<&RhythmNet>) -> Result<Found, String> {
         meter_confidence: map.as_ref().map(|m| m.meter_confidence),
         net_downbeats: spectrogram.net_rhythm().map(|n| n.downbeats),
         grid_fit: map.as_ref().map(|m| m.grid_fit.clone()),
+        variable_tempo: grid.as_ref().is_some_and(|g| g.variable_tempo),
+        irregular: map.as_ref().is_some_and(|m| !m.grouping.is_empty()),
     })
 }
 
@@ -228,6 +235,50 @@ fn timing_error_ms(detected: &[f64], truth: &[f64]) -> Option<(f64, f64, f64, f6
     ))
 }
 
+/// Uydurulmuş ızgaranın vuruşları: her bölümde demirden sona `anchor + k · 60 / bpm`.
+fn grid_beats(segments: &[GridSegment]) -> Vec<f64> {
+    let mut out = Vec::new();
+    for seg in segments {
+        let period = 60.0 / seg.bpm;
+        let count = ((seg.end - seg.anchor) / period).round().max(0.0) as usize;
+        out.extend((0..=count).map(|k| seg.anchor + k as f64 * period));
+    }
+    out.sort_by(f64::total_cmp);
+    out
+}
+
+/// Bayrağın bileşenleri ölçüm için yeniden: her bulunan vuruş kendi bölümünün en yakın ızgara
+/// numarasına atanır, aynı numaraya düşenlerden en yakını kalır (`grid_fit::fit_segment` gibi).
+/// Döner: (|artık| ms sıralı, kapsam). `grid_fit` artığı göstermediği için yaklaşık bir kopyadır;
+/// ortanca ve %95 jsonl'da kodunkiyle karşılaştırılır.
+fn grid_residuals_ms(beats: &[f64], segments: &[GridSegment]) -> Vec<f64> {
+    let mut out = Vec::new();
+    for (i, seg) in segments.iter().enumerate() {
+        let period = 60.0 / seg.bpm;
+        let lo = seg.anchor - 0.5 * period;
+        // Bölümler ardışık: sonraki bölümün başından öncesi bu bölümün.
+        let hi = segments
+            .get(i + 1)
+            .map_or(seg.end + 0.5 * period, |next| next.anchor - 0.5 * period);
+        let mut best: Vec<(i64, f64)> = Vec::new();
+        for &t in beats.iter().filter(|&&t| t >= lo && t < hi) {
+            let n = ((t - seg.anchor) / period).round() as i64;
+            let r = t - (seg.anchor + n as f64 * period);
+            match best.last_mut() {
+                Some(prev) if prev.0 == n => {
+                    if r.abs() < prev.1.abs() {
+                        prev.1 = r;
+                    }
+                }
+                _ => best.push((n, r)),
+            }
+        }
+        out.extend(best.into_iter().map(|(_, r)| r.abs() * 1000.0));
+    }
+    out.sort_by(f64::total_cmp);
+    out
+}
+
 fn measure(song: &Path, mark_path: &Path, genre: &str, net: Option<&RhythmNet>) -> Value {
     let name = song.file_name().and_then(|n| n.to_str()).unwrap_or("-");
     let Some((beats, downbeats)) = read_marks(mark_path) else {
@@ -243,12 +294,25 @@ fn measure(song: &Path, mark_path: &Path, genre: &str, net: Option<&RhythmNet>) 
         meter_confidence,
         net_downbeats: net_down,
         grid_fit,
+        variable_tempo,
+        irregular,
     } = match found {
         Ok(found) => found,
         Err(e) => return json!({ "sarki": name, "tur": genre, "hata": e }),
     };
     let timing = timing_error_ms(&detected, &beats);
     let fit = grid_fit.filter(|f| f.bpm_exact > 0.0);
+    let grid = fit.as_ref().map(|f| grid_beats(&f.segments));
+    let grid_timing = grid.as_ref().and_then(|g| timing_error_ms(g, &beats));
+    let residuals = fit
+        .as_ref()
+        .map(|f| grid_residuals_ms(&detected, &f.segments));
+    let pct = |q: f64| {
+        residuals
+            .as_ref()
+            .filter(|r| !r.is_empty())
+            .map(|r| r[((r.len() - 1) as f64 * q).round() as usize])
+    };
     let seconds = started.elapsed().as_secs_f64();
     let truth_bpm = interval_bpm(&beats);
     let (acc1, acc2) = match (bpm, truth_bpm) {
@@ -284,6 +348,18 @@ fn measure(song: &Path, mark_path: &Path, genre: &str, net: Option<&RhythmNet>) 
         "izgara_artik_ortanca_ms": fit.as_ref().map(|f| f.residual_median_ms),
         "izgara_artik_p95_ms": fit.as_ref().map(|f| f.residual_p95_ms),
         "dj_hazir": fit.as_ref().is_some_and(|f| f.dj_ready),
+        "izgara_vurus_f": grid.as_ref().map(|g| f_measure(g, &beats, BEAT_TOLERANCE)),
+        "izgara_ms_ortanca": grid_timing.map(|t| t.0),
+        "izgara_ms_p95": grid_timing.map(|t| t.1),
+        "izgara_ms_isaretli_ortalama": grid_timing.map(|t| t.3),
+        "izgara_bolum": fit.as_ref().map(|f| f.segments.len()),
+        "izgara_artik_ortanca_kopya_ms": pct(0.5),
+        "izgara_artik_p95_kopya_ms": pct(0.95),
+        "izgara_artik_p99_ms": pct(0.99),
+        "izgara_kapsam": residuals.as_ref().map(Vec::len),
+        "vurus_sayisi": detected.len(),
+        "degisken_tempo": variable_tempo,
+        "aksak": irregular,
         "olcu": meter,
         "olcu_guveni": meter_confidence,
         "analiz_sn": seconds,
@@ -430,6 +506,32 @@ mod tests {
         assert!(
             table.contains("| x | 5.0 | 9.0 | 1.0 | 1.0 | 4.0 | 34.5 | 1/2 | 1.000 | 1.000 |"),
             "{table}"
+        );
+    }
+
+    #[test]
+    fn izgara_vuruslari_ve_artik_kopyasi() {
+        // 120 BPM, 0,5 sn'den 10,5 sn'ye: 21 ızgara vuruşu.
+        let seg = GridSegment {
+            anchor: 0.5,
+            end: 10.5,
+            bpm: 120.0,
+        };
+        let grid = grid_beats(std::slice::from_ref(&seg));
+        assert_eq!(grid.len(), 21);
+        assert!((grid[20] - 10.5).abs() < 1e-9);
+        // Bulunan vuruşlar: 4 ms geç, bir tanesi 30 ms geç, bir fazladan (aynı numara, 100 ms
+        // geç: atılır), biri kaçmış. Kapsam 20, en büyük artık 30 ms.
+        let mut beats: Vec<f64> = grid.iter().map(|t| t + 0.004).collect();
+        beats[5] += 0.026;
+        beats.push(grid[7] + 0.1);
+        beats.remove(10);
+        beats.sort_by(f64::total_cmp);
+        let r = grid_residuals_ms(&beats, &[seg]);
+        assert_eq!(r.len(), 20);
+        assert!(
+            (r[0] - 4.0).abs() < 1e-6 && (r[19] - 30.0).abs() < 1e-6,
+            "{r:?}"
         );
     }
 

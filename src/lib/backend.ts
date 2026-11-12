@@ -38,6 +38,12 @@ import type { KeyMap } from "./bindings/KeyMap";
 import type { KeyRelation } from "./bindings/KeyRelation";
 import type { ListenSource } from "./bindings/ListenSource";
 import type { OpenIntent } from "./bindings/OpenIntent";
+import type { DjCurve } from "./bindings/DjCurve";
+import type { DjLock } from "./bindings/DjLock";
+import type { DjRequest } from "./bindings/DjRequest";
+import type { DjSet } from "./bindings/DjSet";
+import type { DjStep } from "./bindings/DjStep";
+import type { DjStepRef } from "./bindings/DjStepRef";
 import type { LibraryFolder } from "./bindings/LibraryFolder";
 import type { LibraryStatus } from "./bindings/LibraryStatus";
 import type { LibraryAlbum } from "./bindings/LibraryAlbum";
@@ -45,6 +51,9 @@ import type { LibraryArtist } from "./bindings/LibraryArtist";
 import type { LibraryTrack } from "./bindings/LibraryTrack";
 import type { Playlist } from "./bindings/Playlist";
 import type { PlaylistImport } from "./bindings/PlaylistImport";
+import { parseMediaPayload } from "./mediaKeys";
+import type { RestoredSession } from "./bindings/RestoredSession";
+import type { SavedSession } from "./bindings/SavedSession";
 import type { RestoreReport } from "./bindings/RestoreReport";
 import type { LyricLine } from "./bindings/LyricLine";
 import type { LyricWord } from "./bindings/LyricWord";
@@ -109,11 +118,19 @@ export type {
   KeyRelation,
   LibraryFolder,
   LibraryStatus,
+  DjCurve,
+  DjLock,
+  DjRequest,
+  DjSet,
+  DjStep,
+  DjStepRef,
   LibraryAlbum,
   LibraryArtist,
   LibraryTrack,
   Playlist,
   PlaylistImport,
+  RestoredSession,
+  SavedSession,
   LyricLine,
   LyricWord,
   Lyrics,
@@ -413,6 +430,16 @@ export function clearRestoreReport(): Promise<void> {
 /** Geri yüklemeden önce alınan otomatik yedeklerin klasörünü açar. */
 export function openAutoBackupFolder(): Promise<void> {
   return invoke<void>("backup_open_auto_folder");
+}
+
+/** Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar (kütüphanenin analizi bitmiş olmalı). */
+export function djSuggest(request: DjRequest): Promise<DjSet> {
+  return invoke<DjSet>("dj_suggest", { request });
+}
+
+/** Otomatik DJ: setin `index`. adımını başka şarkıyla değiştirir; kilitli adımlar korunur. */
+export function djReplace(request: DjRequest, current: DjStepRef[], index: number): Promise<DjSet> {
+  return invoke<DjSet>("dj_replace", { request, current, index });
 }
 
 export function togglePlayback(): Promise<PlaybackStatus> {
@@ -810,10 +837,16 @@ export async function setVisualSafe(enabled: boolean): Promise<boolean> {
   return invoke<boolean>("visual_safe_set", { enabled });
 }
 
-/** Çalma seçenekleri (ses yüksekliği eşitlemesi, bit-perfect, geçiş). Tarayıcı önizlemesinde varsayılanlar. */
+/** Çalma seçenekleri (ses yüksekliği eşitlemesi, bit-perfect, akıllı geçiş). Tarayıcı önizlemesinde varsayılanlar. */
 export async function getPlaybackOptions(): Promise<PlaybackOptions> {
   if (!isTauri())
-    return { normalize: true, bitPerfect: false, loudnessScope: "smart", crossfadeSecs: 0 };
+    return {
+      normalize: true,
+      bitPerfect: false,
+      loudnessScope: "smart",
+      crossfadeSecs: 0,
+      smartTransition: false,
+    };
   return invoke<PlaybackOptions>("playback_options_get");
 }
 
@@ -987,6 +1020,27 @@ export async function pickSongMapFile(): Promise<string | null> {
   return typeof selected === "string" ? selected : null;
 }
 
+/** Çekirdeğin, çalışırken yeni bir dosya "Birlikte aç"ıldığında gönderdiği olay (`launch.rs`: LAUNCH_FILES_EVENT). */
+export const LAUNCH_FILES_EVENT = "dosya-geldi";
+
+/**
+ * "Birlikte aç" ile (sağ tık ya da çift tık) gelen ve henüz alınmamış dosyalar: çekirdek yolları
+ * doğrulamıştır (var olan, desteklenen uzantılı, yerel dosya). Bir kez verilir, sonra boşalır.
+ */
+export function launchFilesTake(): Promise<string[]> {
+  return invoke<string[]>("launch_files_take");
+}
+
+/**
+ * Program çalışırken başka bir dosya "Birlikte aç"ılınca haber verir (dosyaları `launchFilesTake`
+ * verir). Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
+ */
+export async function onLaunchFiles(handler: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen(LAUNCH_FILES_EVENT, () => handler());
+}
+
 /** Çekirdeğin kütüphane bir taramayla değişince gönderdiği olay (`lib.rs`: LIBRARY_CHANGED_EVENT). */
 export const LIBRARY_CHANGED_EVENT = "kutuphane-degisti";
 
@@ -1011,6 +1065,59 @@ export async function onLyricsAligned(handler: (path: string) => void): Promise<
   if (!isTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<string>(LYRICS_ALIGNED_EVENT, (event) => handler(event.payload));
+}
+
+/**
+ * Kaldığı yerden sürdürme: kayıtlı oturum (sıra, çalan şarkı, konum). Dosyası bulunmayan şarkılar
+ * çekirdekte sıradan çıkarılır (`removed` sayısı); kayıt yoksa ya da tarayıcı önizlemesinde `null`.
+ */
+export async function sessionLoad(): Promise<RestoredSession | null> {
+  if (!isTauri()) return null;
+  return invoke<RestoredSession | null>("session_load");
+}
+
+/** Yalnızca konumu yazar (küçük dosya; sıra yazılmaz). Şarkı kayıttaki çalan şarkı değilse yok sayılır. */
+export async function sessionSavePosition(path: string, positionSecs: number): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("session_save_position", { path, positionSecs });
+}
+
+/** Çalma sırasını ve konumu yazar (bölünmez; bozuk dosya bırakmaz). Yalnızca sıra değişince. */
+export async function sessionSave(session: SavedSession): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("session_save", { session });
+}
+
+/**
+ * Şarkıyı **duraklatılmış** olarak verilen saniyede yükler (kendiliğinden çalmaz). `false`: bu arada
+ * başka bir şarkı açılmıştı, dokunulmadı.
+ */
+export async function sessionRestoreTrack(path: string, startSecs: number): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("session_restore_track", { path, startSecs });
+}
+
+/** Çekirdeğin, medya tuşuna ya da Windows medya kontrollerine basılınca gönderdiği olay. */
+export const MEDIA_BUTTON_EVENT = "medya-dugmesi";
+
+/** Windows'un bildirdiği medya düğmesi (`media_keys.rs`: `MediaButton::payload`). */
+export type MediaButton =
+  "play" | "pause" | "toggle" | "next" | "previous" | "stop" | "seekForward" | "seekBackward";
+
+/** Medya olayı: bir düğme ya da panelin ilerleme çubuğundan istenen konum (saniye). */
+export type MediaInput = MediaButton | { seekTo: number };
+
+/**
+ * Klavyedeki medya tuşlarına ya da Windows medya kontrollerine (ses düzeyi paneli) basılınca haber
+ * verir; program arka plandayken de gelir. Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
+ */
+export async function onMediaButton(handler: (input: MediaInput) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<string>(MEDIA_BUTTON_EVENT, (event) => {
+    const input = parseMediaPayload(event.payload);
+    if (input) handler(input);
+  });
 }
 
 /**

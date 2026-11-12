@@ -614,7 +614,7 @@ impl<'a> Solver<'a> {
             });
         }
         let mut notes = vec![
-            "Tını benzerliği henüz yok (tını vektörü S3'te gelecek); seçimde kullanılmadı."
+            "Şarkıların tınısı (ses rengi) henüz karşılaştırılmıyor; seçim tempo, ton ve enerjiye göre."
                 .to_owned(),
         ];
         let requested = raw.min(MAX_TRACKS);

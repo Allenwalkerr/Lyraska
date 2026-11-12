@@ -5,6 +5,7 @@
 //!
 //! Kütüphaneye "kaynak" eklenir: bir klasör (alt klasörleriyle birlikte) ya da
 //! tek bir şarkı dosyası. İkisi de aynı şekilde taranır, güncellenir ve çıkarılır.
+//! - [`auto_dj`]: Otomatik DJ paneli için çekirdek katmanı: seçiciyi arayüz biçimine çevirir (durumsuz).
 //! - [`feature_card`]: şarkı başına özellik kartı (etiket, tür, yıl, tempo, ton, enerji, drop, dinleme; Otomatik
 //!   DJ'in seçicisi bunu okur).
 //! - [`selector`]: sessiz seçici (Otomatik DJ S4): özellik kartlarından açıklamalı şarkı sırası kurar.
@@ -20,6 +21,7 @@
 //! (`%LOCALAPPDATA%\io.github.gozlemesevdalisi.lyraska\library.sqlite3`; bkz. `data_dirs`). İnternet
 //! gerekmez.
 
+pub mod auto_dj;
 pub mod covers;
 pub mod db;
 pub mod feature_card;

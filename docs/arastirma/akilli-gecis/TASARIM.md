@@ -404,3 +404,13 @@ duyuşu sahibinin kör testinde (yol haritası P5 öldürme ölçütü). (2) Tak
 farklı takas ölçüsü (örn. 3/4'ünde) sonraki iş. (3) Eş fazlı davul varsayımı sentetiktir: bas ölçüsü ilintisiz iki
 bas için de çalışır, ama gerçek bas çizgileri ölçülmedi. (4) Takas ölçü sınırında olsa da ses, gelenin ilk vuruşunun
 ölçü başına denk geldiğine dayanır (planlayıcı bunu garanti eder: giriş = ilk ölçü başı).
+
+## 5. bölüm: açma düğmesi (yapıldı)
+
+Kullanıcıya tek düğme sunulur: **Ayarlar → Ses → Akıllı geçiş** (Kapalı / Açık, varsayılan Kapalı; varsayılanı
+sahibinin kör testi K9 belirleyecek). Sahibinin kararı "düz geçiş istemiyorum" olduğu için düğme düz karışımı açmaz:
+çekirdekte `PlaybackOptions::smart_transition` / `CrossfadeControl::planned_only` kipi vardır. Açıkken iki şarkı
+hizalanabiliyorsa (`plan_transition` → `Aligned`) planlı geçiş ve bas takası yapılır; hizalanamıyorsa (plan yok,
+analiz bitmedi, `Safe`, pencere açılamadı) bekletmeli düz geçiş (P1) yapılmaz, şarkılar boşluksuz art arda çalar.
+Albüm sırası ve bit-perfect aynen geçişsiz. Örtüşme süresi planlayıcıdan gelir. `crossfade_secs` (düz geçiş süresi)
+hâlâ arayüzde yok ve motorun ölçüm/test yolu olarak kalır. Ayar `settings.json`'da kalıcıdır (eski dosyada kapalı).

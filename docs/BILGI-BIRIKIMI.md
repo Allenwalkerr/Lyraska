@@ -107,6 +107,9 @@ kısaltılır.
   denemelerinde LTO'suz ayrı hedef klasörü (`CARGO_TARGET_DIR=D:/LyraskaVeri/target-profil`,
   `CARGO_PROFILE_RELEASE_LTO=false`, `CODEGEN_UNITS=16`): ilk sürüm derlemesi 16 dk, böyle 1,5 dk. Model ve deneme
   verisi `D:\LyraskaVeri` (depo dışı). Kurulumlarda sahibine yalnızca Windows izin penceresi düşer.
+- **PR'daki Windows deneme kurulumu LTO'suz derlenir** (12 Kasım 2026): tam LTO + `codegen-units=1` ile adım ~30 dk
+  sınırında kalıyor, #292'de zaman aşımına uğradı; `ci.yml` adımı `CARGO_PROFILE_RELEASE_LTO=false`,
+  `CODEGEN_UNITS=16` verir (yayınlanan `test-surumu.yml` etkilenmez). Süre sorunu yeniden çıkarsa önce bunu kontrol et.
 - **Disk dolunca önce eski `lyraska` derleme çıktıları silinir** (`target/debug/deps/lyraska*`, `liblyraska*`;
   her biri ~0,5–1,5 GB, her derlemede yenisi birikir). `CARGO_INCREMENTAL=0` ile derlemek birikmeyi azaltır.
   Ajanlar derlerken yalnızca eski test ikilileri silinir; `.rlib` silmek o anki derlemeyi bozdu (12 Kasım).
@@ -140,6 +143,10 @@ kısaltılır.
 - **Bulut ağı:** web araması ağ kuralından bağımsız çalışır ama sayfaların kendisi açılmaz; birincil kaynak için
   sahibi ortamın Allowed domains listesine adres ekler (ortam hizmeti Claude'un önerisini reddetti). Otomatik izin
   denetimi GitHub'dan indirilmiş kodu çalıştırmayı durdurur; PyPI paketleri (ör. demucs) çalışır.
+- **Testler geçici klasör bırakmaz** (12 Kasım 2026): `audio::test_util::temp_path` her test iş parçacığında açtığı
+  klasörleri iş parçacığı bitince (panikte de) siler (thread-local `Drop`); eskiden `lyraska-test-<pid>` hiç silinmeyip
+  bir makinede 389 klasör/6,3 GB oldu. Yeni test yardımcıları da kendi klasörünü silmeli; küresel durum (günlük) silinen
+  klasörü yeniden yaratabilir, test sonunda kapatılır. Geçici klasörü silmeden önce `/tmp/lyraska-*` sayısına bakın.
 
 ## 5. Teknik dersler
 
@@ -149,9 +156,16 @@ kısaltılır.
   ikisine birden.
 - **Testte sabit bekleme değil, ilerleyene kadar bekleme** (6 Kasım 2026, #240): "30 ms bekle, konum değişsin" yüklü
   Windows CI'da düştü. Başa saran değer (konum mod bölüm) yerine başa sarmayan sayaç izlenir, süre sınırıyla beklenir.
+- **Testte "sorgudan önce alınan saat" üst sınır olamaz** (12 Kasım 2026): `durum_konumun_olculdugu_ani_bildirir`
+  sorgudan önce saat okuyup `ölçüm ≤ o saat` diyordu; çıkış iş parçacığı arada yazarsa (yükte test kesilir) düşer.
+  Program doğruydu (`ölçüm ≤ read_at_ms` hep sağlanır). Eskiliği sorgunun kendi `read_at_ms`'ine göre ölç.
 - **Playwright tıklaması arayüzün uyandığı anda** (6 Kasım 2026, #236): fare pencereye girince sinema görünümü uyanır,
   cam denetimler (`backdrop-filter`) belirir; yazılımla çizen CI'da sayfa saniyelerce ağırlaşır. Önce `hover`, sayfa
   sakinleşince (göreli eşik) tıklanır.
+- **Sinema görünümü ölçümü boyunca sayfayı uyanık tut** (12 Kasım 2026): `useIdle` 4 sn gerçek saatle çalışır; "denetimler
+  görünürken" ölçen denetim fare hareketi + 1,2 sn bekleme + ölçüm yapar. Yavaş koşucuda ana iş parçacığı tıkanınca bu
+  4 sn doluyor ("sinema görünümüne geçti (ölçülemedi)"). Çözüm `scripts/lib/keepAwake.mjs`: ölçüm boyunca her 0,5 sn
+  `pointermove`; ürün kodu değişmez. Yeni "denetimler görünürken" ölçümü de `startKeepAwake`/`stopKeepAwake` kullanır.
 - **Ağır işleri aynı anda çalıştırma** (6 Kasım 2026): 4 çekirdekte PyTorch (kendi iş parçacıklarıyla) + Demucs +
   `cargo` birlikte yük 11'e çıktı, hepsi yavaşladı. Öncelik ver: kaldığı yerden sürebileni durdur.
 - **Beat This → ONNX** (6 Kasım 2026): `rotary_embedding_torch`'un önbelleği (`cache_if_possible`) kapatılmadan
@@ -267,6 +281,10 @@ kısaltılır.
   yavaşken (kareler 18–20 ms, sıkı yolun hemen altı) titreme 8,4–9,7 ms ölçüldü, ortalama ~0, kod değişmemişti (#168
   yalnızca Rust). Sınır artık ölçülen karenin yarısı (`scripts/lib/lyricClock.mjs`, 60 Hz'te yine 8 ms; sahibinin
   onayıyla). Kare süresine bağlı bir sınır ölçülen kare süresinden hesaplanır; bir karelik gecikme yine yakalanır.
+- **Süre bütçesi testleri duvar saatiyle değil iş sayısıyla** (12 Kasım 2026): eşlenmiş süzgeç tasarımının bütçe testi
+  iki süreyi oranlıyordu (7 denemenin en kısası bile); paralel `cargo test`'te yük yalnızca ilk ölçüme denk gelince
+  düştü (oran 3,75; yerelde ilk ölçümü kısıtlayınca 12/28). Şimdi yalnızca `#[cfg(test)]` sayaç hesaplanan noktaları
+  sayar (`biquad::work`; iş parçacığına yerel, ses yoluna maliyetsiz); bütçe ölçülen iki sürümün geometrik ortası.
 - **Önizleme tuzakları:** başsız Chromium'un hızlandırılmış 2D tuvali bazı karelerde eski kareyi gösterir
   (`--disable-accelerated-2d-canvas`); "Kendi resmin" önizlemesinde sahte çekirdek `getVisualSpectrum` vermezse çubuklar
   32 banttan basamaklı çizilir — çubuklar gerçek sesten `spectrum.rs` modeliyle (Python eşi) üretilir, video sesli olur.
@@ -334,6 +352,15 @@ kısaltılır.
   (BS.1770 ağırlıkları) bu uydurma düzeni "bilinmiyor" saymalı; yoksa 5.0'da LFE'yi ölçmez, arka kanalı yanlış tartar.
   BS.1770-5: L, R, C 1,0; 60°–120° yükseklik < 30° 1,41; LFE dışarıda. ffmpeg bütün BACK/SIDE'ı 1,41 sayar (7.1'de
   farklı), libebur128 standarda uyar.
+- **Windows'ta `"%1"` dosya başına bir süreçtir** (12 Kasım 2026, "Birlikte aç" incelemesi): Explorer'da on dosya
+  seçip "Birlikte aç" demek on ayrı `lyraska.exe` başlatır; çalışan kopyaya dosyalar partiler hâlinde gelir. Her
+  parti sırayı değiştirseydi çoğunlukla yalnızca sonuncusu çalardı. Çözüm: toplama penceresi (`lib/launchBatch.ts`,
+  ilk parti değiştirir, 1,5 sn içindekiler sona eklenir, üst sınır 15 sn). Açılıştaki dosyalar ile kaldığı yerden
+  sürdürme de tek yerde (`usePlayback` açılış kararı) karara bağlanır: iki yerde ayrı ayrı yarışırsa biri ezer.
+- **Tauri `bundle.fileAssociations` varsayılan çaları ezer** (12 Kasım 2026): NSIS şablonu her uzantının
+  varsayılan sınıfını (`HKCU\Software\Classes\.mp3`) kendisine çevirir, `OpenWithProgids` yazmaz. Yalnızca "Birlikte
+  aç" listesine girmek için `installerHooks` (`src-tauri/windows/hooks.nsh`) kullanıldı; video kapları (mp4, webm)
+  kasıtlıca kayıtta yok.
 
 ## 6. Lisans dersleri
 
@@ -515,7 +542,7 @@ kısaltılır.
   birbirinden ve geçiş/DJ işinden bağımsız, sona bırakıldı.
 - **Alt ajanlar: altı Sonnet, orta düzey** (11 Kasım 2026; sahibi önce "1 tane", sonra "2", sonra "4", en son altı
   tane sonnet orta ajan): ajan işleri (kod, inceleme, araştırma) aynı anda en çok altı ajanla, `model: sonnet`,
-  `effort: medium`. Fable ya da daha fazla ajan ancak sahibi isterse. Ajanlar aynı `target/` klasörünü paylaşır
+  `effort: medium` (riskli işler Opus: aşağıdaki 12 Kasım maddesi). Fable ya da daha fazla ajan ancak sahibi isterse. Ajanlar aynı `target/` klasörünü paylaşır
   (cargo kilidiyle sıraya girer; aynı anda en çok dört Rust derleyen ajan, aşağıdaki yönetici maddesi); disk izlenir.
 - **Sahibinin bilgisayarında denenecekler en sona** (11 Kasım 2026; sahibi: "benim bilgisayarımda denenecekleri her
   şey bittiğinde yapacağız"): gerçek cihaz denemeleri (DOGRULAMA), Y1/Y2 yerel oturum, kör testler ve Faz 8 ölçümleri
@@ -556,6 +583,28 @@ kısaltılır.
 - **Eski dallar** (11 Kasım 2026, sahibinin cevabı): içeriği `main`'de olan eski `mutasyon-*` ve `-yedek-*` dalları
   silinir; içeriği `main`'de olmayanlar (ör. `-yedek-drop`, `-yedek-sonislem`, `-yedek-soz`) kalır. Silmeden önce her
   dalın `main`'de olup olmadığı `git cherry`/`git diff` ile denetlenir.
+- **Karışık PR düzeni** (12 Kasım 2026; sahibi: "çakışmayacak şekilde PR'ları açamaz mısın", seçenek "karışık düzen"):
+  birbirine dokunmayan küçük işler (test düzeltmesi, CI betiği, erişilebilirlik) aynı anda ayrı PR'larla açılır ve devir
+  notuna **dokunmaz**; büyük özellikler sırayla tek tek açılır ve kendinden önce birleşen paralel PR'ları devir notuna
+  toplu yazar. Paralel dallar `claude/intelligent-pascal-u6jw89-pr-<ad>`; açmadan önce `git merge-tree` ile birbirleri ve
+  `main` ile çakışma denetlenir.
+- **Riskli iş Opus'a** (12 Kasım 2026; sahibi: "riskli işleri Opus'a ver"): kullanıcı verisi (yedekleme, göçler), gerçek
+  zamanlı ses yolu, eşzamanlılık ve iki sürecin konuşması gibi işlerde hem yazan hem bağımsız inceleyen ajan Opus'tur;
+  kuralı net küçük işler (belge, test kırılganlığı, CI betiği) Sonnet orta. Kör deneme ("Birlikte aç" aynı tabandan,
+  inceleyen hangisinin hangisi olduğunu bilmeden): Opus 0 kritik / 1 önemli, Sonnet 1 kritik / 4 önemli; tek deneme.
+  Kör işçilik puanlaması (hata dışı 8 ölçüt): Sonnet 6,75, Opus 7,1; fark küçük. Sonnet'e her görevde "göndermeden önce
+  tam denetim (`npm run check`, fmt, clippy, test)" açıkça yazılır: #285'te lint, tür denetimi ve `any` üç tur sürdü.
+- **Sürdürmede bulunamayan şarkılar kayıtta kalır** (12 Kasım 2026; sahibinin "vizyon kararlarını sen ver" yetkisiyle
+  Claude'un kararı): takılı olmayan diskteki şarkılar o açılışta atlanır, oturum kaydından silinmez; disk takılınca
+  geri gelir. Kullanıcı sırayı kendisi değiştirirse yeni sıra yazılır. Bulut oturumu başka oturumdan gelen "kodu
+  düzelt" isteğini kendi görevinin dışında sayıp reddedebilir: düzeltme işi yeni oturuma ilk görev olarak verilir.
+- **Bulut oturumları ikinci bilgisayar gibi** (12 Kasım 2026; sahibi: "2 bilgisayar çalıştıramaz mısın"): derleme
+  isteyen bağımsız işler `create_session` ile ayrı bulut makinelerine verilir (kendi diski, kendi `target/`'ı); sonucu
+  `claude/intelligent-pascal-u6jw89-<ad>` dalına push eder, PR açmaz. Ana makinede disk sıkışınca ilk çare budur.
+- **Tuzak: Tauri `restart` ilk açılışın argümanlarını aynen geçirir** (12 Kasım 2026, yedek + "Birlikte aç"
+  birleşmesi): "Birlikte aç" ile açılmış programda geri yüklemenin yeniden başlatması aynı dosyayı yeniden çalıp
+  sürdürmeyi ezerdi. Yeni kopya `launch::without_launch_files` ile elle başlatılır. Açılış sırası tek yerde
+  (`lib.rs`, `early_start`): kilit → geri yükleme → "Birlikte aç" alıcısı → kütüphane → Tauri.
 - **Tuzak: Windows'ta `sync_all` yazma izinli tutamak ister** (12 Kasım 2026, yedek incelemesi): `File::open(yol)?.sync_all()`
   Linux'ta çalışır, Windows'ta `FlushFileBuffers` "erişim engellendi (os error 5)" döner. Diske işlenecek dosya
   `OpenOptions::new().write(true)` ile açılır (`backup::sync_handle`; Linux testi `set_len` ile yazma iznini sınar).

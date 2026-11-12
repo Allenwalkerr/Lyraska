@@ -287,6 +287,17 @@ mod tests {
     #[test]
     fn gunluk_yazar_buyuyunce_yedekler_ve_cokmeyi_kaydeder() {
         // Günlük tek bir genel nesne: bu test hepsini sırayla dener.
+        /// Test bitince (panikte de) genel günlüğü kapatır: geçici klasör silindikten sonra başka
+        /// bir testin satırı, sınır aşılmışsa `Log::open` ile klasörü yeniden oluşturmasın.
+        struct CloseLog;
+        impl Drop for CloseLog {
+            fn drop(&mut self) {
+                if let Ok(mut current) = LOG.lock() {
+                    *current = None;
+                }
+            }
+        }
+        let _close = CloseLog;
         let dir = crate::audio::test_util::temp_path("gunluk").with_extension("");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(LOG_NAME);

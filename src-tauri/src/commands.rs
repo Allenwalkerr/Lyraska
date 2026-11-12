@@ -31,12 +31,14 @@ use crate::audio::lyrics::{Lyrics, LyricsText};
 use crate::audio::peq::{
     HeadphoneProfile, HeadphoneSettings, HeadphoneState, ParametricSettings, ParametricState,
 };
-use crate::audio::player::{PlaybackState, PlaybackStatus, Player, Transition};
+use crate::audio::player::{NowPlaying, PlaybackState, PlaybackStatus, Player, Transition};
 use crate::audio::PlaybackOptions;
+use crate::library::auto_dj::{self, DjRequest, DjSet, DjStepRef};
 use crate::library::listening::{ListenSource, ListeningWriter, OpenIntent, PlayRecord};
 use crate::library::lyrics_online;
 use crate::library::{AlbumRow, ArtistRow, DropOutcome, LibraryService, LibraryStatus, TrackRow};
 use crate::milkdrop::{self, MilkdropFolder, MilkdropPreset};
+use crate::session_state::{self, RestoredSession, SavedSession, SessionStore};
 use crate::settings::SettingsStore;
 use crate::visual_bridge::VisualFrame;
 use crate::{analysis, audio, diagnostics, visual_bridge};
@@ -90,6 +92,25 @@ impl AppInfo {
 pub struct PlayerState(Mutex<Player>);
 
 impl PlayerState {
+    /// Medya kontrolleri için çalan şarkının yan işsiz özeti ([`Player::now_playing_snapshot`]);
+    /// oynatıcı meşgulse `None`: yoklama beklemez, bir sonraki turda yeniden bakar.
+    pub fn now_playing_for_media(&self) -> Option<NowPlaying> {
+        self.0
+            .try_lock()
+            .ok()
+            .map(|player| player.now_playing_snapshot())
+    }
+
+    /// Çalan (ya da duraklatılmış) şarkının yolu ve konumu; kapanışta oturum kaydını tazelemek için.
+    pub fn track_and_position(&self) -> Option<(String, f64)> {
+        let status = self.0.lock().ok()?.now_playing_snapshot();
+        let track = status.track?;
+        Some((
+            track.path.to_string_lossy().into_owned(),
+            status.position_secs,
+        ))
+    }
+
     /// Şarkı boşluksuz geçilemeden bittiyse sıradakini açar (bkz. `audio::player::advance_ended`).
     pub fn advance_ended(&self, grace: std::time::Duration) -> crate::audio::player::Advance {
         crate::audio::player::advance_ended(&self.0, grace)
@@ -109,11 +130,17 @@ impl PlayerState {
     }
 }
 
-/// Programın kapanışındaki ortak adımlar: ses durur, son dinleme yazılır, tarama ve analiz iş
-/// parçacıkları durur (`lib.rs`, `RunEvent::Exit`; yedekten geri yüklemenin yeniden başlatması).
+/// Programın kapanışındaki ortak adımlar: medya kontrolleri bırakılır, "Birlikte aç" alıcısı durur,
+/// oturumun son konumu yazılır, ses durur, son dinleme yazılır, tarama ve analiz iş parçacıkları
+/// durur (`lib.rs`, `RunEvent::Exit`; yedekten geri yüklemenin yeniden başlatması).
 pub fn prepare_exit(app: &tauri::AppHandle) {
     use tauri::Manager;
     shutdown_states(
+        &ExitStates {
+            media: &app.state::<crate::media_keys::MediaKeys>(),
+            inbox: &app.state::<Arc<crate::launch::LaunchInbox>>(),
+            session: &app.state::<Arc<SessionStore>>(),
+        },
         &app.state::<PlayerState>(),
         &app.state::<ListeningState>(),
         &app.state::<LibraryState>(),
@@ -122,15 +149,35 @@ pub fn prepare_exit(app: &tauri::AppHandle) {
     );
 }
 
+/// Kapanışta oynatıcıdan önce bırakılanlar.
+pub struct ExitStates<'a> {
+    pub media: &'a crate::media_keys::MediaKeys,
+    pub inbox: &'a crate::launch::LaunchInbox,
+    pub session: &'a SessionStore,
+}
+
 /// Kapanış adımları. Kaç kez çağrılırsa çağrılsın zararsızdır (her biri yalnızca bir şeyi durdurur):
-/// geri yükleme yeniden başlatması takılıp program yine de kapanırken ikinci kez çalışabilir.
+/// geri yükleme yeniden başlatması takılıp program yine de kapanırken ikinci kez çalışabilir; yeniden
+/// başlatma da `RunEvent::Exit`'i ayrıca çalıştırır.
 pub fn shutdown_states(
+    early: &ExitStates<'_>,
     player: &PlayerState,
     listening: &ListeningState,
     library: &LibraryState,
     background: &BackgroundState,
     lyrics: &LyricsState,
 ) {
+    // Medya kontrolleri önce bırakılır: yoklama kapanan oynatıcıya bakmasın.
+    early.media.stop();
+    // Kapanan kopya "Birlikte aç" isteği almaz: istek kutuda yeni kopyaya kalır ya da ikinci kopya
+    // "iletilemedi" der (bkz. `launch::LaunchInbox::close`).
+    early.inbox.close();
+    // Kaldığı yerden sürdürme: son konum yazılır (ses durmadan önce okunur; ikinci çağrıda çalan
+    // şarkı kalmadığı için hiçbir şey yazılmaz).
+    let playing = player.track_and_position();
+    early
+        .session
+        .finish(playing.as_ref().map(|(path, secs)| (path.as_str(), *secs)));
     // Ses önce durur: kapanış sırasında aygıtta yarım arabellek kalmasın.
     stop_on_exit(player);
     // Oynatıcı kapanırken son dinlemeyi kanala bıraktı; kuyruk veritabanına yazılır.
@@ -145,6 +192,71 @@ pub fn stop_on_exit(player: &PlayerState) {
     if let Ok(mut player) = player.0.lock() {
         player.shutdown();
     }
+}
+
+/// Kaldığı yerden sürdürme için kayıtlı oturum (bkz. `session_state`).
+#[tauri::command]
+pub async fn session_load(
+    store: State<'_, Arc<SessionStore>>,
+) -> Result<Option<RestoredSession>, String> {
+    let store = Arc::clone(&store);
+    blocking(move || {
+        // Silinmiş ya da taşınmış dosyalar bu açılışta sıradan çıkar, kayıtta kalır.
+        Ok(store.load(|p| Path::new(p).is_file()))
+    })
+    .await
+}
+
+/// Çalma sırasını, çalan şarkıyı ve konumu yazar (şarkı değişince, duraklatınca, aralıklarla).
+#[tauri::command]
+pub async fn session_save(
+    session: SavedSession,
+    store: State<'_, Arc<SessionStore>>,
+) -> Result<(), String> {
+    let store = Arc::clone(&store);
+    blocking(move || store.save(session).map_err(reported)).await
+}
+
+/// Yalnızca konumu yazar (küçük dosya): çalarken aralıklarla, duraklatınca, pencere kapanırken.
+#[tauri::command]
+pub async fn session_save_position(
+    path: String,
+    position_secs: f64,
+    store: State<'_, Arc<SessionStore>>,
+) -> Result<(), String> {
+    let store = Arc::clone(&store);
+    blocking(move || store.save_position(&path, position_secs).map_err(reported)).await
+}
+
+/// Açılışta şarkıyı **duraklatılmış** olarak verilen saniyede yükler (kendiliğinden çalmaz).
+/// Bu arada kullanıcı başka bir şarkı açtıysa dokunmaz (`false`). Konum şarkının sonuna çok yakınsa
+/// ya da süre okunamazsa başa döner.
+#[tauri::command]
+pub async fn session_restore_track(
+    path: PathBuf,
+    start_secs: f64,
+    player: State<'_, PlayerState>,
+) -> Result<bool, String> {
+    restore_on(&player, path, start_secs).await
+}
+
+/// [`session_restore_track`]'in gövdesi (testler `State` olmadan çağırır). Karar ve adımlar
+/// `session_state`'te; burada yalnızca kilit ve iş parçacıkları.
+async fn restore_on(player: &PlayerState, path: PathBuf, start_secs: f64) -> Result<bool, String> {
+    if !player.lock()?.is_untouched() {
+        return Ok(false);
+    }
+    let probe = path.clone();
+    let start =
+        blocking(move || session_state::resume_start(&probe, start_secs).map_err(reported)).await?;
+    let Some((transition, seq)) = session_state::begin_restore(&mut *player.lock()?, &path, start)
+    else {
+        return Ok(false);
+    };
+    let prepared = tauri::async_runtime::spawn_blocking(move || Player::prepare(transition))
+        .await
+        .map_err(reported)?;
+    session_state::finish_restore(&mut *player.lock()?, prepared, seq).map_err(reported)
 }
 
 /// Kayıtlı ayarları oynatıcıya uygular (program açılırken).
@@ -291,6 +403,14 @@ impl LibraryState {
 #[tauri::command]
 pub fn app_info() -> AppInfo {
     AppInfo::current()
+}
+
+/// "Birlikte aç" ile gelen ve arayüzün henüz almadığı dosyalar (doğrulanmış yollar; bir kez verilir).
+#[tauri::command]
+pub fn launch_files_take(
+    inbox: State<'_, std::sync::Arc<crate::launch::LaunchInbox>>,
+) -> Vec<String> {
+    inbox.take()
 }
 
 /// Şarkıyı açar ve çalmaya başlar. Dosyayı açma, ön dolum ve ses aygıtını açma yüzlerce ms
@@ -842,6 +962,50 @@ pub async fn clear_listening(
         .await
 }
 
+/// Otomatik DJ hatası arayüze: kullanıcının karşılaşabileceği durumlar ("başka uygun şarkı yok",
+/// "adım kilitli") hata değildir, günlüğe yazılmaz; yalnızca program hatası yazılır.
+fn dj_error(error: auto_dj::DjError) -> String {
+    if error.is_fault() {
+        reported(error)
+    } else {
+        error.to_string()
+    }
+}
+
+/// Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar. Kartlar kilit dışında okunur, seçim
+/// engellenebilir iş parçacığında çalışır (büyük kütüphanede bile komut iş parçacığı tutulmaz).
+#[tauri::command]
+pub async fn dj_suggest(
+    request: DjRequest,
+    library: State<'_, LibraryState>,
+) -> Result<DjSet, String> {
+    library
+        .run(move |service| {
+            let cards = service.feature_cards().map_err(reported)?;
+            let (now, seed) = auto_dj::clock();
+            auto_dj::suggest(&cards, &request, now, seed).map_err(dj_error)
+        })
+        .await
+}
+
+/// Otomatik DJ: setin bir adımını başka şarkıyla değiştirir; kilitli adımlar ve öncekiler korunur.
+#[tauri::command]
+pub async fn dj_replace(
+    request: DjRequest,
+    current: Vec<DjStepRef>,
+    index: u32,
+    library: State<'_, LibraryState>,
+) -> Result<DjSet, String> {
+    library
+        .run(move |service| {
+            let cards = service.feature_cards().map_err(reported)?;
+            let (now, seed) = auto_dj::clock();
+            auto_dj::replace(&cards, &request, &current, index as usize, now, seed)
+                .map_err(dj_error)
+        })
+        .await
+}
+
 /// Çalma listeleri, en son değişen önce.
 #[tauri::command]
 pub async fn playlists_list(
@@ -1103,7 +1267,8 @@ pub async fn backup_restore(
         }
     })
     .await?;
-    // Yeniden başlatma `RunEvent::Exit`'i çalıştırmaz: kapanış adımları burada yapılır. Bir adım
+    // Kapanış adımları yeni kopya başlatılmadan önce burada yapılır (oturumun son konumu yazılmış,
+    // veritabanı kapanmış olsun; `RunEvent::Exit` onları sonra yeniden, zararsızca çalıştırır). Bir adım
     // takılırsa (kilitli veritabanı, ses aygıtı) arayüz sonsuza dek beklemesin: süre dolunca
     // kullanıcıya ne yapacağı söylenir (yedek zaten beklemeye alındı, açılışta uygulanır).
     blocking(move || {
@@ -1119,7 +1284,7 @@ pub async fn backup_restore(
             })
             .map_err(|e| reported(format!("Kapanış başlatılamadı: {e}")))?;
         match finished.recv_timeout(RESTART_TIMEOUT) {
-            Ok(()) => app.restart(),
+            Ok(()) => restart_without_launch_files(&app),
             Err(_) => {
                 // Yarım kapanmış süreçte çalışmaya devam edilmez (kütüphane ve dinleme günlüğü
                 // durmuş olabilir). SQLite işlemleri kesilmeye karşı korunur; bekleyen yedek
@@ -1138,6 +1303,45 @@ pub async fn backup_restore(
         }
     })
     .await
+}
+
+/// Programı yeniden başlatır ve bu süreci kapatır; dönmez. Tauri'nin `restart`'ı ilk açılışın
+/// argümanlarını aynen geçirirdi: program "Birlikte aç" ile açıldıysa aynı dosya yeni kopyada yeniden
+/// çalar, kaldığı yerden sürdürmenin önüne geçerdi. Bu yüzden yeni kopya dosyasız başlatılır
+/// (`launch::without_launch_files`); öteki argümanlar kalır. Yeni kopya eski kopyanın kilidi
+/// bırakmasını bekler (`lib.rs`, en çok 30 sn). Başlatılamazsa kullanıcıya söylenir ve kapanılır:
+/// bekleyen yedek bir sonraki açılışta uygulanır.
+fn restart_without_launch_files(app: &tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let env = app.env();
+    let started = tauri::process::current_binary(&env).and_then(|binary| {
+        let args = crate::launch::without_launch_files(env.args_os.iter().cloned());
+        std::process::Command::new(binary)
+            .args(args.iter().skip(1))
+            .spawn()
+    });
+    match started {
+        Ok(_) => {
+            // Olay döngüsü kapanır (`RunEvent::Exit` kapanış adımlarını yeniden, zararsızca
+            // çalıştırır). Süreç kapanana kadar komut dönmez (arayüz "bitti" sanıp düğmeyi açmasın).
+            app.exit(0);
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+            }
+        }
+        Err(e) => {
+            // Kapanış adımları bitti, program sürdürülemez: mesaj görünsün diye kısa süre sonra kapanır.
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                handle.exit(0);
+            });
+            Err(reported(format!(
+                "Lyraska yeniden açılamadı ({e}); kapanıyor. Lyraska'yı elle açın: yedek açılışta \
+                 uygulanır."
+            )))
+        }
+    }
 }
 
 /// Geri yüklemeden önce kapanış adımlarının en çok beklenecek süresi.
@@ -1572,13 +1776,13 @@ pub async fn parametric_import(
     player: State<'_, PlayerState>,
     store: State<'_, SettingsStore>,
 ) -> Result<ParametricState, String> {
-    let profile = blocking(move || {
+    let settings = blocking(move || {
         let text = std::fs::read_to_string(&path)
             .map_err(|e| reported(format!("Dosya okunamadı: {e}")))?;
-        HeadphoneProfile::parse(&text, "").map_err(reported)
+        ParametricSettings::from_apo(&text).map_err(reported)
     })
     .await?;
-    apply_parametric(ParametricSettings::from_profile(&profile), &player, &store)
+    apply_parametric(settings, &player, &store)
 }
 
 /// Kaydetme penceresini çekirdek açar: yazılacak yol arayüzden gelmez. Arayüzde bir hata yüzünden
@@ -1988,8 +2192,16 @@ mod tests {
         let library = LibraryState::new(Err("yok".to_owned()));
         let background = BackgroundState(None);
         let lyrics = LyricsState(None);
+        let media = crate::media_keys::MediaKeys::default();
+        let inbox = crate::launch::LaunchInbox::default();
+        let session = SessionStore::in_memory();
+        let early = ExitStates {
+            media: &media,
+            inbox: &inbox,
+            session: &session,
+        };
         for _ in 0..2 {
-            shutdown_states(&player, &listening, &library, &background, &lyrics);
+            shutdown_states(&early, &player, &listening, &library, &background, &lyrics);
         }
     }
 
@@ -2016,6 +2228,41 @@ mod tests {
             Some(env!("CARGO_PKG_VERSION")),
             "package.json ile src-tauri/Cargo.toml sürümleri farklı"
         );
+    }
+
+    #[test]
+    fn surdurme_sarkiyi_duraklatilmis_ve_konumunda_yukler() {
+        use crate::audio::test_util::{temp_path, write_wav};
+        let path = temp_path("surdurme.wav");
+        // 30 sn.
+        write_wav(&path, 8_000, 1, 240_000, |frame, _| {
+            frame as f64 / 240_000.0
+        });
+        let player = PlayerState::default();
+        assert!(tauri::async_runtime::block_on(restore_on(&player, path.clone(), 12.0)).unwrap());
+        let status = player.lock().unwrap().status();
+        assert_eq!(status.state, PlaybackState::Paused);
+        assert_eq!(status.track.as_ref().map(|t| &t.path), Some(&path));
+        assert!(
+            (status.position_secs - 12.0).abs() < 0.5,
+            "konum {}",
+            status.position_secs
+        );
+        // Çalan şarkı varken ikinci sürdürme dokunmaz.
+        assert!(!tauri::async_runtime::block_on(restore_on(&player, path.clone(), 3.0)).unwrap());
+        let again = player.lock().unwrap().status();
+        assert!((again.position_secs - 12.0).abs() < 0.5);
+        player.lock().unwrap().shutdown();
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn surdurme_olmayan_dosyada_hata_verir_oynatici_bos_kalir() {
+        let player = PlayerState::default();
+        let result =
+            tauri::async_runtime::block_on(restore_on(&player, PathBuf::from("/yok/a.flac"), 1.0));
+        assert!(result.is_err());
+        assert!(!player.lock().unwrap().has_session());
     }
 
     #[test]

@@ -259,6 +259,13 @@ impl LibraryService {
         self.lock()?.clear_listening()
     }
 
+    /// Bütün şarkıların özellik kartları (Otomatik DJ). Kilit yalnızca okuma süresince tutulur.
+    pub fn feature_cards(
+        &self,
+    ) -> Result<Vec<crate::library::feature_card::FeatureCard>, LibraryError> {
+        self.lock()?.feature_cards()
+    }
+
     pub fn listening_summaries(
         &self,
     ) -> Result<Vec<crate::library::listening::TrackListening>, LibraryError> {

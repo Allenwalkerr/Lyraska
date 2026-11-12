@@ -13,7 +13,10 @@
 //! | Seçilen kapaklar, "Kendi resmin"       | `kapaklar/` (büyük veri klasörü)                |
 //!
 //! **Girmeyen** (program yeniden üretir; büyük): şarkılar ve etiketleri, analiz önbelleği, söz
-//! modelinin emisyonları ve zamanlanmış sözler, ritim ve söz model dosyaları, günlükler.
+//! modelinin emisyonları ve zamanlanmış sözler, ritim ve söz model dosyaları, günlükler. Kaldığı
+//! yerden sürdürmenin kaydı (`oturum.json`, `oturum-konum.json`) da girmez: bu bilgisayarın dosya
+//! yollarından oluşan çalma durumudur; geri yükleme ona dokunmaz, yeniden açılış oradan sürer
+//! (açılış sırası `lib.rs`'te, `early_start`).
 //!
 //! Yedek tek dosyadır ([`container`]); yazmak ve okumak yereldir, ağ yoktur. Geri yükleme çalışan
 //! programın altındaki dosyaları değiştirmez: yedek doğrulanıp beklemeye alınır, program yeniden

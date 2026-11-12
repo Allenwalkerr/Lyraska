@@ -1242,3 +1242,135 @@ fn bozuk_veritabani_kenara_alinip_geri_konamazsa_dokunulmadi_denmez() {
         report.message
     );
 }
+
+// ---- Açılış sırası: geri yükleme, kaldığı yerden sürdürme ve "Birlikte aç" (`crate::early_start`) ----
+
+/// Bu bilgisayarın oturum kaydı (çalma sırası ve konum), geri yüklemeden önceki eski kopyanın
+/// kapanırken yazdığı gibi.
+fn saved_session(d: &DataDirs) -> crate::session_state::SavedSession {
+    let store = crate::session_state::SessionStore::open(&d.roaming.join("oturum.json"));
+    let session = crate::session_state::SavedSession {
+        paths: vec!["/m/a.flac".to_owned(), "/m/b.flac".to_owned()],
+        index: 1,
+        original: None,
+        positions: None,
+        position_secs: 12.0,
+    };
+    store.save(session.clone()).unwrap();
+    store.finish(Some(("/m/b.flac", 95.5)));
+    crate::session_state::SavedSession {
+        position_secs: 95.5,
+        ..session
+    }
+}
+
+fn session_bytes(d: &DataDirs) -> (Vec<u8>, Vec<u8>) {
+    (
+        fs::read(d.roaming.join("oturum.json")).unwrap(),
+        fs::read(d.roaming.join("oturum-konum.json")).unwrap(),
+    )
+}
+
+fn song_file(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    write(&path, b"x");
+    path
+}
+
+#[test]
+fn acilis_geri_yukleme_oturum_kaydina_dokunmaz_birlikte_ac_dosyasi_once_gelir() {
+    // Kilit alındı, bekleyen yedek var; ilk açılışın "Birlikte aç" dosyası ve geri yükleme sürerken
+    // ikinci bir kopyanın kutuya bıraktığı istek var.
+    let d = old_state("acilis");
+    let session = saved_session(&d);
+    let session_before = session_bytes(&d);
+    let expected = staged_backup(&d, "acilis-kaynak");
+    let songs = temp_path("acilis-sarkilar");
+    let launched = song_file(&songs, "acilan.flac");
+    let forwarded = song_file(&songs, "iletilen.flac");
+    let mailbox = crate::launch::Mailbox::new(d.big.join("acma-kutusu"));
+    mailbox.post(std::slice::from_ref(&forwarded)).unwrap();
+
+    let start = crate::early_start(
+        Some(&d),
+        true,
+        vec![launched.clone()],
+        Some(mailbox.clone()),
+        std::time::Duration::from_millis(5),
+    );
+
+    // Geri yükleme uygulandı; kilit alındığı için güvenli mod zorlanmaz.
+    assert_eq!(snapshot(&d), expected);
+    assert!(!d.big.join(PENDING_RESTORE).exists());
+    assert!(!start.force_visual_safe);
+    // Oturum kaydı yedeğin kapsamında değil: bayt bayt aynı kalır ve sürdürme onu kullanır
+    // (yedekte oturum kaydı yoktur; eski kopyanın kapanırken yazdığı konumdan sürer).
+    assert_eq!(session_bytes(&d), session_before);
+    let restored = crate::session_state::SessionStore::open(&d.roaming.join("oturum.json"))
+        .load(|_| true)
+        .unwrap();
+    assert_eq!(restored.session, Some(session));
+    // "Birlikte aç": açılışın dosyası önce, geri yükleme sürerken kutuda bekleyen istek sonra
+    // (alıcı geri yüklemeden sonra başladı; istek kaybolmadı). Dosya geldiği için arayüz sürdürmeyi
+    // uygulamaz (`usePlayback`), kayıt yine silinmez.
+    let text = |p: &PathBuf| p.to_str().unwrap().to_owned();
+    let mut got = start.inbox.take();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while got.len() < 2 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "istek alınmadı: {got:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        got.extend(start.inbox.take());
+    }
+    assert_eq!(got, vec![text(&launched), text(&forwarded)]);
+    // Alıcı gelen kutusuyla yaşar, kapanışta durur.
+    let receiver = start.receiver.expect("kilit alındıysa alıcı başlar");
+    start.inbox.close();
+    receiver.join().unwrap();
+}
+
+#[test]
+fn acilis_kilitsizse_veriye_ve_kutuya_dokunulmaz_acilis_dosyasi_yine_gelir() {
+    // Kilit dosyası açılamadı (G/Ç): başka bir kopya açık olabilir. Bekleyen yedek uygulanmaz,
+    // yarım iş kurtarılmaz (güvenli mod bu açılış için açılır), kutu dinlenmez (kilidin sahibinin);
+    // bu açılışın kendi dosyası yine çalar, oturum kaydı aynen kalır.
+    let d = old_state("acilis-kilitsiz");
+    saved_session(&d);
+    let session_before = session_bytes(&d);
+    staged_backup(&d, "acilis-kilitsiz-kaynak");
+    write(&d.big.join(RUNNING_RESTORE), b"yarim");
+    let before = snapshot(&d);
+    let songs = temp_path("acilis-kilitsiz-sarkilar");
+    let launched = song_file(&songs, "acilan.flac");
+    let forwarded = song_file(&songs, "iletilen.flac");
+    let mailbox = crate::launch::Mailbox::new(d.big.join("acma-kutusu"));
+    let request = mailbox.post(std::slice::from_ref(&forwarded)).unwrap();
+
+    let start = crate::early_start(
+        Some(&d),
+        false,
+        vec![launched.clone()],
+        Some(mailbox),
+        std::time::Duration::from_millis(5),
+    );
+
+    assert!(start.force_visual_safe);
+    assert!(start.receiver.is_none());
+    assert_eq!(snapshot(&d), before);
+    assert!(d.big.join(PENDING_RESTORE).is_file(), "yedek beklemeli");
+    assert!(
+        d.big.join(RUNNING_RESTORE).is_file(),
+        "yarım iş kurtarılmamalı"
+    );
+    assert_eq!(session_bytes(&d), session_before);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(request.is_file(), "kilitsiz kopya kutudan istek almamalı");
+    assert_eq!(
+        start.inbox.take(),
+        vec![launched.to_str().unwrap().to_owned()]
+    );
+    // Kullanıcıya söylenir (arayüz ana ekranda gösterir).
+    assert!(take_report(&d.big).is_some_and(|r| !r.ok));
+}
