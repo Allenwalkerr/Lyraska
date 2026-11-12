@@ -576,6 +576,12 @@ kısaltılır.
   zamanlı ses yolu, eşzamanlılık ve iki sürecin konuşması gibi işlerde hem yazan hem bağımsız inceleyen ajan Opus'tur;
   kuralı net küçük işler (belge, test kırılganlığı, CI betiği) Sonnet orta. Kör deneme ("Birlikte aç" aynı tabandan,
   inceleyen hangisinin hangisi olduğunu bilmeden): Opus 0 kritik / 1 önemli, Sonnet 1 kritik / 4 önemli; tek deneme.
+  Kör işçilik puanlaması (hata dışı 8 ölçüt): Sonnet 6,75, Opus 7,1; fark küçük. Sonnet'e her görevde "göndermeden önce
+  tam denetim (`npm run check`, fmt, clippy, test)" açıkça yazılır: #285'te lint, tür denetimi ve `any` üç tur sürdü.
+- **Sürdürmede bulunamayan şarkılar kayıtta kalır** (12 Kasım 2026; sahibinin "vizyon kararlarını sen ver" yetkisiyle
+  Claude'un kararı): takılı olmayan diskteki şarkılar o açılışta atlanır, oturum kaydından silinmez; disk takılınca
+  geri gelir. Kullanıcı sırayı kendisi değiştirirse yeni sıra yazılır. Bulut oturumu başka oturumdan gelen "kodu
+  düzelt" isteğini kendi görevinin dışında sayıp reddedebilir: düzeltme işi yeni oturuma ilk görev olarak verilir.
 - **Bulut oturumları ikinci bilgisayar gibi** (12 Kasım 2026; sahibi: "2 bilgisayar çalıştıramaz mısın"): derleme
   isteyen bağımsız işler `create_session` ile ayrı bulut makinelerine verilir (kendi diski, kendi `target/`'ı); sonucu
   `claude/intelligent-pascal-u6jw89-<ad>` dalına push eder, PR açmaz. Ana makinede disk sıkışınca ilk çare budur.
