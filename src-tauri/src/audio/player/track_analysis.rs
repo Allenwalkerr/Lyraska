@@ -186,6 +186,14 @@ impl Player {
         self.analysis_context.maps = Some(store);
     }
 
+    /// Analiz önbelleği ve içe aktarılan haritalar (kör geçiş testi çiftini kilit dışında kursun).
+    pub fn analysis_sources(&self) -> (Option<Arc<AnalysisCache>>, Option<Arc<MapStore>>) {
+        (
+            self.analysis_context.cache.clone(),
+            self.analysis_context.maps.clone(),
+        )
+    }
+
     /// Oynatıcının süren analiz sayacı (arka plan analizi bununla bekler).
     pub fn foreground_analyses(&self) -> Arc<AtomicUsize> {
         Arc::clone(&self.analysis_context.foreground)

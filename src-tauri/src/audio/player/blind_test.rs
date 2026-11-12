@@ -20,6 +20,7 @@ impl Player {
         &mut self,
         prepared: Result<PreparedAbx, AudioError>,
     ) -> Result<AbxStatus, AudioError> {
+        self.listening_epoch += 1;
         self.abx = None;
         // Kör geçiş testi açıksa kapanır (dönüş noktası korunur: test bitince o şarkıya dönülür).
         self.crossfade_abx = None;
@@ -115,6 +116,7 @@ impl Player {
     /// ses aygıtını açmak kilit dışında yapılır (`commands::abx_stop`).
     /// Kör geçiş testi de bununla kapanır: iki test aynı anda kurulmaz, ikisi de aynı şarkıya döner.
     pub fn begin_abx_stop(&mut self) -> Option<Transition> {
+        self.listening_epoch += 1;
         self.abx = None;
         self.crossfade_abx = None;
         let (path, position) = self.abx_resume.take()?;

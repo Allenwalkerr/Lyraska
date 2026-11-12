@@ -5528,6 +5528,122 @@ kbd {
   color: var(--ink);
 }
 
+/* Kör geçiş testi ("Geçiş" sekmesi). "1" ve "2" aynı görünür: yalnızca çalan seçili görünür. */
+.crossfade-abx__tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.crossfade-abx__kinds,
+.crossfade-abx__familiar {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 10px;
+  background: var(--well);
+}
+
+.crossfade-abx__kinds legend,
+.crossfade-abx__familiar legend {
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.crossfade-abx__kind {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.crossfade-abx__kind > span {
+  display: grid;
+  gap: 2px;
+}
+
+.crossfade-abx__familiar {
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  column-gap: 16px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.crossfade-abx__familiar legend {
+  grid-column: 1 / -1;
+}
+
+.crossfade-abx__pairs {
+  display: grid;
+  gap: 8px;
+}
+
+.crossfade-abx__heading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.crossfade-abx__suggestions {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crossfade-abx__suggestions .chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crossfade-abx__suggestions .chip.is-selected {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.crossfade-abx__pick select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.crossfade-abx__progress {
+  position: relative;
+  overflow: visible;
+}
+
+.crossfade-abx__mid {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 10px;
+  background: var(--ink-2);
+  transform: translateX(-1px);
+}
+
+.crossfade-abx__choices {
+  grid-template-columns: repeat(2, 1fr) auto;
+}
+
+.crossfade-abx__summary {
+  display: grid;
+  gap: 10px;
+}
+
+.crossfade-abx__summary .abx__result p + p {
+  margin-top: 4px;
+}
+
 /* Vuruş göstergesi: nokta her vuruşta bir kenara değer (yalnızca hareket). */
 .sync__track {
   position: relative;
