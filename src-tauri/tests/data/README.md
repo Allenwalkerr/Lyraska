@@ -37,8 +37,8 @@ ffmpeg -f lavfi -i "anoisesrc=d=40:c=pink:r=48000:a=0.3:s=7,lowpass=f=6000" -ac 
 ffmpeg -i uzun.webm -c copy uzun.opus
 ```
 
-`kazanc-0.opus`, `kazanc-0.webm`: 1 sn 1 kHz sinüs (tepe ≈ 0,031), Opus 32 kb/sn, çıkış kazancı 0. `kazanc-arti6.*` ve
-`kazanc-eksi6.*` aynı dosyaların OpusHead'indeki çıkış kazancı (Q7.8 dB, bayt 16–17, küçük uçlu) +6 dB (1536) ve −6 dB
+`kazanc-0.opus`, `kazanc-0.webm`: 1 sn 1 kHz sinüs (tepe ≈ 0,031), Opus 32 kb/sn, çıkış kazancı 0. `kazanc-arti6.opus`, `kazanc-arti6.webm`
+ve `kazanc-eksi6.opus`, `kazanc-eksi6.webm` aynı dosyaların OpusHead'indeki çıkış kazancı (Q7.8 dB, bayt 16–17, küçük uçlu) +6 dB (1536) ve −6 dB
 (−1536) yapılmış kopyalarıdır (RFC 7845 §5.1: çözücü uygulamak zorundadır). Ogg'da başlık sayfasının CRC'si yeniden
 hesaplanır, Matroska'da (CodecPrivate) CRC yoktur:
 
@@ -63,7 +63,11 @@ if b[:4] == b'OggS':  # ilk sayfanın CRC32'si (poly 0x04C11DB7, başlangıç 0,
     b[22:26] = struct.pack('<I', crc)
 open(dst, 'wb').write(b)
 PY
-for e in opus webm; do python3 yama.py kazanc-0.$e kazanc-arti6.$e 1536; python3 yama.py kazanc-0.$e kazanc-eksi6.$e -1536; done
+# kazanc-arti6.opus, kazanc-arti6.webm (+6 dB) ve kazanc-eksi6.opus, kazanc-eksi6.webm (−6 dB):
+python3 yama.py kazanc-0.opus kazanc-arti6.opus 1536
+python3 yama.py kazanc-0.webm kazanc-arti6.webm 1536
+python3 yama.py kazanc-0.opus kazanc-eksi6.opus -1536
+python3 yama.py kazanc-0.webm kazanc-eksi6.webm -1536
 ```
 
 `kapakli.opus`: 1 sn 440 Hz Opus; içinde yt-dlp'nin `--embed-thumbnail`'i gibi gömülü kapak (OpusTags'te
