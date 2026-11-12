@@ -317,18 +317,23 @@ export function AbxPanel({ abx, available, crossfade }: BlindTestPanelProps) {
             </button>
           ))}
         </div>
-        <div
-          role="tabpanel"
-          id={`blind-panel-${tab}`}
-          aria-labelledby={`blind-tab-${tab}`}
-          className="crossfade-abx__tabpanel"
-        >
-          {tab === "abx" ? (
-            <AbxBody abx={abx} available={available} />
-          ) : (
-            <CrossfadeAbxPanel {...crossfade} available={available} />
-          )}
-        </div>
+        {TABS.map(([id]) => (
+          <div
+            key={id}
+            role="tabpanel"
+            id={`blind-panel-${id}`}
+            aria-labelledby={`blind-tab-${id}`}
+            className="crossfade-abx__tabpanel"
+            hidden={tab !== id}
+          >
+            {tab === id &&
+              (id === "abx" ? (
+                <AbxBody abx={abx} available={available} />
+              ) : (
+                <CrossfadeAbxPanel {...crossfade} available={available} />
+              ))}
+          </div>
+        ))}
       </div>
     </section>
   );

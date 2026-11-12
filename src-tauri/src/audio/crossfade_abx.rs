@@ -658,6 +658,12 @@ pub struct CrossfadeAbx {
     sample_rate: u32,
 }
 
+/// Plan denemeye girebilir mi: hizalı ve motorun uygulayabileceği bir plan. Çiftin önden denetimi
+/// ([`pair::check_sides`]) ve hazırlık aynı koşulu kullanır.
+pub(crate) fn plan_usable(plan: &TransitionPlan) -> bool {
+    plan.style == TransitionStyle::Aligned && EnginePlan::from_plan(plan, 1.0).is_some()
+}
+
 impl CrossfadeAbx {
     /// Çifti hazırlar: plan yapılır, iki çizim çizilir ve eşitlenir. Ses aygıtına dokunmaz. Plan
     /// yapılamazsa çift "plan yok" olarak sonuç dosyasına yazılır ve hata döner.
@@ -676,7 +682,7 @@ impl CrossfadeAbx {
         plan: &TransitionPlan,
     ) -> Result<PreparedCrossfadeAbx, AudioError> {
         let (outgoing, incoming) = (&request.outgoing, &request.incoming);
-        if plan.style != TransitionStyle::Aligned || EnginePlan::from_plan(plan, 1.0).is_none() {
+        if !plan_usable(plan) {
             let skipped = SkippedPair {
                 outgoing: outgoing.path.clone(),
                 incoming: incoming.path.clone(),

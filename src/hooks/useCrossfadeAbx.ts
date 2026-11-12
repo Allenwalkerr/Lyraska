@@ -32,6 +32,8 @@ export interface CrossfadeAbxControls {
   /** Seçili çiftin önden denetimi (`null`: denetlenmedi ya da sürüyor). */
   check: PairCheck | null;
   checking: boolean;
+  /** Denetimi yineler (ör. "analiz edilmedi" dedikten sonra analiz bitti). */
+  recheck: () => void;
   /** Bu çiftte dinlenen etiketler (ikisi de dinlenmeden yanıt verilmez). */
   heard: PairLabel[];
   /** "Şarkıları tanıyor muydunuz?" (isteğe bağlı; `null`: söylenmedi). */
@@ -96,9 +98,11 @@ export function useCrossfadeAbx(
   }, []);
   const run = useCallback(
     async (action: () => Promise<CrossfadeAbxStatus>): Promise<boolean> => {
-      const id = ++issued.current;
       try {
-        apply(id, await action());
+        const next = await action();
+        // Sıra numarası yanıt gelince verilir: komut sürerken gönderilen (eski durumu taşıyan) bir
+        // sorgu komutun yanıtını geçersiz kılmasın (ör. yeni çift kurulmuşken eski çift görünmesin).
+        apply(++issued.current, next);
         return true;
       } catch (e) {
         if (alive.current) setError(message(e));
@@ -127,6 +131,9 @@ export function useCrossfadeAbx(
     wasActive.current = status.active;
     playerChange.current?.();
   }, [status.active]);
+
+  // Denetimi yinelemek için (ör. analiz sonradan bitti).
+  const [checkRound, setCheckRound] = useState(0);
 
   // Panel açılınca güncel durum ve ilerleme.
   useEffect(() => {
@@ -181,7 +188,7 @@ export function useCrossfadeAbx(
     return () => {
       current = false;
     };
-  }, [outgoing, incoming]);
+  }, [outgoing, incoming, checkRound]);
   const check = checked !== null && checked.key === pairKey ? checked.check : null;
 
   const setPair = useCallback((out: string | null, inc: string | null) => {
@@ -200,10 +207,8 @@ export function useCrossfadeAbx(
       setHeard([]);
       setFamiliar(null);
       setChoosing(false);
-    } else {
-      // Hazırlık başarısızsa süren çift kapanmış olabilir; atlanan çift de sayılır.
-      await run(crossfadeAbxStatus);
     }
+    // Atlanan çift ilerlemede sayılır.
     await refreshOverview();
     if (alive.current) setBusy(false);
   }, [outgoing, incoming, kind, run, refreshOverview]);
@@ -253,6 +258,10 @@ export function useCrossfadeAbx(
     setPair,
     check,
     checking: pairKey !== null && check === null,
+    recheck: () => {
+      setChecked(null);
+      setCheckRound((n) => n + 1);
+    },
     heard,
     familiar,
     setFamiliar,

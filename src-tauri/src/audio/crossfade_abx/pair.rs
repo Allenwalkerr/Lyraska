@@ -13,12 +13,12 @@ use serde::Serialize;
 
 use super::results::{self, REVEAL_PAIRS};
 use super::{
-    ComparisonKind, CrossfadeAbx, CrossfadeAbxRequest, CrossfadeSummary, PairSide,
+    plan_usable, ComparisonKind, CrossfadeAbx, CrossfadeAbxRequest, CrossfadeSummary, PairSide,
     PreparedCrossfadeAbx, RESULTS_FILE_NAME,
 };
 use crate::analysis::cache::AnalysisCache;
 use crate::analysis::map_file::MapStore;
-use crate::audio::transition_plan::{plan_transition, PlanConfig, TransitionStyle};
+use crate::audio::transition_plan::{plan_transition, PlanConfig};
 use crate::audio::AudioError;
 
 /// Planlayıcının güvenli geçiş gerekçesine koyduğu ön ek (arayüzde tekrar etmesin).
@@ -99,7 +99,8 @@ pub fn check_sides(outgoing: &PairSide, incoming: &PairSide) -> PairCheck {
         &incoming.plan_input,
         PlanConfig::default(),
     );
-    if plan.style == TransitionStyle::Aligned {
+    // Hazırlığın koşuluyla aynı (`CrossfadeAbx::prepare_with_plan`): ikisi ayrışmasın.
+    if plan_usable(&plan) {
         return PairCheck {
             alignable: true,
             reason: None,

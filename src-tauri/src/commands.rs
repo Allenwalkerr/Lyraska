@@ -2215,32 +2215,40 @@ pub async fn crossfade_abx_start(
     roaming: State<'_, RoamingDataDir>,
 ) -> Result<CrossfadeAbxStatus, String> {
     let results = crossfade_results(&roaming)?;
-    let (cache, maps) = player.lock()?.analysis_sources();
-    // Hazırlık (iki şarkıyı çevrimdışı çalma, sonuç dosyasını okuma) saniyeler sürer: oynatıcının
-    // kilidi dışında; görseller ve durum sorguları beklemez.
-    let prepared = tauri::async_runtime::spawn_blocking(move || {
-        crossfade_pair::prepare_pair(
-            &outgoing,
-            &incoming,
-            kind,
-            cache.as_deref(),
-            maps.as_deref(),
-            results,
-        )
+    start_crossfade_on(&player, move |cache, maps| {
+        crossfade_pair::prepare_pair(&outgoing, &incoming, kind, cache, maps, results)
     })
     .await
-    .map_err(reported)?;
-    match prepared {
-        Ok(prepared) => player
-            .lock()?
-            .crossfade_abx_install(Ok(prepared))
-            .map_err(reported),
-        Err(error) => {
-            // Süren bir çift varsa kapanır ve şarkı geri gelir (ses aygıtı kilit dışında açılır).
-            finish_crossfade_abx_stop(&player).await?;
-            Err(reported(error))
-        }
-    }
+}
+
+/// [`crossfade_abx_start`]'ın gövdesi (testler `State` olmadan, hazırlığı verip çağırır).
+async fn start_crossfade_on(
+    player: &PlayerState,
+    prepare: impl FnOnce(
+            Option<&AnalysisCache>,
+            Option<&MapStore>,
+        )
+            -> Result<crate::audio::crossfade_abx::PreparedCrossfadeAbx, audio::AudioError>
+        + Send
+        + 'static,
+) -> Result<CrossfadeAbxStatus, String> {
+    let ((cache, maps), closes) = {
+        let player = player.lock()?;
+        (player.analysis_sources(), player.listening_test_closes())
+    };
+    // Hazırlık (iki şarkıyı çevrimdışı çalma, sonuç dosyasını okuma) saniyeler sürer: oynatıcının
+    // kilidi dışında; görseller ve durum sorguları beklemez.
+    let prepared =
+        tauri::async_runtime::spawn_blocking(move || prepare(cache.as_deref(), maps.as_deref()))
+            .await
+            .map_err(reported)?
+            // Hazırlık başarısızsa hiçbir şey değişmez: süren çift (ya da ABX testi) kurulu kalır,
+            // dinleyici başka bir çift seçebilir; şarkı kesilmez.
+            .map_err(reported)?;
+    player
+        .lock()?
+        .crossfade_abx_install_unless_closed(prepared, closes)
+        .map_err(reported)
 }
 
 /// "1"i ya da "2"yi çalar (aynı konumdan).
@@ -2692,6 +2700,62 @@ mod tests {
         assert_eq!(file.trials.len(), 1);
         assert_eq!(file.trials[0].preference, PairLabel::Two);
         assert_eq!(file.trials[0].familiar, Some(false));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Hazırlık sürerken test kapatılırsa (şarkı geri geldi) bitmiş hazırlık çifti kurmaz.
+    #[test]
+    fn kor_gecis_hazirlik_surerken_kapatilirsa_cift_kurulmaz() {
+        use crate::audio::crossfade_abx::CrossfadeAbx;
+        let (request, dir) =
+            crate::audio::crossfade_abx::tests::request("komut-kor-gecis-iptal", 60.0);
+        let player = PlayerState::default();
+        let closes = player.lock().unwrap().listening_test_closes();
+        let prepared = CrossfadeAbx::prepare(&request).unwrap();
+        // "Testi bitir" hazırlık sürerken.
+        tauri::async_runtime::block_on(finish_crossfade_abx_stop(&player)).unwrap();
+        let error = player
+            .lock()
+            .unwrap()
+            .crossfade_abx_install_unless_closed(prepared, closes)
+            .unwrap_err();
+        assert!(error.to_string().contains("kapatıldı"), "{error}");
+        assert!(!player.lock().unwrap().crossfade_abx_status().active);
+        // Kapatma olmadıysa kurulur.
+        let closes = player.lock().unwrap().listening_test_closes();
+        let prepared = CrossfadeAbx::prepare(&request).unwrap();
+        let status = player
+            .lock()
+            .unwrap()
+            .crossfade_abx_install_unless_closed(prepared, closes)
+            .unwrap();
+        assert!(status.active);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Yeni çiftin hazırlığı başarısızsa süren çift kurulu kalır (şarkı kesilmez, ABX kapanmaz).
+    #[test]
+    fn kor_gecis_hazirlik_basarisizsa_suren_cift_kalir() {
+        use crate::audio::crossfade_abx::CrossfadeAbx;
+        let (request, dir) =
+            crate::audio::crossfade_abx::tests::request("komut-kor-gecis-basarisiz", 60.0);
+        let player = PlayerState::default();
+        let prepared = CrossfadeAbx::prepare(&request).unwrap();
+        player
+            .lock()
+            .unwrap()
+            .crossfade_abx_install(Ok(prepared))
+            .unwrap();
+        let error = tauri::async_runtime::block_on(start_crossfade_on(&player, |cache, _| {
+            assert!(cache.is_none());
+            Err(audio::AudioError::CrossfadeAbx(
+                "plan yapılamadı".to_owned(),
+            ))
+        }))
+        .unwrap_err();
+        assert!(error.contains("plan yapılamadı"), "{error}");
+        let status = player.lock().unwrap().crossfade_abx_status();
+        assert!(status.active && status.outgoing_name == "giden.wav");
         std::fs::remove_dir_all(dir).ok();
     }
 

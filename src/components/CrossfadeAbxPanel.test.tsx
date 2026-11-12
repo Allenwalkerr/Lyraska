@@ -28,6 +28,9 @@ const core = vi.hoisted(() => ({
   stop: vi.fn(),
   check: vi.fn(),
   abxPause: vi.fn(),
+  /** Açıksa çift hazırlığı `release` çağrılana kadar sürer. */
+  holdStart: false,
+  release: null as (() => void) | null,
 }));
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -50,6 +53,7 @@ vi.mock("../lib/backend", async (importOriginal) => {
       kind: ComparisonKind,
     ) => {
       core.start(pair, kind);
+      if (core.holdStart) await new Promise<void>((resolve) => (core.release = resolve));
       if (core.startError) throw core.startError;
       core.status = listening(kind);
       return now();
@@ -157,6 +161,8 @@ beforeEach(() => {
   core.startError = null;
   core.answerError = null;
   core.revealAfterAnswer = null;
+  core.holdStart = false;
+  core.release = null;
   for (const fn of [
     core.start,
     core.select,
@@ -317,5 +323,34 @@ describe("Kör test paneli: Geçiş sekmesi", () => {
       fireEvent.click(screen.getByRole("tab", { name: "ABX" }));
     });
     expect(core.pause).toHaveBeenCalled();
+  });
+
+  it("hazırlık sürerken gelen eski durum yeni çiftin üstüne yazmaz; bitirme kapalı", async () => {
+    core.status = { ...listening(), answered: true, recordedPairs: 5 };
+    render(<Harness queue={["/m/a.flac", "/m/b.flac"]} index={0} />);
+    await openCrossfadeTab();
+    fireEvent.click(await screen.findByRole("button", { name: "Sonraki çift" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bir — Ay → İki — Bulut" }));
+    const prepare = screen.getByRole("button", { name: "Çifti hazırla" }) as HTMLButtonElement;
+    await waitFor(() => expect(prepare.disabled).toBe(false));
+    core.holdStart = true;
+    fireEvent.click(prepare);
+    await screen.findByText("Hazırlanıyor…");
+    // Hazırlık sürerken "Testi bitir" basılamaz (çekirdek ile ekran ayrışmasın).
+    expect(
+      (screen.getByRole("button", { name: "Testi bitir" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    // Hazırlık sürerken birkaç durum sorgusu eski (yanıtlanmış) çifti getirir.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    await act(async () => {
+      core.release?.();
+      // Bir sonraki sorgudan (250 ms) önce: yalnızca hazırlığın yanıtı işlensin.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    // Yeni çift hemen görünür: eski çiftin "Yanıt kaydedildi" ekranı geri gelmez.
+    expect(screen.getByRole("button", { name: "1'i tercih ederim" })).toBeTruthy();
+    expect(screen.queryByText(/Yanıt kaydedildi/)).toBeNull();
   });
 });

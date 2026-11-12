@@ -171,6 +171,11 @@ function Setup({ test, available, tracks, queue, queueIndex }: CrossfadeAbxPanel
                 : check.reason}
           </p>
         )}
+        {check?.alignable === false && (
+          <button type="button" className="chip chip--button" onClick={test.recheck}>
+            Yeniden denetle
+          </button>
+        )}
       </div>
 
       {overview.summary && <Summary summary={overview.summary} />}
@@ -186,7 +191,12 @@ function Setup({ test, available, tracks, queue, queueIndex }: CrossfadeAbxPanel
           {test.busy ? "Hazırlanıyor…" : "Çifti hazırla"}
         </button>
         {test.status.active && (
-          <button type="button" className="chip chip--button" onClick={() => void test.stop()}>
+          <button
+            type="button"
+            className="chip chip--button"
+            disabled={test.busy}
+            onClick={() => void test.stop()}
+          >
             Testi bitir
           </button>
         )}
@@ -212,8 +222,8 @@ function Listening({ test }: { test: CrossfadeAbxControls }) {
         {kindChoice(status.kind).neutral} · Giden: {status.outgoingName} · Gelen:{" "}
         {status.incomingName}
         <br />
-        Bölüm {formatTime(status.clipSecs)}; geçişin ortası {formatTime(status.midSecs)}'de, iki
-        dinlemede de aynı yerde.
+        Bölüm: {formatTime(status.clipSecs)}. Geçişin ortası: {formatTime(status.midSecs)} (iki
+        dinlemede de aynı yer).
       </p>
       <div
         className="abx__progress crossfade-abx__progress"
@@ -272,7 +282,12 @@ function Listening({ test }: { test: CrossfadeAbxControls }) {
             >
               Sonraki çift
             </button>
-            <button type="button" className="chip chip--button" onClick={() => void test.stop()}>
+            <button
+              type="button"
+              className="chip chip--button"
+              disabled={test.busy}
+              onClick={() => void test.stop()}
+            >
               Testi bitir
             </button>
           </div>
@@ -308,7 +323,12 @@ function Listening({ test }: { test: CrossfadeAbxControls }) {
                 {labelAccusative(label)} tercih ederim
               </button>
             ))}
-            <button type="button" className="chip chip--button" onClick={() => void test.stop()}>
+            <button
+              type="button"
+              className="chip chip--button"
+              disabled={test.busy}
+              onClick={() => void test.stop()}
+            >
               Testi bitir
             </button>
           </div>

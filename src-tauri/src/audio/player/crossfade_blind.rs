@@ -51,6 +51,27 @@ impl Player {
         }
     }
 
+    /// Kapatma sayacı: kilit dışında hazırlığa başlarken okunur.
+    pub fn listening_test_closes(&self) -> u64 {
+        self.listening_test_closes
+    }
+
+    /// [`Self::crossfade_abx_install`], ama hazırlık sürerken test kapatıldıysa (sayaç
+    /// `closes_at_start`'tan farklı) çift kurulmaz: kullanıcı "Testi bitir" dedikten sonra şarkı
+    /// geri gelmişken eski hazırlık onu yeniden durdurmasın.
+    pub fn crossfade_abx_install_unless_closed(
+        &mut self,
+        prepared: PreparedCrossfadeAbx,
+        closes_at_start: u64,
+    ) -> Result<CrossfadeAbxStatus, AudioError> {
+        if self.listening_test_closes != closes_at_start {
+            return Err(AudioError::CrossfadeAbx(
+                "çift kurulmadı: test hazırlık sürerken kapatıldı.".to_owned(),
+            ));
+        }
+        self.crossfade_abx_install(Ok(prepared))
+    }
+
     /// "1"i ya da "2"yi çalar (aynı konumdan).
     pub fn crossfade_abx_select(&mut self, label: PairLabel) -> CrossfadeAbxStatus {
         if let Some(test) = &mut self.crossfade_abx {

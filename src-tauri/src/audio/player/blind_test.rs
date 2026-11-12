@@ -115,6 +115,7 @@ impl Player {
     /// ses aygıtını açmak kilit dışında yapılır (`commands::abx_stop`).
     /// Kör geçiş testi de bununla kapanır: iki test aynı anda kurulmaz, ikisi de aynı şarkıya döner.
     pub fn begin_abx_stop(&mut self) -> Option<Transition> {
+        self.listening_test_closes += 1;
         self.abx = None;
         self.crossfade_abx = None;
         let (path, position) = self.abx_resume.take()?;
