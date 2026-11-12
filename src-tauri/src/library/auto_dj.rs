@@ -344,12 +344,14 @@ pub fn replace(
                 explanation: String::new(),
                 parts: Default::default(),
                 hard_pair: false,
+                safe_transition: false,
                 discovery: s.discovery,
                 locked: s.locked,
             })
             .collect(),
         total_secs: 0.0,
         hard_pairs: 0,
+        safe_transitions: 0,
         notes: Vec::new(),
     };
     let set = replace_step(cards, &selection, &previous, index)?;

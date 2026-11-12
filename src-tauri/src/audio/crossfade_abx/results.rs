@@ -318,6 +318,12 @@ pub struct KindSummary {
     pub familiar: usize,
     /// Bu türün bilgi olarak eşikleri.
     pub thresholds: Vec<Threshold>,
+    /// Bu türde dosyada kayıtlı bütün farklı çiftler. Dinleyiciye giden özette `pairs` eşik
+    /// noktasında donar (ilk 20, sonra ilk 30 çift); bu sayı ise her yanıtta artar (tercih
+    /// taşımaz).
+    pub recorded_pairs: usize,
+    /// Gösterilen sonucun yenileneceği bir sonraki eşik (ör. 30); yoksa `None`.
+    pub next_reveal: Option<usize>,
 }
 
 /// Sonuçların özeti: her karşılaştırma türü ayrı.
@@ -330,11 +336,45 @@ pub struct CrossfadeSummary {
     pub skipped: usize,
 }
 
-/// Bir türün özeti: her (giden, gelen) çiftinin yalnızca ilk yanıtı sayılır.
+/// Bir türün özeti: her (giden, gelen) çiftinin yalnızca ilk yanıtı sayılır. Ölçüm ve devir
+/// içindir (donmaz); dinleyiciye giden [`revealed`].
 pub fn summarize_kind(file: &ResultsFile, kind: ComparisonKind) -> KindSummary {
+    summarize_prefix(file, kind, None)
+}
+
+/// Bir türün kayıtlı farklı çift sayısı.
+fn distinct_pairs(file: &ResultsFile, kind: ComparisonKind) -> usize {
+    file.trials
+        .iter()
+        .filter(|t| t.kind == kind)
+        .map(|t| (&t.outgoing, &t.incoming))
+        .collect::<HashSet<_>>()
+        .len()
+}
+
+/// Gösterilen sonucun donduğu noktalar: türün eşiklerinin çift sayıları (en küçüğü
+/// [`REVEAL_PAIRS`]), sıralı.
+fn checkpoints(kind: ComparisonKind) -> Vec<usize> {
+    let mut points: Vec<usize> = thresholds(kind)
+        .iter()
+        .map(|t| t.pairs)
+        .chain([REVEAL_PAIRS])
+        .filter(|&p| p >= REVEAL_PAIRS)
+        .collect();
+    points.sort_unstable();
+    points.dedup();
+    points
+}
+
+/// Bir türün, kayıt sırasıyla ilk `limit` farklı çiftinin özeti (`None`: hepsi). Sınıra
+/// ulaşılınca sonraki kayıtlar (tekrarlar dahil) okunmaz: özet o noktada donar.
+fn summarize_prefix(file: &ResultsFile, kind: ComparisonKind, limit: Option<usize>) -> KindSummary {
     let mut seen = HashSet::new();
     let (mut firsts, mut repeats) = (Vec::new(), 0);
     for trial in file.trials.iter().filter(|t| t.kind == kind) {
+        if limit.is_some_and(|n| firsts.len() >= n) {
+            break;
+        }
         if seen.insert((&trial.outgoing, &trial.incoming)) {
             firsts.push(trial);
         } else {
@@ -351,6 +391,8 @@ pub fn summarize_kind(file: &ResultsFile, kind: ComparisonKind) -> KindSummary {
         level_cues: firsts.iter().filter(|t| t.level_cue()).count(),
         familiar: firsts.iter().filter(|t| t.familiar == Some(true)).count(),
         thresholds: thresholds(kind).to_vec(),
+        recorded_pairs: distinct_pairs(file, kind),
+        next_reveal: None,
     }
 }
 
@@ -366,11 +408,27 @@ pub fn summarize(file: &ResultsFile) -> CrossfadeSummary {
 }
 
 /// Dinleyiciye gösterilebilen özet: yalnızca [`REVEAL_PAIRS`] çifte ulaşmış türler (öteki türün
-/// ara sonucu görülüp o türdeki tercih etkilenmesin). Hiçbiri ulaşmadıysa `None`.
+/// ara sonucu görülüp o türdeki tercih etkilenmesin). Her türün sonucu eşik noktalarında donar
+/// ([`checkpoints`]: ilk 20 çift, eşiği varsa ilk 30): aradaki her yanıt sayıyı değiştirseydi,
+/// iki bakış arasındaki fark az önce yanıtlanan çiftte akıllının etiketini söylerdi. Aradaki
+/// yanıtlar kayda yazılır, özete bir sonraki eşikte girer. Hiçbiri ulaşmadıysa `None`.
 pub fn revealed(file: &ResultsFile) -> Option<CrossfadeSummary> {
-    let mut summary = summarize(file);
-    summary.kinds.retain(|k| k.pairs >= REVEAL_PAIRS);
-    (!summary.kinds.is_empty()).then_some(summary)
+    let kinds: Vec<KindSummary> = ComparisonKind::ALL
+        .iter()
+        .filter_map(|&kind| {
+            let recorded = distinct_pairs(file, kind);
+            let points = checkpoints(kind);
+            let frozen = points.iter().copied().filter(|&p| p <= recorded).max()?;
+            Some(KindSummary {
+                next_reveal: points.iter().copied().find(|&p| p > recorded),
+                ..summarize_prefix(file, kind, Some(frozen))
+            })
+        })
+        .collect();
+    (!kinds.is_empty()).then_some(CrossfadeSummary {
+        kinds,
+        skipped: file.skipped.len(),
+    })
 }
 
 #[cfg(test)]
@@ -557,6 +615,77 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Gösterilen özet eşik noktalarında donar (bağımsız inceleme Ö1): 20 ile 30 arasındaki her
+    /// yanıt sayıyı değiştirseydi, test kapanıp açılınca az önceki çiftte akıllının etiketi
+    /// öğrenilirdi.
+    #[test]
+    fn gosterilen_ozet_esik_noktalarinda_donar() {
+        let kind_of =
+            |s: &CrossfadeSummary, kind| s.kinds.iter().find(|k| k.kind == kind).cloned().unwrap();
+        // 20 çift: 14'ünde akıllı; 3 düzey ipucu, 2 tanıdık.
+        let mut file = file_with(14, 20);
+        for (i, t) in file.trials.iter_mut().enumerate() {
+            t.level_diff_db = if i < 3 { 1.0 } else { 0.1 };
+            t.familiar = (i < 2).then_some(true);
+        }
+        let at20 = kind_of(&revealed(&file).unwrap(), ComparisonKind::SmartVsFlat);
+        assert_eq!(
+            (at20.pairs, at20.smart_preferred, at20.recorded_pairs),
+            (20, 14, 20)
+        );
+        assert_eq!(at20.next_reveal, Some(30));
+        // 21.–29. çiftler: hepsi akıllı tercih, düzey ipucu, tanıdık, artı bir tekrar. Gösterilen
+        // hiçbir sayı değişmez.
+        for n in 20..29u64 {
+            let mut r = record(PairLabel::Two, PairLabel::Two, n);
+            r.level_diff_db = 2.0;
+            r.familiar = Some(true);
+            file.trials.push(r);
+            let mut again = record(PairLabel::Two, PairLabel::One, 0);
+            again.recorded_at += 1000 + n;
+            file.trials.push(again);
+            let now = kind_of(&revealed(&file).unwrap(), ComparisonKind::SmartVsFlat);
+            assert_eq!(
+                KindSummary {
+                    recorded_pairs: at20.recorded_pairs,
+                    ..now.clone()
+                },
+                at20,
+                "{n}. çiftten sonra"
+            );
+            assert_eq!(now.recorded_pairs, n as usize + 1);
+        }
+        // 30. çift: yeni eşik, yeni sonuç (ilk 30 çiftle).
+        file.trials.push(record(PairLabel::Two, PairLabel::One, 29));
+        let at30 = kind_of(&revealed(&file).unwrap(), ComparisonKind::SmartVsFlat);
+        assert_eq!((at30.pairs, at30.smart_preferred), (30, 23));
+        assert_eq!(at30.level_cues, 12);
+        assert_eq!(at30.next_reveal, None);
+        assert_eq!(at30.p_value, binomial_tail(23, 30));
+        // Sonrası yine donuk.
+        file.trials.push(record(PairLabel::Two, PairLabel::Two, 30));
+        let after = kind_of(&revealed(&file).unwrap(), ComparisonKind::SmartVsFlat);
+        assert_eq!(
+            (after.pairs, after.smart_preferred, after.recorded_pairs),
+            (30, 23, 31)
+        );
+
+        // Bas takası türünde tek eşik (20): sonrası hep ilk 20 çift.
+        let mut swap = file_with(11, 20);
+        for t in &mut swap.trials {
+            t.kind = ComparisonKind::BassSwapVsNoSwap;
+        }
+        let mut r = record(PairLabel::Two, PairLabel::Two, 99);
+        r.kind = ComparisonKind::BassSwapVsNoSwap;
+        swap.trials.push(r);
+        let s = kind_of(&revealed(&swap).unwrap(), ComparisonKind::BassSwapVsNoSwap);
+        assert_eq!((s.pairs, s.smart_preferred, s.recorded_pairs), (20, 11, 21));
+        assert_eq!(s.next_reveal, None);
+        // Ölçüm için bütün özet donmaz.
+        let full = summarize_kind(&swap, ComparisonKind::BassSwapVsNoSwap);
+        assert_eq!((full.pairs, full.smart_preferred), (21, 12));
     }
 }
 

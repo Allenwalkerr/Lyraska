@@ -9,6 +9,15 @@ import type { AbxStatus } from "./bindings/AbxStatus";
 import type { Annotation } from "./bindings/Annotation";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { AutoVerdict } from "./bindings/AutoVerdict";
+import type { ComparisonKind } from "./bindings/ComparisonKind";
+import type { CrossfadeAbxOverview } from "./bindings/CrossfadeAbxOverview";
+import type { CrossfadeAbxStatus } from "./bindings/CrossfadeAbxStatus";
+import type { CrossfadeSummary } from "./bindings/CrossfadeSummary";
+import type { KindProgress } from "./bindings/KindProgress";
+import type { KindSummary } from "./bindings/KindSummary";
+import type { PairCheck } from "./bindings/PairCheck";
+import type { PairLabel } from "./bindings/PairLabel";
+import type { Threshold } from "./bindings/Threshold";
 import type { BackupCreated } from "./bindings/BackupCreated";
 import type { BackupSummary } from "./bindings/BackupSummary";
 import type { BeatEvaluation } from "./bindings/BeatEvaluation";
@@ -88,6 +97,15 @@ export type {
   AbxResult,
   AbxSource,
   AbxStatus,
+  ComparisonKind,
+  CrossfadeAbxOverview,
+  CrossfadeAbxStatus,
+  CrossfadeSummary,
+  KindProgress,
+  KindSummary,
+  PairCheck,
+  PairLabel,
+  Threshold,
   Annotation,
   AppInfo,
   AutoVerdict,
@@ -327,6 +345,96 @@ export async function abxStatus(): Promise<AbxStatus> {
 
 export function abxStop(): Promise<AbxStatus> {
   return invoke<AbxStatus>("abx_stop");
+}
+
+/** Kör geçiş testi kurulu değilken çekirdeğin döndürdüğü durum (tarayıcı önizlemesinde de). */
+export const CROSSFADE_ABX_INACTIVE: CrossfadeAbxStatus = {
+  active: false,
+  kind: "smartVsFlat",
+  outgoingName: "",
+  incomingName: "",
+  clipSecs: 0,
+  positionSecs: 0,
+  midSecs: 0,
+  playing: null,
+  answered: false,
+  recordedPairs: 0,
+  revealPairs: 20,
+  sampleRate: 0,
+  notice: null,
+};
+
+/** Kör geçiş testinin ilerlemesi, sonuç dosyası yokken (tarayıcı önizlemesinde de). */
+export const CROSSFADE_OVERVIEW_EMPTY: CrossfadeAbxOverview = {
+  kinds: [
+    { kind: "smartVsFlat", pairs: 0 },
+    { kind: "bassSwapVsNoSwap", pairs: 0 },
+  ],
+  revealPairs: 20,
+  summary: null,
+  summaryHeld: false,
+  skipped: 0,
+  notice: null,
+};
+
+export interface CrossfadePair {
+  outgoing: string;
+  incoming: string;
+}
+
+/** Kör geçiş testi: çiftte geçiş vuruşa hizalanabilir mi (dinlemeden önce; kayda yazmaz). */
+export function crossfadeAbxCheck(pair: CrossfadePair): Promise<PairCheck> {
+  return invoke<PairCheck>("crossfade_abx_check", {
+    outgoing: pair.outgoing,
+    incoming: pair.incoming,
+  });
+}
+
+/**
+ * Kör geçiş testinde çifti kurar: aynı çiftin iki geçişi çizilir ve "1", "2" diye rastgele
+ * dağıtılır. Çalan şarkı durur; test bitince kaldığı yerde duraklatılmış açılır.
+ */
+export function crossfadeAbxStart(
+  pair: CrossfadePair,
+  kind: ComparisonKind,
+): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_start", {
+    outgoing: pair.outgoing,
+    incoming: pair.incoming,
+    kind,
+  });
+}
+
+/** "1"i ya da "2"yi çalar (aynı konumdan). */
+export function crossfadeAbxSelect(label: PairLabel): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_select", { label });
+}
+
+export function crossfadeAbxPause(): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_pause");
+}
+
+/** Tercihi kaydeder; `familiar`: şarkıları önceden tanıyor muydunuz (isteğe bağlı). */
+export function crossfadeAbxAnswer(
+  preference: PairLabel,
+  familiar: boolean | null,
+): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_answer", { preference, familiar });
+}
+
+export async function crossfadeAbxStatus(): Promise<CrossfadeAbxStatus> {
+  if (!isTauri()) return CROSSFADE_ABX_INACTIVE;
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_status");
+}
+
+export function crossfadeAbxStop(): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_stop");
+}
+
+/** Her türde kaç çift kaydedildi; özet yalnızca 20 çifte ulaşan türde. */
+export async function crossfadeAbxOverview(): Promise<CrossfadeAbxOverview> {
+  if (!isTauri()) return CROSSFADE_OVERVIEW_EMPTY;
+  return invoke<CrossfadeAbxOverview>("crossfade_abx_overview");
 }
 
 /** Kör test için tek bir ses dosyası seçtirir. */

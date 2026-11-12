@@ -4916,3 +4916,52 @@ fn kor_gecis_testi_sarkiyi_durdurur_bitince_kaldigi_yerde_acar() {
     assert_eq!((file.trials.len(), file.skipped.len()), (1, 1));
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// Kör geçiş çifti hazırlanırken (kilit dışında, saniyeler) kullanıcı başka şarkı açarsa bitmiş
+/// hazırlık o şarkıyı durdurup çifti kurmaz (bağımsız inceleme Ö2).
+#[test]
+fn kor_gecis_hazirligi_surerken_sarki_acilirsa_cift_kurulmaz() {
+    use crate::audio::crossfade_abx::{tests::request, CrossfadeAbx};
+    let (pair, dir) = request("kor-gecis-donem-sarki", 60.0);
+    let mut player = Player::new();
+    let epoch = player.listening_epoch();
+    let prepared = CrossfadeAbx::prepare(&pair).unwrap();
+    // Hazırlık sürerken şarkı açıldı.
+    player.load(&pair.outgoing.path, true).unwrap();
+    assert!(wait_until(|| player.status().position_secs > 0.2));
+    let error = player
+        .crossfade_abx_install_unless_closed(prepared, epoch)
+        .unwrap_err();
+    assert!(error.to_string().contains("kurulmadı"), "{error}");
+    assert_eq!(player.state(), PlaybackState::Playing);
+    assert!(!player.crossfade_abx_status().active);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Hazırlık sürerken ABX testi kurulursa bitmiş hazırlık ABX'i sessizce kapatmaz.
+#[test]
+fn kor_gecis_hazirligi_surerken_abx_kurulursa_cift_kurulmaz() {
+    use crate::audio::crossfade_abx::{tests::request, CrossfadeAbx};
+    let (pair, dir) = request("kor-gecis-donem-abx", 60.0);
+    let mut player = Player::new();
+    let epoch = player.listening_epoch();
+    let prepared = CrossfadeAbx::prepare(&pair).unwrap();
+    player
+        .abx_start(&abx_request("kor-gecis-donem-abx"))
+        .unwrap();
+    assert!(player
+        .crossfade_abx_install_unless_closed(prepared, epoch)
+        .is_err());
+    assert!(player.abx_status().active);
+    assert!(!player.crossfade_abx_status().active);
+    // Yeni dönemde hazırlanan çift kurulur (ABX kapanır: iki test aynı anda kurulmaz).
+    let epoch = player.listening_epoch();
+    let prepared = CrossfadeAbx::prepare(&pair).unwrap();
+    assert!(
+        player
+            .crossfade_abx_install_unless_closed(prepared, epoch)
+            .unwrap()
+            .active
+    );
+    std::fs::remove_dir_all(dir).ok();
+}

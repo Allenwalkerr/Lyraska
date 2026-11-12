@@ -304,27 +304,211 @@ fn safe_plan(out: &PlanInput, inc: &PlanInput, reason: String) -> TransitionPlan
     }
 }
 
-/// Güvenlik kurallarından birine takılan şarkı için neden; yoksa `None`.
-fn safety_block(input: &PlanInput, who: &str) -> Option<String> {
-    if !valid_input(input) {
-        return Some(format!("{who} şarkının analizi eksik"));
+/// Planlayıcının çift kararında (hizalı mı, güvenli mi) bir şarkıdan baktığı küçük özellikler:
+/// ölçü başları ve bölümler gibi büyük diziler yoktur. Seçici (Otomatik DJ) aynı kararı şarkıların
+/// özellik kartından sorabilsin diye ayrıdır; [`plan_transition`] de kararını bununla verir.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AlignTraits {
+    /// Tempo (yuvarlanmamış, vuruş/dakika).
+    pub bpm: f64,
+    /// Analiz plan için tam: geçerli tempo ve ölçüm hatası, süre, ölçü başları, geçerli zamanlar.
+    pub complete: bool,
+    pub dj_ready: Option<bool>,
+    pub variable_tempo: bool,
+    pub aksak: bool,
+    pub meter: usize,
+    pub meter_confidence: f32,
+    pub bpm_rel_error: f64,
+}
+
+impl PlanInput {
+    /// Çift kararının baktığı özellikler.
+    pub fn traits(&self) -> AlignTraits {
+        AlignTraits {
+            bpm: self.bpm,
+            complete: valid_input(self),
+            dj_ready: self.dj_ready,
+            variable_tempo: self.variable_tempo,
+            aksak: self.aksak,
+            meter: self.meter,
+            meter_confidence: self.meter_confidence,
+            bpm_rel_error: self.bpm_rel_error,
+        }
     }
-    if input.dj_ready == Some(false) {
-        return Some(format!("{who} şarkının ızgarası DJ geçişine hazır değil"));
+}
+
+/// Geçişin hizalanamayıp güvenli geçişe düşmesinin nedeni (kuralların sırasıyla ilk takılan).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SafeCause {
+    /// Analiz eksik (tempo, ölçüm hatası, süre ya da ölçü başları yok ya da geçersiz).
+    Incomplete,
+    /// Izgara "DJ'e hazır" değil.
+    NotDjReady,
+    VariableTempo,
+    Aksak,
+    NotFourFour,
+    /// Ölçü güveni < [`MIN_METER_CONFIDENCE`].
+    MeterConfidence,
+    /// Tempo farkı (oktavdan bağımsız) > [`MAX_TEMPO_DIFF`].
+    TempoTooFar,
+    /// Tempo farkı hız eşitlemeyle kapatılamıyor (> [`MAX_VARISPEED_DIFF`] ya da varispeed kapalı):
+    /// vuruşlar en kısa örtüşmede bile [`MAX_DRIFT_SECS`]'ten fazla kayar.
+    TempoDrift,
+}
+
+/// Şarkıya bağlı nedenin hangi şarkıdan geldiği.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Out,
+    In,
+}
+
+/// Çiftin hizalı planlanamamasının nedeni; `side` şarkıya bağlı nedenlerde dolu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SafeBlock {
+    pub cause: SafeCause,
+    pub side: Option<Side>,
+}
+
+/// Bir şarkının kendi başına hizalı geçişe engeli.
+fn song_block(t: &AlignTraits) -> Option<SafeCause> {
+    if !t.complete {
+        return Some(SafeCause::Incomplete);
     }
-    if input.variable_tempo {
-        return Some(format!("{who} şarkının temposu değişiyor"));
+    if t.dj_ready == Some(false) {
+        return Some(SafeCause::NotDjReady);
     }
-    if input.aksak {
-        return Some(format!("{who} şarkı aksak ölçüde"));
+    if t.variable_tempo {
+        return Some(SafeCause::VariableTempo);
     }
-    if input.meter != 4 {
-        return Some(format!("{who} şarkı 4/4 değil"));
+    if t.aksak {
+        return Some(SafeCause::Aksak);
     }
-    if input.meter_confidence < MIN_METER_CONFIDENCE {
-        return Some(format!("{who} şarkının ölçüsü güvenilir değil"));
+    if t.meter != 4 {
+        return Some(SafeCause::NotFourFour);
+    }
+    if t.meter_confidence < MIN_METER_CONFIDENCE {
+        return Some(SafeCause::MeterConfidence);
     }
     None
+}
+
+/// İki şarkının tempo hesabı (oktav, fark, varispeed, kalan kayma).
+struct TempoFit {
+    octave: i32,
+    diff: f64,
+    use_varispeed: bool,
+    varispeed_ratio: f64,
+    /// Örtüşme boyunca vuruşların ayrışma oranı (kalan fark + iki ölçüm hatası).
+    residual: f64,
+    /// Kaymanın [`MAX_DRIFT_SECS`]'i aşmadığı en uzun örtüşme (saniye).
+    max_overlap: f64,
+    engine_limit: f64,
+    bar_secs: f64,
+}
+
+fn tempo_fit(out: &AlignTraits, inc: &AlignTraits, config: PlanConfig) -> TempoFit {
+    let (ratio, octave) = tempo_ratio(out.bpm, inc.bpm);
+    let diff = symmetric_diff(ratio);
+    // Varispeed: fark ≤ %2 ise gelen şarkı giden şarkının temposuna çekilir, kayma kalmaz.
+    let use_varispeed =
+        config.allow_varispeed && (NEGLIGIBLE_DIFF..=MAX_VARISPEED_DIFF + EPS).contains(&diff);
+    let varispeed_ratio = if use_varispeed { ratio } else { 1.0 };
+    // Kalan tempo farkı: varispeed'siz fark, her durumda iki şarkının ölçüm hatası (en kötü
+    // durum toplamı; varispeed oranı da ölçülmüş tempolardan hesaplandığı için hata ona taşınır).
+    // Örtüşme boyunca vuruşlar bu oranda ayrışır.
+    let measure_error = out.bpm_rel_error.max(0.0) + inc.bpm_rel_error.max(0.0);
+    let residual = if use_varispeed { 0.0 } else { diff } + measure_error;
+    let max_overlap = if residual > 0.0 {
+        MAX_DRIFT_SECS / residual
+    } else {
+        f64::INFINITY
+    };
+    let engine_limit = if config.max_overlap_secs.is_finite() {
+        config.max_overlap_secs.max(0.0)
+    } else {
+        0.0
+    };
+    TempoFit {
+        octave,
+        diff,
+        use_varispeed,
+        varispeed_ratio,
+        residual,
+        max_overlap,
+        engine_limit,
+        bar_secs: BEATS_PER_BAR * 60.0 / out.bpm,
+    }
+}
+
+/// En kısa örtüşme seçeneği (ölçü).
+const SHORTEST_BARS: u32 = BAR_OPTIONS[BAR_OPTIONS.len() - 1];
+
+/// Çiftin hizalı planlanmasını engelleyen kural; yoksa `None` (plan büyük olasılıkla `Aligned`;
+/// yalnızca giden şarkıda uygun cümle başı ya da gelen şarkıda yeterli süre bulunamazsa `Safe`,
+/// bunlar ölçü başlarına bağlıdır). [`plan_transition`] kararını bununla verir: `Some` dönen çift
+/// her zaman `Safe` planlanır. Saf ve ucuzdur (seçicinin ön denetimi, S7).
+pub fn alignment_block(
+    out: &AlignTraits,
+    inc: &AlignTraits,
+    config: PlanConfig,
+) -> Option<SafeBlock> {
+    if let Some(cause) = song_block(out) {
+        return Some(SafeBlock {
+            cause,
+            side: Some(Side::Out),
+        });
+    }
+    if let Some(cause) = song_block(inc) {
+        return Some(SafeBlock {
+            cause,
+            side: Some(Side::In),
+        });
+    }
+    let fit = tempo_fit(out, inc, config);
+    if fit.diff > MAX_TEMPO_DIFF + EPS {
+        return Some(SafeBlock {
+            cause: SafeCause::TempoTooFar,
+            side: None,
+        });
+    }
+    // En kısa seçenek motora sığıyor ama kayma bütçesini aşıyorsa uzunlar da aşar (ya da motora
+    // sığmaz): hizalı geçiş yok.
+    let shortest = f64::from(SHORTEST_BARS) * fit.bar_secs;
+    if shortest <= fit.engine_limit && shortest > fit.max_overlap {
+        return Some(SafeBlock {
+            cause: SafeCause::TempoDrift,
+            side: None,
+        });
+    }
+    None
+}
+
+impl SafeBlock {
+    /// Kullanıcıya gösterilen kısa neden (planın gerekçesi; "Kısa güvenli geçiş: " öneki yok).
+    pub fn reason(&self, out: &AlignTraits, inc: &AlignTraits, config: PlanConfig) -> String {
+        let who = match self.side {
+            Some(Side::In) => "gelen",
+            _ => "giden",
+        };
+        match self.cause {
+            SafeCause::Incomplete => format!("{who} şarkının analizi eksik"),
+            SafeCause::NotDjReady => format!("{who} şarkının ızgarası DJ geçişine hazır değil"),
+            SafeCause::VariableTempo => format!("{who} şarkının temposu değişiyor"),
+            SafeCause::Aksak => format!("{who} şarkı aksak ölçüde"),
+            SafeCause::NotFourFour => format!("{who} şarkı 4/4 değil"),
+            SafeCause::MeterConfidence => format!("{who} şarkının ölçüsü güvenilir değil"),
+            SafeCause::TempoTooFar => format!(
+                "tempo farkı %{} (en çok %{})",
+                fmt_num(tempo_fit(out, inc, config).diff * 100.0),
+                fmt_num(MAX_TEMPO_DIFF * 100.0)
+            ),
+            SafeCause::TempoDrift => format!(
+                "kalan tempo farkı ve ölçüm payı %{} ile en az {SHORTEST_BARS} ölçüde 10 ms'den fazla kayar",
+                fmt_num(tempo_fit(out, inc, config).residual * 100.0),
+            ),
+        }
+    }
 }
 
 /// Giden şarkıda geçiş başlangıcı adayı.
@@ -403,56 +587,29 @@ fn pick_out_point(out: &PlanInput, overlap: f64) -> Option<OutCandidate> {
 
 /// İki şarkı için geçiş planı. Giden şarkı `out`, gelen `inc`.
 pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> TransitionPlan {
-    if let Some(reason) = safety_block(out, "giden").or_else(|| safety_block(inc, "gelen")) {
+    let (out_traits, in_traits) = (out.traits(), inc.traits());
+    if let Some(block) = alignment_block(&out_traits, &in_traits, config) {
+        let reason = block.reason(&out_traits, &in_traits, config);
         return safe_plan(out, inc, reason);
     }
-
-    let (ratio, octave) = tempo_ratio(out.bpm, inc.bpm);
-    let diff = symmetric_diff(ratio);
-    if diff > MAX_TEMPO_DIFF + EPS {
-        return safe_plan(
-            out,
-            inc,
-            format!(
-                "tempo farkı %{} (en çok %{})",
-                fmt_num(diff * 100.0),
-                fmt_num(MAX_TEMPO_DIFF * 100.0)
-            ),
-        );
-    }
-
-    // Varispeed: fark ≤ %2 ise gelen şarkı giden şarkının temposuna çekilir, kayma kalmaz.
-    let use_varispeed =
-        config.allow_varispeed && (NEGLIGIBLE_DIFF..=MAX_VARISPEED_DIFF + EPS).contains(&diff);
-    let varispeed_ratio = if use_varispeed { ratio } else { 1.0 };
-    // Kalan tempo farkı: varispeed'siz fark, her durumda iki şarkının ölçüm hatası (en kötü
-    // durum toplamı; varispeed oranı da ölçülmüş tempolardan hesaplandığı için hata ona taşınır).
-    // Örtüşme boyunca vuruşlar bu oranda ayrışır.
-    let measure_error = out.bpm_rel_error.max(0.0) + inc.bpm_rel_error.max(0.0);
-    let residual = if use_varispeed { 0.0 } else { diff } + measure_error;
-    let max_overlap = if residual > 0.0 {
-        MAX_DRIFT_SECS / residual
-    } else {
-        f64::INFINITY
-    };
-    let engine_limit = if config.max_overlap_secs.is_finite() {
-        config.max_overlap_secs.max(0.0)
-    } else {
-        0.0
-    };
-
-    let bar_secs = BEATS_PER_BAR * 60.0 / out.bpm;
+    let TempoFit {
+        octave,
+        diff,
+        use_varispeed,
+        varispeed_ratio,
+        max_overlap,
+        engine_limit,
+        bar_secs,
+        ..
+    } = tempo_fit(&out_traits, &in_traits, config);
     let in_at = inc.downbeats.first().copied().unwrap_or(0.0);
 
-    let mut drift_blocked = false;
     let mut last_reason = String::from("uygun cümle başı bulunamadı");
     for bars in BAR_OPTIONS {
         let overlap = f64::from(bars) * bar_secs;
-        if overlap > engine_limit {
-            continue;
-        }
-        if overlap > max_overlap {
-            drift_blocked = true;
+        // Uzun seçenek motora sığmıyor ya da vuruşlar kayıyor: kısası denenir (en kısası
+        // `alignment_block`'ta denetlendi).
+        if overlap > engine_limit || overlap > max_overlap {
             continue;
         }
         // Gelen şarkıdan tüketilen süre hız oranıyla ölçeklenir.
@@ -488,14 +645,6 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
             varispeed_ratio,
             reason,
         };
-    }
-
-    if drift_blocked && last_reason == "uygun cümle başı bulunamadı" {
-        last_reason = format!(
-            "kalan tempo farkı ve ölçüm payı %{} ile en az {} ölçüde 10 ms'den fazla kayar",
-            fmt_num(residual * 100.0),
-            BAR_OPTIONS[BAR_OPTIONS.len() - 1]
-        );
     }
     safe_plan(out, inc, last_reason)
 }
@@ -1172,6 +1321,97 @@ mod tests {
         let expected = 3.0 * sigma * (12.0_f64 / (40.0 * 1599.0)).sqrt() * 124.0 / 60.0;
         assert!((few - expected).abs() / expected < 1e-6, "{few} {expected}");
         assert!(!bpm_rel_error(&GridFit::default()).is_finite());
+    }
+
+    /// Çift kararı büyük diziler olmadan verilir ve planla aynıdır: `Some` hep `Safe`, nedeni
+    /// planın gerekçesiyle aynı; `None` düzenli şarkıda `Aligned`.
+    #[test]
+    fn cift_karari_planla_ayni() {
+        let cfg = PlanConfig::default();
+        let check = |out: &PlanInput, inc: &PlanInput| {
+            let block = alignment_block(&out.traits(), &inc.traits(), cfg);
+            let plan = plan_transition(out, inc, cfg);
+            match block {
+                Some(b) => {
+                    assert_eq!(plan.style, TransitionStyle::Safe);
+                    assert_eq!(
+                        plan.reason,
+                        format!(
+                            "Kısa güvenli geçiş: {}",
+                            b.reason(&out.traits(), &inc.traits(), cfg)
+                        )
+                    );
+                }
+                None => assert_eq!(plan.style, TransitionStyle::Aligned, "{}", plan.reason),
+            }
+            block.map(|b| (b.cause, b.side))
+        };
+        let base = song(126.0, 96);
+        assert_eq!(check(&base, &song(127.0, 96)), None);
+        assert_eq!(check(&base, &song(128.5, 96)), None, "%2 içinde");
+        assert_eq!(
+            check(&base, &song(129.5, 96)),
+            Some((SafeCause::TempoDrift, None)),
+            "%2,8: hız eşitlenmez, 4 ölçüde de kayar"
+        );
+        assert_eq!(
+            check(&base, &song(140.0, 96)),
+            Some((SafeCause::TempoTooFar, None))
+        );
+        let mut three = song(126.0, 96);
+        three.meter = 3;
+        assert_eq!(
+            check(&base, &three),
+            Some((SafeCause::NotFourFour, Some(Side::In)))
+        );
+        let mut shaky = song(126.0, 96);
+        shaky.meter_confidence = 0.3;
+        assert_eq!(
+            check(&shaky, &base),
+            Some((SafeCause::MeterConfidence, Some(Side::Out)))
+        );
+        let mut not_ready = song(126.0, 96);
+        not_ready.dj_ready = Some(false);
+        not_ready.meter = 3;
+        assert_eq!(
+            check(&base, &not_ready),
+            Some((SafeCause::NotDjReady, Some(Side::In))),
+            "ilk takılan kural"
+        );
+        let mut empty = song(126.0, 96);
+        empty.downbeats.clear();
+        assert_eq!(
+            check(&empty, &base),
+            Some((SafeCause::Incomplete, Some(Side::Out)))
+        );
+        let no_vari = PlanConfig {
+            allow_varispeed: false,
+            ..cfg
+        };
+        assert_eq!(
+            alignment_block(&base.traits(), &song(127.0, 96).traits(), no_vari).map(|b| b.cause),
+            Some(SafeCause::TempoDrift),
+            "hız eşitleme kapalıyken %0,8 de kayar"
+        );
+    }
+
+    /// 16 ölçü kaymadan engellenip kısa seçeneklerde cümle başı bulunamayınca gerekçe "kayar" demez:
+    /// 8 ve 4 ölçü kaymıyordu, sorun cümle başı (P4a'nın eski metni burada yanlıştı; 12 Kasım).
+    #[test]
+    fn uzun_secenek_kayip_kisada_cumle_basi_yoksa_gerekce_dogru() {
+        let cfg = PlanConfig::default();
+        let mut out = song(126.0, 18);
+        // Ölçüm payı: 16 ölçü (~30,5 sn) kayar, 8 ve 4 ölçü (≤ 20 sn) kaymaz.
+        out.bpm_rel_error = 2.5e-4;
+        let mut inc = song(126.0, 96);
+        inc.bpm_rel_error = 2.5e-4;
+        assert_eq!(alignment_block(&out.traits(), &inc.traits(), cfg), None);
+        let plan = plan_transition(&out, &inc, cfg);
+        assert_eq!(plan.style, TransitionStyle::Safe);
+        assert_eq!(
+            plan.reason,
+            "Kısa güvenli geçiş: uygun cümle başı bulunamadı"
+        );
     }
 
     #[test]
