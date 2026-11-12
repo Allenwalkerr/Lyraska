@@ -39,6 +39,9 @@ describe("removedNote", () => {
     expect(removedNote(0)).toBeNull();
     expect(removedNote(1)).toContain("1 şarkının");
     expect(removedNote(3)).toContain("3 şarkının");
+    // Şarkılar kayıttan silinmez: bilgi bunu söyler.
+    expect(removedNote(3)).toContain("kayıtta duruyor");
+    expect(removedNote(3)).not.toContain("çıkarıldı");
   });
 });
 

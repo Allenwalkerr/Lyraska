@@ -28,6 +28,9 @@ silinir, yeni iş eklenir. İkisinin de satır sınırı vardır (`check:docs`).
 - Bağımsız işler paralel ajanlara verilir (ayrı çalışma kopyası; ajanlar push etmez, PR açmaz); her büyük değişiklik
   ayrı bir ajanın **bağımsız incelemesinden** geçer, bulgular önce testle yakalanıp düzeltilir.
 - PR açmadan önce `main` yeniden çekilir: başka oturumlar aynı anda birleştirmiş olabilir.
+- **Karışık PR düzeni** (proje sahibinin kararı, 12 Kasım 2026): birbirine dokunmayan küçük işler aynı anda ayrı PR'larla
+  açılır ve devir notuna dokunmaz; büyük özellikler sırayla açılır ve araya giren paralel PR'ları devir notuna toplu yazar.
+- **Riskli iş Opus'a** (aynı gün): kullanıcı verisi, gerçek zamanlı ses yolu ve eşzamanlılık işlerini Opus yazar ve inceler.
 - Proje sahibi "dur" derse çalışan ajanlar durdurulur; "sorma" dediği konu bir daha sorulmaz.
 
 ## Ürün
@@ -411,7 +414,7 @@ Her oturumun sonunda `docs/devlog/YYYY-AA-GG.md` dosyasına (aynı gün ikinci o
 kısa bir Türkçe devir notu yazılır, commit edilir ve push edilir.
 
 Devir notunun **"Durum"** ve **"Sıradaki adım"** bölümleri oturum sonunu beklemeden **her PR'dan sonra** güncellenir:
-her PR, o günün devir notundaki bu iki bölümü kendi içinde günceller (CI durumu, açık PR'lar, biten iş artık
+her sıralı PR (paralel küçük PR'lar hariç, bkz. "Karışık PR düzeni"), o günün devir notundaki bu iki bölümü kendi içinde günceller (CI durumu, açık PR'lar, biten iş artık
 "Sıradaki adım"da durmaz). Bir PR birleştikten sonra değişen durum bir sonraki PR'da yazılır.
 
 Şablon:

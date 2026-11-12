@@ -287,77 +287,14 @@ impl HeadphoneProfile {
 
     /// AutoEq / Equalizer APO parametrik biçimini okur. Kapalı (OFF) filtreler atlanır.
     pub fn parse(text: &str, name: &str) -> Result<Self, ProfileError> {
-        let mut preamp_db = 0.0;
-        let mut filters = Vec::new();
-        // Equalizer APO'nun "Channel:" bölümü: sonraki satırlar yalnızca seçilen kanallara uygulanır.
-        // Lyraska bir düzeltmeyi bütün kanallara uygular; sol ve sağı birlikte kapsamayan bölümdeki
-        // filtre ya da ön kazanç anlaşılır hatayla reddedilir (toplanırsa iki kat uygulanırdı).
-        let mut both_channels = true;
-        for (index, raw) in text.lines().enumerate() {
-            let line = index + 1;
-            let trimmed = raw.trim().trim_start_matches('\u{feff}');
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            let lower = trimmed.to_ascii_lowercase();
-            if let Some(rest) = lower.strip_prefix("channel:") {
-                both_channels = covers_left_and_right(rest);
-                continue;
-            }
-            let is_filter = lower.starts_with("filter") && lower.contains(':');
-            if (is_filter || lower.starts_with("preamp:")) && !both_channels {
-                return Err(ProfileError::PerChannel { line });
-            }
-            if let Some(rest) = lower.strip_prefix("preamp:") {
-                // Her "Preamp:" zincire bir kazanç daha ekler: satırlar toplanır.
-                preamp_db += parse_number(rest.trim().trim_end_matches("db").trim())
-                    .ok_or_else(|| bad(line, trimmed))?;
-                continue;
-            }
-            if !lower.starts_with("filter") {
-                // Equalizer APO'nun başka komutları (Device:, Include: vb.) yok sayılır.
-                continue;
-            }
-            let Some((_, body)) = trimmed.split_once(':') else {
-                // "Filter" ile başlayan ama komut olmayan satır (REW'in ilk satırı "Filter Settings
-                // file"): yok sayılır.
-                continue;
-            };
-            let words: Vec<&str> = body.split_whitespace().collect();
-            let Some((&state, rest)) = words.split_first() else {
-                return Err(bad(line, trimmed));
-            };
-            if state.eq_ignore_ascii_case("off") {
-                continue;
-            }
-            if !state.eq_ignore_ascii_case("on") {
-                return Err(bad(line, trimmed));
-            }
-            let Some((&kind_word, params)) = rest.split_first() else {
-                return Err(bad(line, trimmed));
-            };
-            if kind_word.eq_ignore_ascii_case("none") {
-                // REW kullanılmayan filtre yuvalarını "None" türüyle yazar.
-                continue;
-            }
-            filters.push(parse_filter(kind_word, params).map_err(|e| match e {
-                FilterError::Unsupported => ProfileError::UnsupportedFilter {
-                    line,
-                    kind: kind_word.to_owned(),
-                },
-                FilterError::Bad => bad(line, trimmed),
-            })?);
-            if filters.len() > MAX_FILTERS {
-                return Err(ProfileError::TooManyFilters);
-            }
-        }
-        if filters.is_empty() {
+        let parsed = parse_apo(text, false)?;
+        if parsed.filters.is_empty() {
             return Err(ProfileError::Empty);
         }
         Ok(Self {
             name: name.trim().to_owned(),
-            preamp_db,
-            filters,
+            preamp_db: parsed.preamp_db,
+            filters: parsed.filters.into_iter().map(|(f, _)| f).collect(),
             design: DesignMethod::Rbj,
         }
         .sanitized())
@@ -399,6 +336,143 @@ impl HeadphoneProfile {
             })
             .collect()
     }
+}
+
+/// [`parse_apo`]'nun sonucu. Süzgeç çiftinin ikincisi: açık mı (`ON`)?
+struct ParsedApo {
+    preamp_db: f64,
+    filters: Vec<(PeqFilter, bool)>,
+    /// Lyraska'nın yazdığı `# Lyraska: kapalı` işareti (ana anahtar kapalıydı).
+    master_off: bool,
+    /// Lyraska'nın yazdığı `# Lyraska tasarım: ...` işareti; yoksa APO ile aynı (RBJ).
+    design: DesignMethod,
+    /// `# Lyraska bantlar: 1 2 4`: ana anahtar kapalıyken açık olan bantlar (1'den başlar). Yoksa
+    /// bant durumu satırların ON/OFF alanından alınır.
+    open_bands: Option<Vec<usize>>,
+}
+
+/// Equalizer APO metnini okur. `keep_off` kapalıysa `OFF` filtreler atlanır, açıksa kapalı
+/// işaretli olarak tutulur (parametrik ekolayzerin gidiş-dönüşü için).
+fn parse_apo(text: &str, keep_off: bool) -> Result<ParsedApo, ProfileError> {
+    let mut preamp_db = 0.0;
+    let mut filters: Vec<(PeqFilter, bool)> = Vec::new();
+    // Equalizer APO'nun "Channel:" bölümü: sonraki satırlar yalnızca seçilen kanallara uygulanır.
+    // Lyraska bir düzeltmeyi bütün kanallara uygular; sol ve sağı birlikte kapsamayan bölümdeki
+    // filtre ya da ön kazanç anlaşılır hatayla reddedilir (toplanırsa iki kat uygulanırdı).
+    let mut both_channels = true;
+    let mut master_off = false;
+    let mut design = DesignMethod::Rbj;
+    let mut open_bands = None;
+    for (index, raw) in text.lines().enumerate() {
+        let line = index + 1;
+        let trimmed = raw.trim().trim_start_matches('\u{feff}');
+        if let Some(comment) = trimmed.strip_prefix('#') {
+            // Lyraska'nın kendi yazdığı işaretler: ana anahtar ve tasarım yöntemi.
+            let comment = comment.trim().to_lowercase();
+            if let Some(list) = comment.strip_prefix("lyraska bantlar:") {
+                open_bands = Some(
+                    list.split_whitespace()
+                        .filter_map(|w| w.parse().ok())
+                        .collect(),
+                );
+                continue;
+            }
+            match comment.as_str() {
+                "lyraska: kapalı" => master_off = true,
+                "lyraska tasarım: matched" => design = DesignMethod::Matched,
+                "lyraska tasarım: rbj" => design = DesignMethod::Rbj,
+                _ => {}
+            }
+            continue;
+        }
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        if let Some(rest) = lower.strip_prefix("channel:") {
+            both_channels = covers_left_and_right(rest);
+            continue;
+        }
+        let is_filter = lower.starts_with("filter") && lower.contains(':');
+        if (is_filter || lower.starts_with("preamp:")) && !both_channels {
+            return Err(ProfileError::PerChannel { line });
+        }
+        if let Some(rest) = lower.strip_prefix("preamp:") {
+            // Her "Preamp:" zincire bir kazanç daha ekler: satırlar toplanır.
+            preamp_db += parse_number(rest.trim().trim_end_matches("db").trim())
+                .ok_or_else(|| bad(line, trimmed))?;
+            continue;
+        }
+        if !lower.starts_with("filter") {
+            // Equalizer APO'nun başka komutları (Device:, Include: vb.) yok sayılır.
+            continue;
+        }
+        let Some((_, body)) = trimmed.split_once(':') else {
+            // "Filter" ile başlayan ama komut olmayan satır (REW'in ilk satırı "Filter Settings
+            // file"): yok sayılır.
+            continue;
+        };
+        let words: Vec<&str> = body.split_whitespace().collect();
+        let Some((&state, rest)) = words.split_first() else {
+            return Err(bad(line, trimmed));
+        };
+        let on = state.eq_ignore_ascii_case("on");
+        if !on && !state.eq_ignore_ascii_case("off") {
+            return Err(bad(line, trimmed));
+        }
+        if !on && !keep_off {
+            continue;
+        }
+        let Some((&kind_word, params)) = rest.split_first() else {
+            if on {
+                return Err(bad(line, trimmed));
+            }
+            // Parametresiz "Filter n: OFF": kapalı satırın okunamaması dosyayı bozmaz.
+            continue;
+        };
+        if kind_word.eq_ignore_ascii_case("none") {
+            // REW kullanılmayan filtre yuvalarını "None" türüyle yazar.
+            continue;
+        }
+        let filter = match parse_filter(kind_word, params) {
+            Ok(filter) => filter,
+            // Kapalı satır ayrıştırılamıyorsa (desteklenmeyen tür, bozuk sayı) atlanır.
+            Err(_) if !on => continue,
+            Err(FilterError::Unsupported) => {
+                return Err(ProfileError::UnsupportedFilter {
+                    line,
+                    kind: kind_word.to_owned(),
+                });
+            }
+            Err(FilterError::Bad) => return Err(bad(line, trimmed)),
+        };
+        if !keep_off {
+            filters.push((filter, on));
+            if filters.len() > MAX_FILTERS {
+                return Err(ProfileError::TooManyFilters);
+            }
+            continue;
+        }
+        // Üst sınır yalnızca saklanabilecek bantlara uygulanır: kapalı satırlar taşarsa atılır, açık
+        // satır için yer gerekirse son kapalı satır atılır; yer yoksa hata.
+        if filters.len() >= MAX_FILTERS {
+            if !on {
+                continue;
+            }
+            let Some(last_off) = filters.iter().rposition(|(_, open)| !open) else {
+                return Err(ProfileError::TooManyFilters);
+            };
+            filters.remove(last_off);
+        }
+        filters.push((filter, on));
+    }
+    Ok(ParsedApo {
+        preamp_db,
+        filters,
+        master_off,
+        design,
+        open_bands,
+    })
 }
 
 /// "Channel:" satırının seçimi sol ve sağı birlikte kapsıyor mu ("all", "L R", "1 2"; büyük/küçük harf
@@ -787,6 +861,37 @@ impl ParametricSettings {
             .collect()
     }
 
+    /// Lyraska'nın kendi yazdığı (ya da başka programın) Equalizer APO dosyasından: kapalı (`OFF`)
+    /// filtreler kapalı bant olarak korunur; `# Lyraska: kapalı` ana anahtarı, `# Lyraska tasarım:`
+    /// tasarım yöntemini geri verir. Hiç filtre satırı yoksa [`ProfileError::Empty`].
+    pub fn from_apo(text: &str) -> Result<Self, ProfileError> {
+        let parsed = parse_apo(text, true)?;
+        if parsed.filters.is_empty() {
+            return Err(ProfileError::Empty);
+        }
+        Ok(Self {
+            enabled: !parsed.master_off,
+            bands: parsed
+                .filters
+                .iter()
+                .take(MAX_BANDS)
+                .enumerate()
+                .map(|(i, (f, on))| ParametricBand {
+                    kind: f.kind,
+                    freq_hz: f.freq_hz,
+                    gain_db: f.gain_db,
+                    q: f.q,
+                    enabled: match &parsed.open_bands {
+                        Some(open) => open.contains(&(i + 1)),
+                        None => *on,
+                    },
+                })
+                .collect(),
+            design: parsed.design,
+        }
+        .sanitized())
+    }
+
     /// Bir Equalizer APO dosyasından (AutoEq, REW, Equalizer APO): bütün filtreler bant olur;
     /// tasarım APO ile aynı (RBJ), ön kazanç yok sayılır (taşma koruması kendisi hesaplar).
     pub fn from_profile(profile: &HeadphoneProfile) -> Self {
@@ -811,10 +916,27 @@ impl ParametricSettings {
 
     /// Equalizer APO biçiminde metin (Equalizer APO, Peace, Wavelet ve REW okur). Ön kazanç en
     /// büyük yükseltme kadar düşürülür: başka programda da ses taşmasın.
+    ///
+    /// Biçim: Lyraska'nın kendi `#` işaretleri (`# Lyraska: kapalı` ana anahtar,
+    /// `# Lyraska tasarım: matched`, `# Lyraska bantlar: 1 2 4`), `Preamp:` ve bant başına bir
+    /// `Filter n: ON|OFF ...` satırı. Ana anahtar kapalıysa APO'da da kapalı kalsın diye her satır
+    /// `OFF` yazılır ve bantların gerçek durumu `# Lyraska bantlar:` ile (açık olanlar) saklanır;
+    /// [`Self::from_apo`] işaret varsa durumu ondan okur. APO `#` satırlarını yok sayar.
     pub fn to_apo(&self) -> String {
         let boost = reference_peak_db(&self.filters(), self.design).max(0.0);
         let mut text = String::from("# Lyraska parametrik ekolayzer (Equalizer APO biçimi)\n");
+        if !self.enabled {
+            // Ana anahtar süzgeçlerin ON/OFF alanına karıştırılmaz: bantlar kendi durumunu korur.
+            text.push_str("# Lyraska: kapalı\n");
+            let open: Vec<String> = (1..)
+                .zip(&self.bands)
+                .filter(|(_, b)| b.enabled)
+                .map(|(i, _)| i.to_string())
+                .collect();
+            text.push_str(&format!("# Lyraska bantlar: {}\n", open.join(" ")));
+        }
         if self.design == DesignMethod::Matched {
+            text.push_str("# Lyraska tasarım: matched\n");
             text.push_str(
                 "# Lyraska'da analog eğriye eşlenmiş tasarım: Equalizer APO'da 10 kHz üstü biraz farklı duyulabilir\n",
             );
@@ -1941,6 +2063,141 @@ Filter 4: ON PK Fc 19000 Hz Gain 8 dB Q 3.0
         assert!(text.contains("Filter 2: OFF PK"));
         let back = ParametricSettings::from_profile(&HeadphoneProfile::parse(&text, "").unwrap());
         assert_eq!(back.bands.len(), settings.bands.len() - 1);
+    }
+
+    /// Denetim 3, ARY-04: ana anahtar kapalıyken kaydedilen dosya geri yüklenebilmeli; kapalı bant
+    /// ve tasarım yöntemi gidiş-dönüşte kaybolmamalı.
+    #[test]
+    fn ary_kapali_ekolayzer_kaydedilip_geri_yuklenir() {
+        let mut settings = ParametricSettings::default();
+        settings.bands[1].gain_db = 4.0;
+        settings.bands[3].gain_db = -3.0;
+        settings.bands[3].enabled = false;
+        for enabled in [true, false] {
+            for design in [DesignMethod::Matched, DesignMethod::Rbj] {
+                settings.enabled = enabled;
+                settings.design = design;
+                let back = ParametricSettings::from_apo(&settings.to_apo()).unwrap();
+                assert_eq!(back.enabled, enabled, "{design:?}");
+                assert_eq!(back.design, design);
+                assert_eq!(back.bands.len(), settings.bands.len());
+                for (a, b) in settings.bands.iter().zip(&back.bands) {
+                    assert_eq!(a.kind, b.kind);
+                    assert_eq!(a.enabled, b.enabled, "{a:?} {b:?}");
+                    assert!((a.gain_db - b.gain_db).abs() < 0.006);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn eski_bicimli_apo_dosyalari_okunmaya_devam_eder() {
+        // Eski Lyraska çıktısı (işaret satırı yok; eşlenmiş tasarım yalnızca açıklama satırıydı).
+        let old = "# Lyraska parametrik ekolayzer (Equalizer APO biçimi)\n\
+            # Lyraska'da analog eğriye eşlenmiş tasarım: bir açıklama\n\
+            Preamp: -4.00 dB\n\
+            Filter 1: ON PK Fc 250.00 Hz Gain 4.00 dB Q 1.0000\n\
+            Filter 2: OFF PK Fc 1000.00 Hz Gain 2.00 dB Q 1.0000\n";
+        let back = ParametricSettings::from_apo(old).unwrap();
+        assert!(back.enabled);
+        assert_eq!(back.design, DesignMethod::Rbj);
+        assert_eq!(back.bands.len(), 2);
+        assert!(back.bands[0].enabled && !back.bands[1].enabled);
+        // AutoEq dosyaları ve profil okuyucusu eskisi gibi: OFF atlanır, hiç filtre yoksa Empty.
+        assert_eq!(HeadphoneProfile::parse(old, "x").unwrap().filters.len(), 1);
+        assert_eq!(
+            ParametricSettings::from_apo("Preamp: -1 dB\n"),
+            Err(ProfileError::Empty)
+        );
+    }
+
+    /// İnceleme bulgusu: Equalizer APO `#` satırlarını yok sayar; ana anahtar kapalıyken dosyadaki
+    /// her süzgeç `OFF` olmalı (APO'da da kapalı), bantların gerçek durumu işaretten geri gelmeli.
+    #[test]
+    fn kapali_ekolayzer_apo_da_kapali_bant_durumu_isaretten_gelir() {
+        let mut settings = ParametricSettings {
+            enabled: false,
+            ..ParametricSettings::default()
+        };
+        settings.bands[0].gain_db = 3.0;
+        settings.bands[1].gain_db = 4.5;
+        settings.bands[1].freq_hz = 311.0;
+        settings.bands[1].q = 2.5;
+        settings.bands[2].enabled = false;
+        settings.bands[4].enabled = false;
+        let text = settings.to_apo();
+        for line in text.lines().filter(|l| l.starts_with("Filter")) {
+            assert!(line.contains(": OFF "), "{line}");
+        }
+        assert!(text.contains("# Lyraska bantlar: 1 2 4\n"), "{text}");
+        let back = ParametricSettings::from_apo(&text).unwrap();
+        assert!(!back.enabled);
+        assert_eq!(back.design, settings.design);
+        assert_eq!(back.bands.len(), 5);
+        for (a, b) in settings.bands.iter().zip(&back.bands) {
+            assert_eq!(a.kind, b.kind);
+            assert_eq!(a.enabled, b.enabled, "{a:?} {b:?}");
+            assert!((a.freq_hz - b.freq_hz).abs() < 0.006, "{a:?} {b:?}");
+            assert!((a.gain_db - b.gain_db).abs() < 0.006);
+            assert!((a.q - b.q).abs() < 1e-4);
+        }
+        // Profil okuyucusu (APO'nun gördüğü) bu dosyada hiç filtre görmez.
+        assert_eq!(
+            HeadphoneProfile::parse(&text, "x"),
+            Err(ProfileError::Empty)
+        );
+        // Hepsi kapalı bantlı dosya da geri yüklenir (Empty değil).
+        for b in &mut settings.bands {
+            b.enabled = false;
+        }
+        settings.enabled = true;
+        let back = ParametricSettings::from_apo(&settings.to_apo()).unwrap();
+        assert_eq!(back.bands.len(), 5);
+        assert!(back.bands.iter().all(|b| !b.enabled));
+    }
+
+    #[test]
+    fn autoeq_dosyasi_parametrik_ekolayzere_okunur() {
+        let back = ParametricSettings::from_apo(AUTOEQ_SAMPLE).unwrap();
+        let profile = HeadphoneProfile::parse(AUTOEQ_SAMPLE, "x").unwrap();
+        assert!(back.enabled && back.design == DesignMethod::Rbj);
+        // Profil okuyucusu OFF satırı atlar (4 filtre); parametrik EQ onu kapalı bant olarak tutar.
+        assert_eq!(profile.filters.len(), 4);
+        assert_eq!(back.bands.len(), 5);
+        assert_eq!(back.bands.iter().filter(|b| b.enabled).count(), 4);
+        assert!(!back.bands[3].enabled);
+    }
+
+    /// İnceleme bulgusu: kapalı satırlar okunamasa da dosya alınır (eski `parse` böyleydi).
+    #[test]
+    fn parametrik_ice_aktarma_kapali_satirlara_hosgorulu() {
+        // Parametresiz OFF, desteklenmeyen türde OFF: atlanır, açık filtre alınır.
+        let text = "Filter 1: OFF\nFilter 2: OFF IIR Order 2 Coefficients 1 0 0 1 0 0\n\
+            Filter 3: ON PK Fc 1000 Hz Gain -3 dB Q 1\n";
+        let back = ParametricSettings::from_apo(text).unwrap();
+        assert_eq!(back.bands.len(), 1);
+        assert!(back.bands[0].enabled);
+        // 20'den çok satır, çoğu OFF: yalnızca saklanabilecek kadarı alınır.
+        let mut many = String::new();
+        for i in 0..30 {
+            let state = if i % 10 == 0 { "ON" } else { "OFF" };
+            many.push_str(&format!(
+                "Filter {}: {state} PK Fc {} Hz Gain 1 dB Q 1\n",
+                i + 1,
+                100 + i
+            ));
+        }
+        let back = ParametricSettings::from_apo(&many).unwrap();
+        assert_eq!(back.bands.len(), MAX_BANDS);
+        assert_eq!(back.bands.iter().filter(|b| b.enabled).count(), 3);
+        // Açık satır 20'yi aşarsa hata sürer.
+        let on: String = (0..21)
+            .map(|i| format!("Filter {}: ON PK Fc {} Hz Gain 1 dB Q 1\n", i + 1, 100 + i))
+            .collect();
+        assert_eq!(
+            ParametricSettings::from_apo(&on),
+            Err(ProfileError::TooManyFilters)
+        );
     }
 
     /// Karşılaştırma telafisi, müziğe benzer seste (pembe gürültü, K ağırlıklı) ses yüksekliği

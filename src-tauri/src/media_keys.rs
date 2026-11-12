@@ -12,6 +12,8 @@
 //! çağrılarının `unsafe`'i kütüphanenin içindedir, bu kodda `unsafe` yoktur. Ağ yok. Windows dışında
 //! bu modülün yalnızca saf kısmı (düğme adları, ne zaman güncelleneceği) derlenir ve sınanır.
 
+use std::time::Duration;
+
 use crate::audio::player::PlaybackState;
 
 /// Arayüze giden olayın adı (`src/lib/backend.ts`: `MEDIA_BUTTON_EVENT`).
@@ -196,6 +198,125 @@ pub fn plan(previous: Option<&Shown>, now: &Shown, elapsed_secs: f64) -> Plan {
     }
 }
 
+/// Yoklamanın olağan aralığı.
+pub const POLL: Duration = Duration::from_millis(500);
+/// Bir düğmeye basıldıktan sonraki sık yoklama aralığı: panel yeni durumu hemen gösterir. Windows
+/// panelin gösterdiği duruma göre Çal ya da Duraklat gönderir; durum geç yazılırsa basış boşa gider.
+pub const QUICK_POLL: Duration = Duration::from_millis(100);
+/// Sık yoklamanın düğmeden sonra sürdüğü süre (arayüzün işi uygulaması ve oynatıcının geçişi dahil).
+pub const QUICK_WINDOW: Duration = Duration::from_millis(1500);
+
+/// Bir sonraki yoklamaya kadar beklenecek süre; `since_press`: son düğme basışından bu yana geçen süre.
+pub fn poll_wait(since_press: Option<Duration>) -> Duration {
+    match since_press {
+        Some(elapsed) if elapsed < QUICK_WINDOW => QUICK_POLL,
+        _ => POLL,
+    }
+}
+
+/// Yoklama iş parçacığına giden ileti.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    /// Bir medya düğmesine basıldı: yoklama bir süre sıklaşır.
+    Pressed,
+    /// Program kapanıyor.
+    Stop,
+}
+
+/// Bekleyişin sonucu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wake {
+    /// Süre doldu: yoklama zamanı.
+    Tick,
+    /// Düğmeye basıldı.
+    Pressed,
+    /// Durma istendi (ya da iş parçacığının sahibi gitti).
+    Stop,
+}
+
+/// İş parçacığının tarafı: iletileri bekler. Düşünce (iş parçacığı bitince) sahibine haber verir.
+pub struct Inbox {
+    signals: std::sync::mpsc::Receiver<Signal>,
+    sender: std::sync::mpsc::Sender<Signal>,
+    _done: std::sync::mpsc::Sender<()>,
+}
+
+impl Inbox {
+    /// En çok `timeout` kadar bekler.
+    pub fn wait(&self, timeout: Duration) -> Wake {
+        use std::sync::mpsc::RecvTimeoutError;
+        match self.signals.recv_timeout(timeout) {
+            Ok(Signal::Pressed) => Wake::Pressed,
+            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => Wake::Stop,
+            Err(RecvTimeoutError::Timeout) => Wake::Tick,
+        }
+    }
+
+    /// Düğme olayının iş parçacığına haber vermesi için gönderici.
+    pub fn sender(&self) -> std::sync::mpsc::Sender<Signal> {
+        self.sender.clone()
+    }
+}
+
+/// Sahibin tarafı: kapanışta iş parçacığını durdurur.
+pub struct Worker {
+    signals: std::sync::mpsc::Sender<Signal>,
+    done: std::sync::mpsc::Receiver<()>,
+}
+
+impl Worker {
+    /// İş parçacığını `body(inbox)` ile açar.
+    pub fn spawn(name: &str, body: impl FnOnce(Inbox) + Send + 'static) -> std::io::Result<Self> {
+        let (signals, receiver) = std::sync::mpsc::channel();
+        let (done_sender, done) = std::sync::mpsc::channel();
+        let inbox = Inbox {
+            signals: receiver,
+            sender: signals.clone(),
+            _done: done_sender,
+        };
+        std::thread::Builder::new()
+            .name(name.to_owned())
+            .spawn(move || body(inbox))?;
+        Ok(Self { signals, done })
+    }
+
+    /// Durmasını ister ve en çok `timeout` kadar bekler; bittiyse `true`. Bitmezse (Windows çağrısı
+    /// takıldı) kapanış bekletilmez: iş parçacığı süreçle birlikte biter.
+    pub fn stop(&self, timeout: Duration) -> bool {
+        let _ = self.signals.send(Signal::Stop);
+        matches!(
+            self.done.recv_timeout(timeout),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+        )
+    }
+}
+
+/// Programın durumunda tutulan medya kontrolleri (Windows dışında hep boş).
+#[derive(Default)]
+pub struct MediaKeys(std::sync::Mutex<Option<Worker>>);
+
+impl MediaKeys {
+    pub fn new(worker: Option<Worker>) -> Self {
+        Self(std::sync::Mutex::new(worker))
+    }
+
+    /// Kapanışta: iş parçacığı durur, medya kontrolleri bırakılır (en çok [`STOP_WAIT`]).
+    pub fn stop(&self) {
+        let worker = match self.0.lock() {
+            Ok(mut guard) => guard.take(),
+            Err(poisoned) => poisoned.into_inner().take(),
+        };
+        if let Some(worker) = worker {
+            if !worker.stop(STOP_WAIT) {
+                crate::diagnostics::info("Medya kontrolleri kapanışta zamanında durmadı.");
+            }
+        }
+    }
+}
+
+/// Kapanışta medya iş parçacığının beklendiği en uzun süre.
+pub const STOP_WAIT: Duration = Duration::from_millis(300);
+
 #[cfg(windows)]
 pub use windows_impl::start;
 
@@ -211,14 +332,12 @@ mod windows_impl {
     use tauri::{AppHandle, Emitter, Manager};
 
     use super::{
-        cover_file, empty_panel_fields, panel_fields, plan, seek_payload, MediaButton, Shown,
-        ShownState, BLANK_COVER_NAME, BLANK_COVER_PNG, MEDIA_BUTTON_EVENT,
+        cover_file, empty_panel_fields, panel_fields, plan, poll_wait, seek_payload, Inbox,
+        MediaButton, Shown, ShownState, Signal, Wake, Worker, BLANK_COVER_NAME, BLANK_COVER_PNG,
+        MEDIA_BUTTON_EVENT,
     };
     use crate::commands::PlayerState;
     use crate::diagnostics;
-
-    /// Çalan şarkının yoklama aralığı.
-    const POLL: Duration = Duration::from_millis(500);
 
     /// Windows düğmesi → arayüze giden yük. Bu sürümün işlemediği olaylar (ses, rastgele sıra) `None`.
     fn payload_of(event: &MediaControlEvent) -> Option<String> {
@@ -281,57 +400,81 @@ mod windows_impl {
 
     /// Windows medya kontrollerini kurar ve yoklama iş parçacığını başlatır. Kurulamazsa (eski
     /// Windows, pencere yok) günlüğe yazılır ve program medya tuşları olmadan sürer. `cover_dir`:
-    /// kapakların geçici yazıldığı klasör (büyük veri klasörünün altı).
-    pub fn start(app: &AppHandle, cover_dir: PathBuf) {
+    /// kapakların geçici yazıldığı klasör (büyük veri klasörünün altı). Dönen [`Worker`] kapanışta
+    /// iş parçacığını durdurur.
+    pub fn start(app: &AppHandle, cover_dir: PathBuf) -> Option<Worker> {
         let hwnd = match app.get_webview_window("main").map(|w| w.hwnd()) {
             // Ham işaretçi iş parçacığına taşınamaz; sayı olarak taşınır.
             Some(Ok(hwnd)) => hwnd.0 as usize,
             _ => {
                 diagnostics::info("Medya kontrolleri kurulamadı: ana pencere bulunamadı.");
-                return;
+                return None;
             }
         };
         let handle = app.clone();
-        let spawned = std::thread::Builder::new()
-            .name("lyraska-medya".to_owned())
-            .spawn(move || {
-                let config = PlatformConfig {
-                    display_name: "Lyraska",
-                    dbus_name: "lyraska",
-                    hwnd: Some(hwnd as *mut std::ffi::c_void),
-                };
-                let mut controls = match MediaControls::new(config) {
-                    Ok(controls) => controls,
-                    Err(error) => {
-                        diagnostics::info(&format!("Medya kontrolleri kurulamadı: {error}"));
-                        return;
-                    }
-                };
-                let emitter = handle.clone();
-                let attached = controls.attach(move |event| {
-                    if let Some(payload) = payload_of(&event) {
-                        let _ = emitter.emit(MEDIA_BUTTON_EVENT, payload);
-                    }
-                });
-                if let Err(error) = attached {
-                    diagnostics::info(&format!("Medya tuşları bağlanamadı: {error}"));
+        let spawned = Worker::spawn("lyraska-medya", move |inbox| {
+            let config = PlatformConfig {
+                display_name: "Lyraska",
+                dbus_name: "lyraska",
+                hwnd: Some(hwnd as *mut std::ffi::c_void),
+            };
+            let mut controls = match MediaControls::new(config) {
+                Ok(controls) => controls,
+                Err(error) => {
+                    diagnostics::info(&format!("Medya kontrolleri kurulamadı: {error}"));
                     return;
                 }
-                poll(&handle, &mut controls, &cover_dir);
+            };
+            let emitter = handle.clone();
+            let pressed = std::sync::Mutex::new(inbox.sender());
+            let attached = controls.attach(move |event| {
+                if let Some(payload) = payload_of(&event) {
+                    let _ = emitter.emit(MEDIA_BUTTON_EVENT, payload);
+                    // Yoklama sıklaşır: panel yeni durumu hemen gösterir.
+                    if let Ok(sender) = pressed.lock() {
+                        let _ = sender.send(Signal::Pressed);
+                    }
+                }
             });
-        if let Err(error) = spawned {
-            diagnostics::info(&format!(
-                "Medya kontrolleri iş parçacığı açılamadı: {error}"
-            ));
+            if let Err(error) = attached {
+                diagnostics::info(&format!("Medya tuşları bağlanamadı: {error}"));
+                return;
+            }
+            poll(&handle, &mut controls, &cover_dir, &inbox);
+            // Kapanış: Windows'a kayıt bırakılır (panelde Lyraska kalmasın).
+            let _ = controls.detach();
+        });
+        match spawned {
+            Ok(worker) => Some(worker),
+            Err(error) => {
+                diagnostics::info(&format!(
+                    "Medya kontrolleri iş parçacığı açılamadı: {error}"
+                ));
+                None
+            }
         }
     }
 
-    fn poll(app: &AppHandle, controls: &mut MediaControls, cover_dir: &std::path::Path) {
+    fn poll(
+        app: &AppHandle,
+        controls: &mut MediaControls,
+        cover_dir: &std::path::Path,
+        inbox: &Inbox,
+    ) {
         let mut shown: Option<Shown> = None;
         let mut last_tick = Instant::now();
+        let mut pressed_at: Option<Instant> = None;
         loop {
-            std::thread::sleep(POLL);
-            let Some(status) = app.state::<PlayerState>().status_for_media() else {
+            match inbox.wait(poll_wait(pressed_at.map(|at| at.elapsed()))) {
+                Wake::Stop => return,
+                Wake::Pressed => {
+                    // Arayüzün işi uygulaması için kısa bir süre tanınır, sonra sık yoklanır.
+                    pressed_at = Some(Instant::now());
+                    continue;
+                }
+                Wake::Tick => {}
+            }
+            let Some(status) = app.state::<PlayerState>().now_playing_for_media() else {
                 continue;
             };
             let now_shown = Shown {
@@ -564,5 +707,68 @@ mod tests {
         assert_eq!(seek_payload(83.5), "seek:83.5");
         assert_eq!(seek_payload(-4.0), "seek:0");
         assert_eq!(seek_payload(f64::NAN), "seek:0");
+    }
+
+    #[test]
+    fn dugmeden_sonra_yoklama_bir_sure_siklasir() {
+        assert_eq!(poll_wait(None), POLL);
+        assert_eq!(poll_wait(Some(Duration::ZERO)), QUICK_POLL);
+        assert_eq!(
+            poll_wait(Some(QUICK_WINDOW - Duration::from_millis(1))),
+            QUICK_POLL
+        );
+        assert_eq!(poll_wait(Some(QUICK_WINDOW)), POLL);
+        // Panelin eski durumu en çok bir sık yoklama kadar görünür.
+        assert!(QUICK_POLL <= Duration::from_millis(150));
+    }
+
+    #[test]
+    fn is_parcacigi_kapanista_durur() {
+        let ticks = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = std::sync::Arc::clone(&ticks);
+        let worker = Worker::spawn("deneme-medya", move |inbox| loop {
+            match inbox.wait(POLL) {
+                Wake::Stop => return,
+                Wake::Pressed | Wake::Tick => {
+                    seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        })
+        .unwrap();
+        let started = std::time::Instant::now();
+        assert!(worker.stop(Duration::from_secs(2)), "iş parçacığı durmadı");
+        // Yoklama aralığını beklemeden durur.
+        assert!(started.elapsed() < POLL);
+    }
+
+    #[test]
+    fn dugme_iletisi_bekleyisi_hemen_bitirir() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let worker = Worker::spawn("deneme-medya-2", move |inbox| {
+            let sender = inbox.sender();
+            sender.send(Signal::Pressed).unwrap();
+            let _ = tx.send(inbox.wait(Duration::from_secs(5)));
+            while inbox.wait(POLL) != Wake::Stop {}
+        })
+        .unwrap();
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            Wake::Pressed
+        );
+        assert!(worker.stop(Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn takilan_is_parcacigi_kapanisi_bekletmez() {
+        let worker = Worker::spawn("deneme-medya-3", move |_inbox| {
+            std::thread::sleep(Duration::from_secs(3));
+        })
+        .unwrap();
+        let started = std::time::Instant::now();
+        assert!(!worker.stop(Duration::from_millis(100)));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        // Bir kez durdurulan kayıt yeniden durdurulmaz.
+        let keys = MediaKeys::new(None);
+        keys.stop();
     }
 }

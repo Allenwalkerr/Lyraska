@@ -55,26 +55,26 @@ Windows'ta müzik dosyasına sağ tık → "Birlikte aç → Lyraska" ya da çif
 
 ## İş parçacıkları
 
-| İş parçacığı                                                | Ne yapar                                                                            | Kural                                                                        |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Tauri komutları                                             | Arayüzün isteklerini karşılar                                                       | Kısa sürer; ağır işi arka plana verir                                        |
-| Çözme (`player/decode_thread.rs`)                           | Dosyayı çözer, boşluksuz geçiş, akıllı geçiş, hız dönüştürme                        | Halka tampona (rtrb) yazar                                                   |
-| ↳ dalga dokunuşu                                            | Halkaya gidenin 44,1 kHz kopyası (`audio/waveform.rs`)                              | Önceden ayrılmış halka; kısa kilit                                           |
-| **Ses çıkışı**                                              | Halka tampondan okur, EQ, eşitleme, aygıta yazar                                    | **Gerçek zamanlı:** ayırma/kilit/panik yok                                   |
-| Analiz (şarkı açılınca)                                     | Spektrum, seviye, vuruş, şarkı haritası, LUFS, ton                                  | Sonuç önbelleğe yazılır                                                      |
-| Hızlı ölçüm                                                 | Yalnızca ses yüksekliği (EBU R128), FFT'siz                                         | İlk sesten önce bitsin diye ayrı ve hızlı                                    |
-| Arka plan analizi                                           | Kütüphaneyi düşük öncelikle analiz eder                                             | Çalan → sıradaki → geri kalan                                                |
-| Şarkı sırası (`player/auto_advance.rs`, `lyraska-sira`)     | Şarkı boşluksuz geçilemeden bittiyse sıradakini açar, arayüze olay yollar           | Bitişten 1,5 sn sonra; ses çıkışına dokunmaz; kilit kısa                     |
-| Medya kontrolleri (`media_keys.rs`, `lyraska-medya`)        | Windows'ta çalan şarkıyı 500 ms'de bir yoklar; değişeni sistem medya paneline yazar | Yalnızca Windows; `try_lock` (oynatıcı meşgulse bekler); ses yoluna dokunmaz |
-| "Birlikte aç" kutusu (`launch.rs`, `lyraska-acma`)          | Yerel dosya kutusunu yoklar; gelen yolu çalar, pencereyi öne getirir                | 500 ms; ses çıkışına dokunmaz; ağ yok                                        |
-| Özellik kartı (`library/feature_card.rs`)                   | Seçicinin okuyacağı şarkı başına özet; yalnızca okur (tek SQL)                      | Ses yoluna dokunmaz; tüketici sonra (F3)                                     |
-| Sessiz seçici (`library/selector/`)                         | Kartlardan açıklamalı set kurar (ışın araması); çağıran iş parçacığında, saf        | Ses yoluna ve DB'ye dokunmaz; arayüz/komut yok (F6'da gelecek)               |
-| Dinleme günlüğü (`library/listening.rs`)                    | Oynatıcının bıraktığı biten dinlemeleri veritabanına yazar (`lyraska-dinleme`)      | Oynatıcı kilidi altında DB işi yok                                           |
-| Kütüphane taraması                                          | Klasörleri tarar, etiketleri okur                                                   | Değişmeyeni atlar                                                            |
-| Kör test besleme (`abx.rs`)                                 | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar                          | Gerçek zamanlı değil; çıkış işlemsiz yoldan                                  |
-| Klasör izleme (`library/watch.rs`)                          | Eklenen/silinen şarkıyı görür, yalnızca o alt klasörü taratır                       | 2 sn sessizlik bekler; kaybolan kökü arar                                    |
-| Söz zamanlama (`lyrics_worker.rs`, `lyraska-soz-zamanlama`) | Sözleri söz modeliyle sese oturtur                                                  | Oynatıcının analizi sürerken başlamaz; boşta modeli bırakır                  |
-| Ritim modeli (`rhythm_net.rs`, `lyraska-ritim-modeli`)      | Açılışta modeli açar; 30 sn parçaları kısa ömürlü iş parçacıklarında çalıştırır     | Model yoksa klasik yol; ses yoluna dokunmaz                                  |
+| İş parçacığı                                                | Ne yapar                                                                                                              | Kural                                                                                         |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Tauri komutları                                             | Arayüzün isteklerini karşılar                                                                                         | Kısa sürer; ağır işi arka plana verir                                                         |
+| Çözme (`player/decode_thread.rs`)                           | Dosyayı çözer, boşluksuz geçiş, akıllı geçiş, hız dönüştürme                                                          | Halka tampona (rtrb) yazar                                                                    |
+| ↳ dalga dokunuşu                                            | Halkaya gidenin 44,1 kHz kopyası (`audio/waveform.rs`)                                                                | Önceden ayrılmış halka; kısa kilit                                                            |
+| **Ses çıkışı**                                              | Halka tampondan okur, EQ, eşitleme, aygıta yazar                                                                      | **Gerçek zamanlı:** ayırma/kilit/panik yok                                                    |
+| Analiz (şarkı açılınca)                                     | Spektrum, seviye, vuruş, şarkı haritası, LUFS, ton                                                                    | Sonuç önbelleğe yazılır                                                                       |
+| Hızlı ölçüm                                                 | Yalnızca ses yüksekliği (EBU R128), FFT'siz                                                                           | İlk sesten önce bitsin diye ayrı ve hızlı                                                     |
+| Arka plan analizi                                           | Kütüphaneyi düşük öncelikle analiz eder                                                                               | Çalan → sıradaki → geri kalan                                                                 |
+| Şarkı sırası (`player/auto_advance.rs`, `lyraska-sira`)     | Şarkı boşluksuz geçilemeden bittiyse sıradakini açar, arayüze olay yollar                                             | Bitişten 1,5 sn sonra; ses çıkışına dokunmaz; kilit kısa                                      |
+| Medya kontrolleri (`media_keys.rs`, `lyraska-medya`)        | Windows'ta çalan şarkıyı 500 ms'de bir (düğmeden sonra 100 ms) yan işsiz yoklar; değişeni sistem medya paneline yazar | Yalnızca Windows; `try_lock` (oynatıcı meşgulse bekler); ses yoluna dokunmaz; kapanışta durur |
+| "Birlikte aç" kutusu (`launch.rs`, `lyraska-acma`)          | Yerel dosya kutusunu yoklar; gelen yolu çalar, pencereyi öne getirir                                                  | 500 ms; ses çıkışına dokunmaz; ağ yok                                                         |
+| Özellik kartı (`library/feature_card.rs`)                   | Seçicinin okuyacağı şarkı başına özet; yalnızca okur (tek SQL)                                                        | Ses yoluna dokunmaz; tüketici sonra (F3)                                                      |
+| Sessiz seçici (`library/selector/`)                         | Kartlardan açıklamalı set kurar (ışın araması); çağıran iş parçacığında, saf                                          | Ses yoluna ve DB'ye dokunmaz; arayüz/komut yok (F6'da gelecek)                                |
+| Dinleme günlüğü (`library/listening.rs`)                    | Oynatıcının bıraktığı biten dinlemeleri veritabanına yazar (`lyraska-dinleme`)                                        | Oynatıcı kilidi altında DB işi yok                                                            |
+| Kütüphane taraması                                          | Klasörleri tarar, etiketleri okur                                                                                     | Değişmeyeni atlar                                                                             |
+| Kör test besleme (`abx.rs`)                                 | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar                                                            | Gerçek zamanlı değil; çıkış işlemsiz yoldan                                                   |
+| Klasör izleme (`library/watch.rs`)                          | Eklenen/silinen şarkıyı görür, yalnızca o alt klasörü taratır                                                         | 2 sn sessizlik bekler; kaybolan kökü arar                                                     |
+| Söz zamanlama (`lyrics_worker.rs`, `lyraska-soz-zamanlama`) | Sözleri söz modeliyle sese oturtur                                                                                    | Oynatıcının analizi sürerken başlamaz; boşta modeli bırakır                                   |
+| Ritim modeli (`rhythm_net.rs`, `lyraska-ritim-modeli`)      | Açılışta modeli açar; 30 sn parçaları kısa ömürlü iş parçacıklarında çalıştırır                                       | Model yoksa klasik yol; ses yoluna dokunmaz                                                   |
 
 ## Ses yolu
 
@@ -98,8 +98,10 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   - RBJ: Equalizer APO ve AutoEq'in formülleri; kulaklık profillerinin varsayılanı (APO ile bire bir aynı ses).
   - Eşlenmiş: kutuplar analog kutupların tam karşılığı (z = e^{sT}); pay, genliğin karesinin φ-tabanındaki doğrusal
     yazılışıyla DC, merkez ve Nyquist'te ya da en küçük karelerle analog eğriye eşlenir (Vicanek 2016). Birkaç aday
-    duyulur bantta analog eğriye göre ölçülür, en yakını seçilir; RBJ de aday olduğu için hiçbir ayarda RBJ'den uzak
-    değildir. 44,1 kHz'te ortalama sapma: tepe 0,70 → 0,16 dB, raflar ~0,6 → ~0,2 dB, alçak geçiren
+    seyrek bir ızgarada (65–74 nokta) analog eğriye göre ölçülür, en yakını kazanır; kazanan sık (1 024 noktalı)
+    doğrulamada RBJ ile karşılaştırılır, kötüyse RBJ seçilir (Denetim 3, DSP-07; bütün adayları sık puanlamak ses iş
+    parçacığındaki tasarımı ~45 kat pahalandırırdı). Sonuç ölçülmüştür, kategorik "hiçbir ayarda" değil: bağımsız
+    4 000 noktalı ölçerde RBJ'den Q ≤ 8'de en çok 0,05 dB, Q 30'a ve 192 kHz'e kadar en çok 0,1 dB kötü. 44,1 kHz'te ortalama sapma: tepe 0,70 → 0,16 dB, raflar ~0,6 → ~0,2 dB, alçak geçiren
     3,97 → 0,16 dB, bant geçiren 4,06 → 0,33 dB (`biquad::tests::dogruluk_tablosu`).
   - Nyquist'e yakın ya da üstündeki süzgeç (f ≥ 0,49·fs): iki yöntemde de duyulur banttaki analog eğrisine
     uydurulur (silinmez, sınıra çekilmez; Denetim 3, DSP-03). Kutup seçenekleri için pay en küçük karelerle bulunur,
@@ -143,8 +145,8 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     boşluk yetiyorsa hiç kısılmaz, yetmezse yalnızca eksik kadar kısılır (hızlı iner, yavaş kalkar).
   - Oturumdaki her şarkının akıştaki başlangıç karesi `TrackLevels`'ta tutulur: boşluksuz geçişte kazanç tam
     şarkı sınırında değişir.
-- **Akıllı geçiş** (Faz 6, 1. bölüm; `audio/crossfade.rs`, `player/decode_thread.rs`; arayüzde henüz yok, düz geçiş
-  kullanıcıya sunulmaz): çekirdek ayarı açıksa (2/5/10 sn) şarkı kendiliğinden bitince son N saniyesi sıradakinin ilk N saniyesiyle eşit güçle (cos/sin) üst üste çalar.
+- **Akıllı geçiş** (Faz 6, 1. bölüm; `audio/crossfade.rs`, `player/decode_thread.rs`; kullanıcıya yalnızca "Akıllı geçiş"
+  düğmesi sunulur (aşağıda), düz geçiş sunulmaz): çekirdek geçiş süresi açıksa (2/5/10 sn; arayüzde yok) şarkı kendiliğinden bitince son N saniyesi sıradakinin ilk N saniyesiyle eşit güçle (cos/sin) üst üste çalar.
   Karıştırma çözme iş parçacığındadır: şarkının son N saniyesi halka tampona yazılmadan bekletilir, gelen şarkı
   kendi dönüştürücüsüyle aygıtın hızına çevrilip karıştırılır; halka tampona karışmış örnekler gider. "Çalan şarkı"
   (konum, durum, görseller, eşitleme kazancı) geçişin ortasında değişir; karışımda kazanç oranı o noktaya göre
@@ -163,14 +165,23 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     noktasından (seek) ve gerekirse `Converter::with_speed` ile hızla açılır, örtüşme **akıtılarak** karıştırılır
     (bekletme yok, bellek dilim kadar; `mix_range`). Hız örtüşmeden sonra oranla kalır; `Segment.speed`/`rate_ratio`
     ile konum ve süre şarkı zamanındadır (görseller doğru kareyi okur). `Safe`/plan yok/albüm sırası/geçiş kapalı/
-    bit-perfect: P1 aynen. Yeni ayar yok (geçiş ayarı > 0). Testler: `audio::player` `planli_gecis_*`,
+    bit-perfect: P1 aynen (geçiş süresi > 0 iken). Testler: `audio::player` `planli_gecis_*`,
     `audio::crossfade::bench` `planli_gecis_*`. Gerçek zamanlı ses iş parçacığına dokunmaz.
+  - **Akıllı geçiş düğmesi** (`PlaybackOptions::smart_transition`, Ayarlar → Ses; varsayılan kapalı; `settings.json`
+    `playback.smartTransition`, eski dosyada kapalı): çekirdekte `CrossfadeControl::planned_only` kipi. Açıkken yalnızca
+    planlı (`Aligned`) geçiş yapılır, örtüşme süresi planlayıcıdan gelir (ölçü sayısı; kullanıcıya süre sorulmaz) ve
+    bas takası eşlik eder. Plan yoksa (analiz bitmedi, `Safe`, pencere açılamadı) bekletmeli düz geçiş (P1) **yapılmaz**:
+    `decode_thread` P1 koluna girmez, şarkılar boşluksuz art arda çalar (bekletilen son `PLANNED_ONLY_HOLD_SECONDS` =
+    2 sn, yalnızca planlı geçişin kapısı ve sıradaki geç bildirilse de şarkının hemen bitmemesi için). Albüm sırası ve
+    bit-perfect aynen (geçiş yok). `crossfade_secs` arayüzde hâlâ yok (hep 0). Testler: `audio::player`
+    `akilli_gecis_*`, `oynatici_akilli_gecis_*`, `settings` `akilli_gecis_ayari_kalicidir`, arayüz
+    `usePlaybackOptions.test.ts`.
   - **Bas takası** (P5; `crossfade/bass_swap.rs` saf, `planned_blend.rs`'te çağrılır): planlı geçişte örtüşmenin
     ortasındaki ölçü sınırında (`pencere / 2`) gidenin bası iner, gelenin bası açılır. Her kaynak, karışımdan önce,
     çözme iş parçacığında iki katlı alçak raftan geçer (orta nokta 200 Hz, toplam −30 dB; 20–120 Hz'de ≥ 25 dB);
     kazanç 0 dB iken süzgeç girişe bit bit eşittir (tık yok). Bas eşit güç eğrisini izlemez: etkin yanın rafı payın
     kısılmasını bastan geri alır (karışımdaki bas sabit). Çekirdek bayrağı `CrossfadeControl::bass_swap`
-    (`bass_swap::DEFAULT_ENABLED`; `CrossfadeControl::default()` açık kurar (üretimde `PlayerState::default()` → `Player::default()`), `CrossfadeControl::new` kapalı; kullanıcı ayarı yok); yalnızca planlı (`Aligned`) geçişte
+    (`bass_swap::DEFAULT_ENABLED`; `CrossfadeControl::default()` açık kurar (üretimde `PlayerState::default()` → `Player::default()`), `CrossfadeControl::new` kapalı; kullanıcı ayarı yok, bas takası düğmeyle açılan planlı geçişte hep açık); yalnızca planlı (`Aligned`) geçişte
     çalışır, `Safe`/P1/albüm sırası/kapalı/bit-perfect aynen. Ölçüm: `crossfade/bench.rs` `TransitionStyle::BassSwap`,
     eşzamanlı bas çakışması (`measure::simultaneous_bass_overlap`). Gerçek zamanlı ses iş parçacığına dokunmaz.
     Tasarım: TASARIM.md 4. bölüm.
@@ -593,16 +604,24 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
 | Söz paketi (model dosyası)                          | `soz-paketi/` (yerel veri klasörü)                                    | Boyut ve SHA-256 denetimli; yeniden kurulabilir                                      |
 
 **Kaldığı yerden sürdürme (`session_state.rs`, `oturum.json`):** çalma sırası (karışık sıra ve asıl sırası dahil) arayüzde
-yaşar; çekirdek yalnızca doğrular, bölünmez yazar ve açılışta silinmiş dosyaları ayıklar. Sıra yalnızca sıra ya da çalan şarkı
+yaşar; çekirdek yalnızca doğrular, bölünmez yazar ve açılışta bulunamayan dosyaları o açılış için sıradan çıkarır. Sıra yalnızca sıra ya da çalan şarkı
 değişince yazılır; konum ayrı küçük dosyaya (`oturum-konum.json`) duraklatınca/sürdürünce, çalarken 15 sn'de bir ve pencere
 kapanırken yazılır. Konum dosyası sıra dosyasının damgasını taşır (eski konum yeni sıraya uygulanmaz); bütün yazımlar tek kilit altında sıralanır (zehirlenmiş kilit kurtarılır) (eşzamanlı yazım geçici dosyayı bozmasın); 100 000
-şarkıdan büyük sıra çalan şarkıdan başlayarak kırpılır. Hiçbir dosya bulunamazsa (takılı olmayan disk) sürdürülmez ve
+şarkıdan büyük sıra çalan şarkıdan başlayarak kırpılır. **Bulunamayan şarkılar kayıttan silinmez** (`session_state::Kept`):
+o açılışta çalınmaz, sıradan geçici çıkar ve başlıkta tek satır bilgi görünür; arayüzün yazdığı sıra açılıştakiyle aynı
+kaldıkça (yalnızca çalan yer ve konum ilerler: Sonraki, Önceki, şarkı sonu, boşluksuz geçiş) çekirdek kayda eksiksiz sırayı
+yazar, disk geri takılınca bir sonraki açılışta onlar yeniden sıraya gelir. Kullanıcı sırayı kendisi değiştirince (başka
+liste, ekleme, karıştırma) yeni sıra olduğu gibi yazılır. Hiçbir dosya bulunamazsa (takılı olmayan disk) sürdürülmez ve
 kayıt silinmez; çekirdek kapanışta
 (`RunEvent::Exit`, ses durmadan önce) konumu tazeler. Açılışta `session_restore_track` şarkıyı **duraklatılmış** olarak
 kaydedilen saniyede yükler (kendiliğinden çalmaz; konum şarkının son saniyesindeyse ya da geçersizse başa); bu arada
-kullanıcı başka şarkı açtıysa dokunmaz. Sürdürme bitmeden kayıt yazılmaz (boş sıra eski kaydı ezmesin). Karışık çal
+kullanıcı bir şarkı açtıysa ya da açmaktaysa dokunmaz (`Player::is_untouched`: oturum yok, süren geçiş yok, bu açılışta
+hiç geçiş başlamadı; yükleme sürerken kullanıcı şarkı açarsa geçiş numarasından anlaşılır, `false` döner). Arayüz de
+kullanıcı o arada sıra kurduysa (seçti, ekledi, karıştırdı) kayıtlı sırayı uygulamaz. Sürdürme bitmeden kayıt yazılmaz
+(sürdürme kararı verilmeden eski kayıt ezilmesin); bitince kullanıcının o arada kurduğu sıra yazılır. Karışık çal
 tercihi eskiden olduğu gibi tarayıcı deposundadır. Tekrar kipi yoktur (henüz özellik değil), bu yüzden kaydedilmez.
-Testler: `session_state::tests`, `commands::tests::surdurme_*`, `usePlaybackResume.test.ts`.
+Testler: `session_state::tests`, `commands::tests::surdurme_*`, `usePlaybackResume.test.ts`. Karar ve adımlar
+(`clamp_resume_start`, `begin_restore`, `finish_restore`) `session_state.rs`'tedir; komut yalnızca kilit ve iş parçacığıdır.
 
 **Medya tuşları ve Windows medya kontrolleri (`media_keys.rs`):** `souvlaki` 0.9 (MIT; yalnızca `cfg(windows)`
 bağımlılığı, `windows` 0.62 ile aynı sürüm) Windows'un SystemMediaTransportControls'ünü sarar; WinRT çağrılarının
@@ -611,7 +630,11 @@ bağımlılığı, `windows` 0.62 ile aynı sürüm) Windows'un SystemMediaTrans
 olayıyla gider; çalma sırası arayüzde olduğu için Sonraki/Önceki'yi o uygular (`lib/mediaKeys.ts`: Çal çalarken,
 Duraklat dururken iş yapmaz). Program→Windows yönünde çekirdek kendi iş parçacığında şarkı adı, sanatçı, albüm,
 süre, kapak (şarkıya özgü geçici dosya, büyük veri klasöründe `medya/`; kapağı yoksa şeffaf yer tutucu; boş alanlar boş metin
-olarak yazılır ki önceki şarkının bilgisi kalmasın) ve durumu yalnızca değişince yazar (`plan`).
+olarak yazılır ki önceki şarkının bilgisi kalmasın) ve durumu yalnızca değişince yazar (`plan`). Yoklama yan işsiz
+`Player::now_playing_snapshot`'ı okur (`status()` dinleme günlüğünü ve geçiş planını ilerletirdi). Bir düğmeye basılınca
+yoklama 1,5 sn boyunca 100 ms'ye iner (`poll_wait`): panel yeni durumu hemen gösterir, Windows'un eski duruma göre gönderdiği
+Çal/Duraklat boşa gitmez. Kapanışta (`RunEvent::Exit`) iş parçacığına durma iletisi gider; medya kontrolleri bırakılır,
+en çok 300 ms beklenir (`Worker::stop`).
 Ağ yok. Windows dışında yalnızca saf kısım (`plan`, düğme adları) derlenir ve sınanır; gerçek tuş
 `docs/DOGRULAMA.md` I2'dedir. Reddedilen seçenekler: `tauri-plugin-global-shortcut` (yalnızca tuş, SMTC paneli ve
 kapak yok; tuşu başka programdan çalar), `windows` ile doğrudan SMTC (aynı işi `unsafe`'le yeniden yazmak gerekirdi).
@@ -704,10 +727,10 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | Kör testte iki bölüm örnek düzeyinde hizalı ve eşit yükseklikte                                                                                                                                                                                   | `audio::abx` testi `hazirlik_hizalar_ve_ses_yuksekligini_esitler`                                                                                               |
 | Kör testte A/B/X geçişi aynı konumda, tıksız; başa dönüş yumuşak                                                                                                                                                                                  | `audio::abx` testleri `gecis_…`, `bolum_basa_donerken_…`                                                                                                        |
 | Kör test farklı kayıtları karşılaştırmaz                                                                                                                                                                                                          | `audio::abx` testi `farkli_kayitlar_reddedilir`                                                                                                                 |
-| Eşlenmiş süzgeç kararlı, en küçük fazlı, hiçbir ayarda RBJ'den uzak değil                                                                                                                                                                         | `audio::biquad` testleri `eslenmis_…`, `tipik_ayarlarda_…`                                                                                                      |
+| Eşlenmiş süzgeç kararlı, en küçük fazlı, RBJ'den Q ≤ 8'de en çok 0,05 dB, tümünde 0,1 dB kötü; tasarım süresi bütçede                                                                                                                             | `audio::biquad` testleri `eslenmis_…`, `tipik_ayarlarda_…`                                                                                                      |
 | Kulaklık profili Equalizer APO'nun anlamlarıyla okunur                                                                                                                                                                                            | `audio::peq` testleri `apo_…`                                                                                                                                   |
 | Parametrik EQ karşılaştırması filtresiz ve eşit yükseklikte                                                                                                                                                                                       | `audio::peq` testleri `karsilastirma_…`, `ses_yuksekligi_telafisi_…`                                                                                            |
-| Parametrik EQ Equalizer APO dosyasıyla gidip gelir                                                                                                                                                                                                | `audio::peq` testi `parametrik_apo_ile_gidip_gelir`                                                                                                             |
+| Parametrik EQ Equalizer APO dosyasıyla gidip gelir                                                                                                                                                                                                | `audio::peq` testleri `parametrik_apo_ile_gidip_gelir`, `ary_kapali_ekolayzer_kaydedilip_geri_yuklenir` (kapalı ana anahtar, kapalı bant ve tasarım da)         |
 | Parametrik EQ'nun yükseltmesi korumaya bildirilir, ses yolunda ikinci kez kısılmaz                                                                                                                                                                | `audio::peq` testi `bildirilen_yukseltme_…`                                                                                                                     |
 | Crossfeed'de orta ses bit bit aynı, yan kanal hiçbir frekansta yükselmez                                                                                                                                                                          | `audio::crossfeed` testleri                                                                                                                                     |
 | Crossfeed ses yolunda; ortadaki ses bütün yoldan aynen, bit-perfect'te yok                                                                                                                                                                        | `audio::render` testi `crossfeed_ses_yolunda_…`                                                                                                                 |

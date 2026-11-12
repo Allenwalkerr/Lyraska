@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlaybackStatus, SavedSession, TrackInfo } from "../lib/backend";
+import { useLaunchFiles } from "./useLaunchFiles";
 import { usePlayback } from "./usePlayback";
 
 // Kaldığı yerden sürdürme ve medya tuşları: çekirdek sahte, arayüz gerçek.
@@ -24,8 +25,29 @@ const backend = vi.hoisted(() => ({
   launch: [] as string[][],
   /** `launch_files_take` reddedilir (çekirdeğe ulaşılamadı). */
   launchFails: false,
+  /** Verilirse `launch_files_take` yanıtı bu söz bitince gelir (gelen kutusu geç okunur). */
+  launchGate: null as Promise<void> | null,
+  /** `session_load` çağrı sayısı. */
+  loads: 0,
+  /** `useLaunchFiles`'ın kaydettiği `dosya-geldi` dinleyicisi (yoksa olay kaybolur, kutuda bekler). */
+  launchListener: null as (() => void) | null,
   button: null as ((button: string | { seekTo: number }) => void) | null,
+  /** Verilirse `session_load` yanıtı bu söz bitince gelir (açılışın yavaş okunması). */
+  loadGate: null as Promise<void> | null,
+  /** Verilirse `session_restore_track` yanıtı bu söz bitince gelir (şarkı çekirdekte hemen kurulur). */
+  restoreGate: null as Promise<void> | null,
+  /** Açılamayan şarkılar (`open_track` hata verir, çalan şarkı kalmaz). */
+  broken: [] as string[],
 }));
+
+/** Dışarıdan bitirilen söz. */
+const gate = () => {
+  let open = () => {};
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+};
 
 const track = (path: string): TrackInfo => ({
   path,
@@ -61,9 +83,21 @@ vi.mock("../lib/backend", async (importOriginal) => {
     isDesktop: () => true,
     launchFilesTake: async () => {
       if (backend.launchFails) throw new Error("çekirdeğe ulaşılamadı");
+      if (backend.launchGate) await backend.launchGate;
       return backend.launch.shift() ?? [];
     },
-    sessionLoad: async () => backend.restored,
+    onLaunchFiles: async (handler: () => void) => {
+      backend.launchListener = handler;
+      return () => {
+        backend.launchListener = null;
+      };
+    },
+    logFrontendError: async () => {},
+    sessionLoad: async () => {
+      if (backend.loadGate) await backend.loadGate;
+      backend.loads += 1;
+      return backend.restored;
+    },
     sessionRestoreTrack: async (path: string, startSecs: number) => {
       backend.restores.push({ path, startSecs });
       if (backend.restoreFails) throw new Error("açılamadı");
@@ -71,6 +105,7 @@ vi.mock("../lib/backend", async (importOriginal) => {
       backend.current = path;
       backend.state = "paused";
       backend.position = startSecs;
+      if (backend.restoreGate) await backend.restoreGate;
       return true;
     },
     sessionSavePosition: async (path: string, secs: number) => {
@@ -86,6 +121,11 @@ vi.mock("../lib/backend", async (importOriginal) => {
     },
     openTrack: async (path: string) => {
       backend.opens.push(path);
+      if (backend.broken.includes(path)) {
+        backend.current = null;
+        backend.state = "idle";
+        throw new Error("açılamadı");
+      }
       backend.current = path;
       backend.state = "playing";
       backend.position = 0;
@@ -145,7 +185,13 @@ beforeEach(() => {
   backend.opens = [];
   backend.launch = [];
   backend.launchFails = false;
+  backend.launchGate = null;
+  backend.loads = 0;
+  backend.launchListener = null;
   backend.button = null;
+  backend.loadGate = null;
+  backend.restoreGate = null;
+  backend.broken = [];
 });
 
 afterEach(cleanup);
@@ -232,6 +278,57 @@ describe("kaldığı yerden sürdürme", () => {
     const last = backend.saves.at(-1);
     expect(last?.paths).toEqual(["X", "Y"]);
     expect(last?.index).toBe(0);
+  });
+
+  it("kayıt okunurken kullanıcı şarkı seçerse o arada hiçbir şey yazılmaz, seçimi sonra yazılır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const load = gate();
+    backend.loadGate = load.promise;
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    act(() => result.current.playList(["X", "Y"], "X"));
+    await settle();
+    await settle();
+    // Sürdürme bitmeden kayıt yazılmaz (eski kayıt, sürdürme kararı verilmeden ezilmesin).
+    expect(backend.saves).toEqual([]);
+    expect(backend.positionSaves).toEqual([]);
+    await act(async () => load.open());
+    await settle();
+    await settle();
+    // Kullanıcı seçti: kayıtlı şarkı yüklenmez, kayıtlı sıra uygulanmaz; seçimi yazılır.
+    expect(backend.restores).toEqual([]);
+    expect(result.current.queue.paths).toEqual(["X", "Y"]);
+    expect(backend.saves.at(-1)?.paths).toEqual(["X", "Y"]);
+  });
+
+  it("sürdürme yanıtı gelmeden kullanıcı şarkı seçerse kayıtlı sıra onun sırasını ezmez", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const restore = gate();
+    backend.restoreGate = restore.promise;
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(backend.restores).toHaveLength(1);
+    act(() => result.current.playList(["X", "Y"], "X"));
+    await settle();
+    await act(async () => restore.open());
+    await settle();
+    await settle();
+    expect(result.current.queue.paths).toEqual(["X", "Y"]);
+    expect(result.current.player.status.track?.path).toBe("X");
+    expect(backend.saves.at(-1)?.paths).toEqual(["X", "Y"]);
+  });
+
+  it("açılamayan şarkının sırası yazılmaz: kayıt çalan şarkıyla eşleşmeli", async () => {
+    backend.broken = ["X"];
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    act(() => result.current.playList(["X", "Y"], "X"));
+    await settle();
+    await settle();
+    // Sıra açılamayan şarkıda bekler (Sonraki çalışır) ama kayda geçmez: açılışta yine açılamazdı.
+    expect(result.current.queue.paths).toEqual(["X", "Y"]);
+    expect(backend.saves).toEqual([]);
+    expect(backend.positionSaves).toEqual([]);
   });
 
   it("hiçbir dosya bulunamazsa sürdürülmez, kayıt korunur ve bilgi çıkar", async () => {
@@ -341,6 +438,119 @@ describe("medya tuşları", () => {
     await act(async () => backend.button?.({ seekTo: 120 }));
     await settle();
     expect(backend.seeks.at(-1)).toBe(120);
+  });
+});
+
+/** PlayerScreen'deki gibi: oynatıcı + çalışırken gelen dosyalar (açılış kararı verilince). */
+const useWithLaunch = () => {
+  const playback = usePlayback(["flac"]);
+  useLaunchFiles(playback.playLaunched, playback.launchReady);
+  return playback;
+};
+
+/** İkinci kopya dosyayı çalışan kopyanın gelen kutusuna bırakır; çekirdek `dosya-geldi` yollar. */
+const deliver = async (paths: string[]) => {
+  backend.launch.push(paths);
+  await act(async () => backend.launchListener?.());
+  await settle();
+  await settle();
+};
+
+describe("Birlikte aç ile sürdürme (uçtan uca)", () => {
+  it("dosyayla açılışta kayıtlı sıra uygulanmaz, kayıt okunmaz; kayda yalnızca açılan dosyanın sırası yazılır", async () => {
+    // Kayıtta takılı olmayan diskte şarkılar var: çekirdek okursa onları geçici çıkarırdı.
+    backend.restored = { session: saved({ paths: ["A", "B", "C"] }), removed: 1 };
+    backend.launch = [["X.flac"]];
+    const { result } = renderHook(useWithLaunch);
+    await settle();
+    await settle();
+    // Kayıt hiç okunmadı (`session_load` yok): bulunamayan şarkılar çekirdekte el değmeden kalır.
+    expect(backend.loads).toBe(0);
+    expect(backend.restores).toEqual([]);
+    expect(result.current.notice).toBeNull();
+    expect(result.current.queue.paths).toEqual(["X.flac"]);
+    // Kayda eski sıranın kırpılmış hâli asla yazılmadı; yalnızca dosyanın sırası.
+    expect(backend.saves.length).toBeGreaterThan(0);
+    expect(backend.saves.every((s) => s.paths.join() === "X.flac")).toBe(true);
+  });
+
+  it("dosyayla açılışta dosya açılamazsa kayıt hiç yazılmaz (eski oturum bozulmaz)", async () => {
+    backend.restored = { session: saved(), removed: 1 };
+    backend.launch = [["X.flac"]];
+    backend.broken = ["X.flac"];
+    renderHook(useWithLaunch);
+    await settle();
+    await settle();
+    expect(backend.loads).toBe(0);
+    expect(backend.restores).toEqual([]);
+    expect(backend.saves).toEqual([]);
+    expect(backend.positionSaves).toEqual([]);
+  });
+
+  it("çalışan kopyaya toplama penceresinde gelen dosyalar sıranın sonuna eklenir ve kayda yazılır", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(10_000);
+      backend.launch = [["1.flac"]];
+      const { result } = renderHook(useWithLaunch);
+      await settle();
+      await settle();
+      expect(backend.opens).toEqual(["1.flac"]);
+      vi.setSystemTime(Date.now() + 500);
+      await deliver(["2.flac", "3.flac"]);
+      expect(backend.opens).toEqual(["1.flac"]);
+      expect(result.current.queue.paths).toEqual(["1.flac", "2.flac", "3.flac"]);
+      expect(backend.saves.at(-1)?.paths).toEqual(["1.flac", "2.flac", "3.flac"]);
+      expect(backend.saves.at(-1)?.index).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sürdürülen oturuma sonradan gelen dosya çalar ve kayda yazılır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const { result } = renderHook(useWithLaunch);
+    await settle();
+    await settle();
+    expect(result.current.queue.paths).toEqual(["A", "B", "C"]);
+    await deliver(["X.flac"]);
+    expect(result.current.player.status.track?.path).toBe("X.flac");
+    expect(backend.saves.at(-1)?.paths).toEqual(["X.flac"]);
+  });
+
+  it("kayıt okunurken gelen dosya kutuda bekler, karar verilince çalar: dosya kazanır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const load = gate();
+    backend.loadGate = load.promise;
+    const { result } = renderHook(useWithLaunch);
+    await settle();
+    // Dinleyici henüz yok (karar verilmedi): olay kaybolur ama yol çekirdeğin kutusunda bekler.
+    expect(backend.launchListener).toBeNull();
+    await deliver(["X.flac"]);
+    await act(async () => load.open());
+    await settle();
+    await settle();
+    await settle();
+    expect(result.current.player.status.track?.path).toBe("X.flac");
+    expect(result.current.queue.paths).toEqual(["X.flac"]);
+    expect(backend.saves.at(-1)?.paths).toEqual(["X.flac"]);
+  });
+
+  it("sürdürme yanıtı gelmeden dosya açılırsa kayıtlı sıra onun yerini almaz", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const restore = gate();
+    backend.restoreGate = restore.promise;
+    const { result } = renderHook(useWithLaunch);
+    await settle();
+    expect(backend.restores).toHaveLength(1);
+    act(() => result.current.playLaunched(["X.flac"]));
+    await settle();
+    await act(async () => restore.open());
+    await settle();
+    await settle();
+    expect(result.current.queue.paths).toEqual(["X.flac"]);
+    expect(result.current.player.status.track?.path).toBe("X.flac");
+    expect(backend.saves.every((s) => s.paths.join() === "X.flac")).toBe(true);
   });
 });
 
