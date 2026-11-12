@@ -1076,14 +1076,34 @@ pub async fn backup_restore(
         }
     })
     .await?;
-    // Yeniden başlatma `RunEvent::Exit`'i çalıştırmaz: kapanış adımları burada yapılır.
+    // Yeniden başlatma `RunEvent::Exit`'i çalıştırmaz: kapanış adımları burada yapılır. Bir adım
+    // takılırsa (kilitli veritabanı, ses aygıtı) arayüz sonsuza dek beklemesin: süre dolunca
+    // kullanıcıya ne yapacağı söylenir (yedek zaten beklemeye alındı, açılışta uygulanır).
     blocking(move || {
-        prepare_exit(&app);
-        crate::data_dirs::end_session(&dir);
-        app.restart()
+        let (done, finished) = std::sync::mpsc::channel();
+        let handle = app.clone();
+        let session = dir.clone();
+        std::thread::Builder::new()
+            .name("lyraska-kapanis".to_owned())
+            .spawn(move || {
+                prepare_exit(&handle);
+                crate::data_dirs::end_session(&session);
+                let _ = done.send(());
+            })
+            .map_err(|e| reported(format!("Kapanış başlatılamadı: {e}")))?;
+        match finished.recv_timeout(RESTART_TIMEOUT) {
+            Ok(()) => app.restart(),
+            Err(_) => Err(reported(
+                "Lyraska kendiliğinden yeniden başlatılamadı (kapanış takıldı). Yedek hazır: \
+                 Lyraska'yı kapatıp yeniden açın; yedek açılışta uygulanır.",
+            )),
+        }
     })
     .await
 }
+
+/// Geri yüklemeden önce kapanış adımlarının en çok beklenecek süresi.
+const RESTART_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Geri yüklemenin sonucu (program yeniden açılınca); yalnızca bir kez döner.
 #[tauri::command]
