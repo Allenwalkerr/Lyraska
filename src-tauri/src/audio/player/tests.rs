@@ -2629,7 +2629,6 @@ fn durum_konumun_olculdugu_ani_bildirir() {
     let mut player = Player::new();
     player.load(&path, true).unwrap();
     assert!(wait_until(|| player.status().position_secs > 0.05));
-    let before = unix_micros() as f64 / 1000.0;
     let status = player.status();
     let at = status.position_at_ms.expect("çalarken ölçüm anı bilinir");
     let read = status.read_at_ms.expect("durumun okunduğu an bilinir");
@@ -2637,11 +2636,11 @@ fn durum_konumun_olculdugu_ani_bildirir() {
         at <= read && read <= unix_micros() as f64 / 1000.0 + 1.0,
         "{at} ≤ {read}"
     );
-    // Sanal çıkış birkaç ms'de bir yazar: ölçüm sorgudan kısa süre önce.
-    assert!(
-        at <= before + 1.0 && before - at < 500.0,
-        "an {at}, sorgu {before}"
-    );
+    // Sanal çıkış birkaç ms'de bir yazar: ölçüm sorgudan kısa süre önce. Eskiliği sorgunun KENDİ
+    // okuma anına (`read`) göre ölçeriz: testin sorgudan önce aldığı bir saat okumasına bağlamak
+    // yanlıştır, çünkü çıkış iş parçacığı o okuma ile `status()` arasında yeni ölçüm yazabilir
+    // (yükte test iş parçacığı orada kesintiye uğrar) ve ölçüm "öncekinden sonra" olur.
+    assert!(read - at < 500.0, "an {at}, sorgu {read}");
     player.stop().unwrap();
     assert_eq!(player.status().position_at_ms, None);
     std::fs::remove_file(path).ok();
