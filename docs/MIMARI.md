@@ -24,6 +24,35 @@ PlayerScreen ── usePlayback ── invoke ──▶ commands.rs (ince) ─�
                               └─ görsel açılınca milkdrop_load ──▶ milkdrop (kullanıcının .milk dosyası → JSON)
 ```
 
+## Birlikte aç (dosyayla açılış)
+
+Windows'ta müzik dosyasına sağ tık → "Birlikte aç → Lyraska" ya da çift tık programı `lyraska.exe "yol"` ile başlatır
+(proje sahibinin kararı, 11 Kasım 2026).
+
+- **Kurulum** (`src-tauri/windows/hooks.nsh`, `tauri.conf.json` > `installerHooks`): Tauri'nin `fileAssociations`
+  ayarı bilerek kullanılmaz; NSIS betiği her uzantının varsayılan sınıfını ezer. Onun yerine `OpenWithProgids`
+  (yalnızca "Birlikte aç" listesi), `Applications\lyraska.exe` (listede görünen ad) ve `Capabilities` +
+  `RegisteredApplications` ("Varsayılan uygulamalar"da görünür) yazılır; varsayılanı kullanıcı seçer. Kaldırınca hepsi
+  silinir. Uzantılar `SUPPORTED_EXTENSIONS` ile aynıdır (`launch.rs` testi karşılaştırır).
+- **Doğrulama** (`launch::accept`): yol yerel diskte var olan bir dosya, mutlak, desteklenen uzantılı ve UTF-8 olmalı;
+  ağ yolları (`\\…`, `//…`, `\\?\…`) `playlist_file::on_disk` kuralıyla hiç denenmez. Aynı kural dosya kutusundan
+  okunurken yeniden uygulanır. En çok 64 dosya.
+- **Program açıkken ikinci kopya**: tek örnek kilidi (`data_dirs.rs`) aynen kalır. Kilidi alamayan kopya dosya
+  argümanlarını `Local/acma-kutusu/*.istek` dosyasına bölünmez yazar ve sessizce kapanır; çalışan kopyanın
+  `lyraska-acma` iş parçacığı kutuyu 500 ms'de bir okur, isteği siler (120 sn'den eskisi atılır), pencereyi öne
+  getirir ve arayüze `dosya-geldi` olayını yollar. İş parçacığı kilit alınır alınmaz, kütüphane açılmadan başlar:
+  çökme sonrası denetim ya da göç 5 sn'yi aşsa da istekler alınır; kurulum bitmeden gelenler gelen kutusunda bekler. Eklenti (`tauri-plugin-single-instance`) seçilmedi: kilit Tauri
+  kurulmadan önce alınıyor, eklenti kurulurken çalışıyor; ikisini birleştirmek veri klasörlerine dokunmadan çıkma
+  güvencesini bozar. Dosya kutusu yeni bağımlılık, ağ (soket dahil) ve `unsafe` gerektirmez, Linux'ta sınanır.
+- **İletilememe** (Ö1): ikinci kopya isteği bıraktıktan sonra 5 sn içinde alınmadığını görürse (çalışan kopya kapanıyor,
+  kurulum sürüyor, eski sürüm) isteği geri çeker ve "Lyraska zaten açık; dosya iletilemedi" der.
+- **Arayüz**: gelen yollar çekirdekte `LaunchInbox`'ta bekler. **Açılış kararının tek yeri `usePlayback`'in açılış
+  etkisidir**: sürdürmeden önce `launch_files_take` beklenir; dosya geldiyse kayıtlı oturum uygulanmaz (kayıt silinmez,
+  yeni sıra kaydedilince yerini alır) ve dosyalar çalar. Karar verildikten sonra (`launchReady`) `useLaunchFiles`
+  olayı dinler ve dinleyici kaydedildikten sonra kutuyu bir kez daha boşaltır (dar yarış). Windows `"%1"` ile her
+  dosya için ayrı süreç başlattığından dosyalar parti parti gelir: toplama penceresi (`lib/launchBatch.ts`) ilk partide
+  sırayı değiştirir ve çalar, son partiden sonra 1,5 sn (en çok 15 sn) içinde gelenleri sıranın sonuna ekler.
+
 ## İş parçacıkları
 
 | İş parçacığı                                                             | Ne yapar                                                                                                                                         | Kural                                                                                         |
@@ -37,6 +66,7 @@ PlayerScreen ── usePlayback ── invoke ──▶ commands.rs (ince) ─�
 | Arka plan analizi                                                        | Kütüphaneyi düşük öncelikle analiz eder                                                                                                          | Çalan → sıradaki → geri kalan                                                                 |
 | Şarkı sırası (`player/auto_advance.rs`, `lyraska-sira`)                  | Şarkı boşluksuz geçilemeden bittiyse sıradakini açar, arayüze olay yollar                                                                        | Bitişten 1,5 sn sonra; ses çıkışına dokunmaz; kilit kısa                                      |
 | Medya kontrolleri (`media_keys.rs`, `lyraska-medya`)                     | Windows'ta çalan şarkıyı 500 ms'de bir (düğmeden sonra 100 ms) yan işsiz yoklar; değişeni sistem medya paneline yazar                            | Yalnızca Windows; `try_lock` (oynatıcı meşgulse bekler); ses yoluna dokunmaz; kapanışta durur |
+| "Birlikte aç" kutusu (`launch.rs`, `lyraska-acma`)                       | Yerel dosya kutusunu yoklar; gelen yolu çalar, pencereyi öne getirir                                                                             | 500 ms; ses çıkışına dokunmaz; ağ yok                                                         |
 | Özellik kartı (`library/feature_card.rs`)                                | Seçicinin okuyacağı şarkı başına özet; yalnızca okur (tek SQL)                                                                                   | Ses yoluna dokunmaz; tüketici sonra (F3)                                                      |
 | Sessiz seçici (`library/selector/`)                                      | Kartlardan açıklamalı set kurar (ışın araması); çağıran iş parçacığında, saf                                                                     | Ses yoluna ve DB'ye dokunmaz; paneli `auto_dj.rs` besler                                      |
 | Otomatik DJ komutları (`library/auto_dj.rs`, `dj_suggest`, `dj_replace`) | Seçiciyi arayüze çevirir (durumsuz: set istemcide, değiştirirken geri gelir); kartlar kilit dışında okunur, seçim engellenebilir iş parçacığında | Ses yoluna dokunmaz; çalma mevcut `playList` sırası ve planlı geçiş yoluyla                   |

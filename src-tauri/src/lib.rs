@@ -12,6 +12,7 @@
 //! - [`commands`]: arayüzün çağırabildiği Tauri komutları
 //! - [`diagnostics`]: yerel hata ve çökme günlüğü
 //! - [`data_dirs`]: veri klasörleri ve tek örnek kilidi; [`atomic_file`]: bölünmez dosya yazma
+//! - [`launch`]: "Birlikte aç": dosya yoluyla açılış ve çalışan kopyaya iletme
 
 pub mod analysis;
 pub mod atomic_file;
@@ -21,6 +22,7 @@ pub mod data_dirs;
 pub mod diagnostics;
 pub mod director;
 pub mod file_manager;
+pub mod launch;
 pub mod library;
 pub mod media_keys;
 pub mod milkdrop;
@@ -43,6 +45,12 @@ pub const PLAYBACK_ADVANCE_FAILED_EVENT: &str = "calma-ilerleyemedi";
 const AUTO_ADVANCE_GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
 /// Çekirdeğin şarkı bitişini yoklama aralığı.
 const AUTO_ADVANCE_POLL: std::time::Duration = std::time::Duration::from_millis(250);
+/// "Birlikte aç" dosya kutusunun yoklama aralığı (boş klasör okumak ucuzdur).
+const LAUNCH_POLL: std::time::Duration = std::time::Duration::from_millis(500);
+/// İkinci kopyanın, bıraktığı isteğin alınmasını bekleme süresi (yoklama aralığının birkaç katı)
+/// ve kontrol sıklığı.
+const FORWARD_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+const FORWARD_STEP: std::time::Duration = std::time::Duration::from_millis(100);
 /// Bir şarkının zamansız sözü arka planda sese oturtuldu (yük: şarkının yolu).
 pub const LYRICS_ALIGNED_EVENT: &str = "sozler-zamanlandi";
 
@@ -59,9 +67,32 @@ pub fn run() {
     let lock = paths
         .as_ref()
         .map(|(_, local)| data_dirs::acquire_instance_lock(local));
+    // "Birlikte aç": komut satırındaki müzik dosyaları (doğrulanmış; bkz. launch.rs). Dosya kutusu
+    // kilidin yanında, Local'da durur: ikinci kopya buraya yazar, çalışan kopya buradan okur.
+    let launch_files = launch::launch_files(std::env::args_os());
+    let mailbox = paths
+        .as_ref()
+        .map(|(_, local)| launch::Mailbox::new(local.join("acma-kutusu")));
     if let Some(Err(data_dirs::LockError::AlreadyRunning)) = lock {
-        already_running_notice();
+        // Dosyayla açılan ikinci kopya yolları çalışan kopyaya bırakıp kapanır. Kutuya yazılamazsa
+        // ya da çalışan kopya kısa sürede almazsa (kapanıyor, eski sürüm) istek geri çekilir ve
+        // kullanıcıya söylenir: dosya sessizce kaybolmasın. Dosyasız kopya "zaten açık" der.
+        match launch::forward(mailbox.as_ref(), &launch_files, FORWARD_WAIT, FORWARD_STEP) {
+            launch::Forward::Delivered => {}
+            launch::Forward::Failed => forward_failed_notice(),
+            launch::Forward::NoFiles => already_running_notice(),
+        }
         return;
+    }
+    // "Birlikte aç" gelen kutusu ve kutuyu yoklayan iş parçacığı kilitten hemen sonra, kütüphane
+    // açılmadan kurulur (bkz. `launch::spawn_receiver`). Açılıştaki dosyalar önce girer: sıra korunur.
+    let inbox = std::sync::Arc::new(launch::LaunchInbox::default());
+    inbox.push(launch_files);
+    let launch_notifier = launch::LaunchNotifier::default();
+    if let Some(mailbox) = mailbox {
+        // Çökmüş eski kopyadan kalan istekler yeni açılışta çalmasın.
+        mailbox.clear_stale();
+        let _ = launch::spawn_receiver(mailbox, &inbox, launch_notifier.clone(), LAUNCH_POLL);
     }
     // Eski sürümün Roaming'e yazdıkları bir kez taşınır (kilitten sonra: iki kopya aynı anda taşımaz).
     let early = paths.map(|(roaming, local)| data_dirs::DataDirs::migrate(roaming, &local));
@@ -167,6 +198,22 @@ pub fn run() {
             }
             app.manage(commands::ListeningState(listening));
             app.manage(commands::LibraryState::new(service));
+
+            // "Birlikte aç". KARAR (11 Kasım 2026): dosyayla açılış, kaldığı yerden sürdürmenin önüne
+            // geçer. Açılışta gelen dosyalar ve kurulum sürerken kutudan alınanlar gelen kutusunda
+            // bekler; arayüz açılırken `launch_files_take` ile alır. Karar yeri `src/hooks/usePlayback.ts`
+            // (açılış kararı): kutu doluysa o şarkılar çalınır, sürdürülen sıra açılmaz. Bundan sonra
+            // kutudan gelen dosyada pencere öne gelir ve arayüze olay gider (`useLaunchFiles`).
+            app.manage(inbox);
+            let handle = app.handle().clone();
+            launch_notifier.set(move || {
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                let _ = tauri::Emitter::emit(&handle, launch::LAUNCH_FILES_EVENT, ());
+            });
 
             // Şarkı haritası önbelleği kütüphaneyle aynı veritabanında; kütüphane arka
             // planda, düşük öncelikle analiz edilir (önce çalan, sonra sıradaki şarkı).
@@ -303,6 +350,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::launch_files_take,
             commands::open_track,
             commands::track_cover,
             commands::track_lyrics,
@@ -457,7 +505,16 @@ fn log_migration(migration: &data_dirs::Migration) {
     }
 }
 
-/// Program zaten açıkken ikinci kez başlatılınca: kullanıcıya kısa bir not (Windows).
+/// Program zaten açıkken dosyayla başlatıldı ama dosya çalışan kopyaya iletilemedi (kutuya
+/// yazılamadı ya da alınmadı): kullanıcıya kısa bir not (Windows).
+fn forward_failed_notice() {
+    diagnostics::notice_dialog(
+        "Lyraska zaten açık; dosya iletilemedi. Açık Lyraska penceresine geçip dosyayı oradan açın.",
+        false,
+    );
+}
+
+/// Program zaten açıkken dosyasız ikinci kez başlatılınca: kullanıcıya kısa bir not (Windows).
 fn already_running_notice() {
     diagnostics::notice_dialog(
         "Lyraska zaten açık. Görev çubuğundaki Lyraska penceresine geçin.",

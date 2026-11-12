@@ -42,6 +42,7 @@ import { confidentDrops, themeAt } from "../lib/songMap";
 import { timelineLayout, type TimelineLayout } from "../lib/timeline";
 import { useDrawer, type Panel } from "../hooks/useDrawer";
 import { useDropToLibrary } from "../hooks/useDropToLibrary";
+import { useLaunchFiles } from "../hooks/useLaunchFiles";
 import { useEqualizer } from "../hooks/useEqualizer";
 import { useParametric } from "../hooks/useParametric";
 import { useHeadphone } from "../hooks/useHeadphone";
@@ -208,6 +209,20 @@ export function PlayerScreen() {
   const drop = useDropToLibrary(
     library.addDropped,
     useCallback((tracks: string[]) => playAndReveal(tracks, tracks[0]!), [playAndReveal]),
+  );
+
+  // "Birlikte aç" (çalışırken gelen dosyalar; açılıştakileri usePlayback karşılar): ilk parti sırayı
+  // değiştirip çalar, toplama penceresindeki sonrakiler sona eklenir.
+  const { playLaunched, launchReady } = playback;
+  useLaunchFiles(
+    useCallback(
+      (paths: string[]) => {
+        playLaunched(paths);
+        closeDrawer();
+      },
+      [playLaunched, closeDrawer],
+    ),
+    launchReady,
   );
 
   useEffect(() => {

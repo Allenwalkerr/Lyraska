@@ -116,9 +116,16 @@ fn is_absolute(path: &str) -> bool {
 /// denenmez: başkasından gelen listedeki erişilemeyen sunucu her şarkıda saniyelerce bekletir,
 /// Windows da sunucuya kullanıcının parola özetini gönderir. Kütüphanedeki ağ yolu yine bulunur.
 pub fn on_disk(path: &str) -> bool {
-    let mut start = path.chars().take(2);
-    let network = start.all(|c| c == '\\' || c == '/') && path.len() >= 2;
-    !network && Path::new(path).is_file()
+    !is_network_path(path) && Path::new(path).is_file()
+}
+
+/// Yol bir ağ ya da aygıt yolu mu: iki ayırıcıyla (`\` ya da `/`, karışık da olur) başlayanlar
+/// ("\\sunucu\…", "//sunucu/…", "\\?\C:\…", "\\.\pipe\…"). Saf dizgi kuralı; her işletim
+/// sisteminde aynı sonucu verir ve diske hiç dokunmaz.
+pub fn is_network_path(path: &str) -> bool {
+    let mut chars = path.chars();
+    let is_separator = |c: Option<char>| matches!(c, Some('\\' | '/'));
+    is_separator(chars.next()) && is_separator(chars.next())
 }
 
 /// `file:///C:/M%C3%BCzik/a.flac` → `C:/Müzik/a.flac`. Bozuk kodlama olduğu gibi kalır.
@@ -502,6 +509,31 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
+    use super::is_network_path;
+
+    #[test]
+    fn ag_ve_aygit_yollari_dizgi_duzeyinde_taninir() {
+        for p in [
+            r"\\x",
+            "//x",
+            r"\/x",
+            r"/\x",
+            r"\\sunucu\paylasim\a.flac",
+            "//sunucu/paylasim/a.flac",
+            r"\\?\C:\a.flac",
+            r"\\.\pipe\a",
+            r"\\?\UNC\sunucu\a",
+            r"\\",
+            "//",
+        ] {
+            assert!(is_network_path(p), "{p}");
+        }
+        for p in [
+            "", "/", r"\", "x", r"C:\x", "C:/x", "/home/x", r"\x", "a//b", r"a\\b",
+        ] {
+            assert!(!is_network_path(p), "{p}");
+        }
+    }
     use super::*;
     use std::path::PathBuf;
 

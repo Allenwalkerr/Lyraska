@@ -352,6 +352,15 @@ kısaltılır.
   (BS.1770 ağırlıkları) bu uydurma düzeni "bilinmiyor" saymalı; yoksa 5.0'da LFE'yi ölçmez, arka kanalı yanlış tartar.
   BS.1770-5: L, R, C 1,0; 60°–120° yükseklik < 30° 1,41; LFE dışarıda. ffmpeg bütün BACK/SIDE'ı 1,41 sayar (7.1'de
   farklı), libebur128 standarda uyar.
+- **Windows'ta `"%1"` dosya başına bir süreçtir** (12 Kasım 2026, "Birlikte aç" incelemesi): Explorer'da on dosya
+  seçip "Birlikte aç" demek on ayrı `lyraska.exe` başlatır; çalışan kopyaya dosyalar partiler hâlinde gelir. Her
+  parti sırayı değiştirseydi çoğunlukla yalnızca sonuncusu çalardı. Çözüm: toplama penceresi (`lib/launchBatch.ts`,
+  ilk parti değiştirir, 1,5 sn içindekiler sona eklenir, üst sınır 15 sn). Açılıştaki dosyalar ile kaldığı yerden
+  sürdürme de tek yerde (`usePlayback` açılış kararı) karara bağlanır: iki yerde ayrı ayrı yarışırsa biri ezer.
+- **Tauri `bundle.fileAssociations` varsayılan çaları ezer** (12 Kasım 2026): NSIS şablonu her uzantının
+  varsayılan sınıfını (`HKCU\Software\Classes\.mp3`) kendisine çevirir, `OpenWithProgids` yazmaz. Yalnızca "Birlikte
+  aç" listesine girmek için `installerHooks` (`src-tauri/windows/hooks.nsh`) kullanıldı; video kapları (mp4, webm)
+  kasıtlıca kayıtta yok.
 
 ## 6. Lisans dersleri
 

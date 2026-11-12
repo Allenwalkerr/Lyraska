@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  launchFilesTake,
   onMediaButton,
   sessionLoad,
   sessionRestoreTrack,
@@ -9,6 +10,7 @@ import {
   type OpenIntent,
   type PlaybackStatus,
 } from "../lib/backend";
+import { decideLaunch, type LaunchWindow } from "../lib/launchBatch";
 import { mediaAction } from "../lib/mediaKeys";
 import {
   SESSION_SAVE_INTERVAL_MS,
@@ -110,6 +112,17 @@ export interface PlaybackControls {
    * bir şarkı seçilince kalkar. Hata değildir.
    */
   notice: string | null;
+  /**
+   * "Birlikte aç" ile gelen dosyalar. Toplama penceresi (`lib/launchBatch.ts`): açılışın ilk partisi
+   * sırayı değiştirip çalar, pencere içinde gelenler sıranın sonuna eklenir. Karışık çal ne olursa
+   * olsun dosyalar gelen sırayla çalar.
+   */
+  playLaunched: (paths: string[]) => void;
+  /**
+   * Açılış kararı verildi (dosyayla açılış mı, sürdürme mi). Açılıştaki dosyaları yalnızca bu hook
+   * alır; sonradan gelenleri `useLaunchFiles` olayla alır ve bundan önce dinlemeye başlamaz.
+   */
+  launchReady: boolean;
 }
 
 /**
@@ -127,7 +140,11 @@ export function usePlayback(
   // sürdürme kararı verilmeden ezilmesin). `chosen`: kullanıcı bu arada sırayı kendisi kurdu (şarkı
   // seçti, ekledi, karıştırdı): kayıtlı sıra onun yerine geçmez.
   const resume = useRef({ started: false, chosen: false });
+  // Açılış kararı verildi (dosyayla açılış ya da sürdürme bitti): oturum kaydı yazılabilir,
+  // `useLaunchFiles` çalışırken gelen dosyaları dinlemeye başlar.
   const [resumeReady, setResumeReady] = useState(false);
+  // "Birlikte aç" toplama penceresi (bkz. `playLaunched`).
+  const launchWindow = useRef<LaunchWindow | null>(null);
   const [shuffle, setShuffleState] = useState(loadShuffle);
   const setShuffle = useCallback((on: boolean) => {
     setShuffleState(on);
@@ -360,6 +377,29 @@ export function usePlayback(
     else playQueue(target, false, "previous");
   };
 
+  // "Birlikte aç": ilk parti sırayı değiştirip çalar, toplama penceresindeki sonrakiler sona eklenir.
+  const launchHandler = useRef<(paths: string[]) => void>(() => {});
+  useEffect(() => {
+    launchHandler.current = (paths: string[]) => {
+      const first = paths[0];
+      if (first === undefined) return;
+      const decision = decideLaunch(launchWindow.current, Date.now());
+      launchWindow.current = decision.window;
+      if (decision.mode === "append") {
+        // Gerçek sıraya eklenir: pencere içinde Sonraki ya da karışık çal kullanılmış olabilir.
+        // Sıra bu arada boşaldıysa (temizlendi) parti yeni sıra olur, kendiliğinden çalmaz.
+        setQueue((prev) =>
+          currentPath(prev) === null
+            ? queueFrom(paths, first)
+            : enqueueInQueue(prev, paths, "last"),
+        );
+      } else {
+        playQueue(queueFrom(paths, first));
+      }
+    };
+  });
+  const playLaunched = useCallback((paths: string[]) => launchHandler.current(paths), []);
+
   // Kaldığı yerden sürdürme: kayıtlı sıra geri gelir, çalan şarkı duraklatılmış olarak kaldığı
   // konumda yüklenir (kendiliğinden çalmaz). Dosyası olmayanlar çekirdekte sıradan çıkarılır.
   const { available, refresh } = player;
@@ -368,6 +408,14 @@ export function usePlayback(
     resume.current.started = true;
     void (async () => {
       try {
+        // AÇILIŞ KARARI (tek yer, proje sahibi 11 Kasım 2026): dosyayla açılış sürdürmenin önüne
+        // geçer. Sürdürme başlamadan önce "Birlikte aç" dosyalarına bakılır; geldiyse kayıtlı oturum
+        // uygulanmaz (kayıt silinmez; yeni sıra ilk kaydedilişinde onun yerini alır) ve dosyalar çalar.
+        const launched = await launchFilesTake().catch(() => [] as string[]);
+        if (launched.length > 0) {
+          launchHandler.current(launched);
+          return;
+        }
         const restored = await sessionLoad();
         // Kullanıcı kayıt okunurken şarkı seçtiyse sürdürülmez: onun seçimi geçerlidir.
         if (resume.current.chosen) return;
@@ -513,6 +561,8 @@ export function usePlayback(
     upcoming,
     queue: activeQueue,
     notice,
+    playLaunched,
+    launchReady: resumeReady,
   };
 }
 

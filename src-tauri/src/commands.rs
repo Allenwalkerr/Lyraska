@@ -336,6 +336,14 @@ pub fn app_info() -> AppInfo {
     AppInfo::current()
 }
 
+/// "Birlikte aç" ile gelen ve arayüzün henüz almadığı dosyalar (doğrulanmış yollar; bir kez verilir).
+#[tauri::command]
+pub fn launch_files_take(
+    inbox: State<'_, std::sync::Arc<crate::launch::LaunchInbox>>,
+) -> Vec<String> {
+    inbox.take()
+}
+
 /// Şarkıyı açar ve çalmaya başlar. Dosyayı açma, ön dolum ve ses aygıtını açma yüzlerce ms
 /// sürer: oynatıcı kilidi dışında, ayrı iş parçacığında yapılır; görseller ve durum sorguları bu
 /// sırada beklemez (SES-02).
