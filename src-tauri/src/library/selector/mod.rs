@@ -17,7 +17,8 @@
 //! `recent_exclusion_secs` içinde çalınmış şarkı seçilmez (başlangıç ve kilitli şarkı hariç); aynı
 //! sanatçı ("feat.", "&", ",", "ve" ile ayrılan adlar, albüm sanatçısı, Türkçe harf farkı ve baştaki "The"
 //! yok sayılarak) art arda gelmez; aynı kaydın iki dosyası (aynı sanatçı ve başlık, süre ±2 sn) sette bir kez
-//! çıkar. Set en çok [`search::MAX_TRACKS`] şarkıdır ve uygun aday sayısını aşamaz. Her adımda şarkı puanına göre bir kısa liste çıkar (tam çizge kurulmaz).
+//! çıkar. Set en çok [`SelectionRequest::max_tracks`] (en çok [`search::MAX_TRACKS`]) şarkıdır, süreyle
+//! istendiğinde de; uygun aday sayısını aşamaz. Her adımda şarkı puanına göre bir kısa liste çıkar (tam çizge kurulmaz).
 //!
 //! **Keşif:** `exploration` oranında adım "keşif adımı"dır (tohumla rastgele seçilir); o adımda hiç ya da
 //! az dinlenmiş şarkı bonus alır ve gerekçede "keşif" yazar.
@@ -105,6 +106,9 @@ pub struct SelectionRequest {
     pub recent_exclusion_secs: i64,
     /// Işın araması genişliği.
     pub beam_width: usize,
+    /// Setin en çok şarkı sayısı; sayı da süre de olsa uygulanır (en çok [`search::MAX_TRACKS`]).
+    /// Süre isteği bu tavana çarparsa set tavanda durur ve notta söylenir.
+    pub max_tracks: usize,
 }
 
 /// Varsayılan keşif oranı (S-K4).
@@ -127,6 +131,7 @@ impl SelectionRequest {
             now,
             recent_exclusion_secs: DEFAULT_RECENT_EXCLUSION_SECS,
             beam_width: DEFAULT_BEAM_WIDTH,
+            max_tracks: search::MAX_TRACKS,
         }
     }
 }

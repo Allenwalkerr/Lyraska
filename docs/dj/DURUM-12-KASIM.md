@@ -50,6 +50,11 @@ F1=S2 #271 (~12 ms Linux) · F2=S3 yok (GTZAN k-NN ≥ %60) · F3=S4 #273 (korel
    ama arayüz ("Seti çal"), `ListenSource` bağları ve yedekten geri yüklemede bilinmeyen kodun eski sürümde okunması
    birlikte değişir.
 10. Ağırlıklar: plan "tını > tempo > ton"; kodda hedef 0,30 > tempo 0,25, tını 0.
+11. **Giderildi:** süreyle istenen set 200 şarkı tavanını aşıyordu (tavan yalnızca sayı isteğinde uygulanıyordu; seçicinin
+    kendi tavanı 2000). Ortalama < 108 sn şarkılarla panelin 360 dk'sı, < 180 sn ile çekirdeğin 600 dk'sı 200'ü aşıyor,
+    o sette "Buradan değiştir" her adımda "Set çok uzun" hatası veriyordu. Artık `SelectionRequest::max_tracks` sayı ve
+    süre isteğine aynı uygulanır; set 200'de durur ve notta "600 dakika istendi; set en çok 200 şarkı olabildiği için
+    6 sa 40 dk süren set kuruldu" yazar (`auto_dj/tests.rs` `sureyle_*`).
 
 Belge çelişkileri: DJ sayısı (20/36/8+12); kör test boyu (20 vs 30 çift; M4b ↔ S5; 20 çiftte güç 0,62); K9 ve DOGRULAMA
 B18/H10 eskimiş; TAS:6-9 eskimiş; ROADMAP birkaç satır eskimiş; ACIK:17 P7'yi P6'dan önce yazıyor; YOL hâlâ "taslak".

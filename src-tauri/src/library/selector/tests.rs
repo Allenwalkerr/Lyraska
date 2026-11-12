@@ -1248,3 +1248,34 @@ fn az_sanatcida_pencere_seti_kisaltmaz() {
         );
     }
 }
+
+#[test]
+fn sarki_tavani_sayi_ve_sure_isteginde_ayni_uygulanir() {
+    let cards = library(80, 5);
+    // Sayı isteği tavana çekilir; kütüphane yettiği için "yetmedi" notu yazılmaz.
+    let mut req = request(30, 1);
+    req.max_tracks = 10;
+    let set = select_set(&cards, &req).unwrap();
+    assert_eq!(set.steps.len(), 10);
+    assert!(
+        !set.notes.iter().any(|n| n.contains("yetmedi")),
+        "{:?}",
+        set.notes
+    );
+    // Süre isteği de tavanda durur ve notta istenen dakika ile gerçek süre söylenir.
+    let mut req = SelectionRequest::new(SetLength::Seconds(600.0 * 60.0), 1, NOW);
+    req.max_tracks = 10;
+    let set = select_set(&cards, &req).unwrap();
+    assert_eq!(set.steps.len(), 10);
+    assert!(
+        set.notes
+            .iter()
+            .any(|n| n.starts_with("600 dakika istendi; set en çok 10 şarkı")),
+        "{:?}",
+        set.notes
+    );
+    // Tavan "sıradakini değiştir"de de: tavandaki set değiştirilebilir, boyu aynı kalır.
+    let replaced = replace_step(&cards, &req, &set, 9).unwrap();
+    assert_eq!(replaced.steps.len(), 10);
+    assert_eq!(&replaced.steps[..9], &set.steps[..9]);
+}
