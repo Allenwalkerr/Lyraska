@@ -23,6 +23,8 @@
 //! az dinlenmiş şarkı bonus alır ve gerekçede "keşif" yazar.
 
 mod explain;
+#[cfg(test)]
+mod gtzan_tests;
 pub mod score;
 mod search;
 #[cfg(test)]
@@ -149,6 +151,10 @@ pub struct ScoreParts {
     pub discovery: f64,
     /// Açılış/kapanış (sakin giriş/çıkış) bonusu.
     pub boundary: f64,
+    /// Geçişi motorun hizalayamayacağı çiftin cezası (≤ 0).
+    pub transition: f64,
+    /// Tohumlu çeşitlilik payı (≥ 0).
+    pub variety: f64,
     pub total: f64,
 }
 
@@ -162,6 +168,8 @@ pub struct Step {
     pub parts: ScoreParts,
     /// Önceki şarkıyla geçiş zor mu ([`is_hard_pair`]); ilk adımda hep `false`.
     pub hard_pair: bool,
+    /// Önceki şarkıdan geçişi planlayıcı vuruşa hizalayamayacak (güvenli geçiş); ilk adımda `false`.
+    pub safe_transition: bool,
     /// Bu adım keşif adımıydı ve şarkı keşif adayıydı.
     pub discovery: bool,
     /// Kullanıcının kilitlediği ya da başlangıç olarak verdiği adım.
@@ -176,6 +184,8 @@ pub struct SelectedSet {
     pub total_secs: f64,
     /// Zor çift sayısı ([`Step::hard_pair`]).
     pub hard_pairs: usize,
+    /// Güvenli (hizasız) geçişe düşecek çift sayısı ([`Step::safe_transition`]).
+    pub safe_transitions: usize,
     /// Kullanıcıya gösterilecek set notları (ör. tını benzerliği yok, kütüphane yetmedi).
     pub notes: Vec<String>,
 }

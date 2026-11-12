@@ -30,4 +30,14 @@ familiar: number,
 /**
  * Bu türün bilgi olarak eşikleri.
  */
-thresholds: Array<Threshold>, };
+thresholds: Array<Threshold>, 
+/**
+ * Bu türde dosyada kayıtlı bütün farklı çiftler. Dinleyiciye giden özette `pairs` eşik
+ * noktasında donar (ilk 20, sonra ilk 30 çift); bu sayı ise her yanıtta artar (tercih
+ * taşımaz).
+ */
+recordedPairs: number, 
+/**
+ * Gösterilen sonucun yenileneceği bir sonraki eşik (ör. 30); yoksa `None`.
+ */
+nextReveal: number | null, };

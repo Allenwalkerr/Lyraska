@@ -220,6 +220,11 @@ pub struct Player {
     crossfade_abx: Option<CrossfadeAbx>,
     /// Kör test başlarken çalan şarkı ve konumu: test bitince orada duraklatılmış açılır.
     abx_resume: Option<(PathBuf, f64)>,
+    /// Dinleme dönemi: ses aygıtının kime ait olduğu her değiştiğinde artar (kör test ya da kör
+    /// geçiş testi kurulunca ya da kapanınca, şarkı açılınca). Kilit dışında hazırlanan kör geçiş
+    /// çifti, hazırlık sürerken dönem değiştiyse kurulmaz (`crossfade_abx_install_unless_closed`):
+    /// kullanıcının arada açtığı şarkıyı durdurmaz, kurduğu ABX'i sessizce kapatmaz.
+    listening_epoch: u64,
     /// Son başlatılan geçişin sırası: eskisi sonradan bitse de takılmaz.
     transition_seq: u64,
     /// Geçişlerin sırası (RTS-01): hazırlıklar arasında paylaşılır.

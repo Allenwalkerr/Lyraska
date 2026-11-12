@@ -301,7 +301,8 @@ impl Player {
         autoplay: bool,
         start_secs: Option<f64>,
     ) -> Transition {
-        // Kör test açıksa kapanır: ses aygıtı şarkıya geçer.
+        // Kör test açıksa kapanır: ses aygıtı şarkıya geçer (yeni dinleme dönemi).
+        self.listening_epoch += 1;
         self.abx = None;
         self.crossfade_abx = None;
         self.abx_resume = None;

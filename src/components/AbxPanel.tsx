@@ -1,4 +1,6 @@
+import { useState, type KeyboardEvent } from "react";
 import type { AbxControls } from "../hooks/useAbx";
+import { CrossfadeAbxPanel, type CrossfadeAbxPanelProps } from "./CrossfadeAbxPanel";
 import type { AbxChoice } from "../lib/backend";
 import {
   CLIP_CHOICES,
@@ -15,6 +17,18 @@ export interface AbxPanelProps {
   /** Ses çalınabilir mi (tarayıcı önizlemesinde hayır). */
   available: boolean;
 }
+
+export interface BlindTestPanelProps extends AbxPanelProps {
+  /** Kör geçiş testi ("Geçiş" sekmesi). */
+  crossfade: Omit<CrossfadeAbxPanelProps, "available">;
+}
+
+type BlindTab = "abx" | "crossfade";
+
+const TABS: [BlindTab, string][] = [
+  ["abx", "ABX"],
+  ["crossfade", "Geçiş"],
+];
 
 const CHOICES: [AbxChoice, string][] = [
   ["a", "A"],
@@ -223,26 +237,103 @@ function Result({ abx }: { abx: AbxControls }) {
   );
 }
 
-/** Kör dinleme testi (ABX): iki sürümü hangisinin çaldığını bilmeden karşılaştırma. */
-export function AbxPanel({ abx, available }: AbxPanelProps) {
+function AbxBody({ abx, available }: AbxPanelProps) {
   const { status } = abx;
+  return (
+    <>
+      {!status.active ? (
+        <Setup abx={abx} available={available} />
+      ) : status.result ? (
+        <Result abx={abx} />
+      ) : (
+        <Running abx={abx} />
+      )}
+      {abx.error && <p className="library__notice library__problem">{abx.error}</p>}
+    </>
+  );
+}
+
+/**
+ * Kör test paneli: "ABX" (iki sürümü, hangisinin çaldığını bilmeden ayırt etme) ve "Geçiş" (aynı
+ * çiftin iki geçişinden hangisinin tercih edildiği) sekmeleri. Sekmeden ayrılınca o testin sesi
+ * duraklatılır.
+ */
+export function AbxPanel({ abx, available, crossfade }: BlindTestPanelProps) {
+  const [tab, setTab] = useState<BlindTab>(() =>
+    crossfade.test.status.active && !abx.status.active ? "crossfade" : "abx",
+  );
+  const choose = (next: BlindTab) => {
+    if (next === tab) return;
+    if (tab === "abx" && abx.status.playing !== null) void abx.pause();
+    if (tab === "crossfade" && crossfade.test.status.playing !== null) void crossfade.test.pause();
+    setTab(next);
+  };
+  // Ok tuşları (ARIA sekme örüntüsü): ←/→ komşu sekme, Home/End uçlar.
+  const onTabsKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = TABS.findIndex(([id]) => id === tab);
+    const moves: Record<string, number> = {
+      ArrowRight: index + 1,
+      ArrowLeft: index - 1,
+      Home: 0,
+      End: TABS.length - 1,
+    };
+    const target = moves[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const next = TABS[(target + TABS.length) % TABS.length]![0];
+    choose(next);
+    document.getElementById(`blind-tab-${next}`)?.focus();
+  };
   return (
     <section className="marker abx" aria-label="Kör test">
       <header className="library__header marker__header">
         <h2 className="library__title">Kör test</h2>
         <span className="marker__track">
-          İki sürümü, hangisinin çaldığını bilmeden karşılaştırın.
+          {tab === "abx"
+            ? "İki sürümü, hangisinin çaldığını bilmeden karşılaştırın."
+            : "İki geçişi, hangisinin hangisi olduğunu bilmeden karşılaştırın."}
         </span>
       </header>
       <div className="marker__body">
-        {!status.active ? (
-          <Setup abx={abx} available={available} />
-        ) : status.result ? (
-          <Result abx={abx} />
-        ) : (
-          <Running abx={abx} />
-        )}
-        {abx.error && <p className="library__notice library__problem">{abx.error}</p>}
+        <div
+          className="eq-views__tabs"
+          role="tablist"
+          aria-label="Kör test türü"
+          onKeyDown={onTabsKey}
+        >
+          {TABS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`blind-tab-${id}`}
+              aria-controls={`blind-panel-${id}`}
+              aria-selected={tab === id}
+              tabIndex={tab === id ? 0 : -1}
+              className={`eq-views__tab${tab === id ? " is-selected" : ""}`}
+              onClick={() => choose(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {TABS.map(([id]) => (
+          <div
+            key={id}
+            role="tabpanel"
+            id={`blind-panel-${id}`}
+            aria-labelledby={`blind-tab-${id}`}
+            className="crossfade-abx__tabpanel"
+            hidden={tab !== id}
+          >
+            {tab === id &&
+              (id === "abx" ? (
+                <AbxBody abx={abx} available={available} />
+              ) : (
+                <CrossfadeAbxPanel {...crossfade} available={available} />
+              ))}
+          </div>
+        ))}
       </div>
     </section>
   );

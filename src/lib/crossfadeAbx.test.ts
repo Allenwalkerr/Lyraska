@@ -1,0 +1,94 @@
+import type { KindSummary } from "./backend";
+import {
+  KIND_CHOICES,
+  frozenText,
+  labelAccusative,
+  progressText,
+  queuePairs,
+  summaryLines,
+  thresholdText,
+  trackName,
+} from "./crossfadeAbx";
+
+function kindSummary(over: Partial<KindSummary>): KindSummary {
+  return {
+    kind: "smartVsFlat",
+    pairs: 20,
+    smartPreferred: 15,
+    pValue: 0.0207,
+    repeats: 0,
+    levelCues: 0,
+    familiar: 0,
+    thresholds: [{ pairs: 20, killBelow: null, targetAtLeast: 15 }],
+    recordedPairs: 20,
+    nextReveal: 30,
+    ...over,
+  };
+}
+
+describe("kör geçiş testi yardımcıları", () => {
+  it("sıradan ardışık çiftler önerir; aynı şarkı iki yanda olmaz", () => {
+    expect(queuePairs(["a", "b", "b", "c"], 0)).toEqual([
+      { outgoing: "a", incoming: "b" },
+      { outgoing: "b", incoming: "c" },
+    ]);
+    expect(queuePairs(["a", "b", "c"], 1)).toEqual([{ outgoing: "b", incoming: "c" }]);
+    expect(queuePairs(["a"], 0)).toEqual([]);
+    expect(queuePairs(["a", "b", "c", "d", "e", "f"], -1, 2)).toHaveLength(2);
+  });
+
+  it("dinlerken gösterilen adlar ipucu vermez", () => {
+    for (const choice of KIND_CHOICES) {
+      expect(choice.neutral).not.toMatch(/akıllı|düz|takas/i);
+    }
+    expect(labelAccusative("one")).toBe("1'i");
+    expect(labelAccusative("two")).toBe("2'yi");
+  });
+
+  it("ilerleme 20 çifte kadar sonucu saklar", () => {
+    expect(progressText(7, 20)).toMatch(/7 çift kaydedildi\. Sonuç 20 çiftte görünür \(13 çift/);
+    expect(progressText(20, 20)).toMatch(/sonuç görünür/);
+  });
+
+  it("bas takası eşiği: 20 çiftte 12'den azsa öldürme, 15'te hedef", () => {
+    const swap = (smart: number, pairs = 20) =>
+      thresholdText(
+        { pairs: 20, killBelow: 12, targetAtLeast: 15 },
+        kindSummary({ kind: "bassSwapVsNoSwap", smartPreferred: smart, pairs }),
+      );
+    expect(swap(11)).toMatch(/öldürme eşiğinin altında/);
+    expect(swap(12)).toMatch(/hedefin altında/);
+    expect(swap(15)).toMatch(/hedefe ulaşıldı/);
+    // Çift sayısı eşiğinkinden farklıysa hüküm verilmez.
+    expect(swap(11, 23)).toMatch(/Şu an 23 çift var; eşik 20 çift için/);
+    expect(swap(11, 23)).not.toMatch(/Sonuç:/);
+  });
+
+  it("özet dürüst: çift sayısı, olasılık, düzey ipucu, tekrar, tek dinleyici", () => {
+    const { title, lines } = summaryLines(
+      kindSummary({ smartPreferred: 16, levelCues: 2, repeats: 3, familiar: 4 }),
+    );
+    expect(title).toBe("Akıllı ↔ düz");
+    const text = lines.join("\n");
+    expect(text).toMatch(/İlk 20 çiftin 16 tanesinde akıllı geçiş tercih edildi/);
+    expect(text).toMatch(/%2,1/);
+    expect(text).toMatch(/Düzey ipucu: 2 çiftte/);
+    expect(text).toMatch(/Tekrar: 3 yanıt/);
+    expect(text).toMatch(/Tanıdık: 4 çiftte/);
+    expect(text).toMatch(/Tek dinleyici, 20 çift: bu bir tercih ölçümüdür/);
+  });
+
+  it("şarkı adı: sanatçı ve ad, etiket yoksa dosya adı", () => {
+    expect(trackName({ path: "/m/x.flac", title: "Ay", artist: "Bir" })).toBe("Bir — Ay");
+    expect(trackName({ path: "/m/x.flac", title: null, artist: null })).toBe("x");
+  });
+
+  it("donmuş sonucu dürüstçe söyler", () => {
+    expect(frozenText(kindSummary({ recordedPairs: 20, nextReveal: 30 }))).toBe(
+      "Sonuç ilk 20 çiftte sabitlendi. Sonuç 30. çiftte ilk 30 çiftle yenilenir.",
+    );
+    expect(
+      frozenText(kindSummary({ kind: "bassSwapVsNoSwap", recordedPairs: 24, nextReveal: null })),
+    ).toBe("Sonuç ilk 20 çiftte sabitlendi; sonraki 4 çift kayda girdi ama bu sayıyı değiştirmez.");
+  });
+});

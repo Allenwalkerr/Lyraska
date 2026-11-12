@@ -6,7 +6,7 @@ use super::score::{
     card_energy, key_score, tempo_relation, Hardness, KeyKind, PREF_MIN_OBS, QUIET_EDGE_SECS,
     TEMPO_FULL,
 };
-use crate::audio::transition_plan::MAX_VARISPEED_DIFF;
+use crate::audio::transition_plan::{SafeCause, MAX_VARISPEED_DIFF};
 use crate::library::feature_card::FeatureCard;
 
 /// Adımın rolü.
@@ -18,6 +18,17 @@ pub(super) enum Role {
     Locked,
     /// Seçicinin seçtiği şarkı.
     Free,
+}
+
+/// Önceki şarkıdan geçişin planlayıcıdaki karşılığı ([`super::score::transition_block`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Transition {
+    /// İlk adım: geçiş yok.
+    First,
+    /// Planlayıcı vuruşa hizalı planlayabilir.
+    Aligned,
+    /// Güvenli (hizasız) geçiş; neden planlayıcının kendi metni.
+    Safe { cause: SafeCause, reason: String },
 }
 
 /// Gerekçenin okuyacağı bilgiler.
@@ -35,6 +46,7 @@ pub(super) struct Facts<'a> {
     /// Aynı sanatçı kaç adım önce çaldı (varsa).
     pub same_artist_distance: Option<usize>,
     pub hardness: &'a Hardness,
+    pub transition: Transition,
 }
 
 /// Sayıyı Türkçe ondalık virgülle yazar.
@@ -66,11 +78,27 @@ fn tempo_piece(f: &Facts<'_>) -> Option<String> {
         text.push_str(&format!(" ({label}, oktav sayılmaz)"));
     }
     // Seçicinin penceresi (%6) motorun hizalama sınırından (%2, varispeed) geniştir: "uyumlu" demek
-    // geçişin vuruşa oturacağını vaat ederdi. Yalnızca motorun kapatabildiği fark "hizalanabilir"
-    // sayılır (kesin değil: vuruşları güvenilir olmalı); ötesi açıkça söylenir. Puan değişmez.
+    // geçişin vuruşa oturacağını vaat ederdi. "Hizalanabilir" yalnızca planlayıcının kararıyla
+    // denir (tempo ≤ %2 ve iki şarkının ızgarası da güvenilir); tempo yakın ama şarkılardan biri
+    // hizaya uygun değilse neden ayrıca söylenir ([`transition_piece`]).
     let diff = num(rel * 100.0, 1);
-    if rel <= MAX_VARISPEED_DIFF + 1e-9 {
+    if rel <= MAX_VARISPEED_DIFF + 1e-9 && f.transition == Transition::Aligned {
         text.push_str(&format!(", hizalanabilir tempo (fark %{diff})"));
+    } else if rel <= MAX_VARISPEED_DIFF + 1e-9
+        && matches!(
+            f.transition,
+            Transition::Safe {
+                cause: SafeCause::TempoDrift,
+                ..
+            }
+        )
+    {
+        // Hız eşitlenir ama tempo ölçümünün payı en kısa geçişte bile 10 ms'den fazla kaydırır.
+        text.push_str(&format!(
+            ", yakın tempo (fark %{diff}; tempo ölçümü yeterince kesin değil, geçiş vuruşa hizalanmaz)"
+        ));
+    } else if rel <= MAX_VARISPEED_DIFF + 1e-9 {
+        text.push_str(&format!(", yakın tempo (fark %{diff})"));
     } else if rel <= TEMPO_FULL {
         text.push_str(&format!(
             ", yakın tempo (fark %{diff}; geçiş vuruşa hizalanmaz)"
@@ -79,6 +107,18 @@ fn tempo_piece(f: &Facts<'_>) -> Option<String> {
         text.push_str(&format!(", tempo farkı büyük (%{diff})"));
     }
     Some(text)
+}
+
+/// Tempo dışındaki bir nedenle (ızgara, ölçü, analiz) hizasız kalan geçiş: planlayıcının nedeni.
+fn transition_piece(f: &Facts<'_>) -> Option<String> {
+    match &f.transition {
+        Transition::Safe { cause, reason }
+            if !matches!(cause, SafeCause::TempoTooFar | SafeCause::TempoDrift) =>
+        {
+            Some(format!("geçiş vuruşa hizalanmaz: {reason}"))
+        }
+        _ => None,
+    }
 }
 
 fn key_piece(f: &Facts<'_>) -> Option<String> {
@@ -201,6 +241,7 @@ pub(super) fn explain(f: &Facts<'_>) -> String {
         Role::Free => {}
     }
     pieces.extend(tempo_piece(f));
+    pieces.extend(transition_piece(f));
     pieces.extend(key_piece(f));
     pieces.extend(energy_piece(f));
     if !f.hardness.reasons.is_empty() {
