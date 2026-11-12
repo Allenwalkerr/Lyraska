@@ -39,13 +39,18 @@ Windows'ta müzik dosyasına sağ tık → "Birlikte aç → Lyraska" ya da çif
   okunurken yeniden uygulanır. En çok 64 dosya.
 - **Program açıkken ikinci kopya**: tek örnek kilidi (`data_dirs.rs`) aynen kalır. Kilidi alamayan kopya dosya
   argümanlarını `Local/acma-kutusu/*.istek` dosyasına bölünmez yazar ve sessizce kapanır; çalışan kopyanın
-  `lyraska-acma` iş parçacığı kutuyu 250 ms'de bir okur, isteği siler (30 sn'den eskisi atılır), pencereyi öne
+  `lyraska-acma` iş parçacığı kutuyu 500 ms'de bir okur, isteği siler (120 sn'den eskisi atılır), pencereyi öne
   getirir ve arayüze `dosya-geldi` olayını yollar. Eklenti (`tauri-plugin-single-instance`) seçilmedi: kilit Tauri
   kurulmadan önce alınıyor, eklenti kurulurken çalışıyor; ikisini birleştirmek veri klasörlerine dokunmadan çıkma
   güvencesini bozar. Dosya kutusu yeni bağımlılık, ağ (soket dahil) ve `unsafe` gerektirmez, Linux'ta sınanır.
-- **Arayüz**: gelen yollar `LaunchInbox`'ta bekler; `useLaunchFiles` açılışta ve her olayda `launch_files_take` ile
-  alır ve sıra yapıp çalar (dinleyici kurulmadan gelen dosya kaybolmaz). **Dosyayla açılış, kaldığı yerden
-  sürdürmenin önüne geçer**: karar yeri bu hook'tur.
+- **İletilememe** (Ö1): ikinci kopya isteği bıraktıktan sonra 5 sn içinde alınmadığını görürse (çalışan kopya kapanıyor,
+  kurulum sürüyor, eski sürüm) isteği geri çeker ve "Lyraska zaten açık; dosya iletilemedi" der.
+- **Arayüz**: gelen yollar çekirdekte `LaunchInbox`'ta bekler. **Açılış kararının tek yeri `usePlayback`'in açılış
+  etkisidir**: sürdürmeden önce `launch_files_take` beklenir; dosya geldiyse kayıtlı oturum uygulanmaz (kayıt silinmez,
+  yeni sıra kaydedilince yerini alır) ve dosyalar çalar. Karar verildikten sonra (`launchReady`) `useLaunchFiles`
+  olayı dinler ve dinleyici kaydedildikten sonra kutuyu bir kez daha boşaltır (dar yarış). Windows `"%1"` ile her
+  dosya için ayrı süreç başlattığından dosyalar parti parti gelir: toplama penceresi (`lib/launchBatch.ts`) ilk partide
+  sırayı değiştirir ve çalar, son partiden sonra 1,5 sn (en çok 15 sn) içinde gelenleri sıranın sonuna ekler.
 
 ## İş parçacıkları
 

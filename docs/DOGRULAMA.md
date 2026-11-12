@@ -793,18 +793,26 @@ bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
 
 **H12. Birlikte aç (dosyayla açılış)**
 
-Bu madde yalnızca Windows'ta kurulum dosyasıyla denenir; geliştirme bilgisayarında (Linux) kurulum betiği ve kayıt
-defteri yazımı derlenemedi, yalnızca yol doğrulaması ve dosya kutusu testlerle sınandı. Hiçbiri gerçek Windows'ta denenmedi.
+Bu madde yalnızca Windows'ta kurulum dosyasıyla denenir. `.mp4` ve `.webm` dosyalarının "Birlikte aç" listesinde
+Lyraska **olmaması** doğrudur (video kapları bilerek kayıtta yok; sürükle-bırak ve Dosya aç yine çalar). Geliştirme
+bilgisayarında (Linux) kurulum betiği ve kayıt defteri yazımı derlenemedi, yalnızca yol doğrulaması ve dosya kutusu testlerle sınandı. Hiçbiri gerçek Windows'ta denenmedi.
 
 1. Test sürümünü kurun. Bir `.flac` ya da `.mp3` dosyasına sağ tıklayın → "Birlikte aç": listede **Lyraska** görünmeli
    (başka çaların listesi ve varsayılan çalar değişmemiş olmalı: çift tıklayınca eski çaları açmaya devam etmeli).
 2. Listeden Lyraska'yı seçin: program açılıp o şarkıyı çalmalı (önceki oturumdan kalan sıra ya da şarkı değil).
 3. "Birlikte aç → Başka uygulama seç → Lyraska → Her zaman" derseniz çift tıklama da Lyraska'da açmalı.
 4. Lyraska açıkken (hatta küçültülmüşken) başka bir şarkıya "Birlikte aç → Lyraska" yapın: yeni pencere açılmamalı,
-   çalışan Lyraska şarkıyı çalmalı ve pencere öne gelmeli (öne gelmezse görev çubuğunda yanıp sönmesi de sorun sayılır:
-   yazın). Birden çok dosya seçip denerseniz hepsi sıraya girer.
+   çalışan Lyraska şarkıyı çalmalı ve pencere öne gelmeli. **Bilinen sınır:** Windows'un ön plan kilidi yüzünden
+   pencere bazen öne gelmez, yalnızca görev çubuğunda yanıp söner (`unsafe` açılmadığı için bunu aşan çağrı yok);
+   bu hata sayılmaz ama ne sıklıkla olduğunu yazın.
+   **Çoklu seçim:** Explorer'da 10 dosyayı birlikte seçip "Birlikte aç → Lyraska" yapın. Windows her dosya için ayrı
+   bir Lyraska süreci başlatır. Beklenen: ilk gelen dosya çalar, yaklaşık 1,5 sn içinde gelen diğerleri sıranın
+   SONUNA eklenir (sıra "1 / 10" gibi görünür); yalnızca sonuncusu çalıyorsa hata. Birkaç saniye sonra başka bir
+   dosya açarsanız o sırayı değiştirir. Lyraska kapalıyken aynı 10 dosyayla açmak da aynı sonucu vermeli.
+   Kaldığı yerden sürdürme kaydı varken dosyayla açarsanız eski oturum DEĞİL, açtığınız dosya çalmalı.
 5. Ağ yolundaki bir dosyayla (`\\sunucu\paylaşım\a.flac`) açmayı deneyin: hiçbir şey çalmamalı, program takılmamalı.
-6. Windows Ayarlar → Uygulamalar → Varsayılan uygulamalar'da Lyraska görünmeli.
+6. "Birlikte aç" listesinde Lyraska **iki kez** görünmemeli (ProgID ve Applications kaydı tek girdi vermeli).
+   Windows Ayarlar → Uygulamalar → Varsayılan uygulamalar'da Lyraska görünmeli.
 7. Lyraska'yı kaldırın (Ayarlar → Uygulamalar). Sonra aynı dosyada sağ tık → "Birlikte aç": Lyraska listede
    **olmamalı**; `regedit`te `HKCU\Software\Classes\Lyraska.Audio` ve `HKCU\Software\RegisteredApplications\Lyraska`
    kalmamalı. Yeni sürüme güncellemede de ilişkilendirme bozulmamalı.

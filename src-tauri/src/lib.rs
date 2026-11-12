@@ -46,7 +46,11 @@ const AUTO_ADVANCE_GRACE: std::time::Duration = std::time::Duration::from_millis
 /// Çekirdeğin şarkı bitişini yoklama aralığı.
 const AUTO_ADVANCE_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 /// "Birlikte aç" dosya kutusunun yoklama aralığı (boş klasör okumak ucuzdur).
-const LAUNCH_POLL: std::time::Duration = std::time::Duration::from_millis(250);
+const LAUNCH_POLL: std::time::Duration = std::time::Duration::from_millis(500);
+/// İkinci kopyanın, bıraktığı isteğin alınmasını bekleme süresi (yoklama aralığının birkaç katı)
+/// ve kontrol sıklığı.
+const FORWARD_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+const FORWARD_STEP: std::time::Duration = std::time::Duration::from_millis(100);
 /// Bir şarkının zamansız sözü arka planda sese oturtuldu (yük: şarkının yolu).
 pub const LYRICS_ALIGNED_EVENT: &str = "sozler-zamanlandi";
 
@@ -70,14 +74,21 @@ pub fn run() {
         .as_ref()
         .map(|(_, local)| launch::Mailbox::new(local.join("acma-kutusu")));
     if let Some(Err(data_dirs::LockError::AlreadyRunning)) = lock {
-        // Dosyayla açılan ikinci kopya yolları çalışan kopyaya bırakıp sessizce kapanır; dosyasız
-        // ya da bırakılamayan kopya eskisi gibi "zaten açık" der.
-        let forwarded = !launch_files.is_empty()
-            && mailbox
+        // Dosyayla açılan ikinci kopya yolları çalışan kopyaya bırakıp kapanır. Çalışan kopya kısa
+        // sürede almazsa (kapanıyor, kurulum sürüyor, eski sürüm) istek geri çekilir ve kullanıcıya
+        // söylenir: dosya sessizce kaybolmasın. Dosyasız kopya eskisi gibi "zaten açık" der.
+        let delivered = if launch_files.is_empty() {
+            None
+        } else {
+            mailbox
                 .as_ref()
-                .is_some_and(|mailbox| mailbox.post(&launch_files).is_ok());
-        if !forwarded {
-            already_running_notice();
+                .and_then(|mailbox| Some((mailbox, mailbox.post(&launch_files).ok()?)))
+                .map(|(mailbox, request)| mailbox.wait_taken(&request, FORWARD_WAIT, FORWARD_STEP))
+        };
+        match delivered {
+            Some(true) => {}
+            Some(false) => forward_failed_notice(),
+            None => already_running_notice(),
         }
         return;
     }
@@ -501,6 +512,13 @@ fn log_migration(migration: &data_dirs::Migration) {
 }
 
 /// Program zaten açıkken ikinci kez başlatılınca: kullanıcıya kısa bir not (Windows).
+fn forward_failed_notice() {
+    diagnostics::notice_dialog(
+        "Lyraska zaten açık; dosya iletilemedi. Açık Lyraska penceresine geçip dosyayı oradan açın.",
+        false,
+    );
+}
+
 fn already_running_notice() {
     diagnostics::notice_dialog(
         "Lyraska zaten açık. Görev çubuğundaki Lyraska penceresine geçin.",

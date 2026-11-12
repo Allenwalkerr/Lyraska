@@ -28,13 +28,15 @@ pub const MAX_FILES: usize = 64;
 /// Arayüze, yeni dosya geldiğini bildiren olay (`src/lib/backend.ts` dinler).
 pub const LAUNCH_FILES_EVENT: &str = "dosya-geldi";
 /// Kutudaki isteğin geçerli kaldığı süre; eskisi (çalışan kopya çökmüş, kutu ortada kalmış) atılır.
-const REQUEST_TTL: Duration = Duration::from_secs(30);
+const REQUEST_TTL: Duration = Duration::from_secs(120);
 /// Kutudaki istek dosyasının uzantısı.
 const REQUEST_EXTENSION: &str = "istek";
 /// Bir istek dosyasının en büyük boyutu (64 yol, her biri en çok 32 KB).
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
 /// Klasör denetleyen tek yoklamada işlenen en çok istek dosyası.
 const MAX_REQUESTS_PER_POLL: usize = 16;
+/// Kutuda tek seferde bakılan en çok girdi (bozuk ya da kalabalık klasör yoklamayı yavaşlatmasın).
+const MAX_LISTED: usize = 256;
 
 /// Yolu çalınacak dosya olarak kabul eder; kabul edilmezse `None`.
 ///
@@ -101,8 +103,9 @@ impl Mailbox {
         Self { dir }
     }
 
-    /// Yolları çalışan kopyaya bırakır. Dosya bölünmez yazılır (yarım istek okunmaz).
-    pub fn post(&self, files: &[PathBuf]) -> io::Result<()> {
+    /// Yolları çalışan kopyaya bırakır ve istek dosyasının yolunu döndürür (bkz. [`Self::wait_taken`]).
+    /// Dosya bölünmez yazılır (yarım istek okunmaz).
+    pub fn post(&self, files: &[PathBuf]) -> io::Result<PathBuf> {
         let mut text = String::new();
         for file in files.iter().take(MAX_FILES) {
             let line = file
@@ -115,35 +118,88 @@ impl Mailbox {
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
         let name = format!("{}-{nanos}.{REQUEST_EXTENSION}", std::process::id());
-        crate::atomic_file::write(&self.dir.join(name), text.as_bytes())
+        let path = self.dir.join(name);
+        crate::atomic_file::write(&path, text.as_bytes())?;
+        Ok(path)
     }
 
-    /// Bekleyen istekleri okur ve siler; doğrulanmış yolları sırayla döndürür. Süresi geçmiş,
-    /// aşırı büyük ya da okunamayan istekler silinip atılır. Kutu yoksa boş döner.
-    pub fn collect(&self) -> Vec<PathBuf> {
+    /// Bırakılan isteğin çalışan kopyaca alınmasını (dosyanın silinmesini) en çok `timeout` bekler.
+    /// `false`: alınmadı (çalışan kopya kapanıyor, kurulum sürüyor ya da eski sürüm); istek geri
+    /// çekilir ki sonradan beklenmedik bir şarkı açmasın.
+    pub fn wait_taken(&self, request: &Path, timeout: Duration, step: Duration) -> bool {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            if !request.exists() {
+                return true;
+            }
+            if std::time::Instant::now() >= deadline {
+                // Geri çekildi: alınmadı. Dosya tam bu sırada silinmişse çalışan kopya almıştır.
+                return matches!(
+                    std::fs::remove_file(request),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound
+                );
+            }
+            std::thread::sleep(step);
+        }
+    }
+
+    /// Kutudaki istek dosyaları: yalnızca gerçek dosyalar (klasör, bağ ve `*.istek.tmp` kalıntıları
+    /// değil), değişme zamanıyla. Silinemeyen bir girdi tek yoklamayı doldurmasın diye sayı sınırı
+    /// yoktur (en çok [`MAX_LISTED`] girdiye bakılır).
+    fn requests(&self) -> Vec<(SystemTime, PathBuf)> {
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return Vec::new();
         };
-        let mut requests: Vec<(SystemTime, PathBuf)> = entries
+        entries
             .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == REQUEST_EXTENSION))
-            .filter_map(|p| Some((p.metadata().ok()?.modified().ok()?, p)))
-            .collect();
-        // Eskiden yeniye: ilk gelen ilk çalınır.
-        requests.sort();
+            .take(MAX_LISTED)
+            .filter(|e| e.path().extension().is_some_and(|x| x == REQUEST_EXTENSION))
+            .filter_map(|e| {
+                let meta = e.metadata().ok()?;
+                meta.is_file().then_some((meta.modified().ok()?, e.path()))
+            })
+            .collect()
+    }
+
+    /// Bekleyen istekleri okur ve siler; doğrulanmış yolları sırayla döndürür. Süresi geçmiş ya da
+    /// aşırı büyük istekler silinip atılır. Okunamayan (başka süreç kullanıyor) ya da silinemeyen
+    /// istek silinmez ve içeriği kullanılmaz: sonraki yoklamada yeniden denenir (silinemeyen
+    /// dosya her yoklamada yeniden çalmasın diye içeriği silinmeden alınmaz).
+    pub fn collect(&self) -> Vec<PathBuf> {
         let now = SystemTime::now();
+        let (stale, mut fresh): (Vec<_>, Vec<_>) =
+            self.requests().into_iter().partition(|(modified, _)| {
+                now.duration_since(*modified)
+                    .is_ok_and(|age| age > REQUEST_TTL)
+            });
+        for (_, path) in stale {
+            let _ = std::fs::remove_file(path);
+        }
+        // Eskiden yeniye: ilk gelen ilk çalınır.
+        fresh.sort();
         let mut files: Vec<PathBuf> = Vec::new();
-        for (modified, path) in requests.into_iter().take(MAX_REQUESTS_PER_POLL) {
-            let fresh = now
-                .duration_since(modified)
-                .map_or(true, |age| age <= REQUEST_TTL);
-            let size_ok = path.metadata().is_ok_and(|m| m.len() <= MAX_REQUEST_BYTES);
-            let text = (fresh && size_ok)
-                .then(|| std::fs::read_to_string(&path).ok())
-                .flatten();
-            let _ = std::fs::remove_file(&path);
-            for line in text.iter().flat_map(|t| t.lines()).take(MAX_FILES) {
+        for (_, path) in fresh.into_iter().take(MAX_REQUESTS_PER_POLL) {
+            let oversize = path.metadata().is_ok_and(|m| m.len() > MAX_REQUEST_BYTES);
+            let text = if oversize {
+                let _ = std::fs::remove_file(&path);
+                continue;
+            } else {
+                match std::fs::read_to_string(&path) {
+                    Ok(text) => text,
+                    // UTF-8 olmayan içerik hiç düzelmez: silinir. Öteki hatalar (paylaşım ihlali)
+                    // geçici olabilir: dokunulmaz, sonraki yoklamada yeniden denenir.
+                    Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                        let _ = std::fs::remove_file(&path);
+                        continue;
+                    }
+                    Err(_) => continue,
+                }
+            };
+            // Silinemiyorsa içerik kullanılmaz: kullanılırsa her yoklamada yeniden çalardı.
+            if std::fs::remove_file(&path).is_err() {
+                continue;
+            }
+            for line in text.lines().map(str::trim).take(MAX_FILES) {
                 // Kutudaki içerik de güvenilmez: aynı doğrulama (başka bir yerel süreç yazmış olabilir).
                 if let Some(file) = accept(Path::new(line)) {
                     if !files.contains(&file) && files.len() < MAX_FILES {
@@ -155,18 +211,24 @@ impl Mailbox {
         files
     }
 
-    /// Açılışta, geçerlilik süresi dolmuş artık istekleri siler.
+    /// Açılışta, geçerlilik süresi dolmuş artık istekleri ve `*.istek.tmp` kalıntılarını siler.
     pub fn clear_stale(&self) {
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return;
         };
         let now = SystemTime::now();
-        for path in entries.flatten().map(|e| e.path()) {
-            let stale = path
+        for entry in entries.flatten().take(MAX_LISTED) {
+            let path = entry.path();
+            let name = path.to_string_lossy();
+            let ours = name.ends_with(&format!(".{REQUEST_EXTENSION}"))
+                || name.ends_with(&format!(".{REQUEST_EXTENSION}.tmp"));
+            let stale = entry
                 .metadata()
-                .and_then(|m| m.modified())
-                .is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > REQUEST_TTL));
-            if stale && path.extension().is_some_and(|e| e == REQUEST_EXTENSION) {
+                .ok()
+                .filter(std::fs::Metadata::is_file)
+                .and_then(|m| m.modified().ok())
+                .is_some_and(|t| now.duration_since(t).is_ok_and(|age| age > REQUEST_TTL));
+            if ours && stale {
                 let _ = std::fs::remove_file(&path);
             }
         }
@@ -391,21 +453,204 @@ mod tests {
 
     #[test]
     fn uzantilar_kurulum_dosyasiyla_ayni() {
-        // windows/hooks.nsh "Birlikte aç" listesini kurar: programın çaldığı biçimlerle birebir aynı olmalı.
+        // windows/hooks.nsh "Birlikte aç" listesini kurar: programın çaldığı biçimler eksi video kapları.
+        const VIDEO: [&str; 2] = ["mp4", "webm"];
         let hooks = include_str!("../windows/hooks.nsh");
         let mut listed: Vec<&str> = hooks
             .lines()
             .filter_map(|l| l.trim().strip_prefix("!insertmacro ${ACTION} \""))
             .filter_map(|l| l.strip_suffix('"'))
             .collect();
-        let mut supported: Vec<&str> = SUPPORTED_EXTENSIONS.to_vec();
+        let mut expected: Vec<&str> = SUPPORTED_EXTENSIONS
+            .iter()
+            .copied()
+            .filter(|e| !VIDEO.contains(e))
+            .collect();
         listed.sort_unstable();
-        supported.sort_unstable();
-        assert_eq!(listed, supported);
+        expected.sort_unstable();
+        assert_eq!(listed, expected);
+        // Program video kaplarını yine çalar (komut satırı, sürükle-bırak).
+        assert!(VIDEO.iter().all(|e| SUPPORTED_EXTENSIONS.contains(e)));
         // Varsayılan sınıfı çalan ilişkilendirme (Tauri'nin fileAssociations'ı) kullanılmaz.
         let conf = include_str!("../tauri.conf.json");
         assert!(!conf.contains("fileAssociations"));
         assert!(conf.contains("\"installerHooks\": \"windows/hooks.nsh\""));
+    }
+
+    fn set_age(path: &Path, age: Duration) {
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(SystemTime::now() - age)
+            .unwrap();
+    }
+
+    #[test]
+    fn video_dosyasi_komut_satirindan_yine_calinir() {
+        let dir = temp_path("ac-video");
+        let video = song(&dir, "klip.mp4");
+        assert_eq!(accept(&video), Some(video));
+    }
+
+    #[test]
+    fn goreli_arguman_gercek_dosyayla_mutlaklasir() {
+        let cwd = std::env::current_dir().unwrap();
+        let name = format!("ac_goreli_{}.flac", std::process::id());
+        std::fs::write(cwd.join(&name), b"x").unwrap();
+        let files = launch_files(args(&[&name]));
+        let _ = std::fs::remove_file(cwd.join(&name));
+        assert_eq!(files, vec![cwd.join(&name)]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn utf8_olmayan_yol_reddedilir_ve_kutuya_birakilmaz() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = temp_path("ac-utf8");
+        std::fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join(std::ffi::OsStr::from_bytes(b"\xff\xfe.flac"));
+        std::fs::write(&bad, b"x").unwrap();
+        assert_eq!(accept(&bad), None);
+        assert!(launch_files([OsString::from("lyraska"), bad.clone().into()]).is_empty());
+        let mailbox = Mailbox::new(dir.join("acma-kutusu"));
+        assert!(mailbox.post(&[bad]).is_err());
+    }
+
+    #[test]
+    fn istek_tmp_kalintisi_okunmaz_ve_acilista_temizlenir() {
+        let dir = temp_path("ac-tmp");
+        let good = song(&dir, "iyi.flac");
+        let box_dir = dir.join("acma-kutusu");
+        std::fs::create_dir_all(&box_dir).unwrap();
+        let tmp = box_dir.join("1-1.istek.tmp");
+        std::fs::write(&tmp, format!("{}\n", good.display())).unwrap();
+        let mailbox = Mailbox::new(box_dir);
+        assert!(mailbox.collect().is_empty());
+        assert!(tmp.exists());
+        // Taze kalıntıya dokunulmaz (yazılmakta olan istek olabilir); eskisi silinir.
+        mailbox.clear_stale();
+        assert!(tmp.exists());
+        set_age(&tmp, REQUEST_TTL + Duration::from_secs(5));
+        mailbox.clear_stale();
+        assert!(!tmp.exists());
+    }
+
+    #[test]
+    fn istek_adli_klasorler_kutuyu_tikamaz_ve_silinmez() {
+        let dir = temp_path("ac-klasor");
+        let good = song(&dir, "iyi.flac");
+        let box_dir = dir.join("acma-kutusu");
+        // 20 klasör, hepsi `.istek` adlı; gerçek istek yine alınır.
+        for i in 0..20 {
+            std::fs::create_dir_all(box_dir.join(format!("{i}.istek"))).unwrap();
+        }
+        let mailbox = Mailbox::new(box_dir.clone());
+        mailbox.post(std::slice::from_ref(&good)).unwrap();
+        assert_eq!(mailbox.collect(), vec![good]);
+        mailbox.clear_stale();
+        assert!(box_dir.join("0.istek").is_dir());
+    }
+
+    #[test]
+    fn okunamayan_istek_silinmez_utf8_olmayan_silinir() {
+        let dir = temp_path("ac-okunamaz");
+        let good = song(&dir, "iyi.flac");
+        let box_dir = dir.join("acma-kutusu");
+        std::fs::create_dir_all(&box_dir).unwrap();
+        // UTF-8 olmayan içerik hiç düzelmez: silinir.
+        std::fs::write(box_dir.join("1-1.istek"), [0xff, 0xfe, 0xfd]).unwrap();
+        let mailbox = Mailbox::new(box_dir.clone());
+        assert!(mailbox.collect().is_empty());
+        assert!(!box_dir.join("1-1.istek").exists());
+        // Dosya olmayan ama istek adlı girdi (okunamaz): silinmez, sonraki yoklamaya kalır.
+        let dir_entry = box_dir.join("2-2.istek");
+        std::fs::create_dir_all(&dir_entry).unwrap();
+        assert!(mailbox.collect().is_empty());
+        assert!(dir_entry.is_dir());
+        mailbox.post(std::slice::from_ref(&good)).unwrap();
+        assert_eq!(mailbox.collect(), vec![good]);
+    }
+
+    #[test]
+    fn crlf_bos_satir_ve_bosluklu_satirlar_okunur() {
+        let dir = temp_path("ac-crlf");
+        let a = song(&dir, "a.flac");
+        let b = song(&dir, "b.flac");
+        let box_dir = dir.join("acma-kutusu");
+        std::fs::create_dir_all(&box_dir).unwrap();
+        let body = format!("\r\n{}\r\n\r\n  {}  \r\n\n", a.display(), b.display());
+        std::fs::write(box_dir.join("1-1.istek"), body).unwrap();
+        assert_eq!(Mailbox::new(box_dir).collect(), vec![a, b]);
+    }
+
+    #[test]
+    fn yoklama_basina_16_istek_ve_istek_basina_64_dosya_siniri() {
+        let dir = temp_path("ac-sinir2");
+        let box_dir = dir.join("acma-kutusu");
+        let mailbox = Mailbox::new(box_dir.clone());
+        let songs: Vec<PathBuf> = (0..40).map(|i| song(&dir, &format!("{i}.wav"))).collect();
+        // 40 istek: bir yoklamada en çok 16'sı işlenir, kalanı bir sonrakine kalır.
+        for s in &songs {
+            mailbox.post(std::slice::from_ref(s)).unwrap();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(mailbox.collect().len(), MAX_REQUESTS_PER_POLL);
+        assert_eq!(mailbox.collect().len(), MAX_REQUESTS_PER_POLL);
+        assert_eq!(mailbox.collect().len(), 40 - 2 * MAX_REQUESTS_PER_POLL);
+        assert!(mailbox.collect().is_empty());
+        // Tek istekte MAX_FILES + 10 satır: MAX_FILES'ta kesilir.
+        let many: Vec<PathBuf> = (0..MAX_FILES + 10)
+            .map(|i| song(&dir, &format!("m{i}.wav")))
+            .collect();
+        let body: String = many.iter().map(|p| format!("{}\n", p.display())).collect();
+        std::fs::write(box_dir.join("9-9.istek"), body).unwrap();
+        assert_eq!(mailbox.collect().len(), MAX_FILES);
+    }
+
+    #[test]
+    fn istek_alinmazsa_bekleyen_geri_cekilir_alinirsa_true_doner() {
+        let dir = temp_path("ac-bekle");
+        let good = song(&dir, "iyi.flac");
+        let mailbox = Mailbox::new(dir.join("acma-kutusu"));
+        let request = mailbox.post(std::slice::from_ref(&good)).unwrap();
+        let step = Duration::from_millis(5);
+        // Kimse almıyor: false döner ve istek geri çekilir (sonradan çalmaz).
+        assert!(!mailbox.wait_taken(&request, Duration::from_millis(80), step));
+        assert!(!request.exists());
+        assert!(mailbox.collect().is_empty());
+        // Çalışan kopya biraz sonra alıyor: true.
+        let request = mailbox.post(std::slice::from_ref(&good)).unwrap();
+        let taker = mailbox.clone();
+        let handle = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            taker.collect()
+        });
+        assert!(mailbox.wait_taken(&request, Duration::from_secs(5), step));
+        assert_eq!(handle.join().unwrap(), vec![good]);
+    }
+
+    #[test]
+    fn istek_120_sn_gecerlidir() {
+        assert_eq!(REQUEST_TTL, Duration::from_secs(120));
+        let dir = temp_path("ac-ttl");
+        let good = song(&dir, "iyi.flac");
+        let box_dir = dir.join("acma-kutusu");
+        let mailbox = Mailbox::new(box_dir);
+        let request = mailbox.post(std::slice::from_ref(&good)).unwrap();
+        // 90 sn önceki istek (kurulumu uzun süren çalışan kopya) hâlâ geçerli.
+        set_age(&request, Duration::from_secs(90));
+        assert_eq!(mailbox.collect(), vec![good]);
+    }
+
+    #[test]
+    fn gelen_kutusu_en_cok_64_dosya_tutar() {
+        let inbox = LaunchInbox::default();
+        let many: Vec<PathBuf> = (0..MAX_FILES + 10)
+            .map(|i| PathBuf::from(format!("/m/{i}.flac")))
+            .collect();
+        inbox.push(many);
+        assert_eq!(inbox.take().len(), MAX_FILES);
     }
 
     #[test]

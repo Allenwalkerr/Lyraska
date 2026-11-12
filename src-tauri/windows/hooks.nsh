@@ -39,11 +39,9 @@
   !insertmacro ${ACTION} "oga"
   !insertmacro ${ACTION} "m4a"
   !insertmacro ${ACTION} "m4b"
-  !insertmacro ${ACTION} "mp4"
   !insertmacro ${ACTION} "aac"
   !insertmacro ${ACTION} "caf"
   !insertmacro ${ACTION} "mka"
-  !insertmacro ${ACTION} "webm"
   !insertmacro ${ACTION} "opus"
 !macroend
 
