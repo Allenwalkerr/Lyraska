@@ -159,6 +159,10 @@ kısaltılır.
 - **Playwright tıklaması arayüzün uyandığı anda** (6 Kasım 2026, #236): fare pencereye girince sinema görünümü uyanır,
   cam denetimler (`backdrop-filter`) belirir; yazılımla çizen CI'da sayfa saniyelerce ağırlaşır. Önce `hover`, sayfa
   sakinleşince (göreli eşik) tıklanır.
+- **Sinema görünümü ölçümü boyunca sayfayı uyanık tut** (12 Kasım 2026): `useIdle` 4 sn gerçek saatle çalışır; "denetimler
+  görünürken" ölçen denetim fare hareketi + 1,2 sn bekleme + ölçüm yapar. Yavaş koşucuda ana iş parçacığı tıkanınca bu
+  4 sn doluyor ("sinema görünümüne geçti (ölçülemedi)"). Çözüm `scripts/lib/keepAwake.mjs`: ölçüm boyunca her 0,5 sn
+  `pointermove`; ürün kodu değişmez. Yeni "denetimler görünürken" ölçümü de `startKeepAwake`/`stopKeepAwake` kullanır.
 - **Ağır işleri aynı anda çalıştırma** (6 Kasım 2026): 4 çekirdekte PyTorch (kendi iş parçacıklarıyla) + Demucs +
   `cargo` birlikte yük 11'e çıktı, hepsi yavaşladı. Öncelik ver: kaldığı yerden sürebileni durdur.
 - **Beat This → ONNX** (6 Kasım 2026): `rotary_embedding_torch`'un önbelleği (`cache_if_possible`) kapatılmadan
