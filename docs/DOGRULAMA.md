@@ -540,7 +540,9 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   zor mu); (3) aynı sanatçı art arda ya da çok yakın geliyor mu; (4) kilitli şarkı yerinden oynamıyor, "Buradan değiştir"
   o adımı ve sonraki kilitsiz adımları yeniden kuruyor mu; (5) büyük kütüphanede "Hazırlanıyor…" kısa sürüyor, pencere
   donmuyor mu; (6) analizi bitmemiş kütüphanede mesaj anlaşılır mı; (7) "Seti çal" setin sırasıyla çalıyor, ilk
-  şarkıyı açıyor, çekmece kapanıyor mu. Tını benzerliği henüz yok: set notunda yazar, eksiklik sayılmaz.
+  şarkıyı açıyor, çekmece kapanıyor mu. Tını henüz karşılaştırılmıyor: set notunda yazar, eksiklik sayılmaz.
+  Gerekçede "hizalanabilir tempo" (fark ≤ %2) ile "yakın tempo, geçiş vuruşa hizalanmaz" (%2–6) ayrımı duyduğunuzla
+  uyuşuyor mu.
 - Bildirin: hangi açıklama anlaşılmadı, hangi geçiş kötüydü, sanatçı tekrarı oldu mu, kaç saniye beklediniz.
 
 ## E. Senkron ve işaretleme

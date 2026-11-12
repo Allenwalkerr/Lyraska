@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { DjSet, DjStep } from "./backend";
+import type { DjCurve, DjSet, DjStep } from "./backend";
+// Çekirdeğin `curve_target`'ından üretilen tablo (`auto_dj/tests.rs`); elle düzenlenmez.
+import curveTable from "./bindings/DjCurveTargets.json";
 import {
   DEFAULT_OPTIONS,
   buildRequest,
@@ -39,6 +41,26 @@ describe("Otomatik DJ yardımcıları", () => {
     expect(curveTarget("flat", 0.3)).toBe(0.55);
     expect(curveTarget("peakMiddle", 0.5)).toBeCloseTo(0.9);
     expect(curveTarget("wave", 0)).toBeCloseTo(0.25);
+  });
+
+  it("eğri tablosu çekirdekten üretilenle birebir aynı (formül kayarsa düşer)", () => {
+    const table = curveTable as {
+      positions: number[];
+      curves: { curve: DjCurve; targets: number[] }[];
+    };
+    expect(table.curves.map((c) => c.curve).sort()).toEqual([
+      "flat",
+      "peakMiddle",
+      "rising",
+      "singlePeak",
+      "wave",
+    ]);
+    for (const { curve, targets } of table.curves) {
+      expect(targets).toHaveLength(table.positions.length);
+      table.positions.forEach((x, i) => {
+        expect(Math.abs(curveTarget(curve, x) - targets[i]!)).toBeLessThan(1e-12);
+      });
+    }
   });
 
   it("önizleme çizgisi kutunun içinde kalır", () => {

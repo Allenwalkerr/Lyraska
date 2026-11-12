@@ -41,7 +41,10 @@ export const CURVES: { id: DjCurve; label: string; hint: string }[] = [
   { id: "flat", label: "Düz", hint: "Baştan sona aynı orta enerji." },
 ];
 
-/** Hedef enerji eğrisi (0..1), set konumunda (0..1). Çekirdekteki `curve_target` ile aynı formül. */
+/**
+ * Hedef enerji eğrisi (0..1), set konumunda (0..1). Çekirdekteki `curve_target`'ın kopyası (önizleme
+ * için anında çizilir); kayarsa `bindings/DjCurveTargets.json` (Rust testinden üretilir) testi düşer.
+ */
 export function curveTarget(curve: DjCurve, position: number): number {
   const x = Math.min(1, Math.max(0, position));
   switch (curve) {

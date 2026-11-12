@@ -32,7 +32,9 @@ F1=S2 #271 (~12 ms Linux) · F2=S3 yok (GTZAN k-NN ≥ %60) · F3=S4 #273 (korel
 1. Güvenli geçiş: plan "şüphede düz geçiş", kod düğme açıkken plansız çifti boşluksuz çalıyor ("düz geçiş istemiyorum"
    kararıyla uyumlu; ROADMAP/YOL güncellenmemiş).
 2. **Seçici–motor uyumsuz:** seçici %6 tempo farkını tam uyum sayıyor (`score.rs:57`), motor yalnız ≤ %2'de hizalıyor
-   (`transition_plan.rs:37`) → %2–6 çiftleri geçişsiz çalar; S7 ve "güvenli geçişe düşme oranı" yok.
+   (`transition_plan.rs:37`) → %2–6 çiftleri geçişsiz çalar; S7 ve "güvenli geçişe düşme oranı" yok. Panelin
+   metni dürüstleştirildi (F6 v1 incelemesi): gerekçe ≤ %2'ye "hizalanabilir", %2–6'ya "geçiş vuruşa hizalanmaz"
+   der; puan aynı kaldı (tutarlılık ayrı iş, aşağıda 4. adım).
 3. Planlayıcı tonu görmüyor (`PlanInput`'ta ton yok; plan KeyMap istiyordu).
 4. 8 ölçülük cümle hizası ölçülmeden ürüne girdi (`transition_plan.rs:61,349-352`; plan ≥ %60 doğru faz şartı koymuştu).
 5. Seçicinin ton puanı yalnız Camelot × güven (kroma ilintisi yok).

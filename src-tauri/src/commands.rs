@@ -885,6 +885,16 @@ pub async fn clear_listening(
         .await
 }
 
+/// Otomatik DJ hatası arayüze: kullanıcının karşılaşabileceği durumlar ("başka uygun şarkı yok",
+/// "adım kilitli") hata değildir, günlüğe yazılmaz; yalnızca program hatası yazılır.
+fn dj_error(error: auto_dj::DjError) -> String {
+    if error.is_fault() {
+        reported(error)
+    } else {
+        error.to_string()
+    }
+}
+
 /// Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar. Kartlar kilit dışında okunur, seçim
 /// engellenebilir iş parçacığında çalışır (büyük kütüphanede bile komut iş parçacığı tutulmaz).
 #[tauri::command]
@@ -896,7 +906,7 @@ pub async fn dj_suggest(
         .run(move |service| {
             let cards = service.feature_cards().map_err(reported)?;
             let (now, seed) = auto_dj::clock();
-            auto_dj::suggest(&cards, &request, now, seed).map_err(reported)
+            auto_dj::suggest(&cards, &request, now, seed).map_err(dj_error)
         })
         .await
 }
@@ -914,7 +924,7 @@ pub async fn dj_replace(
             let cards = service.feature_cards().map_err(reported)?;
             let (now, seed) = auto_dj::clock();
             auto_dj::replace(&cards, &request, &current, index as usize, now, seed)
-                .map_err(reported)
+                .map_err(dj_error)
         })
         .await
 }

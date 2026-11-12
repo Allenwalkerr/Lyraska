@@ -165,6 +165,15 @@ pub enum DjError {
     EmptyRequest,
 }
 
+impl DjError {
+    /// Program hatası mı (günlüğe yazılır)? Kullanıcının karşılaşabileceği durumlar (boş ya da analizsiz
+    /// kütüphane, kilitli adım, başka uygun şarkı yok, taşınan şarkı…) hata değildir: yalnızca ekranda
+    /// söylenir. Arayüzün hiç göndermemesi gereken istekler (sette olmayan sıra, boş istek) hatadır.
+    pub fn is_fault(&self) -> bool {
+        matches!(self, Self::NoSuchStep | Self::EmptyRequest)
+    }
+}
+
 impl From<SelectError> for DjError {
     fn from(error: SelectError) -> Self {
         match error {

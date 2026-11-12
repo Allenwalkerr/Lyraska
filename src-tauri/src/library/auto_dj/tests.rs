@@ -80,8 +80,8 @@ fn istenen_sayida_adim_ve_sarki_bilgisi_doner() {
     }
     let total: f64 = set.steps.iter().filter_map(|s| s.duration_secs).sum();
     assert!((set.total_secs - total).abs() < 1e-6);
-    // Tını vektörü henüz yok: set notu söyler.
-    assert!(set.notes.iter().any(|n| n.contains("Tını")));
+    // Tını henüz karşılaştırılmıyor: set notu söyler.
+    assert!(set.notes.iter().any(|n| n.contains("tınısı")));
 }
 
 #[test]
@@ -386,4 +386,86 @@ fn degistirirken_onceki_kesif_adimlari_kesif_olarak_kalir() {
     let after: Vec<bool> = replaced.steps[..6].iter().map(|s| s.discovery).collect();
     assert_eq!(before, after);
     assert_eq!(&replaced.steps[..6], &set.steps[..6]);
+}
+
+#[test]
+fn istek_en_cok_200_sarkiya_cekilir() {
+    // Kütüphane sınırdan büyük: set sınırda durmalı (kütüphane yettiği için değil).
+    let cards = library(MAX_TRACKS as usize + 40);
+    let set = suggest(&cards, &tracks(MAX_TRACKS + 300), NOW, 1).unwrap();
+    assert_eq!(set.steps.len(), MAX_TRACKS as usize);
+    // Sınırdaki set "Buradan değiştir"e de açıktır.
+    let replaced = replace(&cards, &tracks(MAX_TRACKS), &refs(&set), 5, NOW, 2).unwrap();
+    assert_eq!(replaced.steps.len(), MAX_TRACKS as usize);
+}
+
+#[test]
+fn olagan_kullanici_durumlari_program_hatasi_sayilmaz() {
+    // Kullanıcının karşılaşabileceği durumlar: günlüğe hata diye yazılmaz.
+    for situation in [
+        DjError::EmptyLibrary,
+        DjError::NotAnalyzed,
+        DjError::NoCandidates,
+        DjError::UnknownTrack("/m/x.flac".to_owned()),
+        DjError::StartNotInLibrary,
+        DjError::TooLong,
+        DjError::LockOutOfRange(3),
+        DjError::ConflictingLocks,
+        DjError::StepLocked,
+        DjError::NoAlternative,
+    ] {
+        assert!(!situation.is_fault(), "{situation:?}");
+    }
+    // Arayüzün göndermemesi gereken istekler program hatasıdır: günlüğe yazılır.
+    for fault in [DjError::NoSuchStep, DjError::EmptyRequest] {
+        assert!(fault.is_fault(), "{fault:?}");
+    }
+}
+
+/// Hedef enerji eğrisinin tablosu: arayüz önizlemesi (`autoDj.ts` `curveTarget`) aynı değerleri
+/// vermeli. Tablo buradan üretilir (`src/lib/bindings/DjCurveTargets.json`, ts-rs gibi; CI üretilenin
+/// depodakiyle aynı olduğunu denetler) ve arayüz testi (`autoDj.test.ts`) ona bağlıdır.
+#[test]
+fn egri_tablosu_arayuz_icin_uretilir() {
+    let curves = [
+        DjCurve::Flat,
+        DjCurve::Rising,
+        DjCurve::Wave,
+        DjCurve::PeakMiddle,
+        DjCurve::SinglePeak,
+    ];
+    // Uçların dışı da: konum 0..1'e kırpılır.
+    let positions: Vec<f64> = std::iter::once(-0.5)
+        .chain((0..=20).map(|i| f64::from(i) / 20.0))
+        .chain([0.7499, 1.5])
+        .collect();
+    let rows: Vec<serde_json::Value> = curves
+        .iter()
+        .map(|&curve| {
+            let targets: Vec<f64> = positions
+                .iter()
+                .map(|&x| EnergyCurve::from(curve).target(x))
+                .collect();
+            serde_json::json!({ "curve": curve, "targets": targets })
+        })
+        .collect();
+    let table = serde_json::json!({ "positions": positions, "curves": rows });
+    let mut text = serde_json::to_string_pretty(&table).unwrap();
+    text.push('\n');
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/lib/bindings/DjCurveTargets.json");
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+        std::fs::write(&path, &text).unwrap();
+    }
+    // Eğrinin bilinen noktaları (tablo boş ya da kaymış üretilmesin).
+    let single = &rows[4]["targets"];
+    assert_eq!(rows[4]["curve"], "singlePeak");
+    assert!(
+        (single[16].as_f64().unwrap() - 0.9).abs() < 1e-12,
+        "x = 0,75 zirve"
+    );
+    assert!(
+        (single[0].as_f64().unwrap() - 0.25).abs() < 1e-12,
+        "x < 0 kırpılır"
+    );
 }
