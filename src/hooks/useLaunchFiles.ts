@@ -3,24 +3,22 @@ import { launchFilesTake, logFrontendError, onLaunchFiles } from "../lib/backend
 import { describeError } from "../lib/errorReporting";
 
 /**
- * "Birlikte aç": Windows'ta bir müzik dosyasına sağ tık → "Birlikte aç → Lyraska" ya da çift tık.
+ * "Birlikte aç": çalışırken gelen dosyalar (sağ tık → "Birlikte aç → Lyraska" ya da çift tık).
  *
- * KARAR (proje sahibi, 11 Kasım 2026): dosyayla açılış, kaldığı yerden sürdürmenin önüne geçer.
- * Açılışta ve çalışırken gelen dosyaların tek karar yeri burasıdır: çekirdeğin gelen kutusunda dosya
- * varsa `onFiles` onları çalar; sürdürme özelliği (ayrı iş) açılışta önce `takeLaunchFiles`
- * sonucuna bakmalı ve dosya geldiyse sürdürülen sırayı açmamalıdır. Çekirdek yolları zaten
- * doğrulamıştır (`launch.rs`); burada yeniden doğrulanmaz.
- *
- * Gelen kutusu açılışta bir kez, sonra her olayda boşaltılır: arayüz dinleyiciyi kurmadan gelen
- * dosya kaybolmaz.
+ * Açılıştaki dosyalar ve sürdürmeyle ilişki burada DEĞİL, `usePlayback`'in açılış kararındadır
+ * (sahibinin kararı, 11 Kasım 2026: dosyayla açılış sürdürmenin önüne geçer; tek karar yeri orası).
+ * Bu hook, o karar verilince (`enabled`) olayı dinlemeye başlar. Çekirdek yolları zaten
+ * doğrulamıştır (`launch.rs`). Gelen kutusu dinleyici kaydedildikten SONRA boşaltılır: kayıt
+ * sırasında gelen dosya ne olay olarak ne de ilk alışta yakalanırdı (dar yarış).
  */
-export function useLaunchFiles(onFiles: (paths: string[]) => void): void {
+export function useLaunchFiles(onFiles: (paths: string[]) => void, enabled: boolean): void {
   const handler = useRef(onFiles);
   useEffect(() => {
     handler.current = onFiles;
   });
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     const drain = () => {
@@ -36,14 +34,17 @@ export function useLaunchFiles(onFiles: (paths: string[]) => void): void {
         });
     };
     onLaunchFiles(drain)
-      .then((fn) => (cancelled ? fn() : (unlisten = fn)))
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+        drain();
+      })
       .catch(() => {
-        /* Dinlenemezse yalnızca açılıştaki dosya çalınır. */
+        drain();
       });
-    drain();
     return () => {
       cancelled = true;
       unlisten?.();
     };
-  }, []);
+  }, [enabled]);
 }

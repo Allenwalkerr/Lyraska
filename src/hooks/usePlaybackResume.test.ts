@@ -20,6 +20,8 @@ const backend = vi.hoisted(() => ({
   toggles: 0,
   stops: 0,
   opens: [] as string[],
+  /** Çekirdeğin "Birlikte aç" gelen kutusu (`launch_files_take` her çağrıda boşaltır). */
+  launch: [] as string[][],
   button: null as ((button: string | { seekTo: number }) => void) | null,
 }));
 
@@ -55,6 +57,7 @@ vi.mock("../lib/backend", async (importOriginal) => {
   return {
     ...actual,
     isDesktop: () => true,
+    launchFilesTake: async () => backend.launch.shift() ?? [],
     sessionLoad: async () => backend.restored,
     sessionRestoreTrack: async (path: string, startSecs: number) => {
       backend.restores.push({ path, startSecs });
@@ -135,6 +138,7 @@ beforeEach(() => {
   backend.toggles = 0;
   backend.stops = 0;
   backend.opens = [];
+  backend.launch = [];
   backend.button = null;
 });
 
@@ -331,5 +335,73 @@ describe("medya tuşları", () => {
     await act(async () => backend.button?.({ seekTo: 120 }));
     await settle();
     expect(backend.seeks.at(-1)).toBe(120);
+  });
+});
+
+describe("Birlikte aç ile açılış", () => {
+  it("açılış dosyası varsa sürdürme uygulanmaz, dosya çalar; yoksa sürdürme uygulanır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    backend.launch = [["X.flac"]];
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(backend.restores).toEqual([]);
+    expect(backend.opens).toEqual(["X.flac"]);
+    expect(result.current.player.status.track?.path).toBe("X.flac");
+    expect(result.current.launchReady).toBe(true);
+    cleanup();
+
+    backend.launch = [];
+    backend.opens = [];
+    renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(backend.restores).toEqual([{ path: "B", startSecs: 83.5 }]);
+    expect(backend.opens).toEqual([]);
+  });
+
+  it("açılışta birkaç dosya gelirse sıra olur, ilki çalar (karışık çal açık olsa bile)", async () => {
+    window.localStorage.setItem("lyraska.playback.shuffle", "1");
+    backend.launch = [["A.flac", "B.flac", "C.flac"]];
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    window.localStorage.removeItem("lyraska.playback.shuffle");
+    expect(backend.opens).toEqual(["A.flac"]);
+    expect(result.current.queue.paths).toEqual(["A.flac", "B.flac", "C.flac"]);
+  });
+
+  it("toplama penceresi: pencere içinde gelen partiler sona eklenir, kapandıktan sonra gelen değiştirir", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(10_000);
+      const { result } = renderHook(() => usePlayback(["flac"]));
+      await settle();
+      act(() => result.current.playLaunched(["1.flac"]));
+      await settle();
+      expect(backend.opens).toEqual(["1.flac"]);
+      for (const name of ["2.flac", "3.flac"]) {
+        vi.setSystemTime(Date.now() + 400);
+        act(() => result.current.playLaunched([name]));
+      }
+      await settle();
+      // Yalnızca ilki açıldı; öteki ikisi sıranın sonuna eklendi.
+      expect(backend.opens).toEqual(["1.flac"]);
+      expect(result.current.queue.paths).toEqual(["1.flac", "2.flac", "3.flac"]);
+      expect(result.current.queue.index).toBe(0);
+      // Pencere kapandı: yeni açılış sırayı değiştirir.
+      vi.setSystemTime(Date.now() + 5000);
+      act(() => result.current.playLaunched(["9.flac"]));
+      await settle();
+      expect(backend.opens).toEqual(["1.flac", "9.flac"]);
+      expect(result.current.queue.paths).toEqual(["9.flac"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("çekirdeğe ulaşılamazsa sürdürme yine uygulanır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    backend.launch = [];
+    renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(backend.restores).toHaveLength(1);
   });
 });

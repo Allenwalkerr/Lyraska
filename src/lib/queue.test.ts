@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  appendToQueue,
   isAlbumOrder,
   EMPTY_QUEUE,
   currentPath,
@@ -227,5 +228,33 @@ describe("albüm sırası (akıllı ses yüksekliği kapsamı)", () => {
     expect(isAlbumOrder({ paths: ["a1"], index: 0 }, look)).toBe(false);
     expect(isAlbumOrder({ paths: ["a1", "bilinmeyen"], index: 0 }, look)).toBe(false);
     expect(isAlbumOrder({ paths: [], index: -1 }, look)).toBe(false);
+  });
+});
+
+describe("sıranın sonuna ekleme (Birlikte aç)", () => {
+  it("çalan şarkı yerinde kalır, eklenenler sona gelir", () => {
+    const queue = appendToQueue(queueFrom(["a", "b"], "a"), ["c", "d"]);
+    expect(queue).toEqual({ paths: ["a", "b", "c", "d"], index: 0 });
+    expect(walk(queue)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("boş sıraya eklenince ilk eklenen çalınacak olur", () => {
+    expect(appendToQueue(EMPTY_QUEUE, ["x", "y"])).toEqual({ paths: ["x", "y"], index: 0 });
+  });
+
+  it("karışık sırada asıl listenin de sonuna eklenir; karışık çal kapanınca yerinde durur", () => {
+    const shuffledQueue = withShuffle(queueFrom(list.slice(0, 6), list[0]!), true, seededRandom(3));
+    const grown = appendToQueue(shuffledQueue, ["x.flac", "y.flac"]);
+    expect(isShuffled(grown)).toBe(true);
+    expect(grown.paths.slice(-2)).toEqual(["x.flac", "y.flac"]);
+    expect(grown.original).toEqual([...list.slice(0, 6), "x.flac", "y.flac"]);
+    const back = withShuffle(grown, false);
+    expect(back.paths).toEqual([...list.slice(0, 6), "x.flac", "y.flac"]);
+    expect(currentPath(back)).toBe(currentPath(grown));
+  });
+
+  it("boş liste sırayı değiştirmez", () => {
+    const queue = queueFrom(["a"], "a");
+    expect(appendToQueue(queue, [])).toBe(queue);
   });
 });

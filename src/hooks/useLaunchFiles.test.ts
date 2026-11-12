@@ -6,6 +6,8 @@ const backend = vi.hoisted(() => ({
   pending: [] as string[][],
   onEvent: null as (() => void) | null,
   unlisten: vi.fn(),
+  /** Dinleyici kaydı sürerken kutuya düşen dosya (dar yarış). */
+  duringRegistration: null as string[] | null,
 }));
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -14,6 +16,7 @@ vi.mock("../lib/backend", async (importOriginal) => {
     ...actual,
     launchFilesTake: async () => backend.pending.shift() ?? [],
     onLaunchFiles: async (handler: () => void) => {
+      if (backend.duringRegistration) backend.pending.push(backend.duringRegistration);
       backend.onEvent = handler;
       return backend.unlisten;
     },
@@ -21,30 +24,41 @@ vi.mock("../lib/backend", async (importOriginal) => {
   };
 });
 
-describe("Birlikte aç", () => {
+describe("Birlikte aç (çalışırken)", () => {
   beforeEach(() => {
     backend.pending = [];
     backend.onEvent = null;
+    backend.duringRegistration = null;
     backend.unlisten.mockClear();
   });
 
-  it("açılışta gelen kutudaki dosyaları çalar", async () => {
+  it("açılış kararı verilmeden dinlemez ve kutuya dokunmaz", async () => {
     backend.pending = [["C:/Müzik/a.flac"]];
     const onFiles = vi.fn();
-    renderHook(() => useLaunchFiles(onFiles));
-    await waitFor(() => expect(onFiles).toHaveBeenCalledWith(["C:/Müzik/a.flac"]));
+    renderHook(() => useLaunchFiles(onFiles, false));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(backend.onEvent).toBeNull();
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(backend.pending).toHaveLength(1);
   });
 
-  it("gelen kutu boşsa hiçbir şey çalmaz (sürdürme önüne geçilmez)", async () => {
+  it("dinleyici kaydı sürerken gelen dosya kaybolmaz (kayıttan sonra bir kez daha boşaltılır)", async () => {
+    backend.duringRegistration = ["C:/Müzik/yarisa-giren.flac"];
     const onFiles = vi.fn();
-    renderHook(() => useLaunchFiles(onFiles));
+    renderHook(() => useLaunchFiles(onFiles, true));
+    await waitFor(() => expect(onFiles).toHaveBeenCalledWith(["C:/Müzik/yarisa-giren.flac"]));
+  });
+
+  it("kutu boşsa hiçbir şey çalmaz", async () => {
+    const onFiles = vi.fn();
+    renderHook(() => useLaunchFiles(onFiles, true));
     await waitFor(() => expect(backend.onEvent).not.toBeNull());
     expect(onFiles).not.toHaveBeenCalled();
   });
 
   it("çalışırken gelen dosya olayla alınır", async () => {
     const onFiles = vi.fn();
-    renderHook(() => useLaunchFiles(onFiles));
+    renderHook(() => useLaunchFiles(onFiles, true));
     await waitFor(() => expect(backend.onEvent).not.toBeNull());
     backend.pending = [["C:/Müzik/b.mp3", "C:/Müzik/c.ogg"]];
     backend.onEvent?.();
@@ -52,7 +66,7 @@ describe("Birlikte aç", () => {
   });
 
   it("kapanınca dinleme bırakılır", async () => {
-    const { unmount } = renderHook(() => useLaunchFiles(vi.fn()));
+    const { unmount } = renderHook(() => useLaunchFiles(vi.fn(), true));
     await waitFor(() => expect(backend.onEvent).not.toBeNull());
     unmount();
     await waitFor(() => expect(backend.unlisten).toHaveBeenCalled());

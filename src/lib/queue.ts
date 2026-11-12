@@ -136,6 +136,25 @@ export function withShuffle(
 }
 
 /**
+ * Şarkıları sıranın sonuna ekler; çalan şarkı yerinde kalır. Karışık sırada asıl listenin de
+ * sonuna eklenir (karışık çal kapanınca da yerlerini bulurlar). Boş sıraya eklenirse ilk eklenen
+ * çalınacak şarkı olur.
+ */
+export function appendToQueue(queue: Queue, extra: string[]): Queue {
+  if (extra.length === 0) return queue;
+  if (queue.paths.length === 0) return { paths: [...extra], index: 0 };
+  const paths = [...queue.paths, ...extra];
+  if (!queue.original) return { ...queue, paths };
+  const base = queue.original.length;
+  return {
+    ...queue,
+    paths,
+    original: [...queue.original, ...extra],
+    positions: [...(queue.positions ?? range(base)), ...extra.map((_, i) => base + i)],
+  };
+}
+
+/**
  * Tohumlu rastgele sayı kaynağı (mulberry32): aynı tohum aynı diziyi verir. Testlerde karışık
  * sıranın her seferinde aynı olması için.
  */

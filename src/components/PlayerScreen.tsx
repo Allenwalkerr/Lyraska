@@ -202,8 +202,19 @@ export function PlayerScreen() {
     useCallback((tracks: string[]) => playAndReveal(tracks, tracks[0]!), [playAndReveal]),
   );
 
-  // "Birlikte aç" (sağ tık / çift tık, açılışta ya da çalışırken): gelen şarkılar sıra olur ve çalar.
-  useLaunchFiles(useCallback((paths: string[]) => playAndReveal(paths, paths[0]), [playAndReveal]));
+  // "Birlikte aç" (çalışırken gelen dosyalar; açılıştakileri usePlayback karşılar): ilk parti sırayı
+  // değiştirip çalar, toplama penceresindeki sonrakiler sona eklenir.
+  const { playLaunched, launchReady } = playback;
+  useLaunchFiles(
+    useCallback(
+      (paths: string[]) => {
+        playLaunched(paths);
+        closeDrawer();
+      },
+      [playLaunched, closeDrawer],
+    ),
+    launchReady,
+  );
 
   useEffect(() => {
     let cancelled = false;

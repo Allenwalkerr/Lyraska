@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  launchFilesTake,
   onMediaButton,
   sessionLoad,
   sessionRestoreTrack,
@@ -9,6 +10,7 @@ import {
   type OpenIntent,
   type PlaybackStatus,
 } from "../lib/backend";
+import { decideLaunch, type LaunchWindow } from "../lib/launchBatch";
 import { mediaAction } from "../lib/mediaKeys";
 import {
   SESSION_SAVE_INTERVAL_MS,
@@ -20,6 +22,7 @@ import {
 import {
   EMPTY_QUEUE,
   RESTART_THRESHOLD_SECONDS,
+  appendToQueue,
   currentPath,
   followQueue,
   listenSource,
@@ -88,6 +91,17 @@ export interface PlaybackControls {
    * bir şarkı seçilince kalkar. Hata değildir.
    */
   notice: string | null;
+  /**
+   * "Birlikte aç" ile gelen dosyalar. Toplama penceresi (`lib/launchBatch.ts`): açılışın ilk partisi
+   * sırayı değiştirip çalar, pencere içinde gelenler sıranın sonuna eklenir. Karışık çal ne olursa
+   * olsun dosyalar gelen sırayla çalar.
+   */
+  playLaunched: (paths: string[]) => void;
+  /**
+   * Açılış kararı verildi (dosyayla açılış mı, sürdürme mi). Açılıştaki dosyaları yalnızca bu hook
+   * alır; sonradan gelenleri `useLaunchFiles` olayla alır ve bundan önce dinlemeye başlamaz.
+   */
+  launchReady: boolean;
 }
 
 /**
@@ -104,6 +118,10 @@ export function usePlayback(
   // Kaldığı yerden sürdürme: açılışta bir kez denenir; bitene kadar oturum kaydı yazılmaz (eski kaydı
   // boş sıra ezmesin).
   const resume = useRef({ started: false, ready: false });
+  const [launchReady, setLaunchReady] = useState(false);
+  // "Birlikte aç" toplama penceresi ve penceredeki sıra (bkz. `playLaunched`).
+  const launchWindow = useRef<LaunchWindow | null>(null);
+  const launchQueue = useRef<Queue>(EMPTY_QUEUE);
   const [shuffle, setShuffleState] = useState(loadShuffle);
   const setShuffle = useCallback((on: boolean) => {
     setShuffleState(on);
@@ -285,6 +303,26 @@ export function usePlayback(
     else playQueue(target, false, "previous");
   };
 
+  // "Birlikte aç": ilk parti sırayı değiştirip çalar, toplama penceresindeki sonrakiler sona eklenir.
+  const launchHandler = useRef<(paths: string[]) => void>(() => {});
+  useEffect(() => {
+    launchHandler.current = (paths: string[]) => {
+      const first = paths[0];
+      if (first === undefined) return;
+      const decision = decideLaunch(launchWindow.current, Date.now());
+      launchWindow.current = decision.window;
+      if (decision.mode === "append") {
+        const grown = appendToQueue(launchQueue.current, paths);
+        launchQueue.current = grown;
+        setQueue(grown);
+      } else {
+        launchQueue.current = queueFrom(paths, first);
+        playQueue(launchQueue.current);
+      }
+    };
+  });
+  const playLaunched = useCallback((paths: string[]) => launchHandler.current(paths), []);
+
   // Kaldığı yerden sürdürme: kayıtlı sıra geri gelir, çalan şarkı duraklatılmış olarak kaldığı
   // konumda yüklenir (kendiliğinden çalmaz). Dosyası olmayanlar çekirdekte sıradan çıkarılır.
   const { available, refresh } = player;
@@ -293,6 +331,14 @@ export function usePlayback(
     resume.current.started = true;
     void (async () => {
       try {
+        // AÇILIŞ KARARI (tek yer, proje sahibi 11 Kasım 2026): dosyayla açılış sürdürmenin önüne
+        // geçer. Sürdürme başlamadan önce "Birlikte aç" dosyalarına bakılır; geldiyse kayıtlı oturum
+        // uygulanmaz (kayıt silinmez; yeni sıra ilk kaydedilişinde onun yerini alır) ve dosyalar çalar.
+        const launched = await launchFilesTake().catch(() => [] as string[]);
+        if (launched.length > 0) {
+          launchHandler.current(launched);
+          return;
+        }
         const restored = await sessionLoad();
         if (restored && !restored.session) {
           // Hiçbir dosya bulunamadı (takılı olmayan disk): kayıt çekirdekte korunur.
@@ -311,6 +357,7 @@ export function usePlayback(
         setNotice("Önceki oturumun şarkısı açılamadı.");
       } finally {
         resume.current.ready = true;
+        setLaunchReady(true);
       }
     })();
   }, [available, refresh]);
@@ -432,6 +479,8 @@ export function usePlayback(
     upcoming,
     queue: activeQueue,
     notice,
+    playLaunched,
+    launchReady,
   };
 }
 
