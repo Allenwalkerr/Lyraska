@@ -149,6 +149,9 @@ kısaltılır.
   ikisine birden.
 - **Testte sabit bekleme değil, ilerleyene kadar bekleme** (6 Kasım 2026, #240): "30 ms bekle, konum değişsin" yüklü
   Windows CI'da düştü. Başa saran değer (konum mod bölüm) yerine başa sarmayan sayaç izlenir, süre sınırıyla beklenir.
+- **Testte "sorgudan önce alınan saat" üst sınır olamaz** (12 Kasım 2026): `durum_konumun_olculdugu_ani_bildirir`
+  sorgudan önce saat okuyup `ölçüm ≤ o saat` diyordu; çıkış iş parçacığı arada yazarsa (yükte test kesilir) düşer.
+  Program doğruydu (`ölçüm ≤ read_at_ms` hep sağlanır). Eskiliği sorgunun kendi `read_at_ms`'ine göre ölç.
 - **Playwright tıklaması arayüzün uyandığı anda** (6 Kasım 2026, #236): fare pencereye girince sinema görünümü uyanır,
   cam denetimler (`backdrop-filter`) belirir; yazılımla çizen CI'da sayfa saniyelerce ağırlaşır. Önce `hover`, sayfa
   sakinleşince (göreli eşik) tıklanır.
