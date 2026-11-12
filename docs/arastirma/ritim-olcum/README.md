@@ -363,6 +363,64 @@ Tür içi FPR küçük olumsuz sayılarından (disco 6, pop 11 olumsuz) gelir; d
   aktivasyon tepesi; yalnızca raporlanır, yapılmaz). Kabul ya da sınırda ise kural ürüne girer, yalnızca ritim
   sürümü artar.
 
+#### Sonuç (12 Kasım 2026)
+
+Çıktı: `python3 -I izgara_esik_secimi.py gtzan-izgara-modelli-2026-11-12.jsonl gtzan-izgara-modelsiz-2026-11-12.jsonl`
+(2 sn, deterministik). Bugünkü kural bu veriden seçilmediği için sayıları zaten dış örnek.
+
+| Kural                                 | Hazır | TPR [%95 GA]            | FPR [%95 GA]        | Kesinlik [%95 GA]       |
+| ------------------------------------- | ----- | ----------------------- | ------------------- | ----------------------- |
+| Bugünkü (8/20/40 ms, ölçü 0,5)        | 306   | 0,391 [0,357–0,428]     | 0,081 [0,050–0,116] | **0,928** [0,897–0,955] |
+| Aile (i), 5 kat dış örnek             | 449   | **0,560** [0,524–0,596] | 0,155 [0,115–0,200] | **0,906** [0,878–0,932] |
+| Aile (ii), 5 kat dış örnek            | 406   | 0,510 [0,474–0,548]     | 0,129 [0,090–0,172] | 0,914 [0,885–0,940]     |
+| 20 kat tohumu, (i): ortalama (aralık) |       | 0,526 (0,431–0,582)     |                     | 0,912 (0,894–0,922)     |
+| 20 kat tohumu, (ii)                   |       | 0,488 (0,465–0,521)     |                     | 0,914 (0,907–0,922)     |
+
+Katlarda seçilen kurallar: (i) beş katın dördünde "ortanca ≤ 10 ms" (bir katta ek olarak %95 ≤ 25), birinde
+"%95 ≤ 30"; (ii) dört katta "%95 ≤ 23–24 ms", birinde "ortanca ≤ 10". Test kesinliği katlarda 0,867–0,937.
+Bütün sette seçim (i) "ortanca ≤ 10 ms, ölçü güveni ≥ 0,5" (sabit koşullar ayrıca); örnek içi kesinlik 0,922,
+dış örnekte 0,906. Bu kuralın sürekli güveninin (sabit koşullar + −artık ortanca) AUC'si **0,830** [0,798–0,859].
+
+**Karar: kabul değil, ürün eşiği değişmedi.** Önceden yazılan kural ölçütünün TPR yarısı tutuyor (GA alt ucu
+0,524 > 0,389), kesinlik yarısı tutmuyor: iki ailenin de dış-örnek kesinliği 0,92'nin altında (0,906 ve 0,914; 20
+tohumun hiçbirinde 0,922'yi aşmıyor). Sürekli güvenin AUC'si ≥ 0,8 kademesinde, ama karar iki koşulu birden istiyordu.
+Neden: eğitimde 0,92 sınırına dayanarak seçilen eşik, görülmemiş şarkıda o sınırın altına iner (seçim iyimserliği);
+bugünkü kural sınırdan uzakta durduğu için 0,928'i koruyor. Bugünkü ile aile (i)'nin kesinlik GA'ları üst üste
+biniyor: fark anlamlı değil, ama önceden yazılan eşik bir nokta değeriydi.
+
+Tür kırılımı (dış örnek, aile (i); bugünkü kural → yeni; her türde ~100 parça, küçük olumsuz sayıları dikkatle):
+
+| Tür       | Olumlu | Olumsuz | Hazır   | TPR           | FPR           | Kesinlik (yeni) |
+| --------- | ------ | ------- | ------- | ------------- | ------------- | --------------- |
+| blues     | 62     | 38      | 5 → 12  | 0,081 → 0,194 | 0,000 → 0,000 | 1,000           |
+| classical | 20     | 80      | 0 → 0   | 0,000 → 0,000 | 0,000 → 0,000 | -               |
+| country   | 79     | 21      | 31 → 48 | 0,342 → 0,506 | 0,190 → 0,381 | 0,833           |
+| disco     | 94     | 6       | 46 → 70 | 0,468 → 0,713 | 0,333 → 0,500 | 0,957           |
+| hiphop    | 93     | 7       | 78 → 90 | 0,828 → 0,957 | 0,143 → 0,143 | 0,989           |
+| jazz      | 65     | 34      | 0 → 14  | 0,000 → 0,200 | 0,000 → 0,029 | 0,929           |
+| metal     | 71     | 29      | 11 → 23 | 0,127 → 0,268 | 0,069 → 0,138 | 0,826           |
+| pop       | 89     | 11      | 82 → 92 | 0,876 → 0,966 | 0,364 → 0,545 | 0,935           |
+| reggae    | 73     | 26      | 34 → 64 | 0,370 → 0,644 | 0,269 → 0,654 | 0,734           |
+| rock      | 81     | 19      | 19 → 36 | 0,210 → 0,420 | 0,105 → 0,105 | 0,944           |
+
+Yanlış "hazır"ın çoğu reggae (17), country (8), metal (4) ve pop'tan (6) geliyor: gevşeyen eşik bu türlerde kesinliği
+düşürüyor.
+
+**Tutma denetimi:** rock dışarıdayken öteki 9 türde seçilen "ortanca ≤ 10, %99 ≤ 80, ölçü ≥ 0,5" rock'ta hazır 34,
+TPR 0,395 (bugünkü 0,210), FPR 0,105, kesinlik 0,941: rock'ta genelliyor. İkincil (her tür sırayla dışarıda):
+seçilen kural türden türe değişiyor (ortanca 8–14 ms ya da yalnızca %95 ≤ 20); reggae dışarıdayken kesinlik 0,788, country dışarıdayken 0,817;
+**hiphop dışarıdayken öteki dokuz türde kesinliği 0,92'yi tutan, en az 20 "hazır" diyen kural hiç yok** (hiphop
+setin en temiz olumlu kaynağı). Yani 0,92 kesinlik tür karışımına bağlı; sahibinin kütüphanesinin karışımı farklı.
+
+**Modelsiz koşu** (seçimde kullanılmadı): bugünkü kural hazır 110, kesinlik 0,891; seçilen kural hazır 306, TPR 0,457,
+kesinlik 0,807. Modelsiz yolda gevşetmek açıkça kötü.
+
+**Ne yapılmadı / sırada (karar ana oturumda):** öldürme yolu (b) tetiklenmedi (sürekli AUC ≥ 0,7), yapılmadı. Seçenekler:
+(1) bugünkü eşikler kalır (kesinlik 0,93, TPR 0,39); (2) yeni bir ön kayıtla eğitimde paylı hedef (ör. eğitim
+kesinliği ≥ 0,94) denenir; ancak aynı 998 şarkıda ikinci bakış olur, bağımsız bir sette (sahibinin kütüphanesi ya da
+Ballroom dışı başka bir set) doğrulanmalı; (3) ikili bayrak yerine sürekli güveni (artık ortancası, AUC 0,830)
+planlayıcıya ve seçiciye vermek: eşik kararı geçişin türüne göre (hizalı geçiş sıkı, zor çift cezası yumuşak) verilir.
+
 ## Sırada
 
 1. Sahibinin bilgisayarında: kütüphanenin yeniden analizi (model ilk açılışta arka planda bütün şarkılarda bir kez
