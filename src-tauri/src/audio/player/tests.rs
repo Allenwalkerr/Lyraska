@@ -4796,8 +4796,8 @@ fn akilli_gecis_karisim_akarken_kapatilinca_karisim_sonuna_kadar_surer() {
     // A: 10 sn, B: 8 sn. Plan: A'nın 2. saniyesinden 6 sn, B'nin 0,5. saniyesinden. Karışım
     // başlayınca ("çalan şarkı" listesine B eklenince) düğme kapatılır. Çözme tüketicinin en çok
     // bekletilen son (2 sn) + halka tampon + bir dilim önündedir: tüketici pencere başından önceyse
-    // çözme 6 sn'lik pencerenin (2.–8. sn) içindedir. Karışım yarıda kesilmez; akış hiç kapatılmamış
-    // akışla bit bit aynı.
+    // çözme 6 sn'lik pencerenin (2.–8. sn) içindedir. Karışım yarıda kesilmez; akış hiç
+    // kapatılmamış akışla bit bit aynı.
     let a = tone_song("akilli-akarken-a.wav", 440.0, 80_000);
     let b = tone_song("akilli-akarken-b.wav", 660.0, 64_000);
     let plan = engine_plan(2.0, 0.5, 6.0, 1.0);

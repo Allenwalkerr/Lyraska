@@ -46,7 +46,8 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use super::decode::TrackInfo;
 use super::Sample;
 
-/// En uzun geçiş (saniye). Çekirdek 0 / 2 / 5 / 10 sn kabul eder; arayüzde yok (kullanıcıya yalnızca akıllı geçiş düğmesi sunulur).
+/// En uzun geçiş (saniye). Çekirdek 0 / 2 / 5 / 10 sn kabul eder; arayüzde yok (kullanıcıya
+/// yalnızca akıllı geçiş düğmesi sunulur).
 pub const MAX_SECONDS: u8 = 10;
 
 /// Bekletilen sonun (ve geçiş için çözülen gelen şarkı başının) en çok örnek sayısı: 32 MB

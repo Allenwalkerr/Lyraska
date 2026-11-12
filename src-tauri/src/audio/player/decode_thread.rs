@@ -176,9 +176,9 @@ pub(super) fn decode_loop(
                     // Albüm sırasında yapılmaz (kesintisiz albüm boşluksuz kalır). Geçişten kısa
                     // şarkının ardından da yapılır (dönüştürücüsü zaten boşaltıldı; yeniden
                     // boşaltmak bir şey vermez).
-                    // Akıllı geçiş kipinde (yalnızca planlı) bu düz geçiş yapılmaz: plan yoksa ya da
-                    // pencere açılamadıysa şarkılar boşluksuz art arda çalar. Karar bekletilen sona
-                    // değil turun başında okunan düz geçiş süresine bağlıdır (süre 0 iken hiç
+                    // Akıllı geçiş kipinde (yalnızca planlı) bu düz geçiş yapılmaz: plan yoksa ya
+                    // da pencere açılamadıysa şarkılar boşluksuz art arda çalar. Karar bekletilen
+                    // sona değil turun başında okunan düz geçiş süresine bağlıdır (süre 0 iken hiç
                     // yapılmaz).
                     Some(mut next)
                         if keep > 0
