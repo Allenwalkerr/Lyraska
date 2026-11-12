@@ -69,6 +69,16 @@ kütüphanede iki tohumun setlerinde ortak şarkı oranı 0,23 → 0,95. "Set ö
   yakın olanlar arasında en küçük w, sonra en küçük v. M3 sanatçı penceresi (5 ardışık şarkı) taramadan önce koda
   alınır; tarama o kodla yapılır.
 
+## Ek 2: çeşitlilik payının biçimi (sınama tohumları bir kez görüldükten sonra)
+
+Kurala göre seçilen w = 0,2, v = 0,1 sınama tohumlarında kabulü geçti, ama mevcut test
+`sevilen_sarki_buyuk_kutuphanede_kisa_listeye_girer` düştü: her adımdaki 0..0,1'lik pay, tercih teriminin en büyük
+katkısından (0,12 × 0,45 ≈ 0,055) büyük; eşit şarkılar arasında beğenilen şarkı artık seçilmiyor. Bu yüzden payın
+biçimi değişir: **yalnızca açılış şarkısına** (konum 0; başlangıç verilmişse etkisiz) `v_open × tohumdan 0..1`; sonraki
+adımlar puana sadık kalır, çeşitlilik açılıştan yayılır. Adaylar v_open ∈ {0,1; 0,2; 0,3; 0,5}, w ∈ {0,2; 0,3}; seçim
+kuralı ve koruma şartları Ek 1'deki gibi, ayrıca mevcut testlerin hepsi geçer. Sınama tohumları (6–10) görüldüğü için
+son kabul **yeni tohumlarla (11–15)** yapılır; 6–10'un sonucu da raporlanır.
+
 ## Sonuçlar
 
 (ölçümden sonra doldurulacak)
