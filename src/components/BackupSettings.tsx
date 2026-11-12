@@ -1,14 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   createBackup,
   errorMessage,
   inspectBackup,
-  openAutoBackupFolder,
   pickBackupFile,
   restoreBackup,
-  takeRestoreReport,
 } from "../lib/backend";
-import type { BackupSummary, RestoreReport } from "../lib/backend";
+import type { BackupSummary } from "../lib/backend";
 
 /** Yedek dosyasının önerilen adı: bugünün (yerel) tarihiyle. */
 export function suggestedBackupName(now: Date = new Date()): string {
@@ -49,23 +47,6 @@ export function BackupSettings() {
   const [saved, setSaved] = useState<string | null>(null);
   // Geri yüklemesi onay bekleyen yedek.
   const [pending, setPending] = useState<{ file: string; summary: BackupSummary } | null>(null);
-  // Önceki açılışta yapılan geri yüklemenin sonucu.
-  const [report, setReport] = useState<RestoreReport | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    takeRestoreReport().then(
-      (value) => {
-        if (alive && value) setReport(value);
-      },
-      () => {
-        /* Sonuç okunamazsa yalnızca gösterilmez. */
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   const backUp = () => {
     setBusy(true);
@@ -121,26 +102,6 @@ export function BackupSettings() {
         ayarlarınız tek bir dosyaya yazılır. Dosya yalnızca seçtiğiniz yere kaydedilir, hiçbir yere
         gönderilmez. Müzik dosyalarınız ve program yeniden üretebileceği analizler yedeğe girmez.
       </p>
-      {report && (
-        <div role="status">
-          <p className={report.ok ? "settings__text" : "settings__warn"}>{report.message}</p>
-          {report.autoBackup && (
-            <p className="settings__hint">
-              Geri yüklemeden önceki verileriniz şuraya yedeklendi: {report.autoBackup}
-            </p>
-          )}
-          <button
-            type="button"
-            className="glass-button"
-            onClick={() => openAutoBackupFolder().catch((e) => setError(errorMessage(e)))}
-          >
-            Otomatik yedekler klasörünü aç
-          </button>
-          <button type="button" className="glass-button" onClick={() => setReport(null)}>
-            Tamam
-          </button>
-        </div>
-      )}
       {pending ? (
         <div role="group" aria-label="Geri yükleme onayı">
           <p className="settings__text">
@@ -150,7 +111,8 @@ export function BackupSettings() {
           <p className="settings__warn">
             Geri yüklerseniz şimdiki çalma listeleriniz, dinleme geçmişiniz, sözleriniz,
             kapaklarınız, işaretleriniz ve ayarlarınız yedektekilerle değiştirilir. Önce şimdiki
-            verinizin otomatik bir yedeği alınır. Lyraska yeniden başlar.
+            verinizin otomatik bir yedeği alınır. Ekran güvenli modu (epilepsi) şimdi açıksa açık
+            kalır. Lyraska yeniden başlar.
           </p>
           <div className="settings__row">
             <button type="button" className="glass-button" disabled={busy} onClick={restore}>

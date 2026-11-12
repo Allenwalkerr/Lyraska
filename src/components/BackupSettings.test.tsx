@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BackupSummary, RestoreReport } from "../lib/backend";
+import type { BackupSummary } from "../lib/backend";
 
 const summary: BackupSummary = {
   createdAt: 1794398400,
@@ -24,8 +24,6 @@ const backend = vi.hoisted(() => ({
   inspectFails: null as string | null,
   restored: [] as string[],
   restoreFails: null as string | null,
-  report: null as unknown,
-  folderOpened: 0,
 }));
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -46,10 +44,6 @@ vi.mock("../lib/backend", async (importOriginal) => {
       backend.restored.push(file);
       if (backend.restoreFails) throw new Error(backend.restoreFails);
     },
-    takeRestoreReport: async () => backend.report,
-    openAutoBackupFolder: async () => {
-      backend.folderOpened += 1;
-    },
   };
 });
 
@@ -64,8 +58,6 @@ describe("BackupSettings", () => {
     backend.inspectFails = null;
     backend.restored = [];
     backend.restoreFails = null;
-    backend.report = null;
-    backend.folderOpened = 0;
   });
   afterEach(cleanup);
 
@@ -108,6 +100,9 @@ describe("BackupSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yedekten geri yükle" }));
     expect(await screen.findByText(/değiştirilir/)).toBeInTheDocument();
     expect(screen.getByText(/otomatik bir yedeği alınır/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/güvenli modu \(epilepsi\) şimdi açıksa açık kalır/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/1203 dinleme kaydı/)).toBeInTheDocument();
     expect(backend.restored).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Vazgeç" }));
@@ -148,37 +143,6 @@ describe("BackupSettings", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Evet, geri yükle" }));
     expect(await screen.findByText(/Yedek hazırlanamadı/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Evet, geri yükle" })).toBeNull();
-  });
-
-  it("yeniden açılışta geri yüklemenin sonucunu ve otomatik yedeğin yerini gösterir", async () => {
-    const report: RestoreReport = {
-      ok: true,
-      message: "Yedek geri yüklendi: 4 çalma listesi, 1203 dinleme kaydı.",
-      playlists: 4,
-      unmatched: 0,
-      autoBackup: "C:\\Veri\\otomatik-yedekler\\x.lyraska-yedek",
-    };
-    backend.report = report;
-    render(<BackupSettings />);
-    expect(await screen.findByText(/Yedek geri yüklendi: 4 çalma listesi/)).toBeInTheDocument();
-    expect(screen.getByText(/otomatik-yedekler\\x.lyraska-yedek/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Otomatik yedekler klasörünü aç" }));
-    await waitFor(() => expect(backend.folderOpened).toBe(1));
-    fireEvent.click(screen.getByRole("button", { name: "Tamam" }));
-    expect(screen.queryByText(/Yedek geri yüklendi/)).toBeNull();
-  });
-
-  it("başarısız geri yüklemeyi uyarı olarak gösterir", async () => {
-    backend.report = {
-      ok: false,
-      message: "Yedek geri yüklenemedi: bozuk. Verilerinize dokunulmadı.",
-      playlists: 0,
-      unmatched: 0,
-      autoBackup: null,
-    };
-    render(<BackupSettings />);
-    const warn = await screen.findByText(/Verilerinize dokunulmadı/);
-    expect(warn).toHaveClass("settings__warn");
   });
 });
 

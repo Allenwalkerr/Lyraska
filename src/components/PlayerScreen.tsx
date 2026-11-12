@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { Dock } from "./Dock";
 import { DropOverlay } from "./DropOverlay";
 import { FlashWarning } from "./FlashWarning";
+import { RestoreNotice } from "./RestoreNotice";
 import { EqualizerPanel } from "./EqualizerPanel";
 import { InfoStack, type UpNext } from "./InfoStack";
 import { LibraryPanel } from "./LibraryPanel";
@@ -673,6 +674,7 @@ export function PlayerScreen() {
       </aside>
 
       <DropOverlay dragging={drop.dragging} notice={drop.notice} />
+      <RestoreNotice />
       <FlashWarning
         safe={visualSafe.safe}
         ready={visualSafe.loaded}
