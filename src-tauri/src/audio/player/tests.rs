@@ -1951,6 +1951,14 @@ fn arayuzdeki_ekolayzer_korumasi_aygitin_hizinda() {
         0.5 * crate::audio::test_util::sine(1000.0, 44_100, frame)
     });
     let mut player = Player::new();
+    // Eşitleme kapalı: boşluk yalnızca şarkının kendi tepesinden gelir (−6,02 dBTP → 5,02 dB);
+    // açıkken 13 dB boşluk bu eğriyi iki hızda da tamamen karşılardı (koruma 0, iddia boş kalırdı).
+    player
+        .set_playback_options(super::super::PlaybackOptions {
+            normalize: false,
+            ..Default::default()
+        })
+        .unwrap();
     player.load(&path, false).unwrap();
     let gains: [f64; EQ_BANDS] = [
         -12.0, 12.0, -12.0, 12.0, -12.0, -12.0, -12.0, 12.0, -12.0, 12.0,
@@ -1960,10 +1968,30 @@ fn arayuzdeki_ekolayzer_korumasi_aygitin_hizinda() {
         gains_db: gains,
         ..EqSettings::default()
     });
-    let level = player.current_level();
-    let headroom = level.map_or(0.0, |l| l.headroom_db);
-    let peaks = level.and_then(|l| l.bass_peaks);
-    let expected = EqState::at_rate(settings, headroom, peaks.as_ref(), Some(192_000.0));
+    // Koruma şarkının ölçümüne bağlıdır ve ölçüm arka plandaki analizden gelir: beklenen ile
+    // oynatıcının değeri aynı ölçümle karşılaştırılsın diye analiz bitip ses yoluna geçene kadar
+    // beklenir (yoksa ölçüm iki okuma arasında gelebilir: CI'da 0 ile −12,47 dB, 12 Kasım 2026).
+    let analysis = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+    assert!(wait_until_state(|| analysis.is_done()));
+    assert!(wait_until_state(|| player
+        .current_level()
+        .is_some_and(|l| l.bass_peaks.is_some())));
+    let level = player.current_level().unwrap();
+    assert!((level.headroom_db - 5.02).abs() < 0.1, "{level:?}");
+    let expected = EqState::at_rate(
+        settings,
+        level.headroom_db,
+        level.bass_peaks.as_ref(),
+        Some(192_000.0),
+    );
+    let at_display_rate =
+        EqState::at_rate(settings, level.headroom_db, level.bass_peaks.as_ref(), None);
+    assert!(
+        (expected.preamp_db - at_display_rate.preamp_db).abs() > 1.0,
+        "iddia hıza bağlı olmalı: 192 kHz {:.2}, 48 kHz {:.2}",
+        expected.preamp_db,
+        at_display_rate.preamp_db
+    );
     assert_eq!(player.equalizer_state().preamp_db, expected.preamp_db);
     output::simulated::set_device_rate(None);
     std::fs::remove_file(path).ok();
