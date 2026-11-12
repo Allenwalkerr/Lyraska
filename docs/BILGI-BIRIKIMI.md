@@ -107,6 +107,9 @@ kısaltılır.
   denemelerinde LTO'suz ayrı hedef klasörü (`CARGO_TARGET_DIR=D:/LyraskaVeri/target-profil`,
   `CARGO_PROFILE_RELEASE_LTO=false`, `CODEGEN_UNITS=16`): ilk sürüm derlemesi 16 dk, böyle 1,5 dk. Model ve deneme
   verisi `D:\LyraskaVeri` (depo dışı). Kurulumlarda sahibine yalnızca Windows izin penceresi düşer.
+- **PR'daki Windows deneme kurulumu LTO'suz derlenir** (12 Kasım 2026): tam LTO + `codegen-units=1` ile adım ~30 dk
+  sınırında kalıyor, #292'de zaman aşımına uğradı; `ci.yml` adımı `CARGO_PROFILE_RELEASE_LTO=false`,
+  `CODEGEN_UNITS=16` verir (yayınlanan `test-surumu.yml` etkilenmez). Süre sorunu yeniden çıkarsa önce bunu kontrol et.
 - **Disk dolunca önce eski `lyraska` derleme çıktıları silinir** (`target/debug/deps/lyraska*`, `liblyraska*`;
   her biri ~0,5–1,5 GB, her derlemede yenisi birikir). `CARGO_INCREMENTAL=0` ile derlemek birikmeyi azaltır.
   Ajanlar derlerken yalnızca eski test ikilileri silinir; `.rlib` silmek o anki derlemeyi bozdu (12 Kasım).
