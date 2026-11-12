@@ -4638,3 +4638,23 @@ fn akilli_gecis_kapatilinca_ustlenilmis_plan_da_bosluksuz_surer() {
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }
+
+#[test]
+fn yan_issiz_ozet_durumla_ayni_sarkiyi_ve_konumu_verir() {
+    let path = temp_path("ozet.wav");
+    write_wav(&path, 8_000, 1, 80_000, |f, _| (f % 40) as f64 / 80.0);
+    let mut player = Player::new();
+    assert!(player.is_untouched());
+    let empty = player.now_playing_snapshot();
+    assert_eq!(empty.state, PlaybackState::Idle);
+    assert!(empty.track.is_none());
+    player.load(&path, false).unwrap();
+    assert!(!player.is_untouched());
+    player.seek(4.0).unwrap();
+    let snapshot = player.now_playing_snapshot();
+    let status = player.status();
+    assert_eq!(snapshot.state, status.state);
+    assert_eq!(snapshot.track.map(|t| t.path), status.track.map(|t| t.path));
+    assert!((snapshot.position_secs - status.position_secs).abs() < 0.2);
+    player.shutdown();
+}

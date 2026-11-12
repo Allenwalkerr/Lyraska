@@ -116,9 +116,11 @@ export function usePlayback(
 ): PlaybackControls {
   const [queue, setQueue] = useState<Queue>(EMPTY_QUEUE);
   const [notice, setNotice] = useState<string | null>(null);
-  // Kaldığı yerden sürdürme: açılışta bir kez denenir; bitene kadar oturum kaydı yazılmaz (eski kaydı
-  // boş sıra ezmesin).
-  const resume = useRef({ started: false, ready: false });
+  // Kaldığı yerden sürdürme: açılışta bir kez denenir; bitene kadar oturum kaydı yazılmaz (eski kayıt,
+  // sürdürme kararı verilmeden ezilmesin). `chosen`: kullanıcı bu arada sırayı kendisi kurdu (şarkı
+  // seçti, ekledi, karıştırdı): kayıtlı sıra onun yerine geçmez.
+  const resume = useRef({ started: false, chosen: false });
+  const [resumeReady, setResumeReady] = useState(false);
   const [shuffle, setShuffleState] = useState(loadShuffle);
   const setShuffle = useCallback((on: boolean) => {
     setShuffleState(on);
@@ -156,6 +158,7 @@ export function usePlayback(
     ) {
       const path = currentPath(next);
       if (!path) return;
+      resume.current.chosen = true;
       setNotice(null);
       setQueue(next);
       setRequested(path);
@@ -289,13 +292,17 @@ export function usePlayback(
     setShuffle(on);
     // Çalan şarkı yerinde kalır (yeniden açılmaz); yalnızca sıradakiler değişir. Çekirdeğin
     // sıradaki olarak aldığı ama henüz duyulmayan şarkı yerinde kalır: akışta zaten var.
-    if (queueActive) setQueue(withShuffle(activeQueue, on, random, coreHasUpcoming));
+    if (queueActive) {
+      resume.current.chosen = true;
+      setQueue(withShuffle(activeQueue, on, random, coreHasUpcoming));
+    }
   };
   const enqueue = (paths: string[], place: EnqueuePlace): EnqueueResult => {
     if (paths.length === 0) return "none";
     if (!queueActive) {
       // Çalan (ya da duraklatılmış) bir şarkı var ama sırada değil ("Dosya aç"): kesilmez, eklenenler onun arkasından gelir.
       if (statusPath !== null && (status.state === "playing" || status.state === "paused")) {
+        resume.current.chosen = true;
         setQueue({ paths: [statusPath, ...paths], index: 0 });
         return "queued";
       }
@@ -306,6 +313,7 @@ export function usePlayback(
     // Çekirdek sıradakini çoktan aldıysa eklenenler onun arkasına girer (aksi halde sıra çekirdekten
     // ayrılır ve çalma durur).
     const announced = place === "next" && coreHasUpcoming;
+    resume.current.chosen = true;
     setQueue(enqueueInQueue(activeQueue, paths, place, announced));
     return "queued";
   };
@@ -329,13 +337,19 @@ export function usePlayback(
     void (async () => {
       try {
         const restored = await sessionLoad();
+        // Kullanıcı kayıt okunurken şarkı seçtiyse sürdürülmez: onun seçimi geçerlidir.
+        if (resume.current.chosen) return;
         if (restored && !restored.session) {
           // Hiçbir dosya bulunamadı (takılı olmayan disk): kayıt çekirdekte korunur.
           setNotice(unavailableNote(restored.removed));
         } else if (restored?.session) {
           const saved = queueFromSaved(restored.session);
           const path = currentPath(saved);
-          if (path && (await sessionRestoreTrack(path, restored.session.positionSecs))) {
+          // Çekirdek yalnızca bu açılışta hiç şarkı açılmadıysa yükler; yanıt gelene kadar kullanıcı
+          // şarkı seçtiyse kayıtlı sıra onun sırasını ezmez (onun şarkısı yüklenenin yerini alır).
+          const loaded =
+            path !== null && (await sessionRestoreTrack(path, restored.session.positionSecs));
+          if (loaded && !resume.current.chosen) {
             setQueue(saved);
             setRequested(path);
             setNotice(removedNote(restored.removed));
@@ -343,9 +357,9 @@ export function usePlayback(
           }
         }
       } catch {
-        setNotice("Önceki oturumun şarkısı açılamadı.");
+        if (!resume.current.chosen) setNotice("Önceki oturumun şarkısı açılamadı.");
       } finally {
-        resume.current.ready = true;
+        setResumeReady(true);
       }
     })();
   }, [available, refresh]);
@@ -357,10 +371,7 @@ export function usePlayback(
   const savePosition = useRef(() => {});
   useEffect(() => {
     const writable = () =>
-      available &&
-      resume.current.ready &&
-      queueActive &&
-      status.track?.path === currentPath(activeQueue);
+      available && resumeReady && queueActive && status.track?.path === currentPath(activeQueue);
     saveQueue.current = () => {
       if (!writable()) return;
       const saved = savedFrom(activeQueue, player.positionNow());
@@ -378,9 +389,10 @@ export function usePlayback(
       });
     };
   });
+  // Sürdürme bitince de yazılır: kullanıcı o arada şarkı seçtiyse onun sırası kayda geçer.
   useEffect(() => {
     saveQueue.current();
-  }, [activeQueue, statusPath]);
+  }, [activeQueue, statusPath, resumeReady]);
   useEffect(() => {
     savePosition.current();
   }, [status.state]);

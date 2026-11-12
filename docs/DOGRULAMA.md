@@ -830,8 +830,12 @@ bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
 - Ayrıca: harici diskteki bir albümle kapatıp diski çıkararak açın: program açılır, sürdürmez, başlıkta "Kayıt korundu"
   yazar. Başka şarkı açmadan diski takıp programı yeniden açarsanız kaldığı yerden sürer; başka bir şarkı açarsanız
   kayıt yenisiyle değişir (beklenen).
-- Ayrıca: kapatmadan önce o albümden bir dosyayı silip açın: program açılır, o şarkı sıradan çıkar ve başlıkta tek satır
-  bilgi görünür. Görev yöneticisinden programı sonlandırırsanız en çok son 15 sn kaybolur.
+- Ayrıca: kapatmadan önce o albümden bir dosyayı başka klasöre taşıyıp açın: program açılır, o şarkı bu açılışta
+  sıradan çıkar ve başlıkta tek satır bilgi görünür. Sırayı değiştirmeden (yalnızca Sonraki/Önceki) kapatın, dosyayı geri
+  taşıyıp açın: şarkı yeniden sırada olmalı. Sırayı kendiniz değiştirirseniz (başka liste, ekleme) eksik şarkı kayıttan
+  düşer (beklenen).
+- Ayrıca: program açılırken (sürdürme yüklenirken) hemen başka bir şarkıya tıklayın: tıkladığınız şarkı çalmalı, sıra da
+  onunki olmalı (eski şarkı ya da eski sıra geri gelmemeli). Görev yöneticisinden programı sonlandırırsanız en çok son 15 sn kaybolur.
 - Bildirin: kaldığı konum ne kadar şaştı; açılış yavaşladı mı.
 
 **I2. Medya tuşları ve Windows ses paneli**
@@ -843,7 +847,8 @@ bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
   sıradaki şarkıya geçer.
 - Ayrıca: Lyraska küçültülmüşken tuşlar çalışıyor mu; sanatçısı ya da kapağı olmayan bir şarkıya geçince panelde
   önceki şarkının sanatçısı/kapağı kalıyor mu (kalmamalı, kapak boş görünür); panelin ilerleme çubuğundan sarma ve
-  hızlı ileri/geri (5 sn) çalışıyor mu.
+  hızlı ileri/geri (5 sn) çalışıyor mu; programda duraklatıp hemen panelin Çal düğmesine basınca çalıyor mu (tek basış
+  yetmeli).
 - Bildirin: panelde kapak ya da ad eksik mi; başka bir müzik programı açıksa tuş hangisine gidiyor.
 
 ---

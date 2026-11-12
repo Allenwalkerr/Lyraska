@@ -27,12 +27,13 @@ export function queueFromSaved(saved: SavedSession): Queue {
   return queue;
 }
 
-/** Sıradan çıkarılan şarkılar için tek satırlık bilgi; çıkarılan yoksa `null`. */
+/**
+ * Bu açılışta bulunamayan şarkılar için tek satırlık bilgi; yoksa `null`. Şarkılar kayıttan silinmez:
+ * sıra değiştirilmedikçe disk geri takılınca bir sonraki açılışta yeniden sıraya gelir.
+ */
 export function removedNote(removed: number): string | null {
   if (removed <= 0) return null;
-  return removed === 1
-    ? "Önceki oturumdan 1 şarkının dosyası bulunamadı, sıradan çıkarıldı."
-    : `Önceki oturumdan ${removed} şarkının dosyası bulunamadı, sıradan çıkarıldı.`;
+  return `Önceki oturumdan ${removed} şarkının dosyası bulunamadı; bu açılışta atlanıyor, kayıtta duruyor.`;
 }
 
 /**

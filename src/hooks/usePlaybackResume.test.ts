@@ -21,7 +21,22 @@ const backend = vi.hoisted(() => ({
   stops: 0,
   opens: [] as string[],
   button: null as ((button: string | { seekTo: number }) => void) | null,
+  /** Verilirse `session_load` yanıtı bu söz bitince gelir (açılışın yavaş okunması). */
+  loadGate: null as Promise<void> | null,
+  /** Verilirse `session_restore_track` yanıtı bu söz bitince gelir (şarkı çekirdekte hemen kurulur). */
+  restoreGate: null as Promise<void> | null,
+  /** Açılamayan şarkılar (`open_track` hata verir, çalan şarkı kalmaz). */
+  broken: [] as string[],
 }));
+
+/** Dışarıdan bitirilen söz. */
+const gate = () => {
+  let open = () => {};
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+};
 
 const track = (path: string): TrackInfo => ({
   path,
@@ -55,7 +70,10 @@ vi.mock("../lib/backend", async (importOriginal) => {
   return {
     ...actual,
     isDesktop: () => true,
-    sessionLoad: async () => backend.restored,
+    sessionLoad: async () => {
+      if (backend.loadGate) await backend.loadGate;
+      return backend.restored;
+    },
     sessionRestoreTrack: async (path: string, startSecs: number) => {
       backend.restores.push({ path, startSecs });
       if (backend.restoreFails) throw new Error("açılamadı");
@@ -63,6 +81,7 @@ vi.mock("../lib/backend", async (importOriginal) => {
       backend.current = path;
       backend.state = "paused";
       backend.position = startSecs;
+      if (backend.restoreGate) await backend.restoreGate;
       return true;
     },
     sessionSavePosition: async (path: string, secs: number) => {
@@ -78,6 +97,11 @@ vi.mock("../lib/backend", async (importOriginal) => {
     },
     openTrack: async (path: string) => {
       backend.opens.push(path);
+      if (backend.broken.includes(path)) {
+        backend.current = null;
+        backend.state = "idle";
+        throw new Error("açılamadı");
+      }
       backend.current = path;
       backend.state = "playing";
       backend.position = 0;
@@ -136,6 +160,9 @@ beforeEach(() => {
   backend.stops = 0;
   backend.opens = [];
   backend.button = null;
+  backend.loadGate = null;
+  backend.restoreGate = null;
+  backend.broken = [];
 });
 
 afterEach(cleanup);
@@ -222,6 +249,57 @@ describe("kaldığı yerden sürdürme", () => {
     const last = backend.saves.at(-1);
     expect(last?.paths).toEqual(["X", "Y"]);
     expect(last?.index).toBe(0);
+  });
+
+  it("kayıt okunurken kullanıcı şarkı seçerse o arada hiçbir şey yazılmaz, seçimi sonra yazılır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const load = gate();
+    backend.loadGate = load.promise;
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    act(() => result.current.playList(["X", "Y"], "X"));
+    await settle();
+    await settle();
+    // Sürdürme bitmeden kayıt yazılmaz (eski kayıt, sürdürme kararı verilmeden ezilmesin).
+    expect(backend.saves).toEqual([]);
+    expect(backend.positionSaves).toEqual([]);
+    await act(async () => load.open());
+    await settle();
+    await settle();
+    // Kullanıcı seçti: kayıtlı şarkı yüklenmez, kayıtlı sıra uygulanmaz; seçimi yazılır.
+    expect(backend.restores).toEqual([]);
+    expect(result.current.queue.paths).toEqual(["X", "Y"]);
+    expect(backend.saves.at(-1)?.paths).toEqual(["X", "Y"]);
+  });
+
+  it("sürdürme yanıtı gelmeden kullanıcı şarkı seçerse kayıtlı sıra onun sırasını ezmez", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const restore = gate();
+    backend.restoreGate = restore.promise;
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    expect(backend.restores).toHaveLength(1);
+    act(() => result.current.playList(["X", "Y"], "X"));
+    await settle();
+    await act(async () => restore.open());
+    await settle();
+    await settle();
+    expect(result.current.queue.paths).toEqual(["X", "Y"]);
+    expect(result.current.player.status.track?.path).toBe("X");
+    expect(backend.saves.at(-1)?.paths).toEqual(["X", "Y"]);
+  });
+
+  it("açılamayan şarkının sırası yazılmaz: kayıt çalan şarkıyla eşleşmeli", async () => {
+    backend.broken = ["X"];
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    act(() => result.current.playList(["X", "Y"], "X"));
+    await settle();
+    await settle();
+    // Sıra açılamayan şarkıda bekler (Sonraki çalışır) ama kayda geçmez: açılışta yine açılamazdı.
+    expect(result.current.queue.paths).toEqual(["X", "Y"]);
+    expect(backend.saves).toEqual([]);
+    expect(backend.positionSaves).toEqual([]);
   });
 
   it("hiçbir dosya bulunamazsa sürdürülmez, kayıt korunur ve bilgi çıkar", async () => {

@@ -134,6 +134,14 @@ pub struct PlaybackStatus {
     pub taken_next: Option<PathBuf>,
 }
 
+/// Çalan şarkının yan işsiz özeti ([`Player::now_playing_snapshot`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NowPlaying {
+    pub state: PlaybackState,
+    pub track: Option<TrackInfo>,
+    pub position_secs: f64,
+}
+
 /// Sesin şarkıdan hoparlöre giden yolu (profesyonel çalarlardaki "sinyal yolu").
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -346,6 +354,42 @@ impl Player {
             (None, Some(_)) => PlaybackState::Paused,
             (None, None) if self.last_error.is_some() => PlaybackState::Error,
             (None, None) => PlaybackState::Idle,
+        }
+    }
+
+    /// Bu açılışta henüz hiçbir şarkı açılmaya başlamadı mı: oturum yok, süren geçiş yok, hiç geçiş
+    /// başlamadı (başarısız açma da sayılır), kör test yok. Kaldığı yerden sürdürme yalnızca bu
+    /// durumda şarkı yükler: kullanıcının açtığı (belki hâlâ açılmakta olan) şarkıyı ezmesin.
+    pub fn is_untouched(&self) -> bool {
+        self.session.is_none()
+            && self.pending.is_none()
+            && self.transition_seq == 0
+            && self.abx.is_none()
+    }
+
+    /// Son başlatılan geçişin numarası (her açma, sarma, aygıt değişiminde artar).
+    pub fn transition_seq(&self) -> u64 {
+        self.transition_seq
+    }
+
+    /// Çalan şarkı, durum ve konum; [`Self::status`]'un aksine **yan işsizdir** (dinleme günlüğünü
+    /// ilerletmez, geçiş planını yenilemez, analize bakmaz). Medya kontrollerinin yoklaması ve
+    /// kapanıştaki konum tazelemesi bunu okur.
+    pub fn now_playing_snapshot(&self) -> NowPlaying {
+        match &self.session {
+            Some(session) => {
+                let (track, position_secs) = session.now_playing();
+                NowPlaying {
+                    state: session.state(),
+                    track: Some(track),
+                    position_secs,
+                }
+            }
+            None => NowPlaying {
+                state: self.state(),
+                track: self.pending.as_ref().and_then(|p| p.track.clone()),
+                position_secs: self.pending.as_ref().map_or(0.0, |p| p.position_secs),
+            },
         }
     }
 

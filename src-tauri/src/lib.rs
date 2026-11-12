@@ -252,11 +252,15 @@ pub fn run() {
                 Err(_) => session_state::SessionStore::in_memory(),
             }));
 
-            // Klavyedeki medya tuşları ve Windows medya kontrolleri (yalnızca Windows).
+            // Klavyedeki medya tuşları ve Windows medya kontrolleri (yalnızca Windows). Kapanışta durur.
             #[cfg(windows)]
-            if let Ok(dir) = &app.state::<commands::BigDataDir>().0 {
-                media_keys::start(app.handle(), dir.join("medya"));
-            }
+            let media_worker = match &app.state::<commands::BigDataDir>().0 {
+                Ok(dir) => media_keys::start(app.handle(), dir.join("medya")),
+                Err(_) => None,
+            };
+            #[cfg(not(windows))]
+            let media_worker = None;
+            app.manage(media_keys::MediaKeys::new(media_worker));
 
             // İçe aktarılan şarkı haritaları: uygulama veri klasöründe, ses içermez.
             commands::set_map_store(
@@ -417,6 +421,8 @@ pub fn run() {
     };
     app.run(move |app, event| {
         if let tauri::RunEvent::Exit = event {
+            // Medya kontrolleri önce bırakılır: yoklama kapanan oynatıcıya bakmasın.
+            app.state::<media_keys::MediaKeys>().stop();
             // Kaldığı yerden sürdürme: son konum yazılır (ses durmadan önce okunur).
             let player = app.state::<commands::PlayerState>();
             let playing = player.track_and_position();

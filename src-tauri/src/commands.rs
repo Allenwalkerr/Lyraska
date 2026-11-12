@@ -31,7 +31,7 @@ use crate::audio::lyrics::{Lyrics, LyricsText};
 use crate::audio::peq::{
     HeadphoneProfile, HeadphoneSettings, HeadphoneState, ParametricSettings, ParametricState,
 };
-use crate::audio::player::{PlaybackState, PlaybackStatus, Player, Transition};
+use crate::audio::player::{NowPlaying, PlaybackState, PlaybackStatus, Player, Transition};
 use crate::audio::PlaybackOptions;
 use crate::library::listening::{ListenSource, ListeningWriter, OpenIntent, PlayRecord};
 use crate::library::lyrics_online;
@@ -91,15 +91,18 @@ impl AppInfo {
 pub struct PlayerState(Mutex<Player>);
 
 impl PlayerState {
-    /// Medya kontrolleri için çalan şarkının durumu; oynatıcı meşgulse (geçiş sürüyor) `None`:
-    /// yoklama beklemez, bir sonraki turda yeniden bakar.
-    pub fn status_for_media(&self) -> Option<PlaybackStatus> {
-        self.0.try_lock().ok().map(|mut player| player.status())
+    /// Medya kontrolleri için çalan şarkının yan işsiz özeti ([`Player::now_playing_snapshot`]);
+    /// oynatıcı meşgulse `None`: yoklama beklemez, bir sonraki turda yeniden bakar.
+    pub fn now_playing_for_media(&self) -> Option<NowPlaying> {
+        self.0
+            .try_lock()
+            .ok()
+            .map(|player| player.now_playing_snapshot())
     }
 
     /// Çalan (ya da duraklatılmış) şarkının yolu ve konumu; kapanışta oturum kaydını tazelemek için.
     pub fn track_and_position(&self) -> Option<(String, f64)> {
-        let status = self.0.lock().ok()?.status();
+        let status = self.0.lock().ok()?.now_playing_snapshot();
         let track = status.track?;
         Some((
             track.path.to_string_lossy().into_owned(),
@@ -140,13 +143,8 @@ pub async fn session_load(
 ) -> Result<Option<RestoredSession>, String> {
     let store = Arc::clone(&store);
     blocking(move || {
-        let Some(saved) = store.read() else {
-            return Ok(None);
-        };
-        // Silinmiş ya da taşınmış dosyalar sessizce sıradan çıkar.
-        Ok(Some(session_state::resolve(saved, |p| {
-            Path::new(p).is_file()
-        })))
+        // Silinmiş ya da taşınmış dosyalar bu açılışta sıradan çıkar, kayıtta kalır.
+        Ok(store.load(|p| Path::new(p).is_file()))
     })
     .await
 }
@@ -184,42 +182,23 @@ pub async fn session_restore_track(
     restore_on(&player, path, start_secs).await
 }
 
-/// [`session_restore_track`]'in gövdesi (testler `State` olmadan çağırır).
+/// [`session_restore_track`]'in gövdesi (testler `State` olmadan çağırır). Karar ve adımlar
+/// `session_state`'te; burada yalnızca kilit ve iş parçacıkları.
 async fn restore_on(player: &PlayerState, path: PathBuf, start_secs: f64) -> Result<bool, String> {
-    if player.lock()?.has_session() {
+    if !player.lock()?.is_untouched() {
         return Ok(false);
     }
     let probe = path.clone();
-    let duration = blocking(move || {
-        Decoder::open(&probe)
-            .map(|d| d.info().duration_secs)
-            .map_err(reported)
-    })
-    .await?;
-    let start = clamp_resume_start(start_secs, duration);
-    let transition = {
-        let mut player = player.lock()?;
-        if player.has_session() {
-            return Ok(false);
-        }
-        player.begin_transition(&path, false, (start > 0.0).then_some(start))
+    let start =
+        blocking(move || session_state::resume_start(&probe, start_secs).map_err(reported)).await?;
+    let Some((transition, seq)) = session_state::begin_restore(&mut *player.lock()?, &path, start)
+    else {
+        return Ok(false);
     };
     let prepared = tauri::async_runtime::spawn_blocking(move || Player::prepare(transition))
         .await
         .map_err(reported)?;
-    player.lock()?.install(prepared).map_err(reported)?;
-    Ok(true)
-}
-
-/// Sürdürme konumunu güvenli bir yere çeker: geçersiz ya da şarkının son saniyelerinde ise başa.
-fn clamp_resume_start(start_secs: f64, duration_secs: Option<f64>) -> f64 {
-    if !start_secs.is_finite() || start_secs <= 0.0 {
-        return 0.0;
-    }
-    match duration_secs {
-        Some(duration) if start_secs >= duration - 1.0 => 0.0,
-        _ => start_secs,
-    }
+    session_state::finish_restore(&mut *player.lock()?, prepared, seq).map_err(reported)
 }
 
 /// Kayıtlı ayarları oynatıcıya uygular (program açılırken).
@@ -1931,17 +1910,6 @@ mod tests {
         assert!((again.position_secs - 12.0).abs() < 0.5);
         player.lock().unwrap().shutdown();
         std::fs::remove_file(path).ok();
-    }
-
-    #[test]
-    fn surdurme_konumu_gecersizse_ya_da_sonda_ise_basa_doner() {
-        assert_eq!(clamp_resume_start(12.0, Some(30.0)), 12.0);
-        assert_eq!(clamp_resume_start(12.0, None), 12.0);
-        assert_eq!(clamp_resume_start(29.5, Some(30.0)), 0.0);
-        assert_eq!(clamp_resume_start(99.0, Some(30.0)), 0.0);
-        assert_eq!(clamp_resume_start(-3.0, Some(30.0)), 0.0);
-        assert_eq!(clamp_resume_start(f64::NAN, Some(30.0)), 0.0);
-        assert_eq!(clamp_resume_start(f64::INFINITY, None), 0.0);
     }
 
     #[test]

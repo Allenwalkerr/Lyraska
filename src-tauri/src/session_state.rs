@@ -13,6 +13,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use crate::atomic_file;
+use crate::audio::player::{Player, Prepared, Transition};
+use crate::audio::AudioError;
 use crate::diagnostics;
 
 /// Kaydedilen sıranın üst sınırı (bozuk ya da şişkin dosya belleği doldurmasın).
@@ -122,6 +124,15 @@ pub fn drop_missing(
     session: SavedSession,
     exists: impl Fn(&str) -> bool,
 ) -> (Option<SavedSession>, u32) {
+    let (session, removed, _) = drop_missing_kept(session, exists);
+    (session, removed)
+}
+
+/// [`drop_missing`] ve kalan her sıra yerinin kayıttaki (eksiksiz sıradaki) yeri.
+fn drop_missing_kept(
+    session: SavedSession,
+    exists: impl Fn(&str) -> bool,
+) -> (Option<SavedSession>, u32, Vec<usize>) {
     let mut memo: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
     let mut check = |path: &str| -> bool {
         if let Some(&known) = memo.get(path) {
@@ -133,12 +144,13 @@ pub fn drop_missing(
     };
     let keep: Vec<bool> = session.paths.iter().map(|p| check(p)).collect();
     let removed = keep.iter().filter(|k| !**k).count();
+    let kept_at: Vec<usize> = (0..keep.len()).filter(|&i| keep[i]).collect();
     if removed == 0 {
-        return (Some(session), 0);
+        return (Some(session), 0, kept_at);
     }
     let kept_total = keep.len() - removed;
     if kept_total == 0 {
-        return (None, removed as u32);
+        return (None, removed as u32, kept_at);
     }
     let current = (session.index as usize).min(keep.len() - 1);
     let current_kept = keep[current];
@@ -194,7 +206,7 @@ pub fn drop_missing(
             ..restored
         }
     };
-    (Some(restored), removed as u32)
+    (Some(restored), removed as u32, kept_at)
 }
 
 /// Yalnızca konumu taşıyan küçük dosya: sık yazılır, sıra dosyasına dokunmaz.
@@ -243,11 +255,95 @@ pub fn resolve(saved: SavedSession, exists: impl Fn(&str) -> bool) -> RestoredSe
     RestoredSession { session, removed }
 }
 
-/// Kilit altındaki durum: son yazılan oturum ve sıra dosyasının damgası.
+/// Açılışta bazı şarkılar bulunamayıp sıradan **geçici** çıkarıldıysa: kayıttaki eksiksiz sıra ve
+/// arayüze verilen sıranın her yerinin eksiksiz sıradaki yeri.
+///
+/// Kural: arayüzün yazdığı sıra, açılışta verilen sırayla aynı kaldıkça (aynı şarkılar, aynı karışık
+/// sıra; yalnızca çalan yer ve konum ilerler: Sonraki, Önceki, şarkı sonu, boşluksuz geçiş) kayda
+/// eksiksiz sıra yazılır, bulunamayanlar kayıtta kalır; disk geri takılınca bir sonraki açılışta
+/// yeniden sıraya gelirler. Kullanıcı sırayı kendisi değiştirince (başka liste, ekleme, karıştırma)
+/// yeni sıra olduğu gibi yazılır ve bu bilgi bırakılır.
+struct Kept {
+    full: SavedSession,
+    shown: SavedSession,
+    at: Vec<usize>,
+}
+
+impl Kept {
+    /// Arayüzün sırası açılıştakiyle aynıysa onun eksiksiz karşılığı; değilse `None`.
+    fn expand(&self, incoming: &SavedSession) -> Option<SavedSession> {
+        let same = incoming.paths == self.shown.paths
+            && incoming.original == self.shown.original
+            && incoming.positions == self.shown.positions;
+        if !same {
+            return None;
+        }
+        let index = *self.at.get(incoming.index as usize)?;
+        Some(SavedSession {
+            index: u32::try_from(index).ok()?,
+            position_secs: incoming.position_secs,
+            ..self.full.clone()
+        })
+    }
+}
+
+/// Sürdürme konumunu güvenli bir yere çeker: geçersiz ya da şarkının son saniyelerinde ise başa.
+pub fn clamp_resume_start(start_secs: f64, duration_secs: Option<f64>) -> f64 {
+    if !start_secs.is_finite() || start_secs <= 0.0 {
+        return 0.0;
+    }
+    match duration_secs {
+        Some(duration) if start_secs >= duration - 1.0 => 0.0,
+        _ => start_secs,
+    }
+}
+
+/// Şarkının süresine bakıp sürdürme konumunu verir (dosyayı açar; kilit dışında çağrılır).
+pub fn resume_start(path: &Path, start_secs: f64) -> Result<f64, AudioError> {
+    let duration = crate::audio::decode::Decoder::open(path)?
+        .info()
+        .duration_secs;
+    Ok(clamp_resume_start(start_secs, duration))
+}
+
+/// Sürdürmenin kilit altındaki ilk adımı (beklemez): bu açılışta henüz hiçbir şarkı açılmaya
+/// başlamadıysa ([`Player::is_untouched`]) şarkı **duraklatılmış** olarak açılmaya başlar. Dönen
+/// geçiş [`Player::prepare`]'e, numarası [`finish_restore`]'a verilir. `None`: kullanıcı bir şarkı
+/// açtı ya da açıyor; ona dokunulmaz.
+pub fn begin_restore(
+    player: &mut Player,
+    path: &Path,
+    start_secs: f64,
+) -> Option<(Transition, u64)> {
+    if !player.is_untouched() {
+        return None;
+    }
+    let start = (start_secs > 0.0).then_some(start_secs);
+    let transition = player.begin_transition(path, false, start);
+    Some((transition, player.transition_seq()))
+}
+
+/// Sürdürmenin kilit altındaki son adımı: hazırlanan oturum takılır. Bu arada kullanıcı başka şarkı
+/// açtıysa (daha yeni geçiş) sürdürme sayılmaz: `false`, arayüz kayıtlı sırayı uygulamaz.
+pub fn finish_restore(
+    player: &mut Player,
+    prepared: Prepared,
+    seq: u64,
+) -> Result<bool, AudioError> {
+    let installed = player.install(prepared);
+    if player.transition_seq() != seq {
+        return Ok(false);
+    }
+    installed.map(|_| player.has_session())
+}
+
+/// Kilit altındaki durum: son yazılan oturum, sıra dosyasının damgası ve açılışta geçici çıkarılan
+/// şarkılar (bkz. [`Kept`]).
 #[derive(Default)]
 struct State {
     session: Option<SavedSession>,
     queue_id: u64,
+    kept: Option<Kept>,
 }
 
 /// Yeni sıra damgası: saat ve öncekinden büyük (aynı nanosaniyede iki yazım da farklı damga alır).
@@ -320,13 +416,40 @@ impl SessionStore {
         self.read_files().map(|(session, _)| session)
     }
 
-    /// Sırayı ve konumu doğrular, bölünmez yazar (sıra ya da çalan şarkı değişince).
+    /// Açılışta: kayıtlı oturumu var olan dosyalara göre sürdürülecek hâle getirir ([`resolve`]).
+    /// Bulunamayan şarkılar kayıttan silinmez: kullanıcı sırayı değiştirene kadar [`Self::save`]
+    /// onları yerlerinde tutar (bkz. [`Kept`]). Kayıt yok ya da bozuksa `None`.
+    pub fn load(&self, exists: impl Fn(&str) -> bool) -> Option<RestoredSession> {
+        let mut state = self.state();
+        let (saved, _) = self.read_files()?;
+        let full = saved.clone();
+        let (session, removed, at) = drop_missing_kept(saved, exists);
+        state.kept = match &session {
+            Some(shown) if removed > 0 => Some(Kept {
+                full,
+                shown: shown.clone(),
+                at,
+            }),
+            _ => None,
+        };
+        Some(RestoredSession { session, removed })
+    }
+
+    /// Sırayı ve konumu doğrular, bölünmez yazar (sıra ya da çalan şarkı değişince). Açılışta
+    /// geçici çıkarılan şarkılar, sıra açılıştakiyle aynı kaldıkça kayıtta korunur (bkz. [`Kept`]).
     pub fn save(&self, session: SavedSession) -> io::Result<()> {
-        let session = capped(session.sanitized());
+        let mut state = self.state();
+        let session = session.sanitized();
+        let expanded = state.kept.as_ref().and_then(|kept| kept.expand(&session));
+        let changed = expanded.is_none();
+        let session = capped(expanded.unwrap_or(session));
         session
             .validate()
             .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))?;
-        let mut state = self.state();
+        if changed {
+            // Kullanıcı sırayı değiştirdi: yeni sıra olduğu gibi yazılır.
+            state.kept = None;
+        }
         let queue_id = next_queue_id(state.queue_id);
         if let Some(path) = &self.path {
             let form = FileForm {
@@ -398,6 +521,7 @@ impl SessionStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::test_util::{temp_path, write_wav};
 
     fn flat(paths: &[&str], index: u32, secs: f64) -> SavedSession {
         SavedSession {
@@ -672,5 +796,139 @@ mod tests {
         assert_eq!(store.read().unwrap().position_secs, 3.0);
         store.save_position("a", 7.0).unwrap();
         assert_eq!(store.read().unwrap().position_secs, 7.0);
+    }
+
+    #[test]
+    fn bulunamayan_sarkilar_sira_degismedikce_kayitta_kalir() {
+        let path = temp("eksik-korunur");
+        let store = SessionStore::open(&path);
+        store.save(flat(&["a", "b", "c", "d"], 1, 10.0)).unwrap();
+        // Bu açılışta "c" bulunamadı (disk takılı değil).
+        let store = SessionStore::open(&path);
+        let restored = store.load(|p| p != "c").unwrap();
+        assert_eq!(restored.removed, 1);
+        let shown = restored.session.unwrap();
+        assert_eq!(shown.paths, vec!["a", "b", "d"]);
+        // Kullanıcı yalnızca Sonraki'ye bastı: "d" çalıyor; arayüz geçici sırayı yazar.
+        store
+            .save(SavedSession {
+                index: 2,
+                position_secs: 4.0,
+                ..shown.clone()
+            })
+            .unwrap();
+        // Kayıtta eksiksiz sıra durur, çalan yer doğru eşlenir.
+        let saved = SessionStore::open(&path).read().unwrap();
+        assert_eq!(saved.paths, vec!["a", "b", "c", "d"]);
+        assert_eq!(saved.index, 3);
+        assert_eq!(saved.position_secs, 4.0);
+        // Konum yazımı da eksiksiz kayda uygulanır.
+        store.save_position("d", 9.0).unwrap();
+        assert_eq!(SessionStore::open(&path).read().unwrap().position_secs, 9.0);
+        // Disk geri takıldı: bir sonraki açılışta "c" yeniden sırada.
+        let back = SessionStore::open(&path).load(|_| true).unwrap();
+        assert_eq!(back.removed, 0);
+        assert_eq!(back.session.unwrap().paths, vec!["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn kullanici_sirayi_degistirince_eksikler_kayittan_duser() {
+        let path = temp("eksik-duser");
+        let store = SessionStore::open(&path);
+        store.save(flat(&["a", "b", "c"], 0, 0.0)).unwrap();
+        let store = SessionStore::open(&path);
+        let shown = store.load(|p| p != "b").unwrap().session.unwrap();
+        assert_eq!(shown.paths, vec!["a", "c"]);
+        // Kullanıcı sıraya şarkı ekledi: yeni sıra olduğu gibi yazılır.
+        store.save(flat(&["a", "c", "x"], 0, 1.0)).unwrap();
+        assert_eq!(
+            SessionStore::open(&path).read().unwrap().paths,
+            vec!["a", "c", "x"]
+        );
+        // Sonra açılıştaki sıraya geri dönse de eksikler geri gelmez (bilgi bırakıldı).
+        store.save(flat(&["a", "c"], 1, 0.0)).unwrap();
+        assert_eq!(
+            SessionStore::open(&path).read().unwrap().paths,
+            vec!["a", "c"]
+        );
+    }
+
+    #[test]
+    fn karisik_sirada_eksikler_korunur_asil_sira_bozulmaz() {
+        let path = temp("eksik-karisik");
+        let store = SessionStore::open(&path);
+        let full = SavedSession {
+            paths: vec!["c".into(), "a".into(), "b".into()],
+            index: 0,
+            original: Some(vec!["a".into(), "b".into(), "c".into()]),
+            positions: Some(vec![2, 0, 1]),
+            position_secs: 5.0,
+        };
+        store.save(full.clone()).unwrap();
+        let store = SessionStore::open(&path);
+        let shown = store.load(|p| p != "a").unwrap().session.unwrap();
+        store.save(SavedSession { index: 1, ..shown }).unwrap();
+        let saved = SessionStore::open(&path).read().unwrap();
+        assert_eq!(saved.paths, full.paths);
+        assert_eq!(saved.original, full.original);
+        assert_eq!(saved.positions, full.positions);
+        // Geçici sıranın 2. yeri ("b") eksiksiz sırada 3. yerdir.
+        assert_eq!(saved.current(), "b");
+    }
+
+    #[test]
+    fn surdurme_acilmakta_olan_kullanici_sarkisini_ezmez() {
+        let saved = temp_path("kayitli.wav");
+        let chosen = temp_path("secilen.wav");
+        for p in [&saved, &chosen] {
+            write_wav(p, 8_000, 1, 80_000, |f, _| (f % 50) as f64 / 100.0);
+        }
+        let mut player = Player::new();
+        // Kullanıcı açılışta bir şarkı seçti; geçiş başladı, henüz kurulmadı.
+        let user = player.begin_transition(&chosen, true, None);
+        assert!(begin_restore(&mut player, &saved, 3.0).is_none());
+        let _ = player.install(Player::prepare(user));
+        assert_eq!(player.status().track.map(|t| t.path), Some(chosen.clone()));
+        player.shutdown();
+    }
+
+    #[test]
+    fn surdurme_yuklenirken_kullanici_sarki_acarsa_surdurme_sayilmaz() {
+        let saved = temp_path("kayitli.wav");
+        let chosen = temp_path("secilen.wav");
+        for p in [&saved, &chosen] {
+            write_wav(p, 8_000, 1, 80_000, |f, _| (f % 50) as f64 / 100.0);
+        }
+        let mut player = Player::new();
+        let (restore, seq) = begin_restore(&mut player, &saved, 3.0).unwrap();
+        // Sürdürme hazırlanırken kullanıcı şarkı açtı ve o kuruldu.
+        let user = player.begin_transition(&chosen, true, None);
+        let _ = player.install(Player::prepare(user));
+        let restored = finish_restore(&mut player, Player::prepare(restore), seq).unwrap();
+        assert!(!restored, "arayüz kayıtlı sırayı uygulamamalı");
+        assert_eq!(player.status().track.map(|t| t.path), Some(chosen.clone()));
+        player.shutdown();
+    }
+
+    #[test]
+    fn acilamayan_kullanici_secimi_de_surdurmeyi_durdurur() {
+        let saved = temp_path("kayitli.wav");
+        write_wav(&saved, 8_000, 1, 80_000, |f, _| (f % 50) as f64 / 100.0);
+        let mut player = Player::new();
+        let user = player.begin_transition(Path::new("/yok/secilen.flac"), true, None);
+        assert!(player.install(Player::prepare(user)).is_err());
+        // Kullanıcı seçti (açılamadı): kayıtlı şarkı onun yerine kendiliğinden gelmez.
+        assert!(begin_restore(&mut player, &saved, 3.0).is_none());
+    }
+
+    #[test]
+    fn surdurme_konumu_gecersizse_ya_da_sonda_ise_basa_doner() {
+        assert_eq!(clamp_resume_start(12.0, Some(30.0)), 12.0);
+        assert_eq!(clamp_resume_start(12.0, None), 12.0);
+        assert_eq!(clamp_resume_start(29.5, Some(30.0)), 0.0);
+        assert_eq!(clamp_resume_start(99.0, Some(30.0)), 0.0);
+        assert_eq!(clamp_resume_start(-3.0, Some(30.0)), 0.0);
+        assert_eq!(clamp_resume_start(f64::NAN, Some(30.0)), 0.0);
+        assert_eq!(clamp_resume_start(f64::INFINITY, None), 0.0);
     }
 }
