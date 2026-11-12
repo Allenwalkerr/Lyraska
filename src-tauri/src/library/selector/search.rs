@@ -3,12 +3,14 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::explain::{explain, Facts, Role};
+use super::explain::{explain, Facts, Role, Transition};
 use super::score::{
-    self, artist_keys, card_energy, is_discovery_candidate, pair_hardness, preference,
-    repeat_penalty, tempo_relation, tempo_score, Weights, QUIET_EDGE_SECS, TEMPO_PRUNE,
+    self, align_traits, artist_keys, card_energy, is_discovery_candidate, pair_hardness,
+    preference, repeat_penalty, tempo_relation, tempo_score, transition_block, Weights,
+    QUIET_EDGE_SECS, TEMPO_PRUNE,
 };
 use super::{Lock, ScoreParts, SelectError, SelectedSet, SelectionRequest, SetLength, Step};
+use crate::audio::transition_plan::{AlignTraits, PlanConfig};
 use crate::library::feature_card::FeatureCard;
 
 /// Işın durumu: puan, sıra, kullanılmış kayıt grupları (bit kümesi).
@@ -26,8 +28,34 @@ const SAME_RECORDING_SECS: f64 = 2.0;
 const DEFAULT_DURATION_SECS: f64 = 240.0;
 /// Süre isteğinde en çok bu kadar yeniden deneme (şarkı sayısı düzeltmesi).
 const DURATION_RETRIES: usize = 2;
-/// Yan yana en çok bu kadar adım geriye aynı sanatçıya ceza verilir.
-const ARTIST_WINDOW: usize = 3;
+/// Bu kadar adım geriye aynı sanatçı aday olmaz (ilk kademe) ve ceza alır: M3 "5 ardışık şarkıda
+/// aynı sanatçı yok" (yol haritası M3; şarkı ve kendinden önceki 4 şarkı).
+const ARTIST_WINDOW: usize = 4;
+
+/// İş sayacı (yalnızca testlerde): adım puanı ve kısa liste puanı kaç kez hesaplandı. Süre bütçesi
+/// testleri duvar saatine değil buna bakar (`docs/BILGI-BIRIKIMI.md`: paralel testte süre oynar).
+#[cfg(test)]
+pub(super) mod work {
+    use std::cell::Cell;
+
+    thread_local! {
+        static STEPS: Cell<u64> = const { Cell::new(0) };
+        static SONGS: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(super) fn step() {
+        STEPS.with(|c| c.set(c.get() + 1));
+    }
+
+    pub(super) fn song() {
+        SONGS.with(|c| c.set(c.get() + 1));
+    }
+
+    /// (adım puanı, kısa liste puanı) sayıları; sıfırlar.
+    pub fn take() -> (u64, u64) {
+        (STEPS.with(|c| c.replace(0)), SONGS.with(|c| c.replace(0)))
+    }
+}
 
 /// SplitMix64 bitleri karıştırıcısı (tohumlu, kütüphanesiz rastgelelik).
 fn mix(x: u64) -> u64 {
@@ -67,6 +95,8 @@ struct Prep<'a> {
     repeat: f64,
     is_new: bool,
     hash: u64,
+    /// Planlayıcının çift kararı için özellikler.
+    traits: AlignTraits,
 }
 
 /// Aynı kaydın anahtarı: sanatçı anahtarları ve katlanmış başlık.
@@ -256,6 +286,7 @@ impl<'a> Solver<'a> {
                     repeat: repeat_penalty(card, request.now),
                     is_new: is_discovery_candidate(card),
                     hash: fnv(&card.path),
+                    traits: align_traits(card),
                 }
             })
             .collect();
@@ -427,6 +458,8 @@ impl<'a> Solver<'a> {
 
     /// Bir adımın bütün puanı: `history` o ana kadarki sıra, `cur` eklenen şarkı.
     fn step_parts(&self, history: &[usize], cur: usize, i: usize, n: usize) -> ScoreParts {
+        #[cfg(test)]
+        work::step();
         let mut parts = ScoreParts::default();
         self.song_part(cur, i, n, &mut parts);
         let p = &self.preps[cur];
@@ -437,6 +470,9 @@ impl<'a> Solver<'a> {
             parts.energy_continuity =
                 self.w.energy_continuity * score::energy_continuity(q.energy, p.energy);
             parts.hard_pair = -self.w.hard_pair * pair_hardness(q.card, p.card).penalty;
+            if self.w.safe_transition != 0.0 && transition_block(&q.traits, &p.traits).is_some() {
+                parts.transition = -self.w.safe_transition;
+            }
         }
         if let Some(distance) = history
             .iter()
@@ -445,6 +481,10 @@ impl<'a> Solver<'a> {
             .position(|&h| shares(&self.preps[h].artists, &p.artists))
         {
             parts.artist = -self.w.artist_repeat / (distance + 1) as f64;
+        }
+        if self.w.variety != 0.0 && i == 0 {
+            parts.variety =
+                self.w.variety * unit(self.request.seed ^ p.hash ^ 0x5EED ^ (i as u64) << 40);
         }
         parts.total = parts.tempo
             + parts.key
@@ -455,7 +495,9 @@ impl<'a> Solver<'a> {
             + parts.repeat
             + parts.artist
             + parts.discovery
-            + parts.boundary;
+            + parts.boundary
+            + parts.transition
+            + parts.variety;
         parts
     }
 
@@ -470,6 +512,8 @@ impl<'a> Solver<'a> {
             .iter()
             .filter(usable)
             .map(|&c| {
+                #[cfg(test)]
+                work::song();
                 let mut parts = ScoreParts::default();
                 self.song_part(c, i, n, &mut parts);
                 let song = parts.target_fit
@@ -498,7 +542,8 @@ impl<'a> Solver<'a> {
         for i in 0..n {
             let fixed = self.fixed.get(&i).copied();
             let mut next: Vec<(f64, usize, usize)> = Vec::new();
-            // Kademeler: 0 normal; 1 tempo budaması ve kısa liste yok; 2 ayrıca sanatçı art arda serbest.
+            // Kademeler: 0 normal (sanatçı son 4 adımda yok); 1 tempo budaması ve kısa liste yok,
+            // sanatçı yalnızca art arda yasak (pencerenin kalanı cezalı); 2 ayrıca sanatçı serbest.
             for level in 0..3 {
                 let list = match fixed {
                     Some(c) => vec![c],
@@ -510,6 +555,7 @@ impl<'a> Solver<'a> {
                         .copied()
                         .collect(),
                 };
+                let artist_window = if level == 0 { ARTIST_WINDOW } else { 1 };
                 for (s, (score, path, used)) in beam.iter().enumerate() {
                     let prev = path.last().map(|&p| &self.preps[p]);
                     for &c in &list {
@@ -518,10 +564,16 @@ impl<'a> Solver<'a> {
                             if used[cand.group / 64] >> (cand.group % 64) & 1 == 1 {
                                 continue;
                             }
+                            if level < 2
+                                && path
+                                    .iter()
+                                    .rev()
+                                    .take(artist_window)
+                                    .any(|&h| shares(&cand.artists, &self.preps[h].artists))
+                            {
+                                continue;
+                            }
                             if let Some(prev) = prev {
-                                if level < 2 && shares(&cand.artists, &prev.artists) {
-                                    continue;
-                                }
                                 if level == 0
                                     && tempo_relation(prev.card.bpm, cand.card.bpm)
                                         .is_some_and(|(rel, _)| rel > TEMPO_PRUNE)
@@ -568,6 +620,7 @@ impl<'a> Solver<'a> {
         let n = n.max(1);
         let mut steps = Vec::with_capacity(path.len());
         let mut hard_pairs = 0;
+        let mut safe_transitions = 0;
         for (i, &c) in path.iter().enumerate() {
             let parts = self.step_parts(&path[..i], c, i, n);
             let prev = i.checked_sub(1).map(|j| &self.cards[path[j]]);
@@ -575,6 +628,10 @@ impl<'a> Solver<'a> {
             let hardness = prev.map(|p| pair_hardness(p, card)).unwrap_or_default();
             let hard = !hardness.reasons.is_empty();
             hard_pairs += usize::from(hard);
+            let block = i
+                .checked_sub(1)
+                .and_then(|j| transition_block(&self.preps[path[j]].traits, &self.preps[c].traits));
+            safe_transitions += usize::from(i > 0 && block.is_some());
             let locked = self.user_locked.contains(&i);
             let role = if locked && i == 0 && self.request.start.is_some() {
                 Role::Start
@@ -602,6 +659,18 @@ impl<'a> Solver<'a> {
                 now: self.request.now,
                 same_artist_distance: same_artist,
                 hardness: &hardness,
+                transition: match (i.checked_sub(1), block) {
+                    (None, _) => Transition::First,
+                    (Some(_), None) => Transition::Aligned,
+                    (Some(j), Some(b)) => Transition::Safe {
+                        cause: b.cause,
+                        reason: b.reason(
+                            &self.preps[path[j]].traits,
+                            &self.preps[c].traits,
+                            PlanConfig::default(),
+                        ),
+                    },
+                },
             };
             steps.push(Step {
                 position: i,
@@ -609,6 +678,7 @@ impl<'a> Solver<'a> {
                 explanation: explain(&facts),
                 parts,
                 hard_pair: hard,
+                safe_transition: i > 0 && block.is_some(),
                 discovery,
                 locked,
             });
@@ -627,6 +697,7 @@ impl<'a> Solver<'a> {
         SelectedSet {
             total_secs: self.duration(path),
             hard_pairs,
+            safe_transitions,
             steps,
             notes,
         }
