@@ -254,6 +254,20 @@ pub fn track_info(path: &str) -> crate::audio::decode::TrackInfo {
     }
 }
 
+/// İş parçacığının bitmesini en çok `limit` bekler; bitmezse test düşer (sonsuza dek takılmaz).
+/// Sınır, beklenen sürenin (birkaç ms'lik yoklama) çok üstündedir: yüklü CI'da da yanlış alarm vermez.
+pub fn join_within<T>(handle: std::thread::JoinHandle<T>, limit: std::time::Duration) -> T {
+    let deadline = std::time::Instant::now() + limit;
+    while !handle.is_finished() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "iş parçacığı {limit:?} içinde bitmedi"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    handle.join().unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::temp_path;
