@@ -32,7 +32,10 @@
 //!   kurulur (Nyquist hedefi 1, ½, ¼ katı; B2 merkezden ya da en küçük karelerle) ve her biri
 //!   duyulur bantta (20 Hz – 20 kHz, merkez çevresi sık) analog eğriye göre ölçülür; en yakını
 //!   seçilir. Sapma, analog eğrinin −12 dB üstünde tam, −30 dB'ye doğru ¼ ağırlıkla sayılır
-//!   ([`error_weight`]). RBJ de adaydır: sonuç hiçbir ayarda RBJ'den uzak olamaz.
+//!   ([`error_weight`]). RBJ de adaydır. Seçim seyrek ızgarada
+//!   yapıldığından son söz sık (1024 noktalı) bir doğrulama ızgarasındadır: aday orada RBJ'den kötüyse
+//!   RBJ seçilir. Garanti ölçülmüştür, kategorik değil: tam tarama RBJ'den en çok 0,05 dB (ızgara ile
+//!   doğrulama arasındaki fark) kötü olabilir; test `eslenmis_tasarim_analog_egriye_rbj_den_yakin`.
 
 use std::f64::consts::PI;
 
@@ -354,7 +357,9 @@ impl Biquad {
 
         let mut best: Option<(f64, Self)> = None;
         let mut consider = |candidate: Self| {
-            let error = grid.error(&candidate);
+            // Adaylar sık doğrulama ızgarasında puanlanır (Denetim 3, DSP-07): seyrek ızgara
+            // yüksek Q'lu rafın tümseğini kaçırıp RBJ'den kötü adayı seçiyordu.
+            let error = verification_error(spec, &candidate, sample_rate);
             if error.is_finite() && best.is_none_or(|(e, _)| error < e) {
                 best = Some((error, candidate));
             }
@@ -443,8 +448,8 @@ impl Biquad {
                 }
             }
         }
-        // RBJ de aday: yalnızca açıkça daha yakınsa seçilir.
-        let rbj_error = grid.error(&rbj);
+        // RBJ de aday: yalnızca açıkça daha yakınsa seçilir (aynı sık ızgarada).
+        let rbj_error = verification_error(spec, &rbj, sample_rate);
         match best {
             Some((error, candidate)) if error <= rbj_error + 1e-9 => candidate,
             _ => rbj,
@@ -679,6 +684,25 @@ fn min_phase(b: [f64; 3]) -> [f64; 3] {
     ]
 }
 
+/// Doğrulama noktası sayısı (20 Hz – 20 kHz, logaritmik).
+const VERIFY_POINTS: usize = 1024;
+
+/// Süzgecin analog eğriden en büyük (ağırlıklı, [`error_weight`]) sapması (dB), sık logaritmik
+/// ızgarada. Bellek ayırmaz; ayar değişince bir kez, ~1000 yanıt hesabı (aday başına).
+fn verification_error(spec: &Spec, filter: &Biquad, sample_rate: f64) -> f64 {
+    let high = (sample_rate / 2.0 * 0.999).min(20_000.0);
+    (0..VERIFY_POINTS)
+        .map(|i| 20.0 * (high / 20.0).powf(i as f64 / (VERIFY_POINTS - 1) as f64))
+        .filter_map(|hz| {
+            let reference = spec.analog_db(hz);
+            (reference > FLOOR_DB).then(|| {
+                let w = 2.0 * PI * hz / sample_rate;
+                (filter.response_db(w) - reference).abs() * error_weight(reference)
+            })
+        })
+        .fold(0.0, f64::max)
+}
+
 /// Adayların ölçüldüğü frekans ızgarası: 20 Hz – 20 kHz (ya da 0,49·fs) arası 48 logaritmik
 /// nokta, merkezin çevresinde bant genişliğine göre sık 17 nokta (dar tepeler kaçmasın) ve
 /// raflarda merkezin iki oktav çevresinde 9 nokta (raf tümsekleri kaçmasın).
@@ -731,18 +755,19 @@ impl Grid {
                 low * ratio.powf(i as f64 / (GRID_LOG - 1) as f64),
             );
         }
-        let mut near = |count: usize, step: f64| {
+        let mut near = |center_hz: f64, count: usize, step: f64| {
             for j in 0..count {
                 let octaves = (j as f64 - (count / 2) as f64) * step;
-                let hz = spec.freq_hz * 2f64.powf(octaves);
+                let hz = center_hz * 2f64.powf(octaves);
                 if (low..=high).contains(&hz) {
                     grid.push(spec, sample_rate, hz);
                 }
             }
         };
-        near(GRID_NEAR, 0.25 / spec.q.max(1e-3));
+        let step = 0.25 / spec.q.max(1e-3);
+        near(spec.freq_hz, GRID_NEAR, step);
         if matches!(spec.kind, Kind::LowShelf | Kind::HighShelf) {
-            near(GRID_SHELF, 0.5);
+            near(spec.freq_hz, GRID_SHELF, 0.5);
         }
         Some(grid)
     }
@@ -1229,10 +1254,39 @@ mod tests {
             .fold(0.0, f64::max)
     }
 
+    /// Eşlenmiş tasarımın RBJ'den kötü olabileceği pay (dB): seçim ızgarada, ölçüm 1000 noktalı
+    /// sık taramada yapılır; ikisi arasındaki küçük fark bu kadar.
+    const RBJ_MARGIN_DB: f64 = 0.05;
+
+    /// DSP-07 (Denetim 3): yüksek Q'lu rafın kutbu merkezin (`f0`) epey ötesindedir
+    /// (`f0·√A`); eskiden ızgara orayı görmüyordu ve RBJ yerine 7 dB kötü aday seçiliyordu.
+    #[test]
+    fn eslenmis_yuksek_q_rafta_rbj_den_kotu_degil() {
+        for (kind, freq_hz, gain_db, q, rate) in [
+            (Kind::HighShelf, 8_700.0, 12.0, 8.0, 48_000.0),
+            (Kind::LowShelf, 6_300.0, 18.0, 8.0, 48_000.0),
+        ] {
+            let spec = Spec {
+                kind,
+                freq_hz,
+                gain_db,
+                q,
+            };
+            let matched = dense_error(&spec, &Biquad::matched(&spec, rate), rate);
+            let rbj = dense_error(&spec, &Biquad::rbj(&spec, rate), rate);
+            println!("{spec:?} @ {rate}: eşlenmiş {matched:.2} dB, RBJ {rbj:.2} dB");
+            assert!(
+                matched <= rbj + RBJ_MARGIN_DB,
+                "{spec:?} @ {rate}: eşlenmiş {matched:.2} dB, RBJ {rbj:.2} dB"
+            );
+        }
+    }
+
     /// Eşlenmiş tasarım her ayarda kararlı, en küçük fazlı ve RBJ'den uzak değil; ortalamada
     /// analog eğriye RBJ'den çok daha yakın.
     #[test]
     fn eslenmis_tasarim_analog_egriye_rbj_den_yakin() {
+        let mut worse: Vec<(f64, String)> = Vec::new();
         for rate in [44_100.0, 48_000.0, 96_000.0] {
             for kind in KINDS {
                 let (mut sum_rbj, mut sum_matched, mut n) = (0.0, 0.0, 0.0);
@@ -1249,10 +1303,12 @@ mod tests {
                         dense_error(&spec, &matched, rate),
                         dense_error(&spec, &rbj, rate),
                     );
-                    assert!(
-                        e_m <= e_r + 1.0,
-                        "{spec:?} @ {rate}: eşlenmiş {e_m:.2} dB, RBJ {e_r:.2} dB"
-                    );
+                    if e_m > e_r + RBJ_MARGIN_DB {
+                        worse.push((
+                            e_m - e_r,
+                            format!("{spec:?} @ {rate}: eşlenmiş {e_m:.2} dB, RBJ {e_r:.2} dB"),
+                        ));
+                    }
                     sum_rbj += e_r;
                     sum_matched += e_m;
                     n += 1.0;
@@ -1264,6 +1320,13 @@ mod tests {
                 );
             }
         }
+        worse.sort_by(|a, b| b.0.total_cmp(&a.0));
+        assert!(
+            worse.is_empty(),
+            "{} ayarda eşlenmiş RBJ'den > {RBJ_MARGIN_DB} dB kötü; en kötü 5: {:#?}",
+            worse.len(),
+            worse.iter().take(5).map(|w| &w.1).collect::<Vec<_>>()
+        );
     }
 
     /// Duyulur bantta sık kullanılan ayarlarda (f ≤ 10 kHz, Q ≤ 4, ±12 dB) eşlenmiş tasarım

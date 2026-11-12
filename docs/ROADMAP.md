@@ -139,7 +139,7 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
   - [x] Süzgeç çekirdeği (0.0.53; proje sahibi, 16 Ekim 2026: "en üst düzey mühendislik, en üst düzey matematik"):
         sekiz tür (tepe, raflar, alçak/yüksek/bant geçiren, çentik, tüm geçiren); RBJ'nin yanında analog eğriye
         eşlenmiş tasarım (44,1 kHz'te ortalama sapma tepe süzgecinde 0,70 → 0,16 dB, alçak geçirende 3,97 → 0,16 dB;
-        hiçbir ayarda RBJ'den uzak değil). Kulaklık profilleri Equalizer APO'nun kaynak kodundaki anlamlarla okunur
+        RBJ'den en çok 0,05 dB kötü; yüksek Q'lu raflarda RBJ'ye düşer). Kulaklık profilleri Equalizer APO'nun kaynak kodundaki anlamlarla okunur
         (LS/HS köşe frekansı, Q'suz rafta S = 0,9, eğim, BW Oct, LP/HP/BP/NO/AP)
   - [x] Elle ayar arayüzü (0.0.53): Ekolayzer panelinde "Parametrik" görünümü; grafikte sürüklenen bantlar (Shift
         ince ayar, tekerlek Q, çift tıklama bant ekler), klavye, sayısal kutular, sekiz tür, bant aç/kapa, Equalizer

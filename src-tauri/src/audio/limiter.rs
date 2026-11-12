@@ -13,10 +13,19 @@
 //! hızında 8× sık örneklenir (ITU-R BS.1770'teki gibi çok fazlı pencereli sinc, faz başına
 //! 48 katsayı; 32 kHz'in altında 16), tepe ara noktalarla birlikte bulunur. Sert kırpılmış
 //! tizde (örnekler tam 1,0; 0,1–0,45 fs, 44,1–192 kHz) çıkışın gerçek tepesi yaklaşık
-//! −0,9 dBTP (çok ince bir ölçerle en kötü −0,82); testler 0,1 dB tolerans tanır. Eski 16
-//! katsayılı süzgeç Nyquist'e yakın tizi eksik okuyordu: aynı sinyallerde +0,9 ile +1,1 dBTP.
-//! Bilinen sınır: 0,45 fs'nin üstünde (44,1 kHz'te 19,8 kHz) süzgecin geçiş bandı başlar;
-//! kırpılmış 0,48 fs'te tepe +1 dBTP'ye çıkabilir. 32 kHz'in altında 16 katsayının eksiği sürer.
+//! −0,9 dBTP (çok ince bir ölçerle en kötü −0,82). Eski 16 katsayılı süzgeç Nyquist'e yakın
+//! tizi eksik okuyordu: aynı sinyallerde +0,9 ile +1,1 dBTP.
+//!
+//! **Ölçülmüş tolerans** (Denetim 3, DSP-06; testler bunu denetler). Süzgecin kendisi düzdür;
+//! kalan kaçırma 8× ızgaranın iki noktası arasındaki tepeden gelir ve en çok
+//! `−20·log10(cos(π·f/(8·fs)))` dB'dir: 0,40 fs'e kadar ≤ 0,1 dB, 0,417 fs'te 0,117, 0,45 fs'te
+//! 0,136, 0,47 fs'te 0,149 dB (tam ölçekli sinüste ölçülen en kötü −0,894 dBTP, 0,417 fs).
+//! Geniş bantlı sinyalde (örnek tepesi 1,4; 44,1 / 48 / 96 kHz) beyaz ve pembe gürültüde (0,45 fs'e
+//! kadar) çıkışın gerçek tepesi −0,95 ile −0,99 dBTP, 0,40–0,47 fs gürültüsünde en kötü −0,86
+//! dBTP. Denetimdeki +0,64 dB, 48 katsayılı süzgeçten önceki duruma aitti. Izgarayı 16×'ya
+//! çıkarmak işlemciyi iki katına çıkarır ve en çok 0,15 dB kazandırır; tavan 0 dBTP'nin
+//! 0,85 dB altında kaldığı için yapılmadı (BS.1770 de 4× ister). Kırpılmış 0,48 fs'te tepe
+//! +1 dBTP'ye çıkabilir. 32 kHz'in altında 16 katsayının eksiği sürer.
 //!
 //! Yöntem: istenen kazançların kayan penceredeki en küçüğü, hızlı iniş / yavaş
 //! dönüş, ardından bakış uzunluğunda kayan ortalama. Bu üçlü, tepe çıkışa
@@ -587,6 +596,152 @@ mod tests {
         assert!(gains[rate as usize / 2 + 1000] > 0.99);
         limiter.reset();
         assert_eq!(limiter.gain(), 1.0);
+    }
+
+    /// İnce gerçek tepe ölçer: 16× sık örnekleme, 128 katsayılı Hann pencereli sinc (sınırlayıcının
+    /// kendi ara değerleyicisinden ve `true_peak_8x`ten bağımsız, geçiş bandı Nyquist'e çok yakın).
+    fn true_peak_fine(signal: &[Sample]) -> Sample {
+        const OVERSAMPLE: usize = 16;
+        const HALF: isize = 64;
+        let mut peak: f64 = 0.0;
+        for n in HALF as usize..signal.len() - HALF as usize {
+            for p in 0..OVERSAMPLE {
+                let frac = p as f64 / OVERSAMPLE as f64;
+                let mut sum = 0.0;
+                for k in -HALF + 1..=HALF {
+                    let x = k as f64 - frac;
+                    let sinc = if x.abs() < 1e-12 {
+                        1.0
+                    } else {
+                        (PI * x).sin() / (PI * x)
+                    };
+                    let window = 0.5 + 0.5 * (PI * x / HALF as f64).cos();
+                    sum += signal[(n as isize + k) as usize] * sinc * window;
+                }
+                peak = peak.max(sum.abs());
+            }
+        }
+        peak
+    }
+
+    /// Belirli bir banttaki rastgele fazlı çok tonlu (gürültü benzeri) sinyal; örnek tepesi
+    /// `sample_peak`e ölçeklenir. Genlik `1/f^tilt` (0 beyaz, 0,5 pembe). Tohumlu, yinelenebilir.
+    fn band_noise(
+        rate: f64,
+        seconds: f64,
+        low: f64,
+        high: f64,
+        tilt: f64,
+        sample_peak: f64,
+    ) -> Vec<Sample> {
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut random = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let tones: Vec<(f64, f64, f64)> = (0..600)
+            .map(|k| {
+                let hz = low + (high - low) * (f64::from(k) + random()) / 600.0;
+                (2.0 * PI * hz / rate, 2.0 * PI * random(), hz.powf(-tilt))
+            })
+            .collect();
+        let n = (rate * seconds) as usize;
+        let mut x: Vec<Sample> = (0..n)
+            .map(|i| {
+                tones
+                    .iter()
+                    .map(|&(w, ph, a)| a * (w * i as f64 + ph).sin())
+                    .sum()
+            })
+            .collect();
+        let top = x.iter().fold(0.0f64, |m, &v| m.max(v.abs()));
+        for v in x.iter_mut() {
+            *v *= sample_peak / top;
+        }
+        x
+    }
+
+    /// DSP-06 (Denetim 3): geniş bantlı sinyalde çıkışın gerçek tepesi modül belgesindeki
+    /// toleransla tavanda kalmalı. Girdi örnek tepesi 1,4 (gerçek tepesi daha da yüksek) beyaz,
+    /// pembe ve tiz gürültü; tepe sınırlayıcıdan bağımsız, 16× / 128 katsayılı ölçerle okunur.
+    ///
+    /// Tolerans iki parçalıdır, ikisi de ölçülmüştür. 0,45 fs'e kadar 0,1 dB. 0,45–0,47 fs
+    /// arasında 0,15 dB: 8× ızgara 0,47 fs'te (44,1 kHz'te 20,7 kHz) iki ızgara noktası arasındaki
+    /// tepeyi en çok cos(π·0,47/8) = 0,147 dB eksik okur; bu pay ızgaradan gelir, süzgeçten değil
+    /// (Blackman yerine Kaiser β = 3–5 denendi: 0,47 fs'te yalnızca 0,10–0,12 dB'ye indi).
+    #[test]
+    fn genis_bantli_sinyalde_gercek_tepe_tavani_asmaz() {
+        // (ad, alt, üst, eğim, tolerans) — alt ve üst sınır örnekleme hızının oranı (fs).
+        let cases: [(&str, f64, f64, f64, f64); 4] = [
+            ("beyaz 20 Hz–0,45 fs", 0.0, 0.45, 0.0, 0.1),
+            ("pembe 20 Hz–0,45 fs", 0.0, 0.45, 0.5, 0.1),
+            ("tiz 0,25–0,45 fs", 0.25, 0.45, 0.0, 0.1),
+            ("tiz 0,40–0,47 fs", 0.40, 0.47, 0.0, 0.15),
+        ];
+        let mut failures = Vec::new();
+        for rate in [44_100u32, 48_000, 96_000] {
+            let fs = f64::from(rate);
+            for (name, low, high, tilt, tolerance) in cases {
+                let input = band_noise(fs, 0.6, (low * fs).max(20.0), high * fs, tilt, 1.4);
+                let mut limiter = Limiter::new(1, rate);
+                let out = run(&mut limiter, &input, 1);
+                let measured = dbtp(true_peak_fine(&out[rate as usize / 4..]));
+                println!("{rate} Hz, {name}: çıkışın gerçek tepesi {measured:+.3} dBTP");
+                if measured > CEILING_DBTP + tolerance {
+                    failures.push(format!(
+                        "{rate} Hz, {name}: {measured:+.3} dBTP > {CEILING_DBTP} + {tolerance} dB"
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "tavan aşıldı: {failures:#?}");
+    }
+
+    /// 8× ızgaranın iki noktası arasındaki tepeyi en çok eksik okuması (dB): ızgara adımı 1/8
+    /// örnek, en kötü sapma yarım adım; `f` örnekleme hızının oranı. 0,417 fs'te 0,117, 0,45 fs'te
+    /// 0,136, 0,47 fs'te 0,149 dB. Bu pay süzgeçten değil ızgaradan gelir.
+    fn grid_miss_db(f: f64) -> f64 {
+        -20.0 * (PI * f / 8.0).cos().log10()
+    }
+
+    /// DSP-06 (Denetim 3): tam ölçekli (0 dBTP) sinüste kararlı durum kazancı g ise çıkışın gerçek
+    /// tepesi tam g'dir (genlik × kazanç; ölçerden bağımsız). Tolerans: 0,1 dB, ızgara payı bunu
+    /// aştığında (0,40 fs üstü) payın kendisi + 0,01 dB. İlk sürümde sabit 0,1 dB'di ve 0,417 fs'te
+    /// −0,894 dBTP ile düşüyordu.
+    #[test]
+    fn tam_olcekli_sinus_taramasinda_gercek_tepe_belgedeki_toleransta() {
+        let mut failures = Vec::new();
+        for rate in [44_100u32, 48_000, 88_200, 96_000, 176_400, 192_000] {
+            let fs = f64::from(rate);
+            for ratio in [0.1, 0.25, 0.35, 0.40, 0.417, 0.45] {
+                let w = 2.0 * PI * ratio;
+                let mut worst_db = f64::NEG_INFINITY;
+                for k in 0..8 {
+                    let phase = f64::from(k) * PI / 8.0;
+                    let mut limiter = Limiter::new(1, rate);
+                    let n = rate as usize / 2;
+                    let mut gain_after: f64 = 0.0;
+                    for i in 0..n {
+                        let mut frame = [(w * i as f64 + phase).sin()];
+                        limiter.process_frame(&mut frame);
+                        if i > n / 2 {
+                            gain_after = gain_after.max(limiter.gain());
+                        }
+                    }
+                    worst_db = worst_db.max(dbtp(gain_after));
+                }
+                let tolerance = grid_miss_db(ratio) + 0.01;
+                if worst_db > CEILING_DBTP + tolerance.max(0.1) {
+                    failures.push(format!(
+                        "{rate} Hz, {:.0} Hz: {worst_db:+.3} dBTP > {CEILING_DBTP} + {tolerance:.3} dB",
+                        ratio * fs
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "tavan aşıldı: {failures:#?}");
     }
 
     #[test]

@@ -17,8 +17,8 @@ Denetlenen kod: `main` @ `5805853` (0.0.55; Faz 3'ün son PR'ları #83 ve #93 il
 > taraması, `docs/arastirma/plan-taramasi/donem-20-29-ekim.md` A1). §5.1 yapıldı (RTS-03, D1-01, DSP-01…03, RTS-01;
 > devlog 31 Ekim – 6 Kasım). §5.2 izlemeye `docs/ACIK-KONULAR.md`'de alındı. D1-05/ARY-05 (Equalizer APO `Preamp:`
 > satırları toplanıyor, kanal kanal ayrı düzeltmede anlaşılır hata), D1-02 ve D1-03 (EQ grafiği) #257 ile düzeldi.
-> ARY-18 (tanımsız `--glass`) 10 Kasım'da kodda açıktı, sonra yeniden bakılmadı. ARY-04, ARY-07, ARY-08, DSP-06, DSP-07 ve
-> Düşükler yeniden denetlenmedi.
+> ARY-18 (tanımsız `--glass`) 10 Kasım'da kodda açıktı, sonra yeniden bakılmadı. ARY-04, ARY-07, ARY-08 ve Düşükler
+> yeniden denetlenmedi. DSP-06 ve DSP-07 12 Kasım 2026'da kapandı (aşağıda).
 
 ## 0. Yönetici özeti (proje sahibi için)
 
@@ -130,8 +130,8 @@ yeniden çalıştırdı, iddiayı ikinci bir yoldan göstermeye çalıştı ve �
 | DSP-03                            | Orta             | DOĞRULANDI          | Orta     | `PK 22 kHz +12` ekranda +10,4 dB, duyulan 0; sınıra çekilen `HP 22 kHz` 16 kHz'te −46,6 dB                                    |
 | DSP-04                            | Orta             | KISMEN              | Düşük    | hazır ayarlarda eksik yalnız 0,06–0,22 dB; 3 dB yalnız ±12 zikzakta                                                           |
 | DSP-05                            | Orta             | KISMEN              | Düşük    | gerçekçi ayarlarda en kötü 0,89 dB; yalnız Windows 96/192 kHz'e ayarlıysa                                                     |
-| DSP-06                            | Orta             | KISMEN              | Orta     | "0,1 dB tolerans" geniş bantta tutmuyor (+0,64 dB); müzikte 0,03–0,2 dB                                                       |
-| DSP-07                            | Orta             | DOĞRULANDI          | Orta     | `HS 8,7 kHz +12 Q8`'de eşlenmiş 14,4 dB, RBJ 7,1 dB sapıyor; "RBJ'den uzak olamaz" yanlış                                     |
+| DSP-06                            | Orta             | KISMEN, KAPANDI     | Orta     | kod zaten 48 katsayı; kalan 0,106–0,149 dB 8× ızgaradan, belge ölçüldü (12 Kasım)                                             |
+| DSP-07                            | Orta             | DOĞRULANDI, KAPANDI | Orta     | `HS 8,7 kHz +12 Q8`: seçim sık ızgarada, kötüyse RBJ; iddia "en çok 0,05 dB" (12 Kasım)                                       |
 | DSP-08                            | Orta             | DOĞRULANDI          | Düşük    | sayılar birebir; ama `BW Oct`'u AutoEq ve REW yazmıyor                                                                        |
 | ARY-01                            | Orta             | KISMEN              | Düşük    | düzenek doğru; program bozuk bant yazamıyor, ulaşma yolları varsayımsal                                                       |
 | ARY-02                            | Orta             | KISMEN              | Düşük    | kilit kaydetme boyunca tutuluyor (3,5–5,3 ms); görsel döngü cevabı beklemiyor                                                 |
@@ -179,8 +179,8 @@ TST doğrulaması: TST
 - **RTS-03** bit-perfect'te sıradaki şarkının bit derinliği: ürünün "bit-perfect" vaadine doğrudan dokunuyor.
 - **RTS-01** hızlı "Önceki" basışlarında yarış ve tık.
 - **DSP-01** 20 Hz altındaki süzgeçlerin korumaya bildirilmemesi.
-- **DSP-06** sınırlayıcının ara değerleyicisi tizde zayıf: belgedeki "0,1 dB tolerans" geniş bantta tutmuyor.
-- **DSP-07** "eşlenmiş tasarım hiçbir ayarda RBJ'den kötü olamaz" iddiası yüksek Q'lu raflarda yanlış.
+- ~~DSP-06~~ KAPANDI (12 Kasım): belge ölçülmüş toleransa göre düzeltildi (`limiter.rs` başı; ızgara payı `−20·log10 cos(π·f/8fs)`).
+- ~~DSP-07~~ KAPANDI (12 Kasım): eşlenmiş aday sık (1 024 noktalı) ızgarada seçilir, RBJ'den kötüyse RBJ.
 - **ARY-04** kapalı ekolayzerin kaydedilen dosyası geri yüklenemiyor.
 - **ARY-07, ARY-08** erişilebilirlik: hata duyurusu ve kontrast.
 - **TST-04** A/B telafisinin işareti ters çevrilse ya da korumaya bildirim 0'a indirilse bile bütün testler geçiyor.
@@ -219,8 +219,8 @@ Her madde önce hatayı yakalayan testle (kanıt testleri hazır: `docs/denetim-
 7. **D1-05 / ARY-05** `Channel:` görülünce anlaşılır hata; `Preamp:` satırlarını toplamak. **ARY-04** kapalı
    ekolayzeri geri yüklenebilir biçimde kaydetmek (ya da kaydetmeyi kapalıyken engellemek).
 8. **ARY-07, ARY-08** hata duyurusu (`role="alert"`) ve dB ölçeğinin kontrastı; **ARY-18** tanımsız `--glass`.
-9. **DSP-06** sınırlayıcının ara değerleyicisine geçiş bandı payı; **DSP-07** eşlenmiş tasarımın ızgarasına kutup
-   bölgesini eklemek; belgedeki iki iddiayı ölçülene göre düzeltmek.
+9. ~~**DSP-06**, **DSP-07**~~ KAPANDI (12 Kasım): DSP-06 belge ölçülene göre düzeltildi (kod zaten 48 katsayıydı),
+   DSP-07 sık doğrulama ızgarasıyla düzeltildi.
 10. Geri kalan Düşük bulgular (D1-08…14, DSP-04/05/08/09/10/11/12, ARY-01/02/06/09–17, RTS-02/04–07).
 
 ### 5.3 Proje sahibinin kararı
