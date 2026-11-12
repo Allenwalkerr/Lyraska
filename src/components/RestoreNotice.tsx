@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { errorMessage, openAutoBackupFolder, takeRestoreReport } from "../lib/backend";
+import {
+  clearRestoreReport,
+  errorMessage,
+  openAutoBackupFolder,
+  takeRestoreReport,
+} from "../lib/backend";
 import type { RestoreReport } from "../lib/backend";
 
 /**
@@ -48,7 +53,15 @@ export function RestoreNotice() {
         >
           Otomatik yedekler klasörünü aç
         </button>
-        <button type="button" className="glass-button" onClick={() => setReport(null)}>
+        <button
+          type="button"
+          className="glass-button"
+          onClick={() => {
+            // Başarısız sonuç kapatılana kadar her açılışta gelir; kapatınca silinir.
+            clearRestoreReport().catch(() => {});
+            setReport(null);
+          }}
+        >
           Tamam
         </button>
       </div>

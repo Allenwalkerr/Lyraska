@@ -365,6 +365,7 @@ pub fn run() {
             commands::backup_inspect,
             commands::backup_restore,
             commands::backup_restore_report,
+            commands::backup_restore_report_clear,
             commands::backup_open_auto_folder,
             commands::background_image_get,
             commands::background_image_set,
