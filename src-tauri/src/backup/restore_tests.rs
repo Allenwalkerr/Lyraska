@@ -669,3 +669,80 @@ fn sorunlu_gunluk_uzerine_yazilmaz() {
     );
     assert!(d.big.join(format!("{JOURNAL_NAME}.sorunlu-1")).is_file());
 }
+
+#[test]
+fn otomatik_yedek_dogrulanamazsa_eski_kopyalar_silinmez() {
+    for broken in [true, false] {
+        let d = old_state(&format!("dogrula-{broken}"));
+        let new = staged_backup(&d, &format!("dogrula-kaynak-{broken}"));
+        set_faults(&[("crash-after-db", true)]);
+        assert!(apply_pending(&d).is_none());
+        set_faults(&[]);
+        let auto = file_names(&d.big.join(AUTO_DIR));
+        assert_eq!(auto.len(), 1);
+        let auto_path = d.big.join(AUTO_DIR).join(&auto[0]);
+        if broken {
+            // Dosya var ama kesik: doğrulama başarısız olmalı.
+            let bytes = fs::read(&auto_path).unwrap();
+            fs::write(&auto_path, &bytes[..bytes.len() / 2]).unwrap();
+        }
+        let report = apply_pending(&d).unwrap();
+        assert!(report.ok, "{}", report.message);
+        assert_eq!(snapshot(&d).lists, new.lists);
+        let olds = fs::read_dir(&d.big)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".onceki"))
+            .count();
+        if broken {
+            assert!(
+                olds > 0,
+                "doğrulanamayan yedek varken eski kopyalar silinmemeli"
+            );
+            assert!(report.message.contains("silinmedi"), "{}", report.message);
+        } else {
+            assert_eq!(olds, 0);
+        }
+    }
+}
+
+#[test]
+fn okunamayan_izde_mesaj_bilinen_durumu_soyler() {
+    let d = old_state("bilinen-durum");
+    staged_backup(&d, "bilinen-durum-kaynak");
+    set_faults(&[("crash-after-swaps", true)]);
+    assert!(apply_pending(&d).is_none());
+    set_faults(&[("err-db-marker", false)]);
+    let report = apply_pending(&d).unwrap();
+    set_faults(&[]);
+    assert!(!report.ok);
+    assert!(report.auto_backup.is_some());
+    assert!(
+        report.message.contains("Bilinen durum") && report.message.contains(".onceki"),
+        "{}",
+        report.message
+    );
+}
+
+#[test]
+fn tasima_yarida_kesilip_kurtarmada_tekrar_calisinca_dosyalar_tek_kopya_kalir() {
+    let d = old_state("tasima-yarim");
+    write(&d.big.join("sozler/a/bir.txt"), b"bir");
+    write(&d.big.join("sozler/b/iki.txt"), b"iki");
+    let new = staged_backup(&d, "tasima-yarim-kaynak");
+    set_faults(&[("crash-after-db", true)]);
+    assert!(apply_pending(&d).is_none());
+    set_faults(&[]);
+    // Taşıma yarıda kesilmiş gibi: "a" taşınmış, "b" henüz eski klasörde.
+    fs::rename(d.big.join("sozler.onceki/a"), d.big.join("sozler/a")).unwrap();
+    let report = apply_pending(&d).unwrap();
+    assert!(report.ok, "{}", report.message);
+    assert_eq!(fs::read(d.big.join("sozler/a/bir.txt")).unwrap(), b"bir");
+    assert_eq!(fs::read(d.big.join("sozler/b/iki.txt")).unwrap(), b"iki");
+    assert_eq!(snapshot(&d).lists, new.lists);
+    assert!(
+        !d.big.join("sozler.onceki/b").exists(),
+        "taşınmış olmalı, ikinci kopya kalmamalı"
+    );
+    assert_no_leftovers(&d);
+}

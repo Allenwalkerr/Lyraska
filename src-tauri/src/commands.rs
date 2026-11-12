@@ -1115,6 +1115,8 @@ pub async fn backup_restore(
                 // Yarım kapanmış süreçte çalışmaya devam edilmez (kütüphane ve dinleme günlüğü
                 // durmuş olabilir). SQLite işlemleri kesilmeye karşı korunur; bekleyen yedek
                 // açılışta zaten uygulanır. Mesaj görünsün diye kısa bir süre sonra kapanır.
+                // `end_session` bilerek çağrılmaz: takılan adım kütüphane olabilir; oturum işareti
+                // kalırsa sonraki açılış veritabanını tam denetler (zararsız, daha güvenli).
                 std::thread::spawn(|| {
                     std::thread::sleep(std::time::Duration::from_secs(3));
                     std::process::exit(0);
