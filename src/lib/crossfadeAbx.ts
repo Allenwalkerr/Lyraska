@@ -1,0 +1,136 @@
+// Kör geçiş testinin (M4a) saf yardımcıları: karşılaştırma türlerinin adları, çalma sırasından
+// önerilen çiftler ve sonucun dürüst Türkçe anlatımı.
+//
+// Körlük: dinleme sırasında gösterilen metinler ("1", "2", türün yansız adı) hangi geçişin
+// programın planı olduğunu söylemez. "Akıllı" sözcüğü yalnızca kurulumda (tür seçimi) ve 20 çiftten
+// sonra görünen özette geçer.
+
+import type { ComparisonKind, KindSummary, PairLabel, Threshold } from "./backend";
+import { percentText } from "./abx";
+import { fileStem } from "./format";
+
+export interface KindChoice {
+  kind: ComparisonKind;
+  /** Kurulumdaki adı. */
+  label: string;
+  /** Kurulumdaki açıklaması. */
+  detail: string;
+  /** Dinlerken gösterilen yansız adı (hangisinin ne olduğunu söylemez). */
+  neutral: string;
+  /** Özette tercih edilen geçişin adı. */
+  winner: string;
+}
+
+export const KIND_CHOICES: readonly KindChoice[] = [
+  {
+    kind: "smartVsFlat",
+    label: "Akıllı ↔ düz",
+    detail:
+      "Programın vuruşa ve cümleye hizalanmış geçişi, aynı yerde yapılan 5 saniyelik düz geçişle karşılaştırılır.",
+    neutral: "Geçiş yöntemi",
+    winner: "akıllı geçiş",
+  },
+  {
+    kind: "bassSwapVsNoSwap",
+    label: "Bas takaslı ↔ takassız",
+    detail:
+      "Aynı hizalı geçiş iki kez çizilir: birinde iki şarkının bası takas edilir, ötekinde edilmez.",
+    neutral: "Bas geçişi",
+    winner: "bas takaslı geçiş",
+  },
+];
+
+export function kindChoice(kind: ComparisonKind): KindChoice {
+  return KIND_CHOICES.find((c) => c.kind === kind) ?? KIND_CHOICES[0]!;
+}
+
+/** Etiketin ekrandaki adı: yalnızca sayı. */
+export function labelText(label: PairLabel): string {
+  return label === "one" ? "1" : "2";
+}
+
+/** "1'i" / "2'yi": tercih düğmesinin metni için. */
+export function labelAccusative(label: PairLabel): string {
+  return label === "one" ? "1'i" : "2'yi";
+}
+
+export const PAIR_LABELS: readonly PairLabel[] = ["one", "two"];
+
+export interface SuggestedPair {
+  outgoing: string;
+  incoming: string;
+}
+
+/**
+ * Çalma sırasından önerilen çiftler: çalan şarkıdan başlayarak ardışık iki şarkı (sıranın kendisi
+ * geçişleri böyle çalar). Aynı şarkı iki yanda olmaz; en çok `limit` çift.
+ */
+export function queuePairs(paths: string[], index: number, limit = 4): SuggestedPair[] {
+  const pairs: SuggestedPair[] = [];
+  for (let i = Math.max(0, index); i + 1 < paths.length && pairs.length < limit; i++) {
+    const outgoing = paths[i]!;
+    const incoming = paths[i + 1]!;
+    if (outgoing !== incoming) pairs.push({ outgoing, incoming });
+  }
+  return pairs;
+}
+
+export interface TrackName {
+  path: string;
+  title: string | null;
+  artist: string | null;
+}
+
+/** Şarkının gösterilen adı: "Sanatçı — Ad", etiket yoksa dosya adı. */
+export function trackName(track: TrackName): string {
+  const title = track.title?.trim() || fileStem(track.path);
+  const artist = track.artist?.trim();
+  return artist ? `${artist} — ${title}` : title;
+}
+
+/** Bu türdeki ilerleme metni (sonuç 20 çiftten önce gösterilmez). */
+export function progressText(pairs: number, reveal: number): string {
+  if (pairs >= reveal) return `Bu türde ${pairs} çift kaydedildi; sonuç görünür.`;
+  const left = reveal - pairs;
+  return `Bu türde ${pairs} çift kaydedildi. Sonuç ${reveal} çiftte görünür (${left} çift kaldı); o zamana kadar ara sonuç gösterilmez ki tercihleriniz etkilenmesin.`;
+}
+
+/** Bir eşiğin bilgi metni; çift sayısı eşiğin çift sayısındaysa ona göre hüküm de. */
+export function thresholdText(threshold: Threshold, summary: KindSummary): string {
+  const choice = kindChoice(summary.kind);
+  const kill =
+    threshold.killBelow !== null
+      ? ` ${threshold.killBelow} kezden azsa bas takası varsayılan olmaz.`
+      : "";
+  const base = `Eşik (${threshold.pairs} çift): en az ${threshold.targetAtLeast} kez ${choice.winner} tercih edilmeli (hedef).${kill}`;
+  if (summary.pairs !== threshold.pairs) {
+    return `${base} Şu an ${summary.pairs} çift var; eşik ${threshold.pairs} çift için yazıldı, bilgi olarak.`;
+  }
+  if (threshold.killBelow !== null && summary.smartPreferred < threshold.killBelow) {
+    return `${base} Sonuç: ${summary.smartPreferred}, öldürme eşiğinin altında.`;
+  }
+  if (summary.smartPreferred >= threshold.targetAtLeast) {
+    return `${base} Sonuç: ${summary.smartPreferred}, hedefe ulaşıldı.`;
+  }
+  return `${base} Sonuç: ${summary.smartPreferred}, hedefin altında.`;
+}
+
+export interface SummaryLines {
+  title: string;
+  lines: string[];
+}
+
+/** Bir türün sonucu, sade ve dürüst Türkçeyle. */
+export function summaryLines(summary: KindSummary): SummaryLines {
+  const choice = kindChoice(summary.kind);
+  const lines = [
+    `${summary.pairs} çiftin ${summary.smartPreferred} tanesinde ${choice.winner} tercih edildi.`,
+    `Rastgele tercihle en az bu kadar çıkma olasılığı (tek yönlü): ${percentText(summary.pValue)}.`,
+    ...summary.thresholds.map((t) => thresholdText(t, summary)),
+    `Düzey ipucu: ${summary.levelCues} çiftte iki geçişin ses yüksekliği farkı 0,5 dB'yi aştı; o çiftlerde fark yükseklikten de duyulmuş olabilir.`,
+    `Tekrar: ${summary.repeats} yanıt aynı çifte yeniden verildi; sayıya ve olasılığa girmedi.`,
+    `Tanıdık: ${summary.familiar} çiftte şarkıları önceden tanıdığınızı söylediniz.`,
+    `Tek dinleyici, ${summary.pairs} çift: bu bir tercih ölçümüdür, genel bir hüküm değil.`,
+  ];
+  return { title: choice.label, lines };
+}

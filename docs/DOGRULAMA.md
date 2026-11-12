@@ -919,6 +919,22 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   yetmeli).
 - Bildirin: panelde kapak ya da ad eksik mi; başka bir müzik programı açıksa tuş hangisine gidiyor.
 
+**I3. Kör geçiş testi (M4a; yol haritasında Y5)**
+
+- Önce: kütüphanenin analizi bitmiş olsun (aynı türden, temposu yakın şarkılar en iyisi: ör. EDM). Kulaklıkla, sessiz
+  bir yerde; bir oturumda en çok 10–15 çift, sonra ara verin.
+- Nasıl: çekmecede **Kör test** → **Geçiş** sekmesi. **Karşılaştırma**'dan önce **Akıllı ↔ düz**'ü seçin. Önerilen
+  çiftlerden birine (çalma sırasındaki ardışık iki şarkı) ya da **Giden** / **Gelen** listelerinden iki şarkıya basın;
+  "hizalanabiliyor" yazınca **Çifti hazırla**. **1** ve **2**'yi istediğiniz kadar dinleyin (ikisi de aynı yerde
+  geçer), isterseniz "tanıyor muydunuz"u işaretleyin, beğendiğinizi seçin, **Sonraki çift**.
+- Hedef: bu türde **20–30 çift**; sonra aynısını **Bas takaslı ↔ takassız** ile **20 çift**. Sonuç ancak bir türde
+  20 çift dolunca görünür (öncesinde bilerek gösterilmez).
+- Neye bakılır: "1" ile "2" arasında yazı, renk ya da süre farkı görünmemeli; çiftin hazırlanması birkaç saniye
+  sürer, program donmamalı; **Testi bitir** ile çalan şarkı kaldığı yerde duraklatılmış geri gelmeli. Hizalanamayan
+  çiftte nedeni (ör. "tempo farkı %10") yazmalı ve çift kurulmamalı.
+- Bildirin: her tür için sonuç ekranındaki sayıları (çift, tercih, olasılık, düzey ipucu, tekrar); sonuç dosyası
+  `%APPDATA%\io.github.gozlemesevdalisi.lyraska\gecis-testi.json` (yalnızca sayılar depoya girer).
+
 ---
 
 ## Bildirdikleriniz

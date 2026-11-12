@@ -591,3 +591,110 @@ fn plan_uygulanmadiysa_cizim_reddedilir() {
         );
     }
 }
+
+// --- Arayüz komutlarının işi (`pair.rs`) ---
+
+#[test]
+fn cift_denetimi_hizalanani_ve_nedenini_verir() {
+    let (request, dir) = request("kor-gecis-denetim", 60.0);
+    let check = pair::check_sides(&request.outgoing, &request.incoming);
+    assert_eq!(
+        check,
+        pair::PairCheck {
+            alignable: true,
+            reason: None
+        }
+    );
+    // Tempo farkı %10: hizalanamaz, neden anlaşılır ve planlayıcının ön eki tekrar etmez.
+    let mut far = request.incoming.clone();
+    far.plan_input.bpm = 132.0;
+    let check = pair::check_sides(&request.outgoing, &far);
+    assert!(!check.alignable);
+    let reason = check.reason.unwrap();
+    assert!(reason.contains("hizalanamıyor"), "{reason}");
+    assert!(reason.contains("tempo farkı"), "{reason}");
+    assert!(!reason.contains("Kısa güvenli geçiş"), "{reason}");
+    // Denetim sonuç dosyasına yazmaz ("atlandı" yalnızca kurulmaya çalışılan çiftte).
+    assert!(!request.results_path.exists());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn ayni_sarki_ya_da_onbellek_yoksa_cift_kurulmaz() {
+    let (request, dir) = request("kor-gecis-ayni", 60.0);
+    let path = &request.outgoing.path;
+    let same = pair::sides(path, path, None, None).unwrap_err().to_string();
+    assert!(same.contains("aynı olamaz"), "{same}");
+    let no_cache = pair::sides(path, &request.incoming.path, None, None)
+        .unwrap_err()
+        .to_string();
+    assert!(no_cache.contains("Analiz önbelleği"), "{no_cache}");
+    let check = pair::check_pair(path, path, None, None);
+    assert!(!check.alignable && check.reason.unwrap().contains("aynı olamaz"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn analiz_edilmemis_sarki_nedeniyle_reddedilir() {
+    let (request, dir) = request("kor-gecis-analizsiz", 60.0);
+    let cache = crate::analysis::cache::AnalysisCache::open_in_memory().unwrap();
+    let check = pair::check_pair(
+        &request.outgoing.path,
+        &request.incoming.path,
+        Some(&cache),
+        None,
+    );
+    assert!(!check.alignable);
+    assert!(
+        check.reason.as_deref().unwrap().contains("analiz edilmedi"),
+        "{check:?}"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn ilerleme_sayilari_verir_ozeti_yirmiye_kadar_saklar() {
+    let (request, dir) = request("kor-gecis-ilerleme", 60.0);
+    // Dosya yokken: sıfır, not yok.
+    let empty = pair::overview(&request.results_path);
+    assert!(empty.kinds.iter().all(|k| k.pairs == 0));
+    assert_eq!(empty.kinds.len(), ComparisonKind::ALL.len());
+    assert!(empty.summary.is_none() && empty.notice.is_none());
+    assert_eq!(empty.reveal_pairs, 20);
+
+    let prepared = CrossfadeAbx::prepare_with_plan(&request, &planned(&request)).unwrap();
+    let mut file = ResultsFile::default();
+    for i in 0..20u64 {
+        let mut r = prepared.record.clone();
+        r.incoming = PathBuf::from(format!("/m/gelen-{i}.flac"));
+        if i < 19 {
+            file.trials.push(PairRecord {
+                kind: ComparisonKind::BassSwapVsNoSwap,
+                ..r.clone()
+            });
+        }
+        file.trials.push(r);
+    }
+    crate::atomic_file::write(&request.results_path, &serde_json::to_vec(&file).unwrap()).unwrap();
+    let overview = pair::overview(&request.results_path);
+    let count = |kind| {
+        overview
+            .kinds
+            .iter()
+            .find(|k| k.kind == kind)
+            .unwrap()
+            .pairs
+    };
+    assert_eq!(count(ComparisonKind::SmartVsFlat), 20);
+    assert_eq!(count(ComparisonKind::BassSwapVsNoSwap), 19);
+    let summary = overview.summary.unwrap();
+    // 19 çiftlik tür özette yok.
+    assert_eq!(summary.kinds.len(), 1);
+    assert_eq!(summary.kinds[0].kind, ComparisonKind::SmartVsFlat);
+
+    // Bozuk dosya: sayılar sıfır, not dolu (hata değil).
+    std::fs::write(&request.results_path, b"bozuk").unwrap();
+    let broken = pair::overview(&request.results_path);
+    assert!(broken.notice.is_some() && broken.summary.is_none());
+    std::fs::remove_dir_all(dir).ok();
+}

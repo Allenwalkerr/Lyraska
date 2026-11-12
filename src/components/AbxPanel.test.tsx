@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AbxStatus } from "../lib/backend";
 import { useAbx } from "../hooks/useAbx";
+import { useCrossfadeAbx } from "../hooks/useCrossfadeAbx";
 import { AbxPanel } from "./AbxPanel";
 
 // Rust çekirdeğinin kör test komutlarını taklit eden sahte arka uç.
@@ -82,7 +83,14 @@ function running(): AbxStatus {
 
 function Harness({ visible = true }: { visible?: boolean }) {
   const abx = useAbx(["flac", "mp3"], visible);
-  return <AbxPanel abx={abx} available />;
+  const crossfade = useCrossfadeAbx(visible);
+  return (
+    <AbxPanel
+      abx={abx}
+      available
+      crossfade={{ test: crossfade, tracks: [], queue: [], queueIndex: -1 }}
+    />
+  );
 }
 
 beforeEach(() => {

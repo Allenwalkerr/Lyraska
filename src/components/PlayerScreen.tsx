@@ -79,6 +79,7 @@ import { useVisualSafe } from "../hooks/useVisualSafe";
 import { useMarker } from "../hooks/useMarker";
 import { useLibrary } from "../hooks/useLibrary";
 import { useAbx } from "../hooks/useAbx";
+import { useCrossfadeAbx } from "../hooks/useCrossfadeAbx";
 import { useAutoDj } from "../hooks/useAutoDj";
 
 const PANELS: [Panel, string][] = [
@@ -183,6 +184,7 @@ export function PlayerScreen() {
     drawer.open && drawer.panel === "abx",
     player.refresh,
   );
+  const crossfadeAbx = useCrossfadeAbx(drawer.open && drawer.panel === "abx", player.refresh);
 
   // Çalmaya başlayınca sahne ortaya çıksın; kütüphane düğmesiyle geri açılır.
   const { close: closeDrawer } = drawer;
@@ -690,7 +692,16 @@ export function PlayerScreen() {
           hidden={drawer.panel !== "abx"}
         >
           <ErrorBoundary name="Kör test">
-            <AbxPanel abx={abx} available={player.available} />
+            <AbxPanel
+              abx={abx}
+              available={player.available}
+              crossfade={{
+                test: crossfadeAbx,
+                tracks: library.allTracks,
+                queue: playback.queue.paths,
+                queueIndex: playback.queue.index,
+              }}
+            />
           </ErrorBoundary>
         </div>
         <div

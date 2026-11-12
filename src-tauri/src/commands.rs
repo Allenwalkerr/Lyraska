@@ -24,6 +24,8 @@ use crate::analysis::lyrics_package;
 use crate::analysis::lyrics_worker::{LyricsWorker, PACKAGE_DIR};
 use crate::analysis::map_file::{ImportedMapStatus, MapFile, MapStore};
 use crate::audio::abx::{AbxChoice, AbxRequest, AbxSource, AbxStatus, AbxTest};
+use crate::audio::crossfade_abx::pair::{self as crossfade_pair, CrossfadeAbxOverview, PairCheck};
+use crate::audio::crossfade_abx::{ComparisonKind, CrossfadeAbxStatus, PairLabel};
 use crate::audio::crossfeed::{CrossfeedSettings, CrossfeedState};
 use crate::audio::decode::{Decoder, TrackInfo, SUPPORTED_EXTENSIONS};
 use crate::audio::eq::{EqSettings, EqState};
@@ -2173,6 +2175,159 @@ pub async fn abx_stop(player: State<'_, PlayerState>) -> Result<AbxStatus, Strin
     Ok(AbxStatus::inactive())
 }
 
+/// Kör geçiş testinin sonuç dosyası (kullanıcıya ait küçük verinin klasöründe).
+fn crossfade_results(roaming: &RoamingDataDir) -> Result<PathBuf, String> {
+    roaming
+        .0
+        .as_ref()
+        .map(|dir| crossfade_pair::results_path(dir))
+        .map_err(|e| format!("Kör geçiş testinin sonuçları kaydedilemez: {e}"))
+}
+
+/// Kör geçiş testi: çiftte akıllı geçiş planı yapılabilir mi (dinlemeden önce; kayda yazmaz).
+#[tauri::command]
+pub async fn crossfade_abx_check(
+    outgoing: PathBuf,
+    incoming: PathBuf,
+    player: State<'_, PlayerState>,
+) -> Result<PairCheck, String> {
+    let (cache, maps) = player.lock()?.analysis_sources();
+    blocking(move || {
+        Ok(crossfade_pair::check_pair(
+            &outgoing,
+            &incoming,
+            cache.as_deref(),
+            maps.as_deref(),
+        ))
+    })
+    .await
+}
+
+/// Kör geçiş testinde çifti kurar: iki geçiş (akıllı ve karşısındaki) çizilir, "1" ve "2" diye
+/// rastgele dağıtılır. Çalan şarkı durur; test bitince kaldığı yerde duraklatılmış açılır.
+/// Planı yapılamayan çift "atlandı" diye kaydedilir ve nedeniyle hata döner.
+#[tauri::command]
+pub async fn crossfade_abx_start(
+    outgoing: PathBuf,
+    incoming: PathBuf,
+    kind: ComparisonKind,
+    player: State<'_, PlayerState>,
+    roaming: State<'_, RoamingDataDir>,
+) -> Result<CrossfadeAbxStatus, String> {
+    let results = crossfade_results(&roaming)?;
+    let (cache, maps) = player.lock()?.analysis_sources();
+    // Hazırlık (iki şarkıyı çevrimdışı çalma, sonuç dosyasını okuma) saniyeler sürer: oynatıcının
+    // kilidi dışında; görseller ve durum sorguları beklemez.
+    let prepared = tauri::async_runtime::spawn_blocking(move || {
+        crossfade_pair::prepare_pair(
+            &outgoing,
+            &incoming,
+            kind,
+            cache.as_deref(),
+            maps.as_deref(),
+            results,
+        )
+    })
+    .await
+    .map_err(reported)?;
+    match prepared {
+        Ok(prepared) => player
+            .lock()?
+            .crossfade_abx_install(Ok(prepared))
+            .map_err(reported),
+        Err(error) => {
+            // Süren bir çift varsa kapanır ve şarkı geri gelir (ses aygıtı kilit dışında açılır).
+            finish_crossfade_abx_stop(&player).await?;
+            Err(reported(error))
+        }
+    }
+}
+
+/// "1"i ya da "2"yi çalar (aynı konumdan).
+#[tauri::command]
+pub async fn crossfade_abx_select(
+    label: PairLabel,
+    player: State<'_, PlayerState>,
+) -> Result<CrossfadeAbxStatus, String> {
+    Ok(player.lock()?.crossfade_abx_select(label))
+}
+
+#[tauri::command]
+pub async fn crossfade_abx_pause(
+    player: State<'_, PlayerState>,
+) -> Result<CrossfadeAbxStatus, String> {
+    Ok(player.lock()?.crossfade_abx_pause())
+}
+
+/// Tercihi kaydeder (bir çiftte bir kez); `familiar`: dinleyici şarkıları tanıyor muydu (isteğe
+/// bağlı). Sonuç dosyasına yazmak oynatıcının kilidi dışında.
+#[tauri::command]
+pub async fn crossfade_abx_answer(
+    preference: PairLabel,
+    familiar: Option<bool>,
+    player: State<'_, PlayerState>,
+) -> Result<CrossfadeAbxStatus, String> {
+    answer_crossfade_on(&player, preference, familiar).await
+}
+
+/// [`crossfade_abx_answer`]'ın gövdesi (testler `State` olmadan çağırır).
+async fn answer_crossfade_on(
+    player: &PlayerState,
+    preference: PairLabel,
+    familiar: Option<bool>,
+) -> Result<CrossfadeAbxStatus, String> {
+    let pending = player
+        .lock()?
+        .crossfade_abx_begin_answer(preference, familiar);
+    let Some(pending) = pending else {
+        return Ok(player.lock()?.crossfade_abx_status());
+    };
+    let written = blocking(move || Ok(pending.write())).await?;
+    player
+        .lock()?
+        .crossfade_abx_finish_answer(written)
+        .map_err(reported)
+}
+
+#[tauri::command]
+pub async fn crossfade_abx_status(
+    player: State<'_, PlayerState>,
+) -> Result<CrossfadeAbxStatus, String> {
+    Ok(player.lock()?.crossfade_abx_status())
+}
+
+/// Testi kapatır; şarkı kaldığı yerde duraklatılmış geri gelir.
+#[tauri::command]
+pub async fn crossfade_abx_stop(
+    player: State<'_, PlayerState>,
+) -> Result<CrossfadeAbxStatus, String> {
+    finish_crossfade_abx_stop(&player).await?;
+    Ok(CrossfadeAbxStatus::inactive())
+}
+
+/// Kapatma: kilit altında test kapanır, şarkıya dönüş (ses aygıtı) kilit dışında hazırlanır.
+async fn finish_crossfade_abx_stop(player: &PlayerState) -> Result<(), String> {
+    let transition = player.lock()?.begin_crossfade_abx_stop();
+    if let Some(transition) = transition {
+        let prepared = tauri::async_runtime::spawn_blocking(move || Player::prepare(transition))
+            .await
+            .map_err(reported)?;
+        // Açılamazsa (ör. dosya silindi) hata durumu gösterilir; test yine kapanır.
+        let _ = player.lock()?.install(prepared);
+    }
+    Ok(())
+}
+
+/// Kör geçiş testinin ilerlemesi (test kurulu değilken de): her türde kaç çift, özet yalnızca
+/// 20 çifte ulaşan türde.
+#[tauri::command]
+pub async fn crossfade_abx_overview(
+    roaming: State<'_, RoamingDataDir>,
+) -> Result<CrossfadeAbxOverview, String> {
+    let results = crossfade_results(&roaming)?;
+    blocking(move || Ok(crossfade_pair::overview(&results))).await
+}
+
 /// Konum, durum ve şarkı bilgisi. Arayüz bunu düzenli aralıklarla sorar.
 #[tauri::command]
 pub async fn playback_status(player: State<'_, PlayerState>) -> Result<PlaybackStatus, String> {
@@ -2449,5 +2604,106 @@ mod tests {
         assert_eq!(json["state"], "idle");
         assert_eq!(json["positionSecs"], 0.0);
         assert!(json.get("underruns").is_some());
+    }
+
+    /// Kör geçiş testinin arayüze giden durumu çiftin hangi etiketinin akıllı olduğunu, tohumu,
+    /// planı ya da düzey farkını taşımaz (körlük; alan eklenirse bu test düşer).
+    #[test]
+    fn kor_gecis_durumu_ipucu_tasimaz() {
+        let (request, dir) =
+            crate::audio::crossfade_abx::tests::request("komut-kor-gecis-kor", 60.0);
+        let prepared = crate::audio::crossfade_abx::CrossfadeAbx::prepare(&request).unwrap();
+        let player = PlayerState::default();
+        let status = player
+            .lock()
+            .unwrap()
+            .crossfade_abx_install(Ok(prepared))
+            .unwrap();
+        let json = serde_json::to_value(&status).unwrap();
+        let mut keys: Vec<&str> = json
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "active",
+                "answered",
+                "clipSecs",
+                "incomingName",
+                "kind",
+                "midSecs",
+                "notice",
+                "outgoingName",
+                "playing",
+                "positionSecs",
+                "recordedPairs",
+                "revealPairs",
+                "sampleRate",
+                "summary",
+            ]
+        );
+        // Türün adı ("smartVsFlat") karşılaştırmanın kendisidir, etiketi söylemez; geri kalanda
+        // hiçbir değer ipucu taşımaz.
+        let mut rest = json.clone();
+        rest.as_object_mut().unwrap().remove("kind");
+        let text = rest.to_string().to_lowercase();
+        for hint in ["smart", "seed", "akıllı", "baseline", "level"] {
+            assert!(!text.contains(hint), "{hint}: {text}");
+        }
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Yanıt komutu tercihi sonuç dosyasına yazar (kilit dışında), ikinci yanıtı yok sayar.
+    #[test]
+    fn kor_gecis_yaniti_komutla_kaydedilir() {
+        use crate::audio::crossfade_abx::{results, CrossfadeAbx};
+        let (request, dir) =
+            crate::audio::crossfade_abx::tests::request("komut-kor-gecis-yanit", 60.0);
+        let player = PlayerState::default();
+        // Test yokken yanıt yok sayılır.
+        let idle =
+            tauri::async_runtime::block_on(answer_crossfade_on(&player, PairLabel::One, None))
+                .unwrap();
+        assert!(!idle.active);
+        let prepared = CrossfadeAbx::prepare(&request).unwrap();
+        player
+            .lock()
+            .unwrap()
+            .crossfade_abx_install(Ok(prepared))
+            .unwrap();
+        let status = tauri::async_runtime::block_on(answer_crossfade_on(
+            &player,
+            PairLabel::Two,
+            Some(false),
+        ))
+        .unwrap();
+        assert!(status.answered);
+        assert_eq!(status.recorded_pairs, 1);
+        assert!(status.summary.is_none());
+        let again =
+            tauri::async_runtime::block_on(answer_crossfade_on(&player, PairLabel::One, None))
+                .unwrap();
+        assert_eq!(again.recorded_pairs, 1);
+        let file = results::read(&request.results_path).unwrap();
+        assert_eq!(file.trials.len(), 1);
+        assert_eq!(file.trials[0].preference, PairLabel::Two);
+        assert_eq!(file.trials[0].familiar, Some(false));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn kor_gecis_sonuc_klasoru_yoksa_anlasilir_hata() {
+        let missing = RoamingDataDir(Err("veri klasörü bulunamadı".to_owned()));
+        let error = crossfade_results(&missing).unwrap_err();
+        assert!(error.contains("sonuçları kaydedilemez"), "{error}");
+        let dir = RoamingDataDir(Ok(PathBuf::from("/veri")));
+        assert_eq!(
+            crossfade_results(&dir).unwrap(),
+            PathBuf::from("/veri").join(crate::audio::crossfade_abx::RESULTS_FILE_NAME)
+        );
     }
 }

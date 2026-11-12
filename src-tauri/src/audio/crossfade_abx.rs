@@ -44,6 +44,7 @@
 //! kilit dışında yaz ([`PendingAnswer::write`]), kilit altında durumu güncelle
 //! ([`CrossfadeAbx::finish_answer`]). Yazma sürerken ikinci yanıt alınmaz.
 
+pub mod pair;
 pub mod results;
 
 use std::path::{Path, PathBuf};
