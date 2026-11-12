@@ -556,3 +556,7 @@ kısaltılır.
 - **Eski dallar** (11 Kasım 2026, sahibinin cevabı): içeriği `main`'de olan eski `mutasyon-*` ve `-yedek-*` dalları
   silinir; içeriği `main`'de olmayanlar (ör. `-yedek-drop`, `-yedek-sonislem`, `-yedek-soz`) kalır. Silmeden önce her
   dalın `main`'de olup olmadığı `git cherry`/`git diff` ile denetlenir.
+- **Tuzak: Windows'ta `sync_all` yazma izinli tutamak ister** (12 Kasım 2026, yedek incelemesi): `File::open(yol)?.sync_all()`
+  Linux'ta çalışır, Windows'ta `FlushFileBuffers` "erişim engellendi (os error 5)" döner. Diske işlenecek dosya
+  `OpenOptions::new().write(true)` ile açılır (`backup::sync_handle`; Linux testi `set_len` ile yazma iznini sınar).
+  Windows'ta klasör adı değiştirme antivirüs yüzünden bir an "erişim engellendi" verebilir: kısa yeniden deneme.
