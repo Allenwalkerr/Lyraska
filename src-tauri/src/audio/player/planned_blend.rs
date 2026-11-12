@@ -236,11 +236,14 @@ impl PlannedBlend {
             return Ok(None);
         };
         let info = decoder.info().clone();
-        if album_order(
-            shared.controls.loudness.album_in_order(),
-            &self.outgoing,
-            &info,
-        ) {
+        // Plan üstlenildikten sonra geçiş (düğme) kapatılmış olabilir: boşluksuz.
+        if !shared.controls.crossfade.active()
+            || album_order(
+                shared.controls.loudness.album_in_order(),
+                &self.outgoing,
+                &info,
+            )
+        {
             shared.give_back_next(info.path);
             return Ok(None);
         }

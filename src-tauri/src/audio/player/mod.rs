@@ -125,6 +125,21 @@ pub struct PlaybackStatus {
     /// şarkı haritasını buna bakarak yeniden ister. Arayüzde seçimlik.
     #[cfg_attr(test, ts(optional, type = "number"))]
     pub rhythm_revision: u64,
+    /// Çözme iş parçacığının sıradaki olarak aldığı ama henüz duyulmayan şarkı (boşluksuz geçişte
+    /// çekirdek sıradakini çalan şarkı bitmeden önce alır; planlı geçişte çok daha erken). O şarkı
+    /// akışta zaten vardır: arayüz çalma sırasına eklemeyi onun arkasına yapar, yoksa sıra çekirdekle
+    /// ayrılır. Duyulunca ya da çalma başka şarkıya geçince `None`. Arayüzde seçimlik.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub taken_next: Option<PathBuf>,
+}
+
+/// Çalan şarkının yan işsiz özeti ([`Player::now_playing_snapshot`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NowPlaying {
+    pub state: PlaybackState,
+    pub track: Option<TrackInfo>,
+    pub position_secs: f64,
 }
 
 /// Sesin şarkıdan hoparlöre giden yolu (profesyonel çalarlardaki "sinyal yolu").
@@ -342,6 +357,42 @@ impl Player {
         }
     }
 
+    /// Bu açılışta henüz hiçbir şarkı açılmaya başlamadı mı: oturum yok, süren geçiş yok, hiç geçiş
+    /// başlamadı (başarısız açma da sayılır), kör test yok. Kaldığı yerden sürdürme yalnızca bu
+    /// durumda şarkı yükler: kullanıcının açtığı (belki hâlâ açılmakta olan) şarkıyı ezmesin.
+    pub fn is_untouched(&self) -> bool {
+        self.session.is_none()
+            && self.pending.is_none()
+            && self.transition_seq == 0
+            && self.abx.is_none()
+    }
+
+    /// Son başlatılan geçişin numarası (her açma, sarma, aygıt değişiminde artar).
+    pub fn transition_seq(&self) -> u64 {
+        self.transition_seq
+    }
+
+    /// Çalan şarkı, durum ve konum; [`Self::status`]'un aksine **yan işsizdir** (dinleme günlüğünü
+    /// ilerletmez, geçiş planını yenilemez, analize bakmaz). Medya kontrollerinin yoklaması ve
+    /// kapanıştaki konum tazelemesi bunu okur.
+    pub fn now_playing_snapshot(&self) -> NowPlaying {
+        match &self.session {
+            Some(session) => {
+                let (track, position_secs) = session.now_playing();
+                NowPlaying {
+                    state: session.state(),
+                    track: Some(track),
+                    position_secs,
+                }
+            }
+            None => NowPlaying {
+                state: self.state(),
+                track: self.pending.as_ref().and_then(|p| p.track.clone()),
+                position_secs: self.pending.as_ref().map_or(0.0, |p| p.position_secs),
+            },
+        }
+    }
+
     pub fn status(&mut self) -> PlaybackStatus {
         self.sync_listening();
         self.refresh_plan();
@@ -372,6 +423,7 @@ impl Player {
                     gapless_count: self.gapless_base + index as u64,
                     session_seq: self.transition_seq,
                     rhythm_revision,
+                    taken_next: session.shared.unheard_taken(),
                 }
             }
             // Geçiş sürüyor (yeni şarkı açılıyor ya da sarılıyor): hedef durum gösterilir.
@@ -388,6 +440,7 @@ impl Player {
                 gapless_count: self.gapless_base,
                 session_seq: self.transition_seq,
                 rhythm_revision: 0,
+                taken_next: None,
             },
         }
     }

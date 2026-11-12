@@ -139,7 +139,7 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
   - [x] Süzgeç çekirdeği (0.0.53; proje sahibi, 16 Ekim 2026: "en üst düzey mühendislik, en üst düzey matematik"):
         sekiz tür (tepe, raflar, alçak/yüksek/bant geçiren, çentik, tüm geçiren); RBJ'nin yanında analog eğriye
         eşlenmiş tasarım (44,1 kHz'te ortalama sapma tepe süzgecinde 0,70 → 0,16 dB, alçak geçirende 3,97 → 0,16 dB;
-        hiçbir ayarda RBJ'den uzak değil). Kulaklık profilleri Equalizer APO'nun kaynak kodundaki anlamlarla okunur
+        RBJ'den Q ≤ 8'de en çok 0,05 dB, Q 30'a kadar 0,1 dB kötü; yüksek Q'lu raflarda RBJ'ye düşer). Kulaklık profilleri Equalizer APO'nun kaynak kodundaki anlamlarla okunur
         (LS/HS köşe frekansı, Q'suz rafta S = 0,9, eğim, BW Oct, LP/HP/BP/NO/AP)
   - [x] Elle ayar arayüzü (0.0.53): Ekolayzer panelinde "Parametrik" görünümü; grafikte sürüklenen bantlar (Shift
         ince ayar, tekerlek Q, çift tıklama bant ekler), klavye, sayısal kutular, sekiz tür, bant aç/kapa, Equalizer
@@ -294,8 +294,10 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       Sözlerin sese oturtulması buna bağlı değil (ölçüldü: ayrıştırma Türkçe setlerde fark getirmiyor)
 - [ ] **Yedekle / geri yükle** (11 Kasım 2026 taraması): çalma listeleri, dinleme geçmişi, `sozler/` ve `kapaklar/`
       yerel veri klasöründe ve yedeği yok (`MIMARI.md` "Dikkat"); tek düğmeyle dışa/içe aktarma
-- [ ] **Günlük kullanım** (sahibinin kararı, 11 Kasım 2026; Otomatik DJ ile paralel): medya tuşları, kapatıp
-      açınca sıranın ve konumun korunması, dosya ilişkilendirmesi ("Birlikte aç"), "Sıradakine ekle"
+- [ ] **Günlük kullanım** (sahibinin kararı, 11 Kasım 2026; Otomatik DJ ile paralel): dosya ilişkilendirmesi
+      ("Birlikte aç"), "Sıradakine ekle" kaldı (medya tuşları ve kaldığı yerden sürdürme aşağıda)
+- [x] Kapatıp açınca kaldığı yerden (çalma sırası, çalan şarkı, konum; şarkı duraklatılmış yüklenir): `oturum.json`
+- [x] Klavyedeki medya tuşları ve Windows sistem medya kontrolleri (SMTC: şarkı adı, kapak, düğmeler; `souvlaki`)
 - [ ] Sistem sesi modu (bilgisayarda çalan her sesi görselleştirme)
 - [ ] Video dışa aktarma
 - [ ] Oda ışıkları entegrasyonu

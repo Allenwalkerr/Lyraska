@@ -392,7 +392,7 @@ export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps
       </header>
 
       {bypassed && (
-        <p className="library__notice library__problem">
+        <p className="library__notice library__problem" role="status">
           Bit-perfect açık: ses hiç işlenmiyor, parametrik ekolayzer şimdilik devre dışı.
         </p>
       )}
@@ -419,7 +419,11 @@ export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps
         </button>
       </div>
 
-      {error && <p className="library__notice library__problem">{error}</p>}
+      {error && (
+        <p className="library__notice library__problem" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className={`peq__board${enabled ? "" : " is-off"}${comparing ? " is-comparing" : ""}`}>
         <div className="eq__scale" aria-hidden>

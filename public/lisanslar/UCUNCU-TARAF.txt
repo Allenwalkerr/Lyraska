@@ -6,7 +6,7 @@ burada; lisans metinlerinin tamamı sonda (aynı metni kullananlar tek kez veril
 Bu dosya scripts/third-party-notices.mjs ile üretilir ve CI'da depodakiyle karşılaştırılır.
 
 ==============================================================================
-RUST KÜTÜPHANELERİ (253; ses motoru, analiz, kütüphane)
+RUST KÜTÜPHANELERİ (254; ses motoru, analiz, kütüphane)
 ==============================================================================
 
 adler2 2.0.1
@@ -1125,6 +1125,12 @@ softbuffer 0.4.8
   LICENSE-APACHE → metin 1fc3bc7f4a1b
   LICENSE-MIT → metin f8babf2965a4
 
+souvlaki 0.9.3
+  Lisans: MIT
+  Kaynak: https://github.com/Sinono3/souvlaki
+  Copyright (c) 2021 Aldo Acevedo
+  LICENSE → metin 51259c0c1b29
+
 spin 0.9.9
   Lisans: MIT
   Kaynak: https://github.com/mvdnes/spin-rs
@@ -1952,7 +1958,7 @@ Beat This ritim modeli, small0 ağırlıkları (Foscarin, Schlüter, Widmer; JKU
   LICENSE → metin 55b5903b2aec
 
 ==============================================================================
-LİSANS METİNLERİ (193 farklı metin)
+LİSANS METİNLERİ (194 farklı metin)
 ==============================================================================
 
 ------------------------------------------------------------------------------
@@ -6313,6 +6319,31 @@ to be subject to copyright, resulting in confusion over whether it
 negated the permissions granted in the license. In the spirit of
 permissive licensing, and of not having licensing issues being an
 obstacle to adoption, that text has been removed.
+
+------------------------------------------------------------------------------
+metin 51259c0c1b29 — kullananlar: souvlaki 0.9.3
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2021 Aldo Acevedo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ------------------------------------------------------------------------------
 metin 51f778ffff2c — kullananlar: bytes 1.12.1

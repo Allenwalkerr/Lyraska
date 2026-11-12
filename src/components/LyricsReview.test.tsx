@@ -259,7 +259,7 @@ describe("inceleme: rastgele söz zaman çizelgeleri", () => {
         }
       }
     }
-  }, 120_000);
+  }, 300_000); // 12 deneme × 2 mod × 3 efekt, tam DOM karşılaştırması: boşta 20–45 sn, tek çekirdekte yükte 155 sn
 
   it('"animasyonları azalt"ta hiçbir dönüşüm, tel, yıldız, meteor, hayalet yok', () => {
     vi.stubGlobal(

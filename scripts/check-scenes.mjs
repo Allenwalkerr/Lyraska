@@ -60,6 +60,7 @@ import {
 } from "./lib/lyricClock.mjs";
 import { parseShard, pickShard } from "./lib/shard.mjs";
 import { runWithNetworkRetry } from "./lib/netRetry.mjs";
+import { startKeepAwake, stopKeepAwake } from "./lib/keepAwake.mjs";
 
 const PORT = 4179;
 /** Programın içerik güvenlik politikası (Tauri penceresindekiyle aynı). */
@@ -1944,7 +1945,19 @@ async function checkPhotoChooseButton(browser) {
   }
   const settleMs = Date.now() - hoverStarted;
   try {
-    await button.click({ timeout: 5000 });
+    try {
+      await button.click({ timeout: 5000 });
+    } catch (first) {
+      // Sayfa sakinleştikten sonra bile makine takılabiliyor (#280: fare geldikten 14 sn sonra tıklama 5 sn'yi
+      // aştı, aynı koşuda ağ kaynağı da tükenmişti). Yalnızca zaman aşımı için, tıklamayı örten bir öğe
+      // YOKSA, bir kez daha denenir ve günlüğe yazılır; "intercepts" (örtülü düğme) hiç yeniden denenmez.
+      const text = String(first);
+      if (!/TimeoutError/.test(text) || /intercepts/.test(text)) throw first;
+      console.warn(
+        `${label}: tıklama 5 sn'de olmadı, bir kez daha deneniyor (${text.split("\n")[0]})`,
+      );
+      await button.click({ timeout: 5000 });
+    }
     await page.waitForFunction(() => window.__dialogOpened === true, null, { timeout: 5000 });
     console.log(
       `${label}: tıklanınca dosya seçme penceresi açılıyor (fare geldikten sonra sayfa ${settleMs} ms'de ` +
@@ -2118,12 +2131,7 @@ async function checkLyricsOverlap(browser) {
     // Çok yavaş makinede (#218'in koşusu: tek ölçüm 30 sn) fare hareketinden ölçüme kadar 4 sn yine
     // dolabiliyor. Ölçüm boyunca kullanıcı fareyi kıpırdatıyormuş gibi sayfada her yarım saniyede bir
     // `pointermove` gönderilir: denetimler ölçüm bitene dek görünür kalır. Ölçülen şey değişmez.
-    await page.evaluate(() => {
-      window.__keepAwake = window.setInterval(
-        () => window.dispatchEvent(new PointerEvent("pointermove")),
-        500,
-      );
-    });
+    await startKeepAwake(page);
     await page.mouse.move(width / 3 + 40, height / 3 + 20);
     await page
       .waitForSelector(".photo-lyrics-top .photo-lyrics__line", {
@@ -2135,7 +2143,7 @@ async function checkLyricsOverlap(browser) {
       ".photo-lyrics-top .photo-lyrics__line",
       ".photo-lyrics-top",
     ]);
-    await page.evaluate(() => window.clearInterval(window.__keepAwake));
+    await stopKeepAwake(page);
     // Fare kıpırdamaz: sinema görünümü (gerçek saatle 4 sn), yazı CSS geçişiyle (0,8 sn) gelir.
     await advance(page, 6000);
     await page.waitForFunction(() => !!document.querySelector(".app.is-cinema"), null, {
@@ -2182,6 +2190,9 @@ async function checkPhotoLyrics(browser) {
     if (!safe && !long) {
       // Denetimler görünürken (fare kıpırdadı): sözler üst ortada aynı tek satır (başlık bloğunun yeri
       // alttaki büyük başlıkla çakışır); başlık bloğu görünmez.
+      // Yavaş koşucuda fare hareketinden ölçüme kadar 4 sn dolup sinema görünümü ölçümden önce açılıyordu
+      // ("ölçülemedi", 12 Kasım 2026): ölçüm boyunca sayfaya `pointermove` gönderilir (lib/keepAwake.mjs).
+      await startKeepAwake(page);
       await page.mouse.move(400, 300);
       await page.mouse.move(420, 310);
       await page.waitForTimeout(1200); // CSS geçişi (gerçek saatle 0,8 sn)
@@ -2199,6 +2210,7 @@ async function checkPhotoLyrics(browser) {
           title: opacity(".photo-scene__title"),
         };
       });
+      await stopKeepAwake(page);
       console.log(
         `${label} · denetimler görünürken: üstteki söz ${shown.overlay.toFixed(2)}, başlık altındaki ` +
           `${shown.photo.toFixed(2)}, başlık ${shown.title.toFixed(2)}`,

@@ -28,6 +28,8 @@ export interface NowPlayingProps {
   queueLabel: string | null;
   /** Gösterilecek hata (komut ya da çalma hatası). */
   error: string | null;
+  /** Bilgi satırı (hata değil; ör. kaldığı yerden sürdürme). */
+  notice?: string | null;
   available: boolean;
   /** Şarkının içindeki kapak (`data:` adresi); yoksa özgün renk kapağı. */
   cover?: string | null;
@@ -43,6 +45,7 @@ export function NowPlaying({
   album,
   queueLabel,
   error,
+  notice = null,
   available,
   cover = null,
 }: NowPlayingProps) {
@@ -79,6 +82,7 @@ export function NowPlaying({
           </p>
         )}
         {!available && <p className="now__hint">Ses çalmak için programı Windows'ta açın.</p>}
+        {notice && !problem && <p className="now__hint">{notice}</p>}
         {problem && (
           <p className="now__error" role="alert">
             {problem}

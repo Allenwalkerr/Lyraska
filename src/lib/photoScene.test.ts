@@ -198,14 +198,16 @@ function renderLayer(extents: number[], colors: BarColors): Float64Array {
     const y0 = Math.max(0, Math.floor(r.y - 4 * g.sigma));
     const y1 = Math.min(H, Math.ceil(r.y + r.height + 4 * g.sigma));
     const cx = r.x + r.width / 2;
+    const x0 = Math.max(0, Math.floor(cx - reach));
+    const x1 = Math.min(W, Math.ceil(cx + reach));
+    // Yatay çarpan satırdan bağımsız: dikdörtgen başına bir kez hesaplanır (aynı değer, satır
+    // sayısı kat az bulanıklık hesabı).
+    const gxs: number[] = [];
+    for (let x = x0; x < x1; x++) gxs.push(blurredBox(x + 0.5, r.x, r.x + r.width, g.sigma));
     for (let y = y0; y < y1; y++) {
       const gy = blurredBox(y + 0.5, r.y, r.y + r.height, g.sigma);
-      for (
-        let x = Math.max(0, Math.floor(cx - reach));
-        x < Math.min(W, Math.ceil(cx + reach));
-        x++
-      ) {
-        const v = gy * blurredBox(x + 0.5, r.x, r.x + r.width, g.sigma);
+      for (let x = x0; x < x1; x++) {
+        const v = gy * gxs[x - x0]!;
         for (let k = 0; k < 3; k++) layer[(y * W + x) * 3 + k]! += v * unit[k]!;
       }
     }
@@ -232,8 +234,10 @@ function renderSrgb(extents: number[], image: Float64Array, colors: BarColors): 
   const layer = renderLayer(extents, colors);
   const out = new Float64Array(W * H);
   for (let i = 0; i < W * H; i++) {
-    const c = [0, 1, 2].map((k) => Math.min(1, image[i * 3 + k]! + layer[i * 3 + k]!));
-    out[i] = 0.2126 * lin(c[0]!) + 0.7152 * lin(c[1]!) + 0.0722 * lin(c[2]!);
+    const r = Math.min(1, image[i * 3]! + layer[i * 3]!);
+    const gr = Math.min(1, image[i * 3 + 1]! + layer[i * 3 + 1]!);
+    const b = Math.min(1, image[i * 3 + 2]! + layer[i * 3 + 2]!);
+    out[i] = 0.2126 * lin(r) + 0.7152 * lin(gr) + 0.0722 * lin(b);
   }
   return out;
 }
@@ -335,7 +339,10 @@ const IMAGES: [string, (x: number, y: number) => Rgb][] = [
   ],
 ];
 
-describe("kendi resmin sahnesi: tarayıcı gibi çizimde parlama yok", () => {
+// Bu bloktaki testler 640×360 / 360×640 pikselde 9 deseni tek tek çizip ölçer (saf CPU işi): boşta
+// 1–2 sn, tek çekirdekte ve yükte (başka işlemler cargo derlerken) 5 sn varsayılanını aşıyordu.
+// Komşu ağır testler gibi 60 sn: gerçek bir sonsuz döngüyü yine yakalar.
+describe("kendi resmin sahnesi: tarayıcı gibi çizimde parlama yok", { timeout: 60_000 }, () => {
   it.each(
     IMAGES.flatMap(([name, at]) => [
       { name, at, width: 640, height: 360, safe: true },

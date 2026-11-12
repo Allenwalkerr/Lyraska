@@ -22,7 +22,9 @@ pub mod diagnostics;
 pub mod director;
 pub mod file_manager;
 pub mod library;
+pub mod media_keys;
 pub mod milkdrop;
+pub mod session_state;
 pub mod settings;
 pub mod storage;
 pub mod visual_bridge;
@@ -244,6 +246,22 @@ pub fn run() {
             commands::restore_settings(&app.state::<commands::PlayerState>(), &store);
             app.manage(store);
 
+            // Kaldığı yerden sürdürme: çalma sırası ve konum (`oturum.json`).
+            app.manage(std::sync::Arc::new(match &roaming {
+                Ok(dir) => session_state::SessionStore::open(&dir.join("oturum.json")),
+                Err(_) => session_state::SessionStore::in_memory(),
+            }));
+
+            // Klavyedeki medya tuşları ve Windows medya kontrolleri (yalnızca Windows). Kapanışta durur.
+            #[cfg(windows)]
+            let media_worker = match &app.state::<commands::BigDataDir>().0 {
+                Ok(dir) => media_keys::start(app.handle(), dir.join("medya")),
+                Err(_) => None,
+            };
+            #[cfg(not(windows))]
+            let media_worker = None;
+            app.manage(media_keys::MediaKeys::new(media_worker));
+
             // İçe aktarılan şarkı haritaları: uygulama veri klasöründe, ses içermez.
             commands::set_map_store(
                 &app.state::<commands::PlayerState>(),
@@ -294,6 +312,10 @@ pub fn run() {
             commands::lyrics_package_installed,
             commands::lyrics_package_install,
             commands::track_lyrics_search_online,
+            commands::session_load,
+            commands::session_save,
+            commands::session_save_position,
+            commands::session_restore_track,
             commands::toggle_playback,
             commands::stop_playback,
             commands::seek_playback,
@@ -401,6 +423,13 @@ pub fn run() {
     };
     app.run(move |app, event| {
         if let tauri::RunEvent::Exit = event {
+            // Medya kontrolleri önce bırakılır: yoklama kapanan oynatıcıya bakmasın.
+            app.state::<media_keys::MediaKeys>().stop();
+            // Kaldığı yerden sürdürme: son konum yazılır (ses durmadan önce okunur).
+            let player = app.state::<commands::PlayerState>();
+            let playing = player.track_and_position();
+            app.state::<std::sync::Arc<session_state::SessionStore>>()
+                .finish(playing.as_ref().map(|(path, secs)| (path.as_str(), *secs)));
             // Ses önce durur: kapanış sırasında aygıtta yarım arabellek kalmasın.
             commands::stop_on_exit(&app.state::<commands::PlayerState>());
             // Oynatıcı kapanırken son dinlemeyi kanala bıraktı; kuyruk veritabanına yazılır.

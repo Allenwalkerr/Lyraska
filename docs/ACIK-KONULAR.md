@@ -7,21 +7,21 @@ satır silinir (ayrıntısı devir notunda kalır), yeni iş ya da soru gelince 
 
 Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/README.md` (yedek dallar).
 
-1. **DENETIM-3 §5.2** (`docs/DENETIM-3.md`; D1-05, D1-02, D1-03 düzeldi; kalan ARY-04/07/08/18, DSP-06/07, Düşükler
-   sona: sahibinin kararı 10 Kasım), sonra `docs/arastirma/plan-taramasi/README.md` öncelik listesi (yedek dallar silinmez).
+1. **DENETIM-3 §5.2** (`docs/DENETIM-3.md`; D1-05, D1-02, D1-03, ARY-04, ARY-07/08/18 ve DSP-06/07 düzeldi; kalan
+   Düşükler sona: sahibinin kararı 10 Kasım), sonra `docs/arastirma/plan-taramasi/README.md` öncelik listesi (yedek dallar silinmez).
 2. Kaynak ayrıştırma (6 Kasım kararı: bütün modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): ölçü aleti
    #226; MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve harman karşılaştırması sürüyor (SDR + başlangıç F1 +
    zarf), sonra kazananın yolu (tract ya da RTX 4050 için GPU: sahibine sorulur). HRPS (#222) klasik yedek.
 3. **Otomatik DJ** (Faz 6–7; `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim `SECIM-ARASTIRMASI.md`, geçiş
-   `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5, S1 (dinleme günlüğü) ve S2 (tür/yıl etiketi, #271) birleşti. Yolda: beğen düğmesi, S4 sessiz seçici, F6 Otomatik DJ paneli (v1), P6 zaman germe ön çalışması (öneri:
-   signalsmith-stretch). Sırada: S3 tını vektörü karnesi (GTZAN), P7 yankı/süzgeç. Sonra Sahneler v2 (yeni sahne önce
+   `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5, S1, S2, beğen düğmesi, S4 sessiz seçici ve P6
+   ön çalışması (#277, öneri Signalsmith Stretch) birleşti. Yolda: akıllı geçiş düğmesi, F6 Otomatik DJ paneli (v1). Sırada: S3 tını vektörü karnesi (GTZAN), P7 yankı/süzgeç. Sonra Sahneler v2 (yeni sahne önce
    seçenek + önizlemeyle sorulur), en son Faz 8 karnesi; v1.0 çıtası Faz 8'den sonra (6 Kasım).
 4. En son: drop v2, karar **B** (ikisi programda, varsayılan eski, İşaretle'de yan yana; sahibinin işaretiyle seçim;
    `-yedek-drop` dalındaki `docs/arastirma/drop/DURUM.md`); önce DnB temposu (sürekli sub bas
    kick kanıtını örtüyor, `tempo.rs`) ve hip-hop drop'u; maksumda yanlış aksak (`meter.rs`).
 
-Açık küçük işler (bulut): Opus çıkış kazancı (RFC 7845) uygulanıyor mu doğrulanacak; ton ölçümü (≥ %80) hiç
-yapılmadı; CI kapıları KAP-01/KAP-04 (yolda); planlı geçiş testi yarışı (#264, #268 düzeltti) izlenir.
+Açık küçük işler (bulut): ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04; yük altında düşen iki oynatıcı testi
+(`kor_test_aygiti_acilmakta_olan_sarkiyla_paylasmaz`, `sarki_haritasi_disa_aktarilir…`).
 
 ## Proje sahibinden beklenenler: en sona, sahibinin bilgisayarında
 
@@ -51,9 +51,9 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 
 ## Unutulmuş işler (11 Kasım taraması; ayrıntı `docs/arastirma/belge-taramasi/`)
 
-- Yedekle/geri yükle (çalma listeleri, `sozler/`, `kapaklar/`, geçmiş; README uyarıyor); günlük kullanım: medya tuşları,
-  sıra ve konumun korunması, "Birlikte aç", "Sıradakine ekle" (Otomatik DJ ile paralel, sahibi 11 Kasım).
-- Kör geçiş testi aracı (M4a); karneler: ton, yapı, DJ'e hazır, tını (S3). Sürüm numarası her test sürümünde artsın (sahibi 11 Kasım; nasıl yapılacağı ayrı iş); eski `mutasyon-*`/`-yedek-*`
+- Yolda (yazıldı, inceleme/PR sırasında): yedekle/geri yükle; medya tuşları, sıra ve konumun korunması, "Birlikte aç"
+  ("Sıradakine ekle" #281'de birleşti).
+- Kör geçiş testi aracı (M4a); karneler: ton, yapı, DJ'e hazır, tını (S3). Eski `mutasyon-*`/`-yedek-*`
   dallarından içeriği `main`'de olanlar silinecek.
 - Faz 0 Orta bulguları: KAP-03 izin kapısı, BEL-01 indirme linki, YAY-01/02 kurulum CI'da açılmıyor, CODEOWNERS;
   `indexing_slicing` kuralı; oturum içi sarma gecikmesi (N10) hâlâ şikâyet mi.
