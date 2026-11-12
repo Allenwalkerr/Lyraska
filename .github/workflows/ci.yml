@@ -104,10 +104,15 @@ jobs:
           }
           if ! apt_kur; then
             echo "::warning::Azure aynası yavaş ya da yanıt vermiyor; archive.ubuntu.com ile yeniden deneniyor"
-            sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' \
-              /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true
+            for f in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+              if [ -f "$f" ]; then
+                sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' "$f"
+              fi
+            done
             # install sırasında süre dolup öldürüldüyse dpkg yarıda kalmış olabilir; önce onarılır
-            sudo dpkg --configure -a || true
+            if ! sudo dpkg --configure -a; then
+              echo "::warning::dpkg onarımı başarısız; yine de yeniden deneniyor"
+            fi
             apt_kur
           fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

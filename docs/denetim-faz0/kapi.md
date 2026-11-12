@@ -495,3 +495,28 @@ Ham kayıt: `kapi/mut-results.txt`.
 | V4b    | npm test (`CI=true`)            | `it.only`                                                                                               | kırmızı                                                   | kırmızı (1)                                             |
 | V6     | npm test (`CI=true`)            | `describe.skip` (bütün dosya, 18 test)                                                                  | kırmızı                                                   | **yeşil (0) ✗**                                         |
 | K1     | clippy `-D warnings` (lintdemo) | `v[0]`, `unreachable!`, başka modülde `#[allow(unsafe_code)]`, `#[allow(clippy::unwrap_used)]`, `a / b` | kırmızı (CLAUDE.md "panic yok", "unsafe yalnızca WASAPI") | **yeşil (0) ✗**                                         |
+
+## 11 Kasım 2026: bugünkü durum (yeniden doğrulama)
+
+Bu rapor 23 Ekim'de yazıldı; KAP-01 ve KAP-04 için bugünkü durum:
+
+- **KAP-01 yayın kapısı (fork/PR): kapandı.** `test-surumu.yml` `ritim-modeli` ve `derle` işleri artık `workflow_run.event == 'push'`,
+  `head_branch == 'main'`, `head_repository.full_name == github.repository` ve `conclusion == 'success'` koşulunu taşır;
+  `ritim-modeli` işi olayın SHA'sını değil main'i alır (Scorecard Dangerous-Workflow, 10 Kasım). Kapı bir daha eksilmesin
+  diye `check:rules` artık bu dört koşulu denetler.
+- **KAP-02 elle başlatma: kapandı** (kapsam dışı ama aynı satırda): `workflow_dispatch` yalnızca `github.ref == 'refs/heads/main'`;
+  `check:rules` bunu da denetler.
+- **KAP-01 "CI ayar gevşetmeleri denetlenmiyor": açıktı, kapatıldı.** `scripts/lib/workflows.mjs` (testleri `workflows.test.mjs`,
+  `check:rules` içinden çağrılır): `continue-on-error`, `|| true`/`|| exit 0`/`set +e`, `if: false`, Clippy'de `-D warnings`
+  eksikliği ya da `-A`/`--cap-lints`, `RUSTFLAGS`'ta uyarı susturma, `cargo test --skip/--exclude` ve ad süzgeci
+  (tek istisna: ci.yml'deki `--ignored --exact` model testi), vitest süzgeci/`--passWithNoTests`, `npm audit` eşiğini
+  `critical` yapma, `--max-warnings` ≠ 0, SHA ile sabitlenmemiş eylem yasak; ci.yml'de zorunlu 10 iş, zorunlu komutlar
+  (Linux ve Windows'ta ikişer Clippy/test dahil) ve iş düzeyinde `if` yalnızca üç bilinen yerde (`windows-kurulum`,
+  `sahneler`, `windows`).
+- **KAP-04 ses kapısı: kapandı** (PR #168): `check:audio --history` bütün geçmiş blob'larını tarar (CI `fetch-depth: 0` ile
+  çalıştırır), izinli klasördeki dosya README'de tarifli ve en çok 256 KB olmalı, 49 uzantı ve dosya imzası (adı
+  değiştirilmiş ses, sıfır dolgulu ses, zip içindeki ses) denetlenir; `.gitignore` aynı listeyi taşır (testle). Bugün
+  `npm run check:audio -- --history` geçmişte 6184 içerikte temiz.
+- Açık kalan (kodla kapanmaz): GitHub depo ayarları (dal koruması, fork PR onay politikası) bu ortamdan okunamadı; sahibine
+  bakılacak: Settings > Actions > General > "Fork pull request workflows from outside collaborators" > "Require approval
+  for all outside collaborators".
