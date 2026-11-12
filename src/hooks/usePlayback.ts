@@ -119,9 +119,8 @@ export function usePlayback(
   // boş sıra ezmesin).
   const resume = useRef({ started: false, ready: false });
   const [launchReady, setLaunchReady] = useState(false);
-  // "Birlikte aç" toplama penceresi ve penceredeki sıra (bkz. `playLaunched`).
+  // "Birlikte aç" toplama penceresi (bkz. `playLaunched`).
   const launchWindow = useRef<LaunchWindow | null>(null);
-  const launchQueue = useRef<Queue>(EMPTY_QUEUE);
   const [shuffle, setShuffleState] = useState(loadShuffle);
   const setShuffle = useCallback((on: boolean) => {
     setShuffleState(on);
@@ -312,12 +311,10 @@ export function usePlayback(
       const decision = decideLaunch(launchWindow.current, Date.now());
       launchWindow.current = decision.window;
       if (decision.mode === "append") {
-        const grown = appendToQueue(launchQueue.current, paths);
-        launchQueue.current = grown;
-        setQueue(grown);
+        // Gerçek sıraya eklenir: pencere içinde Sonraki ya da karışık çal kullanılmış olabilir.
+        setQueue((prev) => appendToQueue(prev, paths));
       } else {
-        launchQueue.current = queueFrom(paths, first);
-        playQueue(launchQueue.current);
+        playQueue(queueFrom(paths, first));
       }
     };
   });

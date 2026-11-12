@@ -91,6 +91,14 @@ fn absolute(path: &Path) -> Option<PathBuf> {
     std::path::absolute(path).ok()
 }
 
+/// Geri çekme (silme) sonucundan "çalışan kopya aldı mı" kararı. Silme başarılıysa istek alınmamıştı
+/// ve geri çekildi (`false`). Dosya yoksa (`NotFound`) ya da başka bir hata varsa (Windows paylaşım
+/// ihlali, erişim reddi: çalışan kopya tam o an okuyor) çalışan kopya alıyor demektir (`true`):
+/// yoksa dosya hem çalar hem "iletilemedi" denirdi.
+fn withdrawn_means_taken(removal: io::Result<()>) -> bool {
+    removal.is_err()
+}
+
 /// Çalışan kopyanın dinlediği dosya kutusu: bir klasör; her istek `*.istek` adlı, satır başına bir
 /// yol içeren küçük metin dosyasıdır. İkinci kopya yazar, çalışan kopya okuyup siler.
 #[derive(Debug, Clone)]
@@ -134,10 +142,7 @@ impl Mailbox {
             }
             if std::time::Instant::now() >= deadline {
                 // Geri çekildi: alınmadı. Dosya tam bu sırada silinmişse çalışan kopya almıştır.
-                return matches!(
-                    std::fs::remove_file(request),
-                    Err(e) if e.kind() == io::ErrorKind::NotFound
-                );
+                return withdrawn_means_taken(std::fs::remove_file(request));
             }
             std::thread::sleep(step);
         }
@@ -145,15 +150,15 @@ impl Mailbox {
 
     /// Kutudaki istek dosyaları: yalnızca gerçek dosyalar (klasör, bağ ve `*.istek.tmp` kalıntıları
     /// değil), değişme zamanıyla. Silinemeyen bir girdi tek yoklamayı doldurmasın diye sayı sınırı
-    /// yoktur (en çok [`MAX_LISTED`] girdiye bakılır).
+    /// yoktur (uzantı süzgecinden sonra en çok [`MAX_LISTED`] istek adayına bakılır; yabancı dosyalar saymaz).
     fn requests(&self) -> Vec<(SystemTime, PathBuf)> {
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return Vec::new();
         };
         entries
             .flatten()
-            .take(MAX_LISTED)
             .filter(|e| e.path().extension().is_some_and(|x| x == REQUEST_EXTENSION))
+            .take(MAX_LISTED)
             .filter_map(|e| {
                 let meta = e.metadata().ok()?;
                 meta.is_file().then_some((meta.modified().ok()?, e.path()))
@@ -179,6 +184,10 @@ impl Mailbox {
         fresh.sort();
         let mut files: Vec<PathBuf> = Vec::new();
         for (_, path) in fresh.into_iter().take(MAX_REQUESTS_PER_POLL) {
+            // Sınır doldu: kalan istekler okunmaz ve SİLİNMEZ, sonraki yoklamaya kalır.
+            if files.len() >= MAX_FILES {
+                break;
+            }
             let oversize = path.metadata().is_ok_and(|m| m.len() > MAX_REQUEST_BYTES);
             let text = if oversize {
                 let _ = std::fs::remove_file(&path);
@@ -628,6 +637,55 @@ mod tests {
         });
         assert!(mailbox.wait_taken(&request, Duration::from_secs(5), step));
         assert_eq!(handle.join().unwrap(), vec![good]);
+    }
+
+    #[test]
+    fn geri_cekme_sonucu_paylasim_ihlalinde_aliniyor_sayilir() {
+        // Silme başarılı: istek geri çekildi, alınmadı.
+        assert!(!withdrawn_means_taken(Ok(())));
+        // Dosya tam o sırada silindi: çalışan kopya aldı.
+        assert!(withdrawn_means_taken(Err(io::ErrorKind::NotFound.into())));
+        // Windows paylaşım ihlali ya da erişim reddi: çalışan kopya şu an okuyor, "alınıyor".
+        assert!(withdrawn_means_taken(Err(
+            io::ErrorKind::PermissionDenied.into()
+        )));
+        assert!(withdrawn_means_taken(Err(io::Error::from_raw_os_error(32))));
+    }
+
+    #[test]
+    fn yabanci_girdiler_gercek_istegi_gizlemez() {
+        let dir = temp_path("ac-yabanci");
+        let good = song(&dir, "iyi.flac");
+        let box_dir = dir.join("acma-kutusu");
+        std::fs::create_dir_all(&box_dir).unwrap();
+        for i in 0..(MAX_LISTED * 12) {
+            std::fs::write(box_dir.join(format!("yabanci-{i}.txt")), b"x").unwrap();
+        }
+        let mailbox = Mailbox::new(box_dir);
+        mailbox.post(std::slice::from_ref(&good)).unwrap();
+        assert_eq!(mailbox.collect(), vec![good]);
+    }
+
+    #[test]
+    fn dolu_yoklamada_kalan_istekler_silinmez_sonraki_yoklamaya_kalir() {
+        let dir = temp_path("ac-dolu");
+        let box_dir = dir.join("acma-kutusu");
+        std::fs::create_dir_all(&box_dir).unwrap();
+        let mailbox = Mailbox::new(box_dir.clone());
+        // 40'ar şarkılık üç istek: ilki 40, ikincisinin 24'ü sığar (64; sığmayan satırlar atılır),
+        // üçüncü okunmadan kalır.
+        let songs: Vec<PathBuf> = (0..120).map(|i| song(&dir, &format!("d{i}.wav"))).collect();
+        for chunk in songs.chunks(40) {
+            let body: String = chunk.iter().map(|p| format!("{}\n", p.display())).collect();
+            let name = format!("{}.istek", chunk[0].file_stem().unwrap().to_string_lossy());
+            std::fs::write(box_dir.join(name), body).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(mailbox.collect().len(), MAX_FILES);
+        // Üçüncü istek okunmadı, silinmedi.
+        assert_eq!(std::fs::read_dir(&box_dir).unwrap().count(), 1);
+        assert_eq!(mailbox.collect().len(), 40);
+        assert!(mailbox.collect().is_empty());
     }
 
     #[test]

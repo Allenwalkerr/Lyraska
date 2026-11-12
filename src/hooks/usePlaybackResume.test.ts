@@ -397,6 +397,27 @@ describe("Birlikte aç ile açılış", () => {
     }
   });
 
+  it("pencere içinde Sonraki'ye basılırsa sonradan gelen parti sırayı geri sarmaz", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(10_000);
+      const { result } = renderHook(() => usePlayback(["flac"]));
+      await settle();
+      act(() => result.current.playLaunched(["1.flac", "2.flac"]));
+      await settle();
+      act(() => result.current.next());
+      await settle();
+      expect(result.current.queue.index).toBe(1);
+      vi.setSystemTime(Date.now() + 300);
+      act(() => result.current.playLaunched(["3.flac"]));
+      await settle();
+      expect(result.current.queue.paths).toEqual(["1.flac", "2.flac", "3.flac"]);
+      expect(result.current.queue.index).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("çekirdeğe ulaşılamazsa sürdürme yine uygulanır", async () => {
     backend.restored = { session: saved(), removed: 0 };
     backend.launch = [];
