@@ -174,6 +174,49 @@ export function nextInQueue(queue: Queue): Queue | null {
   return queue.index + 1 < queue.paths.length ? { ...queue, index: queue.index + 1 } : null;
 }
 
+/** Sıraya ekleme yeri: çalan şarkıdan hemen sonra ("next") ya da sıranın sonu ("last"). */
+export type EnqueuePlace = "next" | "last";
+
+/**
+ * Şarkıları çalma sırasına ekler (aynı şarkı sırada birden çok kez olabilir, çalma listesindeki
+ * gibi: tekrar ayıklanmaz). Çalan şarkı (`index`) yerinde kalır; sıra boşsa ya da şarkı yoksa sıra
+ * aynen döner (çalmayı başlatmak `usePlayback`'in işi).
+ *
+ * - `"next"`: çalan şarkıdan hemen sonra, verilen sırayla. `keepNext`: sıradaki şarkı çekirdeğe
+ *   bildirilmiş ve çekirdek onu çoktan açmış olabilir (şarkı bitmeden ~2 sn önce); o şarkı yerinde
+ *   kalır, eklenenler onun arkasına girer. Yoksa çekirdeğin çaldığı şarkı sırada tanınmaz.
+ * - Karışık çalmada eklenenler karışmaz: karışık sıraya olduğu gibi girer (kullanıcı onları özellikle
+ *   seçti, "sıradaki" karışığa rağmen sıradakidir). Asıl sıraya da girerler (karışık çal kapanınca
+ *   kaybolmasınlar): "next" asıl sırada, eklemenin önündeki şarkının hemen arkasına; "last" asıl
+ *   sıranın sonuna.
+ */
+export function enqueue(
+  queue: Queue,
+  added: string[],
+  place: EnqueuePlace,
+  keepNext = false,
+): Queue {
+  if (added.length === 0 || currentPath(queue) === null) return queue;
+  const count = added.length;
+  const at =
+    place === "last"
+      ? queue.paths.length
+      : queue.index + 1 + (keepNext && queue.index + 1 < queue.paths.length ? 1 : 0);
+  const paths = [...queue.paths.slice(0, at), ...added, ...queue.paths.slice(at)];
+  if (!queue.original || !queue.positions) return { ...queue, paths };
+  const before = queue.positions[at - 1] ?? -1;
+  const insertAt = place === "last" ? queue.original.length : before + 1;
+  const original = [
+    ...queue.original.slice(0, insertAt),
+    ...added,
+    ...queue.original.slice(insertAt),
+  ];
+  const shifted = queue.positions.map((p) => (p >= insertAt ? p + count : p));
+  const fresh = range(count).map((i) => insertAt + i);
+  const positions = [...shifted.slice(0, at), ...fresh, ...shifted.slice(at)];
+  return { paths, index: queue.index, original, positions };
+}
+
 /** Önceki şarkı; başta ise `null`. */
 export function previousInQueue(queue: Queue): Queue | null {
   return queue.index > 0 ? { ...queue, index: queue.index - 1 } : null;

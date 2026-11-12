@@ -33,3 +33,4 @@ düzeltilmiş sonuçlarla karşılaştırma. Belgeler aynı PR'da düzeltildi.
   hangi sürüm. Ders `BILGI-BIRIKIMI.md`'de.
 - symphonia'nın ALAC 6.1/7.1 hatası gerçekti; Lyraska çözmeden sonra kanalları yerine koyuyor (`decode.rs`,
   `alac_channel_fix`; testi düzeltmeden önce düştü), bu şarkıların ses yüksekliği bir kez yeniden ölçülür (göç 13).
+  FLAC maske etiketi ve PCM CAF kanal tanımları da okunuyor (11 Kasım; `flac_channel_mask`, `positioned_order`; göç 17).

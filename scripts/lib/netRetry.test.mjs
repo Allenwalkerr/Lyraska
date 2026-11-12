@@ -9,6 +9,12 @@ describe("sahne denetimi ağ yeniden denemesi", () => {
   it("yalnızca yerel sunucuya bağlanamamayı ağ hatası sayar", () => {
     expect(isNetworkFailure(refused)).toBe(true);
     expect(isNetworkFailure("page.goto: net::ERR_CONNECTION_RESET at http://x")).toBe(true);
+    expect(
+      isNetworkFailure(
+        "Kendi resmin · Resim seç… düğmesi: konsol: Failed to load resource: net::ERR_NO_BUFFER_SPACE (http://127.0.0.1:4179/assets/a.woff2)",
+      ),
+    ).toBe(true);
+    expect(isNetworkFailure("konsol: net::ERR_INSUFFICIENT_RESOURCES")).toBe(true);
     expect(isNetworkFailure(flash)).toBe(false);
     expect(isNetworkFailure("konsol: net::ERR_BLOCKED_BY_CSP")).toBe(false);
     expect(isNetworkFailure("sayfa hatası: TypeError: x is undefined")).toBe(false);

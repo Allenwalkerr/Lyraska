@@ -283,9 +283,40 @@ ALTER TABLE tracks ADD COLUMN genre TEXT;
 ALTER TABLE tracks ADD COLUMN year INTEGER;
 ";
 
+/// 17: çok kanallı FLAC ve PCM CAF şarkıların ses yüksekliği yeniden ölçülür. FLAC'ın kanal maskesi etiketi ve
+/// CAF'ın kanal tanımları artık okunuyor (`audio::decode::flac_channel_mask`, `positioned_order`); kanal
+/// ağırlığı yerden geldiği için bu dosyaların ölçümü değişebilir (ör. LFE'li 4 kanal). V13 gibi yalnızca bu
+/// şarkıların ses yüksekliği sürümü 0 yapılır
+/// (CAF'ta yalnızca PCM kodekleri: kanal tanımları yalnızca onlarda okunur, ALAC'ınkiler yok sayılır); kareler, ritim, bas ve ton kanalları yere bakmadan
+/// karıştırır, değişmez. Sınır V11'deki gibi: kütüphanede olmayan dosyanın eski kaydı dosya değişene kadar kalır.
+const V17: &str = "
+UPDATE analyses SET loudness_version = 0
+ WHERE loudness_version != 0
+   AND path IN (SELECT path FROM tracks
+                 WHERE channels > 2
+                   AND (codec = 'flac' OR (substr(codec, 1, 4) = 'pcm_' AND lower(path) LIKE '%.caf')));
+";
+
+/// 18: Opus şarkıların ses yüksekliği yeniden ölçülür. OpusHead'deki çıkış kazancı artık uygulanıyor
+/// (`audio::decode::opus_gain_factor`, RFC 7845 §5.1); kazancı sıfırdan farklı dosyaların ölçümü
+/// değişir. Kazancı olmayan dosyada çıktı bit bit aynıdır, ama kazancın hangi dosyada olduğu
+/// veritabanından anlaşılmaz; bu yüzden V13 gibi bütün Opus şarkıların ses yüksekliği sürümü 0 yapılır
+/// (kodek adı `opus` ya da uzantı `.opus` / `.webm` / `.mka` / `.mkv`: Matroska'da kodek adına
+/// güvenilmez, elle yeniden adlandırılmış dosyalar V14'te de böyleydi). Kareler, ritim, bas ve ton
+/// kazançtan etkilenmez, değişmez. Sınır V11'deki gibi: kütüphanede olmayan dosyanın eski kaydı
+/// dosya değişene kadar kalır.
+const V18: &str = "
+UPDATE analyses SET loudness_version = 0
+ WHERE loudness_version != 0
+   AND path IN (SELECT path FROM tracks
+                 WHERE codec = 'opus'
+                    OR lower(path) LIKE '%.opus' OR lower(path) LIKE '%.webm'
+                    OR lower(path) LIKE '%.mka'  OR lower(path) LIKE '%.mkv');
+";
+
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
 const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18,
 ];
 
 /// Bu sürümün bildiği en yeni şema.
@@ -807,7 +838,8 @@ mod tests {
             .unwrap()
             .map(Result::unwrap)
             .collect();
-        // Yalnızca 7 ve 8 kanallı ALAC yeniden ölçülür; 5.1 ALAC ve FLAC'a dokunulmaz.
+        // 7 ve 8 kanallı ALAC yeniden ölçülür (göç 13); 5.1 ALAC'a dokunulmaz. Çok kanallı FLAC'ı göç 17
+        // sıfırlar (FLAC maskesi etiketi; kendi testi aşağıda), 13 değil.
         let row = |path: &str, loudness| (path.to_owned(), loudness, 9);
         assert_eq!(
             rows,
@@ -815,7 +847,117 @@ mod tests {
                 row("alac-5.1", 1),
                 row("alac-6.1", 0),
                 row("alac-7.1", 0),
-                row("flac-7.1", 1)
+                row("flac-7.1", 0)
+            ]
+        );
+    }
+
+    #[test]
+    fn cok_kanalli_flac_ve_caf_sarkilarin_ses_yuksekligi_yeniden_olculur() {
+        // 16. adımın veritabanı: her şarkının ses yüksekliği güncel (sürüm 1).
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..16]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        let tracks = [
+            ("flac-4", "flac", 4),
+            ("flac-2", "flac", 2),
+            ("wav-6.WAV", "pcm_s16le", 6),
+            ("kanal.CAF", "pcm_s16le", 4),
+            ("alac-6", "alac", 6),
+            ("alac.caf", "alac", 6),
+        ];
+        for (path, codec, channels) in tracks {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, codec, sample_rate, channels,
+                     file_size, modified, sort_key, search)
+                 VALUES (1, ?1, ?1, ?2, 48000, ?3, 1, 1, '', '')",
+                rusqlite::params![path, codec, channels],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                     onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', 2, 9, 1, 1, 1)",
+                rusqlite::params![path],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let rows: Vec<(String, i64, i64)> = conn
+            .prepare("SELECT path, loudness_version, rhythm_version FROM analyses ORDER BY path")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // Yalnızca ikiden çok kanallı FLAC ve PCM CAF yeniden ölçülür; diğerlerine ve öbür parçalara dokunulmaz.
+        let row = |path: &str, loudness| (path.to_owned(), loudness, 9);
+        assert_eq!(
+            rows,
+            [
+                row("alac-6", 1),
+                row("alac.caf", 1),
+                row("flac-2", 1),
+                row("flac-4", 0),
+                row("kanal.CAF", 0),
+                row("wav-6.WAV", 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn opus_sarkilarin_ses_yuksekligi_yeniden_olculur() {
+        // 17. adımın veritabanı: her şarkının ses yüksekliği güncel (sürüm 1).
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..17]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        let tracks = [
+            ("a.opus", "opus"),
+            ("b.WEBM", "opus"),
+            ("c.mka", "vorbis"),
+            ("d.ogg", "opus"),
+            ("e.mp3", "mp3"),
+            ("f.ogg", "vorbis"),
+        ];
+        for (path, codec) in tracks {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, codec, sample_rate, channels,
+                     file_size, modified, sort_key, search)
+                 VALUES (1, ?1, ?1, ?2, 48000, 2, 1, 1, '', '')",
+                rusqlite::params![path, codec],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                     onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', 2, 9, 1, 1, 1)",
+                rusqlite::params![path],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let rows: Vec<(String, i64, i64)> = conn
+            .prepare("SELECT path, loudness_version, rhythm_version FROM analyses ORDER BY path")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // Opus (kodek ya da uzantı) yeniden ölçülür; diğerlerine ve öbür parçalara dokunulmaz.
+        let row = |path: &str, loudness| (path.to_owned(), loudness, 9);
+        assert_eq!(
+            rows,
+            [
+                row("a.opus", 0),
+                row("b.WEBM", 0),
+                row("c.mka", 0),
+                row("d.ogg", 0),
+                row("e.mp3", 1),
+                row("f.ogg", 1)
             ]
         );
     }

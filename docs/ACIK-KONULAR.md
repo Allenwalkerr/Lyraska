@@ -42,7 +42,7 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 - Sahne denetimi `ERR_CONNECTION_REFUSED` (3 kez): önlem `127.0.0.1` + ağ hatasında tek yeniden koşu; bir süre düşmezse kapat.
 - Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; sırada decode, tempo, beats).
 - Genel tarama (#228): kalan ton, bölüm, sözler (`SENTEZ.md` §5); ritimde parça parça ölçü (`devlog/2026-11-07.md`).
-- Kanal sırası (`iddia-denetimi/LISTE.md` 11): kalan iki nadir (yolda): FLAC kanal maskesi etiketi, CAF `Custom` düzeni.
+- Kanal sırası (`iddia-denetimi/LISTE.md` 11): ALAC, FLAC maskesi, PCM CAF düzeldi; kalan sınır: ALAC/AAC CAF tanımı yok sayılır.
 - Kütüphane renk düzeyi sorusu cevapsız (`docs/arastirma/kutuphane-arastirma.md`).
 - Köy işi (656 şarkı; `docs/arastirma/koy-isi/`): açık: Armin, Discobitch, DnB/Skillet 2×, ölçü güveni şarkıların
   yarısında < 0,5; kapak temizliği. Söz "oturmadı" hükmü ≈ %87 doğru, eşik değişmedi.

@@ -402,6 +402,41 @@ fn oynatici_siradakine_kesintisiz_gecer() {
     std::fs::remove_file(b).ok();
 }
 
+// Arayüz "sıradakine ekle" derken çekirdeğin sıradakiyi çoktan alıp almadığını durum özetinden
+// bilir: alınmış ama henüz duyulmamış şarkı `taken_next`te durur, duyulunca boşalır.
+#[test]
+fn alinmis_ama_duyulmamis_siradaki_durum_ozetinde_gorunur() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = temp_path("alinan-a.wav");
+    let b = temp_path("alinan-b.wav");
+    write_wav(&a, 8_000, 1, 24_000, |frame, _| frame as f64 / 24_000.0);
+    write_wav(&b, 8_000, 1, 24_000, |frame, _| {
+        0.1 + frame as f64 / 48_000.0
+    });
+    let mut player = Player::new();
+    player.load(&a, true).unwrap();
+    // Sıradaki bildirilmeden önce özet boş.
+    assert_eq!(player.status().taken_next, None);
+    player.set_next(Some(b.clone()));
+    // Çözme B'yi A bitmeden alır; A hâlâ çalarken özet B'yi gösterir.
+    let mut seen = false;
+    assert!(wait_until(|| {
+        let status = player.status();
+        if status.taken_next.as_deref() == Some(b.as_path()) {
+            assert_eq!(status.track.unwrap().path, a, "B henüz duyulmuyor");
+            seen = true;
+        }
+        status.gapless_count == 1
+    }));
+    assert!(seen, "B alındı ama duyulmadan önce özette görünmedi");
+    // B duyulunca özet boşalır.
+    assert_eq!(player.status().taken_next, None);
+    assert_eq!(player.status().track.unwrap().path, b);
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
 // Hata avı (1 Kasım 2026) A4: aynı şarkı art arda üç kez. Yol değişmediği için arayüz geçişi
 // sayaçtan anlar; ikinci kez bildirilen aynı şarkı yine boşluksuz çalar.
 #[test]
@@ -1210,19 +1245,28 @@ fn kor_test_aygiti_acilmakta_olan_sarkiyla_paylasmaz() {
     let next = rts01_song("kor-sira-yeni.wav");
     let (opened_tx, opened) = std::sync::mpsc::channel();
     let (go, go_rx) = std::sync::mpsc::channel::<()>();
+    // Süre değil durum bekler: yük altında (tek çekirdek, meşgul makine) 5 sn'yi aşabilir.
     output::simulated::on_stream_open(&next, move || {
         opened_tx.send(()).ok();
-        go_rx.recv_timeout(Duration::from_secs(5)).ok();
+        go_rx.recv_timeout(Duration::from_secs(60)).ok();
     });
     let mut player = Player::new();
     player.load(&song, true).unwrap();
-    assert!(wait_until(|| player.status().position_secs > 0.2));
+    assert!(wait_until_state(|| player.status().position_secs > 0.2));
     let transition = player.begin_transition(&next, true, None);
     let preparing = std::thread::spawn(move || Player::prepare(transition));
-    opened.recv_timeout(Duration::from_secs(5)).unwrap();
-    // Hazırlık aygıtı açarken durdu; biraz sonra sürecek.
+    opened.recv_timeout(Duration::from_secs(60)).unwrap();
+    // Hazırlık aygıtı açarken durdu. Kör test geçişi eskitene (`abx_install` yeni sıra açana) kadar
+    // sürmez: eskiden sabit 100 ms beklenirdi; yük altında iki dosyanın çözülmesi (`AbxTest::prepare`)
+    // 100 ms'yi aşar, hazırlık henüz eskimemişken biter ve takılmamış (sessiz) oturum akışı açık
+    // kalırdı (`kor_test_takilmamis_sarkiyi_kisar` o yolu sınar). Bırakma, eskime görülünce olur.
+    let gate = player.gate.clone();
+    let seq_before = gate.latest_seq();
     let release = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(100));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while gate.latest_seq() == seq_before && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         go.send(()).ok();
     });
     assert!(player.abx_start(&abx_request("kor-sira")).unwrap().active);
@@ -2620,7 +2664,6 @@ fn durum_konumun_olculdugu_ani_bildirir() {
     let mut player = Player::new();
     player.load(&path, true).unwrap();
     assert!(wait_until(|| player.status().position_secs > 0.05));
-    let before = unix_micros() as f64 / 1000.0;
     let status = player.status();
     let at = status.position_at_ms.expect("çalarken ölçüm anı bilinir");
     let read = status.read_at_ms.expect("durumun okunduğu an bilinir");
@@ -2628,11 +2671,11 @@ fn durum_konumun_olculdugu_ani_bildirir() {
         at <= read && read <= unix_micros() as f64 / 1000.0 + 1.0,
         "{at} ≤ {read}"
     );
-    // Sanal çıkış birkaç ms'de bir yazar: ölçüm sorgudan kısa süre önce.
-    assert!(
-        at <= before + 1.0 && before - at < 500.0,
-        "an {at}, sorgu {before}"
-    );
+    // Sanal çıkış birkaç ms'de bir yazar: ölçüm sorgudan kısa süre önce. Eskiliği sorgunun KENDİ
+    // okuma anına (`read`) göre ölçeriz: testin sorgudan önce aldığı bir saat okumasına bağlamak
+    // yanlıştır, çünkü çıkış iş parçacığı o okuma ile `status()` arasında yeni ölçüm yazabilir
+    // (yükte test iş parçacığı orada kesintiye uğrar) ve ölçüm "öncekinden sonra" olur.
+    assert!(read - at < 500.0, "an {at}, sorgu {read}");
     player.stop().unwrap();
     assert_eq!(player.status().position_at_ms, None);
     std::fs::remove_file(path).ok();
@@ -4123,6 +4166,37 @@ fn planli_gecis_bas_takasi_yalniz_pencerede_ve_yalniz_acikken_calisir() {
         None,
     );
     assert_eq!(flat, plain);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+// Planlı geçişte gelen şarkı karışımın başında akışa girer ama "çalan şarkı" karışımın ortasında
+// (`first_output_frame = switch_frame`) olur: `taken_next` ortaya kadar B'yi gösterir, sonra boşalır.
+// Duyulan kare elle sürülür (durumdan bağımsız, zamanlamaya bağlı değil).
+#[test]
+fn planli_gecis_taken_next_karisimin_ortasina_kadar_gorunur() {
+    let a = tone_song("planli-taken-a.wav", 440.0, 40_000);
+    let b = tone_song("planli-taken-b.wav", 660.0, 40_000);
+    let plan = engine_plan(1.0, 0.5, 2.0, 1.0);
+    let (_, shared) = decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments.len(), 2);
+    let switch = segments[1].first_output_frame;
+    assert!(switch > 1);
+    // Karışımın ilk yarısında (ve öncesinde) B alınmış ama duyulmuyor.
+    for heard in [0, switch / 2, switch - 1] {
+        shared.output_heard.store(heard, Ordering::SeqCst);
+        assert_eq!(
+            shared.unheard_taken().as_deref(),
+            Some(b.as_path()),
+            "kare {heard}"
+        );
+    }
+    // Orta noktadan sonra B çalan şarkıdır: boşalır.
+    for heard in [switch, switch + 1_000] {
+        shared.output_heard.store(heard, Ordering::SeqCst);
+        assert_eq!(shared.unheard_taken(), None, "kare {heard}");
+    }
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }

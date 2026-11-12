@@ -23,6 +23,7 @@ import {
   type Playlist,
 } from "../lib/backend";
 import type { AlbumCoverRequest } from "../lib/albumCovers";
+import { QueueAddMenu } from "./QueueAdd";
 import type { PlayOrder } from "../hooks/usePlayback";
 
 const NUMBER = new Intl.NumberFormat("tr-TR");
@@ -297,6 +298,7 @@ export function PlaylistPage({
               <ShuffleIcon />
               <span>Karışık çal</span>
             </button>
+            <QueueAddMenu paths={paths ?? []} label="Listeyi sıraya ekle" />
             <details
               className="album-page__menu"
               ref={menuRef}

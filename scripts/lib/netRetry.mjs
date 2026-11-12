@@ -6,9 +6,17 @@
  * çıkar, gizlenmez. Her yeniden deneme günlüğe yazılır.
  */
 
+/*
+ * Windows'ta soket arabelleği ya da geçici port tükenince de aynı türden gürültü çıkar:
+ * `net::ERR_NO_BUFFER_SPACE` (WSAENOBUFS) ve `net::ERR_INSUFFICIENT_RESOURCES` (12 Kasım 2026, #280 ve #281:
+ * parça 1/3'te iki ayrı PR'da, diff'leri sahneye dokunmadan). Ölçüm (Linux, parça 1/3, 25 denetim): her
+ * denetim bir sayfa açıp kapatıyor (aynı anda en çok 1 sayfa, sızıntı yok), toplam ~150 TCP bağlantısı;
+ * tükenme koşucunun kaynağıdır, programın değil. Gerçek parlama hatası bu listede değildir.
+ */
+
 /** Yerel sunucuya bağlanamama türünden bir sorun metni mi (tarayıcı ya da Playwright iletisi). */
 export function isNetworkFailure(text) {
-  return /net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED|ABORTED)|EMPTY_RESPONSE)|ECONNREFUSED|ECONNRESET/.test(
+  return /net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED|ABORTED)|EMPTY_RESPONSE|NO_BUFFER_SPACE|INSUFFICIENT_RESOURCES)|ECONNREFUSED|ECONNRESET|ENOBUFS/.test(
     String(text),
   );
 }
