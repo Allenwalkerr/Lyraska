@@ -295,7 +295,8 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
 - [ ] **Yedekle / geri yükle** (11 Kasım 2026 taraması): çalma listeleri, dinleme geçmişi, `sozler/` ve `kapaklar/`
       yerel veri klasöründe ve yedeği yok (`MIMARI.md` "Dikkat"); tek düğmeyle dışa/içe aktarma
 - [ ] **Günlük kullanım** (sahibinin kararı, 11 Kasım 2026; Otomatik DJ ile paralel): medya tuşları, kapatıp
-      açınca sıranın ve konumun korunması, dosya ilişkilendirmesi ("Birlikte aç"), "Sıradakine ekle"
+      açınca sıranın ve konumun korunması, "Sıradakine ekle". Yapıldı: dosya ilişkilendirmesi ("Birlikte aç":
+      yalnızca listeye girer, varsayılanı değiştirmez; açıkken ikinci dosya çalışan kopyada çalar)
 - [ ] Sistem sesi modu (bilgisayarda çalan her sesi görselleştirme)
 - [ ] Video dışa aktarma
 - [ ] Oda ışıkları entegrasyonu

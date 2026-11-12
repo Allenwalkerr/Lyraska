@@ -791,6 +791,24 @@ bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
   görünmüyor (şarkı listesinde sütun aramadım). Şu an elle denenecek bir şey yok; kütüphaneyi yeniden tarayınca
   program hata vermeden çalışmalı, hepsi bu. Doğrulamadım.
 
+**H12. Birlikte aç (dosyayla açılış)**
+
+Bu madde yalnızca Windows'ta kurulum dosyasıyla denenir; geliştirme bilgisayarında (Linux) kurulum betiği ve kayıt
+defteri yazımı derlenemedi, yalnızca yol doğrulaması ve dosya kutusu testlerle sınandı. Hiçbiri gerçek Windows'ta denenmedi.
+
+1. Test sürümünü kurun. Bir `.flac` ya da `.mp3` dosyasına sağ tıklayın → "Birlikte aç": listede **Lyraska** görünmeli
+   (başka çaların listesi ve varsayılan çalar değişmemiş olmalı: çift tıklayınca eski çaları açmaya devam etmeli).
+2. Listeden Lyraska'yı seçin: program açılıp o şarkıyı çalmalı (önceki oturumdan kalan sıra ya da şarkı değil).
+3. "Birlikte aç → Başka uygulama seç → Lyraska → Her zaman" derseniz çift tıklama da Lyraska'da açmalı.
+4. Lyraska açıkken (hatta küçültülmüşken) başka bir şarkıya "Birlikte aç → Lyraska" yapın: yeni pencere açılmamalı,
+   çalışan Lyraska şarkıyı çalmalı ve pencere öne gelmeli (öne gelmezse görev çubuğunda yanıp sönmesi de sorun sayılır:
+   yazın). Birden çok dosya seçip denerseniz hepsi sıraya girer.
+5. Ağ yolundaki bir dosyayla (`\\sunucu\paylaşım\a.flac`) açmayı deneyin: hiçbir şey çalmamalı, program takılmamalı.
+6. Windows Ayarlar → Uygulamalar → Varsayılan uygulamalar'da Lyraska görünmeli.
+7. Lyraska'yı kaldırın (Ayarlar → Uygulamalar). Sonra aynı dosyada sağ tık → "Birlikte aç": Lyraska listede
+   **olmamalı**; `regedit`te `HKCU\Software\Classes\Lyraska.Audio` ve `HKCU\Software\RegisteredApplications\Lyraska`
+   kalmamalı. Yeni sürüme güncellemede de ilişkilendirme bozulmamalı.
+
 ---
 
 ## Bildirdikleriniz
