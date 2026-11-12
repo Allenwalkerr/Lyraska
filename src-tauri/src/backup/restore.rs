@@ -627,7 +627,10 @@ fn recover(dirs: &DataDirs) -> (Option<RestoreReport>, bool) {
                         // Kapsam dışı dosyalar yeni klasörlere taşınır (tekrarlanabilir); eski kopyalar,
                         // içeriği doğrulanmış otomatik yedekte durduğu ve taşınmayan dosya kalmadığı
                         // sürece temizlenir. Aksi halde korunur ve söylenir.
-                        let backed_up = auto.as_ref().is_some_and(|p| p.is_file());
+                        // Otomatik yedek gerçekten okunup doğrulanır (dosyanın varlığı yetmez).
+                        let backed_up = auto
+                            .as_ref()
+                            .is_some_and(|p| super::open_verified(p).is_ok());
                         let mut kept: Vec<String> = Vec::new();
                         let mut removed: Vec<String> = Vec::new();
                         for pair in &journal.pairs {
@@ -671,8 +674,24 @@ fn recover(dirs: &DataDirs) -> (Option<RestoreReport>, bool) {
                     let kept = sorunlu(&journal_path);
                     let _ = std::fs::rename(&journal_path, &kept);
                     notes.push(format!(
-                        "Önceki geri yükleme yarıda kesilmişti ve toparlanamadı: {}. Veriler kısmen değişmiş olabilir.{}",
+                        "Önceki geri yükleme yarıda kesilmişti ve toparlanamadı: {}. Veriler kısmen değişmiş olabilir.{}{}",
                         failures.join("; "),
+                        {
+                            let olds: Vec<String> = journal
+                                .pairs
+                                .iter()
+                                .filter(|p| p.old.exists())
+                                .map(|p| p.old.display().to_string())
+                                .collect();
+                            if olds.is_empty() {
+                                String::new()
+                            } else {
+                                format!(
+                                    " Bilinen durum: yedekteki yeni klasörler yerinde, eski klasörleriniz şu adlarla duruyor: {}.",
+                                    olds.join(", ")
+                                )
+                            }
+                        },
                         auto.as_ref().map_or(String::new(), |p| format!(
                             " Değişmeden önceki hâliniz şu yedekte: {}.",
                             p.display()
