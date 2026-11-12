@@ -22,9 +22,11 @@ import {
 import {
   EMPTY_QUEUE,
   RESTART_THRESHOLD_SECONDS,
+  autoDjQueue,
   currentPath,
   enqueue as enqueueInQueue,
   followQueue,
+  isAutoDjAt,
   listenSource,
   nextInQueue,
   previousInQueue,
@@ -188,8 +190,10 @@ export function usePlayback(
       setRequested(path);
       setStalled(null);
       setReplacing(sessionRef.current);
-      // Dinleme günlüğü için: kullanıcı ne yaptı (seçti, Sonraki, Önceki, şarkı bitti), sıra karışık mı.
-      void openPathRef.current(path, { intent, source: listenSource(next) }).then((opened) => {
+      // Dinleme günlüğü için: kullanıcı ne yaptı (seçti, Sonraki, Önceki, şarkı bitti), sıra karışık mı,
+      // şarkıyı Otomatik DJ mi koydu.
+      const context = { intent, source: listenSource(next), autoDj: isAutoDjAt(next, next.index) };
+      void openPathRef.current(path, context).then((opened) => {
         // Açılamadı (yoklamada kaldı): çalan oturum sürer, geçişleri yine sayılır.
         if (opened === false) setReplacing(null);
         if (opened === false) setStalled(path);
@@ -275,11 +279,13 @@ export function usePlayback(
   // geçişte çekirdek sıradakini aldı: aynı yol olsa da (aynı şarkı art arda) yeniden bildirilir.
   const stalledActive = stalledNow !== null && stalledNow === currentPath(activeQueue);
   const upcoming = upcomingPath(activeQueue, stalledActive ? stalledNow : statusPath);
+  // Sıradakini Otomatik DJ mi koydu (dinleme günlüğü; kullanıcının sete eklediği şarkı değil).
+  const upcomingAutoDj = upcoming !== null && isAutoDjAt(activeQueue, activeQueue.index + 1);
   useEffect(() => {
-    setNextTrack(upcoming).catch(() => {
+    setNextTrack(upcoming, upcomingAutoDj).catch(() => {
       /* Bildirilemezse şarkı sonunda normal geçiş yapılır. */
     });
-  }, [upcoming, gaplessCount]);
+  }, [upcoming, upcomingAutoDj, gaplessCount]);
   useEffect(() => {
     openPathRef.current = player.openPath;
   }, [openPathRef, player.openPath]);
@@ -325,14 +331,19 @@ export function usePlayback(
       // set onun arkasından sürer. Yoksa çekirdek ona geçince sıra onu tanımaz ve çalma durur
       // (`enqueue`'daki `announced` kuralı).
       const taken = status.takenNext ?? null;
-      const order =
-        taken !== null && taken !== paths[1] ? [first, taken, ...paths.slice(1)] : paths;
-      setQueue(queueFrom(order, first));
+      const inserted = taken !== null && taken !== paths[1];
+      const order = inserted ? [first, taken, ...paths.slice(1)] : paths;
+      // Dinleme günlüğü: çalan şarkı ve araya giren alınmış şarkı kullanıcınındır, gerisini DJ koydu.
+      setQueue(autoDjQueue(order, inserted ? [0, 1] : [0]));
       // Sürdürmeyle duraklatılmış yüklenen şarkı: "Seti çal" çalmayı da başlatır.
       if (status.state === "paused") void player.toggle();
       return;
     }
-    playList(paths, first, "ordered");
+    // Setin ilk şarkısını DJ seçti ("Sıra ilerledi" gibi açılır); yalnızca biten çalan şarkıdan
+    // başlıyorsa o kullanıcının şarkısıdır.
+    const own = status.track?.path === first ? [0] : [];
+    setShuffle(false);
+    playQueue(autoDjQueue(paths, own), false, own.length > 0 ? "pick" : "auto");
   };
   // Çekirdek sıradakini aldı ama henüz duyulmuyor (`status.takenNext`): sıranın bir sonraki şarkısı.
   const coreHasUpcoming = upcoming !== null && (status.takenNext ?? null) === upcoming;

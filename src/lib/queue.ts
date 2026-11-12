@@ -17,6 +17,14 @@ export interface Queue {
    * Aynı yol listede iki kez geçse de çalan şarkının asıl yeri bulunur.
    */
   positions?: number[];
+  /**
+   * Otomatik DJ işaretleri (dinleme günlüğü): "Seti çal" ile kurulan sırada DJ'in koyduğu şarkılar
+   * `true`, kullanıcının eklediği ya da başlangıçta zaten çalan şarkı `false`. Asıl listeye göre
+   * hizalıdır (`original ?? paths`; karışık sırada yer `positions`'tan bulunur): karıştırma ve
+   * sıraya ekleme işareti doğru şarkıda tutar. DJ seti olmayan sırada yoktur. Kaldığı yerden
+   * sürdürmede kaydedilmez (yeniden açılan sıra kullanıcının sırası sayılır).
+   */
+  autoDj?: boolean[];
 }
 
 /**
@@ -26,6 +34,27 @@ export interface Queue {
 export function listenSource(queue: Queue): ListenSource {
   if (queue.original) return "shuffled";
   return queue.paths.length > 1 ? "ordered" : "single";
+}
+
+/**
+ * Sıranın `index`'teki şarkısını Otomatik DJ mi koydu (bkz. `Queue.autoDj`). Sıranın dışı ve DJ
+ * seti olmayan sıra `false`.
+ */
+export function isAutoDjAt(queue: Queue, index: number): boolean {
+  if (!queue.autoDj || index < 0 || index >= queue.paths.length) return false;
+  const base = queue.positions ? queue.positions[index] : index;
+  return base !== undefined && queue.autoDj[base] === true;
+}
+
+/** Otomatik DJ setinden sıra: `own`'daki sıralar kullanıcının (DJ'in koymadığı) şarkılarıdır. */
+export function autoDjQueue(paths: string[], own: number[] = []): Queue {
+  return { paths, index: 0, autoDj: paths.map((_, i) => !own.includes(i)) };
+}
+
+/** `flags`'e `at` yerinden itibaren `count` tane işaretsiz (kullanıcının) yer ekler. */
+function withUserFlags(flags: boolean[] | undefined, at: number, count: number) {
+  if (!flags) return undefined;
+  return [...flags.slice(0, at), ...Array<boolean>(count).fill(false), ...flags.slice(at)];
 }
 
 /** 0 ile 1 arası (1 hariç) rastgele sayı üreten kaynak; testlerde tohumlu olanı verilir. */
@@ -118,21 +147,28 @@ export function withShuffle(
   if (on) {
     const kept = index + 1 + (hasNext ? 1 : 0);
     const all = range(queue.paths.length);
-    return arranged(
+    const mixed = arranged(
       queue.paths,
       [...all.slice(0, kept), ...shuffled(all.slice(kept), random)],
       index,
     );
+    // Düz sıranın işaretleri yeni asıl listeyle (`queue.paths`) zaten hizalı.
+    return queue.autoDj ? { ...mixed, autoDj: queue.autoDj } : mixed;
   }
   const original = queue.original ?? queue.paths;
   const positions = queue.positions ?? range(queue.paths.length);
   const current = positions[index] ?? 0;
-  if (!hasNext) return { paths: original, index: current };
+  const flags = queue.autoDj;
+  if (!hasNext) {
+    return flags ? { paths: original, index: current, autoDj: flags } : { paths: original, index: current };
+  }
   // Bildirilen şarkı asıl sırada başka yerdeyse çalan şarkının hemen arkasına alınır.
   const announced = positions[index + 1]!;
   const order = range(original.length).filter((i) => i !== announced);
   order.splice(order.indexOf(current) + 1, 0, announced);
-  return { paths: order.map((i) => original[i]!), index: order.indexOf(current) };
+  const restored: Queue = { paths: order.map((i) => original[i]!), index: order.indexOf(current) };
+  if (flags) restored.autoDj = order.map((i) => flags[i] === true);
+  return restored;
 }
 
 /**
@@ -184,7 +220,11 @@ export function enqueue(
       ? queue.paths.length
       : queue.index + 1 + (keepNext && queue.index + 1 < queue.paths.length ? 1 : 0);
   const paths = [...queue.paths.slice(0, at), ...added, ...queue.paths.slice(at)];
-  if (!queue.original || !queue.positions) return { ...queue, paths };
+  // Eklenen şarkıları kullanıcı seçti: DJ setinin içinde de DJ'in şarkısı sayılmaz.
+  if (!queue.original || !queue.positions) {
+    const autoDj = withUserFlags(queue.autoDj, at, count);
+    return autoDj ? { ...queue, paths, autoDj } : { ...queue, paths };
+  }
   const before = queue.positions[at - 1] ?? -1;
   const insertAt = place === "last" ? queue.original.length : before + 1;
   const original = [
@@ -195,7 +235,10 @@ export function enqueue(
   const shifted = queue.positions.map((p) => (p >= insertAt ? p + count : p));
   const fresh = range(count).map((i) => insertAt + i);
   const positions = [...shifted.slice(0, at), ...fresh, ...shifted.slice(at)];
-  return { paths, index: queue.index, original, positions };
+  const autoDj = withUserFlags(queue.autoDj, insertAt, count);
+  return autoDj
+    ? { paths, index: queue.index, original, positions, autoDj }
+    : { paths, index: queue.index, original, positions };
 }
 
 /** Önceki şarkı; başta ise `null`. */

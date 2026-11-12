@@ -896,3 +896,58 @@ fn ayarlar_olmayan_yedek_mevcut_ayari_silmez() {
     assert!(report.ok, "{}", report.message);
     assert!(dst.roaming.join("settings.json").is_file());
 }
+
+/// Sapma 9 (Otomatik DJ bağlamı) uyumluluğu: dinleme kaydının `start_reason`'ı bu programın
+/// bilmediği bir kodsa (6 = Otomatik DJ daha eski bir sürüme göre; 99 = gelecek bir sürüm)
+/// yedek alınır, doğrulanır, geri yüklenir ve kod olduğu gibi korunur; şarkı başına özet ve
+/// özellik kartı satırı atlamadan sayar. Test yalnızca ham tamsayı kullanır (enum adı değil):
+/// aynı test `AutoDj` eklenmeden önceki kodda da derlenir ve geçer (eski sürüm kanıtı).
+#[test]
+fn bilinmeyen_baslangic_kodu_yedekte_korunur_ve_ozet_sayar() {
+    let src = dirs("bilinmeyen-kod-kaynak");
+    let conn = open(&src);
+    add_track(&conn, "/m/a.flac", "Sanatçı", "Bir", 200.0);
+    conn.execute_batch(
+        "INSERT INTO play_tracks (id, path) VALUES (1, '/m/a.flac');
+         INSERT INTO plays (id, track, started_at, tz_offset, duration_ms, heard_ms, end_reason, start_reason)
+         VALUES (1, 1, 1000, 0, 200000, 200000, 1, 1);
+         INSERT INTO plays (id, track, started_at, tz_offset, duration_ms, heard_ms, end_reason, start_reason)
+         VALUES (2, 1, 2000, 0, 200000, 200000, 1, 6);
+         INSERT INTO plays (id, track, started_at, tz_offset, duration_ms, heard_ms, end_reason, start_reason)
+         VALUES (3, 1, 3000, 0, 200000, 5000, 2, 99);",
+    )
+    .unwrap();
+    drop(conn);
+    let file = temp_path("bilinmeyen-kod.lyraska-yedek");
+    let summary = backup_of(&src, &file);
+    assert_eq!(summary.plays, 3);
+
+    let dst = dirs("bilinmeyen-kod-hedef");
+    let report = restore_into(&dst, &file);
+    assert!(report.ok, "{}", report.message);
+    let conn = open(&dst);
+    let codes: Vec<i64> = conn
+        .prepare("SELECT start_reason FROM plays ORDER BY id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(codes, vec![1, 6, 99], "kodlar olduğu gibi kalır");
+    // Kütüphane yedeğe girmez: şarkı bu bilgisayarda taranmış olsun (özellik kartı için).
+    add_track(&conn, "/m/a.flac", "Sanatçı", "Bir", 200.0);
+    drop(conn);
+
+    let library = crate::library::db::Library::open(&dst.big.join("library.sqlite3")).unwrap();
+    let summaries = library.listening_summaries().unwrap();
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(
+        (summaries[0].plays, summaries[0].full, summaries[0].skipped),
+        (3, 2, 1),
+        "bilinmeyen kodlu satırlar atlanmaz, sayılır"
+    );
+    assert_eq!(library.listening_count().unwrap(), 3);
+    let cards = library.feature_cards().unwrap();
+    let card = cards.iter().find(|c| c.path == "/m/a.flac").unwrap();
+    assert_eq!((card.plays, card.full_plays), (3, 2));
+}
