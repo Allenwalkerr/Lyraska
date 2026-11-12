@@ -1328,7 +1328,8 @@ fn acilis_geri_yukleme_oturum_kaydina_dokunmaz_birlikte_ac_dosyasi_once_gelir() 
     // Alıcı gelen kutusuyla yaşar, kapanışta durur.
     let receiver = start.receiver.expect("kilit alındıysa alıcı başlar");
     start.inbox.close();
-    receiver.join().unwrap();
+    // Bitmezse test takılmaz, düşer.
+    crate::audio::test_util::join_within(receiver, std::time::Duration::from_secs(5));
 }
 
 #[test]
@@ -1373,4 +1374,47 @@ fn acilis_kilitsizse_veriye_ve_kutuya_dokunulmaz_acilis_dosyasi_yine_gelir() {
     );
     // Kullanıcıya söylenir (arayüz ana ekranda gösterir).
     assert!(take_report(&d.big).is_some_and(|r| !r.ok));
+}
+
+#[test]
+fn acilis_alicisi_geri_yuklemeden_sonra_baslar() {
+    // Geri yükleme sürerken ikinci kopyanın bıraktığı istek kutuda beklemeli (alınmış sayılmaz):
+    // alıcı geri yüklemeden önce başlasaydı isteği alırdı. Geri yükleme adımı yerine, gerçek
+    // geri yüklemeyi yapıp alıcıya kutuyu boşaltacak kadar (yoklama 1 ms, 200 kat) süre tanıyan
+    // adım verilir: alıcı erken başladıysa istek bu sürede kesin alınır.
+    let d = old_state("acilis-sira");
+    let expected = staged_backup(&d, "acilis-sira-kaynak");
+    let songs = temp_path("acilis-sira-sarkilar");
+    let forwarded = song_file(&songs, "iletilen.flac");
+    let mailbox = crate::launch::Mailbox::new(d.big.join("acma-kutusu"));
+    let request = mailbox.post(std::slice::from_ref(&forwarded)).unwrap();
+    let poll = std::time::Duration::from_millis(1);
+    let waited_in_restore = std::cell::Cell::new(None);
+
+    let start = crate::early_start_with(Some(&d), true, Vec::new(), Some(mailbox), poll, |dirs| {
+        apply_pending(dirs);
+        std::thread::sleep(poll * 200);
+        waited_in_restore.set(Some(request.is_file()));
+    });
+
+    assert_eq!(
+        waited_in_restore.get(),
+        Some(true),
+        "geri yükleme sürerken istek kutuda beklemeli (alıcı geri yüklemeden sonra başlar)"
+    );
+    assert_eq!(snapshot(&d), expected);
+    // Geri yüklemeden sonra başlayan alıcı isteği alır.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut got = start.inbox.take();
+    while got.is_empty() {
+        assert!(std::time::Instant::now() < deadline, "istek alınmadı");
+        std::thread::sleep(poll);
+        got = start.inbox.take();
+    }
+    assert_eq!(got, vec![forwarded.to_str().unwrap().to_owned()]);
+    start.inbox.close();
+    crate::audio::test_util::join_within(
+        start.receiver.expect("kilit alındıysa alıcı başlar"),
+        std::time::Duration::from_secs(5),
+    );
 }

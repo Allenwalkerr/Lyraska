@@ -570,10 +570,25 @@ fn early_start(
     mailbox: Option<launch::Mailbox>,
     poll: std::time::Duration,
 ) -> EarlyStart {
+    early_start_with(dirs, lock_held, launch_files, mailbox, poll, |dirs| {
+        backup::apply_pending(dirs);
+    })
+}
+
+/// [`early_start`]'ın gövdesi; geri yükleme adımı (`restore`) verilir: testler onun sırasını (alıcı
+/// ondan **sonra** başlar) geri yükleme sürerken kutuya bakarak sınar.
+fn early_start_with(
+    dirs: Option<&data_dirs::DataDirs>,
+    lock_held: bool,
+    launch_files: Vec<std::path::PathBuf>,
+    mailbox: Option<launch::Mailbox>,
+    poll: std::time::Duration,
+    restore: impl FnOnce(&data_dirs::DataDirs),
+) -> EarlyStart {
     let mut force_visual_safe = false;
     if let Some(dirs) = dirs {
         if lock_held {
-            backup::apply_pending(dirs);
+            restore(dirs);
         } else {
             force_visual_safe = backup::recovery_blocked(&dirs.big).is_some();
             if backup::restore_waiting(&[dirs.big.as_path()]) {
