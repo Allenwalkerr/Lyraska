@@ -53,7 +53,7 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 
 - Yolda (yazıldı, inceleme/PR sırasında): yedekle/geri yükle; medya tuşları, sıra ve konumun korunması, "Birlikte aç"
   ("Sıradakine ekle" #281'de birleşti).
-- Kör geçiş testi aracı (M4a); karneler: ton, yapı, DJ'e hazır, tını (S3). Eski `mutasyon-*`/`-yedek-*`
-  dallarından içeriği `main`'de olanlar silinecek.
+- Kör geçiş testi (M4a): çekirdek var (`audio/crossfade_abx.rs`), 2. parça komutlar + "Geçiş" sekmesi. Karneler:
+  ton, yapı, DJ'e hazır, tını (S3). Eski `mutasyon-*`/`-yedek-*` dallarından içeriği `main`'de olanlar silinecek.
 - Faz 0 Orta bulguları: KAP-03 izin kapısı, BEL-01 indirme linki, YAY-01/02 kurulum CI'da açılmıyor, CODEOWNERS;
   `indexing_slicing` kuralı; oturum içi sarma gecikmesi (N10) hâlâ şikâyet mi.

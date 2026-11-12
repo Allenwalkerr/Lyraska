@@ -41,6 +41,7 @@ PlayerScreen ── usePlayback ── invoke ──▶ commands.rs (ince) ─�
 | Dinleme günlüğü (`library/listening.rs`)                    | Oynatıcının bıraktığı biten dinlemeleri veritabanına yazar (`lyraska-dinleme`)  | Oynatıcı kilidi altında DB işi yok                             |
 | Kütüphane taraması                                          | Klasörleri tarar, etiketleri okur                                               | Değişmeyeni atlar                                              |
 | Kör test besleme (`abx.rs`)                                 | Bellekteki iki bölümden A, B ya da X'i halka tampona yazar                      | Gerçek zamanlı değil; çıkış işlemsiz yoldan                    |
+| Kör geçiş testi çizimi (`crossfade_abx.rs`)                 | İki geçişi çevrimdışı çizer, ABX'in beslemesiyle çalar                          | Kilit dışında hazırlanır; ses yoluna yeni iş eklemez           |
 | Klasör izleme (`library/watch.rs`)                          | Eklenen/silinen şarkıyı görür, yalnızca o alt klasörü taratır                   | 2 sn sessizlik bekler; kaybolan kökü arar                      |
 | Söz zamanlama (`lyrics_worker.rs`, `lyraska-soz-zamanlama`) | Sözleri söz modeliyle sese oturtur                                              | Oynatıcının analizi sürerken başlamaz; boşta modeli bırakır    |
 | Ritim modeli (`rhythm_net.rs`, `lyraska-ritim-modeli`)      | Açılışta modeli açar; 30 sn parçaları kısa ömürlü iş parçacıklarında çalıştırır | Model yoksa klasik yol; ses yoluna dokunmaz                    |
@@ -229,6 +230,21 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     kulaklık düzeltmesini, ekolayzeri, bas motorunu ve eşitlemeyi atlar.
   - X her denemede rastgele (işletim sisteminin rastgele tohumu) A ya da B'dir. Sonuç yalnızca sonda verilir: tek
     yönlü binom sınaması (16 denemede 12 doğru ≈ %3,8).
+- **Kör geçiş testi (M4a, `audio/crossfade_abx.rs`; oynatıcıda `player/crossfade_blind.rs`):** aynı şarkı çiftinin
+  akıllı geçişi (P4b planı + P5 bas takası, oynatıcının varsayılanı) ile düz geçişi (gidenin sonunda 5 sn eşit güçlü)
+  hangisi olduğu bilinmeden dinlenir, biri tercih edilir.
+  - İki çizim de oynatıcının gerçek yolundan aygıtsız çalınır (`player/offline.rs`; eşitleme −14 LUFS ve taşma
+    koruması dahil). Her biri kendi geçişinin ortasına (çalan şarkının değiştiği ana) göre ortalanır ve aynı
+    uzunlukta kesilir: akıllı örtüşme + iki yanda 6 sn. Akıllı çizimde plan uygulandı mı denetlenir (çıkış ve giriş
+    noktası aynı çıkış karesinde, ±2 kare); uygulanmadıysa çift kurulmaz.
+  - Ses yükseklikleri ABX'in eşitlemesiyle (`abx::equalize`) eşitlenir; çalma ABX'in beslemesiyle (`abx::Playback`,
+    işlemsiz, paylaşımlı mod; bit-perfect ayarı testi etkilemez). Kurulma, şarkının durması ve dönüşü kör testle
+    aynıdır; iki test aynı anda kurulmaz.
+  - Akıllının etiketi ("1"/"2") tohumdan çıkar (SplitMix64'ün üst biti; tohum işletim sisteminin rastgele anahtarlı
+    özetinden); tohum kayda yazılır. Planı yapılamayan çift (`Safe`) dinletilmez, "plan yok" diye ayrıca kaydedilir.
+  - Sonuç yalnızca yerel JSON (veri klasöründe `gecis-testi`, sürüm alanlı, bölünmez yazma); okunamayan dosya
+    `.bozuk-<zaman>` adıyla kenara alınır, daha yeni sürümün dosyasına dokunulmaz. Özet 20 çift kaydedilmeden
+    gösterilmez; hüküm ilk 20 çiftten: < 12 akıllı tercih bas takası varsayılan olmaz, ≥ 15 hedef (binom p < 0,05).
 
 ## Görsel yolu
 
@@ -672,6 +688,8 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | Şarkı haritası dosyası doğrulanır; kötü niyetli dosya reddedilir; alanlar sabit                                                                                                                                                                   | `analysis::map_file` testleri `bozuk_ve_…`, `bicim_alanlari_sabit`                                                                                              |
 | İçe aktarılan harita analizin önüne geçer, önbelleğe yazılmaz, kalıcı                                                                                                                                                                             | `spectrogram` testi `ice_aktarilan_…`, `player` testi `sarki_haritasi_…`                                                                                        |
 | Kör test bitince önceki şarkı kaldığı yerde geri gelir, ekranda görünür                                                                                                                                                                           | `audio::player` testi `kor_test_sarkiyi_durdurur_…`, bileşen testi "kör test"                                                                                   |
+| Kör geçiş testinde iki çizim farklı (akıllı: varispeed ve bas takası; düz: sonda 5 sn), eşit uzunlukta ve eşit yükseklikte (< 0,1 dB)                                                                                                             | `audio::crossfade_abx` testleri `iki_cizim_…`, `ses_yukseklikleri_esitlenir_…`                                                                                  |
+| Kör geçiş testinde etiket tohumla belirlenimci ve dengeli; plansız çift ayrıca kaydedilir; sonuç dosyası bozulunca veri kaybolmaz; 20 çift eşiği                                                                                                  | `audio::crossfade_abx` testleri ve `results` testleri; oynatıcıda `kor_gecis_testi_sarkiyi_durdurur_…`                                                          |
 | Kör test kurulamazsa çalan şarkı kesilmez                                                                                                                                                                                                         | `audio::player` testi `kor_test_kurulamazsa_calan_sarki_durmaz`                                                                                                 |
 | Analiz hesabı değişince eski sonuçlar kullanılmaz                                                                                                                                                                                                 | `cache::VERSIONS` ve önbellek testleri                                                                                                                          |
 | Ritim yenilenirken şarkı çözülmez, sonuç tam analizle aynı                                                                                                                                                                                        | `analysis::spectrogram` testi `eskiyen_ritim_…`                                                                                                                 |

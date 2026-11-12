@@ -319,7 +319,8 @@ germe; **bit-perfect modda geçiş yok** (sıra seçilir, şarkılar boşluksuz 
 - [x] Planlayıcı (P4a) ve motora bağlanması (P4b, #264): cümle ve vuruş hizalı geçiş, varispeed, germesiz;
       şüphede güvenli geçiş. Çekirdek boşluksuz geçilemeyen şarkı sonunda sıradakini kendisi açar (#263).
 - [x] Bas takası (P5, #265): planlı geçişte alçak raf takası. Gerçek şarkı çiftinde kör tercih ölçülmedi (sahibinin
-      bilgisayarında, en sonda). Sırada: P6 zaman germe (ön çalışma yolda), P7 yankı/süzgeç, P8 Görsel Yönetmen.
+      bilgisayarında, en sonda). Kör geçiş testinin (M4a) çekirdeği yapıldı (`audio/crossfade_abx.rs`; arayüzü,
+      Kör test panelinde "Geçiş" sekmesi, 2. parçada). Sırada: P6 zaman germe (ön çalışma yolda), P7 yankı/süzgeç, P8 Görsel Yönetmen.
 
 - [x] (P1, #255) İki desteli çalma: iki şarkı ayrı çözülür ve karıştırılır (parça 1'de çözme tarafında); tempo eşitleme ses iş
       parçacığında değil çözme tarafında yapılır; boşluksuz çalma ayrı mod olarak bozulmadan kalır

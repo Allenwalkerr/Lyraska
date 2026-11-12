@@ -139,6 +139,7 @@ lyraska/
 │   │   │   │                 #   (paylaşımlı; ayarla özel mod = bit-perfect), output/simulated.rs = testlerde
 │   │   │   │                 #   aygıtsız sanal çıkış
 │   │   │   ├── abx.rs        #   kör dinleme testi: iki sürümü hizalama, ses yüksekliği eşitleme, işlemsiz A/B/X
+│   │   │   ├── crossfade_abx.rs # kör geçiş testi (M4a): aynı çiftin akıllı (plan + bas takası) ve düz (5 sn) geçişi çevrimdışı çalmayla çizilir, geçişin ortasına göre aynı uzunlukta kesilir, ABX gibi eşitlenip "1"/"2" diye tohumlu rastgele dinletilir; results.rs yerel sonuç JSON'u (bozuk dosya kenara alınır), özet ve 20 çift eşiği; arayüzü 2. parçada
 │   │   │   ├── waveform.rs   #   görseller (MilkDrop) için ham dalga: çözme iş parçacığının yazdığı 44,1 kHz kopya,
 │   │   │   │                 #   önceden ayrılmış 4 sn halka; komut iş parçacığı duyulan ana kadarki 1024 örneği okur
 │   │   │   ├── spectrum.rs   #   "Kendi resmin" çubukları: aynı kopyadan 200 çubuk, 20 Hz – 2 kHz doğrusal, 4096 örnek Hann, doğrusal genlik
@@ -150,7 +151,7 @@ lyraska/
 │   │   │                     #   aygıt değişimi); normalization.rs eşitleme (−14 LUFS); bit_perfect.rs özel mod
 │   │   │                     #   kararı, sinyal yolu; controls.rs EQ, kulaklık, crossfeed ayarları; track_analysis.rs
 │   │   │                     #   çalan/sıradaki şarkının analizi; song_maps.rs harita dışa/içe aktarma; visuals.rs
-│   │   │                     #   görsel verisi, dalga, ince spektrum; blind_test.rs kör test; listening.rs dinleme günlüğünün çalma tarafı (geçişleri ve
+│   │   │                     #   görsel verisi, dalga, ince spektrum; blind_test.rs kör test; crossfade_blind.rs kör geçiş testi (aynı dönüş noktası); listening.rs dinleme günlüğünün çalma tarafı (geçişleri ve
 │   │   │                     #   boşluksuz geçişleri izler, biten dinlemeyi kanala bırakır; DB'ye yazmaz); offline.rs çevrimdışı çalma (ölçüm araçları); tests.rs ve listening_tests.rs testler
 │   │   ├── library/          # Müzik kütüphanesi (SQLite, uygulama veri klasöründe)
 │   │   │   ├── db.rs         #   kaynak (klasör ya da tek şarkı) ve şarkı tabloları, Türkçe arama, BPM
