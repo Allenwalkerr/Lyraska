@@ -20,7 +20,7 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
    `-yedek-drop` dalındaki `docs/arastirma/drop/DURUM.md`); önce DnB temposu (sürekli sub bas
    kick kanıtını örtüyor, `tempo.rs`) ve hip-hop drop'u; maksumda yanlış aksak (`meter.rs`).
 
-Açık küçük işler (bulut): ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04; yük altında düşen iki oynatıcı testi
+Açık küçük işler (bulut): M1b kararı (GTZAN, 12 Kasım: bayrak AUC 0,654; ön kayıtlı eşik seçimi kesinliği tutmadı, 0,906 < 0,92, eşik aynı; seçenekler: eşik kalır / sürekli güveni planlayıcıya vermek / bağımsız sette paylı hedef; `ritim-olcum/`); ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04; yük altında düşen iki oynatıcı testi
 (`kor_test_aygiti_acilmakta_olan_sarkiyla_paylasmaz`, `sarki_haritasi_disa_aktarilir…`).
 
 ## Proje sahibinden beklenenler: en sona, sahibinin bilgisayarında

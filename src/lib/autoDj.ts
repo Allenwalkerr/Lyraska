@@ -1,0 +1,136 @@
+import type { DjCurve, DjLock, DjRequest, DjSet, DjStepRef } from "./backend";
+import { formatTime } from "./format";
+import { camelotName } from "./librarySort";
+
+/** Panelin seçenekleri. */
+export interface AutoDjOptions {
+  /** Uzunluk şarkı sayısıyla mı süreyle mi verilir. */
+  lengthMode: "tracks" | "minutes";
+  tracks: number;
+  minutes: number;
+  curve: DjCurve;
+  /** Keşif oranı, yüzde (0–30). */
+  explorationPct: number;
+  /** Çalan şarkıdan başla. */
+  startFromCurrent: boolean;
+}
+
+export const DEFAULT_OPTIONS: AutoDjOptions = {
+  lengthMode: "tracks",
+  tracks: 12,
+  minutes: 60,
+  curve: "singlePeak",
+  explorationPct: 15,
+  startFromCurrent: false,
+};
+
+export const TRACKS_RANGE = { min: 3, max: 100 } as const;
+export const MINUTES_RANGE = { min: 10, max: 360 } as const;
+export const EXPLORATION_MAX_PCT = 30;
+
+/** Eğri seçenekleri: kullanıcıya görünen ad ve kısa tarif. */
+export const CURVES: { id: DjCurve; label: string; hint: string }[] = [
+  {
+    id: "singlePeak",
+    label: "Yükselen tek tepe",
+    hint: "Yavaş başlar, dörtte üçünde zirve yapar, sonra iner.",
+  },
+  { id: "rising", label: "Yükselen", hint: "Baştan sona giderek coşar." },
+  { id: "wave", label: "Dalga", hint: "İki kez yükselir, iki kez dinlenir." },
+  { id: "peakMiddle", label: "Zirve ortada", hint: "Ortada coşar, iki ucu sakin." },
+  { id: "flat", label: "Düz", hint: "Baştan sona aynı orta enerji." },
+];
+
+/**
+ * Hedef enerji eğrisi (0..1), set konumunda (0..1). Çekirdekteki `curve_target`'ın kopyası (önizleme
+ * için anında çizilir); kayarsa `bindings/DjCurveTargets.json` (Rust testinden üretilir) testi düşer.
+ */
+export function curveTarget(curve: DjCurve, position: number): number {
+  const x = Math.min(1, Math.max(0, position));
+  switch (curve) {
+    case "flat":
+      return 0.55;
+    case "rising":
+      return 0.25 + 0.65 * x;
+    case "wave":
+      return 0.55 - 0.3 * Math.cos(4 * Math.PI * x);
+    case "peakMiddle":
+      return 0.25 + 0.65 * Math.sin(Math.PI * x);
+    case "singlePeak":
+      return x < 0.75 ? 0.25 + 0.65 * (x / 0.75) : 0.9 - 0.5 * ((x - 0.75) / 0.25);
+  }
+}
+
+/** Önizleme çizgisinin SVG `points` değeri (`width` × `height` kutusunda, üstte yüksek enerji). */
+export function curvePoints(curve: DjCurve, width: number, height: number, steps = 40): string {
+  const pad = 2;
+  const points: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const x = (i / steps) * width;
+    const y = pad + (1 - curveTarget(curve, i / steps)) * (height - 2 * pad);
+    points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  }
+  return points.join(" ");
+}
+
+/**
+ * Çekirdeğe gidecek istek. Mevcut setin kilitli adımları korunur; ama çalan şarkıdan başlanıyorsa
+ * başlangıç şarkısı o olur ve ilk sıradaki eski kilit atılır (iki ayrı şarkı aynı yere konamaz).
+ */
+export function buildRequest(
+  options: AutoDjOptions,
+  currentPath: string | null,
+  previous: DjSet | null,
+): DjRequest {
+  const start = options.startFromCurrent && currentPath ? currentPath : null;
+  const locks: DjLock[] = (previous?.steps ?? [])
+    .filter((s) => s.locked && !(start !== null && s.position === 0))
+    .map((s) => ({ position: s.position, path: s.path }));
+  return {
+    start,
+    tracks: options.lengthMode === "tracks" ? options.tracks : null,
+    minutes: options.lengthMode === "minutes" ? options.minutes : null,
+    curve: options.curve,
+    exploration: options.explorationPct / 100,
+    locks,
+    seed: null,
+  };
+}
+
+/**
+ * "Adımı değiştir" isteği: başlangıç gönderilmez (set ilk adımı zaten taşır; çalan şarkı setin
+ * başka bir şarkısına geçmiş olabilir) ve kilitler mevcut setten gelir.
+ */
+export function buildReplaceRequest(options: AutoDjOptions): DjRequest {
+  return { ...buildRequest(options, null, null), start: null };
+}
+
+/** "Adımı değiştir" isteğinde geri gönderilen mevcut set. */
+export function stepRefs(set: DjSet): DjStepRef[] {
+  return set.steps.map((s) => ({ path: s.path, locked: s.locked, discovery: s.discovery }));
+}
+
+/** Setin bir satırlık özeti: "12 şarkı · 48:10 · 2 zor geçiş". */
+export function setSummary(set: DjSet): string {
+  const parts = [`${set.steps.length} şarkı`, formatTime(set.totalSecs)];
+  if (set.hardPairs > 0) parts.push(`${set.hardPairs} zor geçiş`);
+  return parts.join(" · ");
+}
+
+/**
+ * Adımın tonu: Otomatik DJ paneli DJ görünümü sayılır; ton herkesin dilinde, Camelot kodu yanında
+ * ("La minör (8A)"). Kod tanınmazsa olduğu gibi; ton yoksa `null`.
+ */
+export function stepKeyText(code: string | null): string | null {
+  if (code === null) return null;
+  const name = camelotName(code);
+  return name === null ? code : `${name} (${code})`;
+}
+
+/** Kilidi çevirir (yeni set döner; çekirdeğe gitmez). */
+export function toggleLock(set: DjSet, index: number): DjSet {
+  return {
+    ...set,
+    steps: set.steps.map((s, i) => (i === index ? { ...s, locked: !s.locked } : s)),
+  };
+}

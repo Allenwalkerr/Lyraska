@@ -530,6 +530,21 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   saf ve canlı (kızıl-pembe resimde saf kırmızı); mavi ya da yeşil bir resimle de bir kez bakın.
 - Bildirin: fazla mı uzun, hâlâ pasif mi.
 
+**D14. Otomatik DJ paneli, ilk sürüm (F6 v1)**
+
+- Nasıl: kütüphanenizde şarkıların analizi bitmişken sağ çekmecede "Otomatik DJ" sekmesini açın; "Set öner"e basın
+  (önce varsayılanlarla: 12 şarkı, yükselen tek tepe, keşif %15), sonra "Seti çal". Bir de bir şarkı çalarken
+  "Çalan şarkıdan başla"yı deneyin; ayrıca bir adımı "Kilitle" deyip "Yeniden öner"e, başka bir adımda "Buradan değiştir"e basın.
+- Neye bakılır: (1) her şarkının "Neden?" açıklaması anlaşılır ve doğru mu (tempo, ton, enerji, keşif sözleri
+  duyduğunuzla uyuşuyor mu); (2) geçişler hoş mu (tempo ve ton yakışıyor mu, "zor geçiş" rozetli çiftler gerçekten
+  zor mu); (3) aynı sanatçı art arda ya da çok yakın geliyor mu; (4) kilitli şarkı yerinden oynamıyor, "Buradan değiştir"
+  o adımı ve sonraki kilitsiz adımları yeniden kuruyor mu; (5) büyük kütüphanede "Hazırlanıyor…" kısa sürüyor, pencere
+  donmuyor mu; (6) analizi bitmemiş kütüphanede mesaj anlaşılır mı; (7) "Seti çal" setin sırasıyla çalıyor, ilk
+  şarkıyı açıyor, çekmece kapanıyor mu. Tını henüz karşılaştırılmıyor: set notunda yazar, eksiklik sayılmaz.
+  Gerekçede "hizalanabilir tempo" (fark ≤ %2) ile "yakın tempo, geçiş vuruşa hizalanmaz" (%2–6) ayrımı duyduğunuzla
+  uyuşuyor mu.
+- Bildirin: hangi açıklama anlaşılmadı, hangi geçiş kötüydü, sanatçı tekrarı oldu mu, kaç saniye beklediniz.
+
 ## E. Senkron ve işaretleme
 
 **E1. Kablolu kulaklıkta senkron (0.0.21)**

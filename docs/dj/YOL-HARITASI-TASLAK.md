@@ -47,13 +47,13 @@ Yazan: bağımsız planlamacı ajan (Fable). Koordinatörün görüşü verilmed
 
 Dört katman; her katmanın sayısı, aracı ve nerede ölçüldüğü:
 
-| Katman                | Ölçüt                                                                                                                                                             | Hedef                                                                                                                                              | Araç / yer                                                                                                   |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **M1 Izgara**         | Eşleşen vuruşların zaman hatası: ortanca ve %95 (ms); ızgara uydurma artığı (ms); 60 sn kayma (ms)                                                                | Sentetik DAW ızgaralı sette kayma ≤ 2 ms/60 sn; GTZAN'da ortanca hata raporlanır (taban çizgisi)                                                   | `ritim_olcum` genişletilir (ms hatası eklenir); bulut                                                        |
-| **M1b Izgara güveni** | "DJ'e hazır" bayrağı (sabit tempo, artık < eşik, ölçü güveni ≥ 0,5) iyi/kötü ızgarayı ayırıyor mu                                                                 | GTZAN'da bayrağın vuruş F ≥ 0,9 olanları seçme AUC ≥ 0,8; sahibinin 656 şarkısında oran raporlanır                                                 | `ritim_olcum`, `koy_isi`; bulut + sahibinin bilgisayarı                                                      |
-| **M2 Geçiş (nesnel)** | Örtüşme boyunca iki kaynağın vuruş farkı (en büyük ve %95, ms); bas (20–120 Hz) çakışma; kısa süreli LUFS sıçraması; dBTP; süreksizlik (tık)                      | Vuruş farkı %95 ≤ 10 ms (ROADMAP); bas çakışmasında toplam ≤ en yüksek tek kaynak + 1 dB; LUFS sıçraması ≤ 1 LU; dBTP ≤ −1; tık yok                | **Yeni** `examples/gecis_olcum.rs` (§3.2); sentetik çiftler bulutta, gerçek çiftler sahibinin bilgisayarında |
-| **M3 Set (Faz 7)**    | Seçilen çiftlerde tempo farkı (oktavdan bağımsız), ton puanı, hedef enerji eğrisine uyum (RMSE), sanatçı tekrarı, güvenli geçişe düşme oranı, her seçimde gerekçe | Tempo farkı ≤ %6 (sahibi değiştirebilir); sanatçı tekrarı 0 (ardışık ≤ 5 şarkı); gerekçe %100; 656 şarkıda plan < 1 sn, sentetik 40 000'de < 60 sn | Sentetik kütüphane testleri (`cargo test`); bulut                                                            |
-| **M4 Algı (sahibi)**  | (a) Kör çiftli tercih: aynı çift için Lyraska planı ↔ düz 5 sn geçiş; (b) "elle seçmiş gibi" evet/hayır                                                           | (a) 20 çiftte ≥ 15 tercih (binom p < 0,05); (b) 30 seçimde ≥ %70 evet                                                                              | Programda **Kör geçiş testi** (ABX düzeneği yeniden kullanılır, §3.10); sahibinin bilgisayarı                |
+| Katman                | Ölçüt                                                                                                                                                             | Hedef                                                                                                                                                                                                                              | Araç / yer                                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **M1 Izgara**         | Eşleşen vuruşların zaman hatası: ortanca ve %95 (ms); ızgara uydurma artığı (ms); 60 sn kayma (ms)                                                                | Sentetik DAW ızgaralı sette kayma ≤ 2 ms/60 sn; GTZAN'da ortanca hata raporlanır (taban çizgisi). **12 Kasım: ortanca 11,0 ms, model 4,6 ms erken**                                                                                | `ritim_olcum` genişletilir (ms hatası eklenir); bulut                                                        |
+| **M1b Izgara güveni** | "DJ'e hazır" bayrağı (sabit tempo, artık < eşik, ölçü güveni ≥ 0,5) iyi/kötü ızgarayı ayırıyor mu                                                                 | GTZAN'da bayrağın vuruş F ≥ 0,9 olanları seçme AUC ≥ 0,8; sahibinin 656 şarkısında oran raporlanır. **12 Kasım: bayrak 0,654 (< 0,7), sürekli artık 0,806; eşik seçimi (5 kat CV): kesinlik 0,906 < 0,92, kabul değil, eşik aynı** | `ritim_olcum`, `koy_isi`; bulut + sahibinin bilgisayarı                                                      |
+| **M2 Geçiş (nesnel)** | Örtüşme boyunca iki kaynağın vuruş farkı (en büyük ve %95, ms); bas (20–120 Hz) çakışma; kısa süreli LUFS sıçraması; dBTP; süreksizlik (tık)                      | Vuruş farkı %95 ≤ 10 ms (ROADMAP); bas çakışmasında toplam ≤ en yüksek tek kaynak + 1 dB; LUFS sıçraması ≤ 1 LU; dBTP ≤ −1; tık yok                                                                                                | **Yeni** `examples/gecis_olcum.rs` (§3.2); sentetik çiftler bulutta, gerçek çiftler sahibinin bilgisayarında |
+| **M3 Set (Faz 7)**    | Seçilen çiftlerde tempo farkı (oktavdan bağımsız), ton puanı, hedef enerji eğrisine uyum (RMSE), sanatçı tekrarı, güvenli geçişe düşme oranı, her seçimde gerekçe | Tempo farkı ≤ %6 (sahibi değiştirebilir); sanatçı tekrarı 0 (ardışık ≤ 5 şarkı); gerekçe %100; 656 şarkıda plan < 1 sn, sentetik 40 000'de < 60 sn                                                                                 | Sentetik kütüphane testleri (`cargo test`); bulut                                                            |
+| **M4 Algı (sahibi)**  | (a) Kör çiftli tercih: aynı çift için Lyraska planı ↔ düz 5 sn geçiş; (b) "elle seçmiş gibi" evet/hayır                                                           | (a) 20 çiftte ≥ 15 tercih (binom p < 0,05); (b) 30 seçimde ≥ %70 evet                                                                                                                                                              | Programda **Kör geçiş testi** (ABX düzeneği yeniden kullanılır, §3.10); sahibinin bilgisayarı                |
 
 Notlar:
 
@@ -150,7 +150,17 @@ Parçalar:
   tepesinden alınır (model çıkışı saklanıyor mu? **(V)** yalnızca zamanlar saklanıyor görünüyor; gerekirse `net_beats`'e
   tepe değeri eklenir, net sürümü artar — kütüphane çapında model yeniden çalışır: sahibinin bilgisayarında ~2–3 saat
   arka planda **(H:** 656 × ~15 sn)).
-- **P3a durumu (11 Kasım 2026): kodu yapıldı; GTZAN AUC ölçümü bekliyor.** `analysis/grid_fit.rs`: sabit tempolu
+- **P3a GTZAN ölçümü (12 Kasım 2026; `ritim-olcum/README.md`):** M1 ortanca |hata| 11,0 ms [GA 10,0–11,0], model
+  işaretlerden 4,6 ms erken. M1b bayrak AUC **0,654** [0,630–0,679] (TPR 0,39, FPR 0,08, kesinlik 0,93): önceden
+  yazılan kurala göre **öldürme yolu**. Ama sürekli −artık %95 AUC 0,806 [0,775–0,836]: artık ayırıyor, ikili eşikler
+  (8/20 ms) çok sıkı. Öneri: önce eşiği gevşetmek ya da güveni sürekli vermek (yalnızca ritim sürümü), olmazsa
+  aktivasyon tepesi. Ürün eşiği değişmedi; karar ana oturumda.
+- **P3a eşik seçimi (12 Kasım 2026, ön kayıtlı; `ritim-olcum/README.md` "M1b ikinci adım"):** kesinlik ≥ 0,92'yi
+  koruyup TPR'yi artırmak için iki aile (eşik ızgarası; tek puan tek eşik), tür × etiket tabakalı 5 kat. Dış örnek:
+  aile (i) TPR 0,560 [0,524–0,596], kesinlik **0,906** [0,878–0,932]; aile (ii) 0,510 / 0,914; bugünkü 0,391 / 0,928.
+  Kesinlik koşulu tutmadı: **kabul değil, ürün eşiği değişmedi**, (b) yolu tetiklenmedi (sürekli güven AUC 0,830).
+  Hiphop dışarıdayken öteki türlerde 0,92 kesinlikli kural yok: kesinlik tür karışımına bağlı.
+- **P3a durumu (11 Kasım 2026): kodu yapıldı; GTZAN AUC ölçümü bekliyor (12 Kasım'da yapıldı, yukarıda).** `analysis/grid_fit.rs`: sabit tempolu
   bölümlere (değişken tempoda 20 sn'lik pencerelere) en küçük kareler uydurması, `SongMap.grid_fit` (`bpm_exact`,
   `residual_median_ms`, `residual_p95_ms`, `dj_ready`, `segments`); ritim sürümü 10. Sentetik M1: ±10 ms tekdüze gürültü
   ve 20 ms / 16,7 ms adımına yuvarlanmış vuruşlarda, %6 kaçan ve %9 fazla vuruşla 60. saniyede kayma ≤ 0,55 ms (bütün
@@ -347,6 +357,10 @@ D, I-047/48)**.
   eşik altıysa plan değişir ya da düz geçişe düşer. Düşük öncelikli iş parçacığı; çalan şarkıya ≥ 60 sn kala hazır.
 - **F6 Arayüz (PR 2–3).** Çekmecede "Otomatik DJ": başlat, süre/ruh hâli, sıradakiler ve gerekçeler, atla/kilitle/
   değiştir, çift başına geçiş düzeltme. Görsel karar: sahibine önizleme ile (genel yetki geri alındı **(D)**).
+  **v1 yapıldı (11 Kasım):** çekmecede "Otomatik DJ" paneli; seçenekler (sayı/süre, beş eğri önizlemeli, keşif %0–30),
+  "Set öner", satır başına "Neden?" / kilitle / değiştir, set notları, "Seti çal" (mevcut sıra ve geçiş yolu). Henüz
+  yok: çift başına geçiş düzeltme, ruh hâli, seçili şarkıdan başlama, planlı geçiş önizlemesi (F4/F5 sonrası). Görünüm
+  sahibine önizleme ile gösterilecek (K8).
 - **D Sahibinin testi.** M4b: 3 set × 10 seçim "elle seçmiş gibi" evet/hayır; M4a kör çift tercihi 20 çift.
 - **Öldürme (Faz 7):** M4b < %50 ise ağırlık ayarından önce F2 sorgulanır (tını yok mu, yanlış mı); M4a'da düz
   geçiş yeğleniyorsa P4–P6'ya dönülür, Faz 7 arayüzü beklemez.

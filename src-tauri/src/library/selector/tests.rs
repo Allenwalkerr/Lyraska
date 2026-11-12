@@ -320,7 +320,7 @@ fn her_adimin_turkce_aciklamasi_ve_puan_bilesenleri_var() {
     assert!(set
         .notes
         .iter()
-        .any(|n| n.contains("Tını benzerliği henüz yok")));
+        .any(|n| n.contains("tınısı") && n.contains("henüz karşılaştırılmıyor")));
 }
 
 #[test]
@@ -1019,4 +1019,87 @@ fn oktav_etiketleri() {
     assert!(explain_of(140.0, 70.0).contains("yarısı"));
     assert!(explain_of(60.0, 240.0).contains("dört katı"));
     assert!(explain_of(240.0, 60.0).contains("çeyreği"));
+}
+
+/// İki şarkılık setin ikinci adımının gerekçesi (başlangıç `/a`).
+fn second_explanation(a: FeatureCard, b: FeatureCard) -> String {
+    let cards = vec![a, b];
+    let mut req = request(2, 1);
+    req.start = Some("/a".to_owned());
+    select_set(&cards, &req).unwrap().steps[1]
+        .explanation
+        .clone()
+}
+
+#[test]
+fn tempo_gerekcesi_motorun_hiza_sinirini_soyler() {
+    let tempo =
+        |to: f64| second_explanation(plain("/a", "A", 120.0, 0.5), plain("/b", "B", to, 0.5));
+    // Akıllı geçişin varispeed sınırı (%2, `transition_plan::MAX_VARISPEED_DIFF`) içinde.
+    for to in [120.0, 121.2, 122.4] {
+        let text = tempo(to);
+        assert!(text.contains("hizalanabilir tempo"), "{to}: {text}");
+        assert!(!text.contains("hizalanmaz"), "{to}: {text}");
+    }
+    // Seçicinin penceresinde (%6) ama motorun hizalamadığı fark: "uyumlu" denmez.
+    for to in [123.0, 124.8, 127.0] {
+        let text = tempo(to);
+        assert!(text.contains("yakın tempo"), "{to}: {text}");
+        assert!(text.contains("geçiş vuruşa hizalanmaz"), "{to}: {text}");
+        assert!(!text.contains("uyumlu"), "{to}: {text}");
+    }
+    let far = tempo(132.0);
+    assert!(far.contains("tempo farkı büyük"), "{far}");
+    assert!(!far.contains("pencere"), "{far}");
+}
+
+/// Metinde "0,42" gibi iki ondalıklı ham sayı var mı.
+fn has_raw_decimal(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    chars.windows(4).any(|w| {
+        w[0].is_ascii_digit() && w[1] == ',' && w[2].is_ascii_digit() && w[3].is_ascii_digit()
+    })
+}
+
+#[test]
+fn enerji_gerekcesi_ham_sayi_yerine_sozle_anlatir() {
+    let energy = |from: f32, to: f32| {
+        second_explanation(plain("/a", "A", 120.0, from), plain("/b", "B", 120.0, to))
+    };
+    let rising = energy(0.3, 0.4);
+    assert!(rising.contains("enerji yükseliyor"), "{rising}");
+    let leap = energy(0.3, 0.7);
+    assert!(
+        leap.contains("enerji belirgin yükseliyor (yüksek)"),
+        "{leap}"
+    );
+    let falling = energy(0.8, 0.7);
+    assert!(falling.contains("enerji düşüyor"), "{falling}");
+    let steady = energy(0.5, 0.52);
+    assert!(steady.contains("enerji aynı düzeyde (orta)"), "{steady}");
+    for text in [&rising, &leap, &falling, &steady] {
+        assert!(!has_raw_decimal(text), "{text}");
+        assert!(!text.contains("hedef"), "{text}");
+        assert!(text.contains("setin gidişi"), "{text}");
+    }
+    // Açılış adımında da ham sayı yok.
+    let cards = vec![plain("/a", "A", 120.0, 0.5), plain("/b", "B", 120.0, 0.5)];
+    let first = select_set(&cards, &request(2, 1)).unwrap().steps[0]
+        .explanation
+        .clone();
+    assert!(!has_raw_decimal(&first), "{first}");
+    assert!(first.contains("enerji orta"), "{first}");
+}
+
+#[test]
+fn set_notu_proje_dilini_kullanmaz() {
+    let cards = library(40, 3);
+    let set = select_set(&cards, &request(6, 1)).unwrap();
+    let note = set
+        .notes
+        .iter()
+        .find(|n| n.contains("tını"))
+        .expect("tını notu");
+    assert!(!note.contains("S3"), "{note}");
+    assert!(!note.contains("vektör"), "{note}");
 }

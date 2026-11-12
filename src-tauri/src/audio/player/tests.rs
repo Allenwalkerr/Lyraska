@@ -1618,6 +1618,7 @@ fn crossfeed_sinirlanir_ve_her_oturuma_ulasir() {
     std::fs::remove_file(path).ok();
 }
 
+// Analiz CPU işidir: bitişi süreyle değil durumla beklenir (yükte 5 sn'yi aşıyordu).
 #[test]
 fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
     use crate::analysis::fingerprint::tests::song;
@@ -1640,7 +1641,7 @@ fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
         Err(MapError::NotAnalyzed)
     ));
     let analysis = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
-    assert!(wait_until(|| analysis.is_done()));
+    assert!(wait_until_state(|| analysis.is_done()));
     let exported = player.export_song_map(&info(&original), None).unwrap();
     // Paylaşılan dosya: metin olarak gider gelir.
     let shared = MapFile::parse(&exported.to_json()).unwrap();
@@ -1659,7 +1660,7 @@ fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
     // Aynı kaydın başka dosyası.
     player.load(&copy, false).unwrap();
     let analysis = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
-    assert!(wait_until(|| analysis.is_done()));
+    assert!(wait_until_state(|| analysis.is_done()));
     assert_eq!(player.imported_song_map(&copy), None);
     let status = player
         .import_song_map(&info(&copy), &edited, "gece.lyraska-harita.json")
@@ -1680,7 +1681,7 @@ fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
         spectrogram.beat_grid().unwrap().beats.len(),
         edited.beats.len()
     );
-    assert!(wait_until(|| spectrogram.is_done()));
+    assert!(wait_until_state(|| spectrogram.is_done()));
     assert_eq!(reopened.imported_song_map(&copy), Some(status));
     // Kaldırınca programın analizi geri gelir; bir daha açılınca da uygulanmaz.
     reopened.remove_song_map(&copy).unwrap();
@@ -1703,7 +1704,7 @@ fn sarki_haritasi_disa_aktarilir_baska_dosyaya_uygulanir_ve_kalici() {
     });
     again.load(&other, false).unwrap();
     let analysis = Arc::clone(&again.analysis.as_ref().unwrap().spectrogram);
-    assert!(wait_until(|| analysis.is_done()));
+    assert!(wait_until_state(|| analysis.is_done()));
     assert!(matches!(
         again.import_song_map(&info(&other), &edited, "gece.json"),
         Err(MapError::NoMatch(_))

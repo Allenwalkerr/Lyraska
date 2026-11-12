@@ -1,0 +1,408 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DjRequest, DjSet, DjStep, DjStepRef } from "../lib/backend";
+
+const backend = vi.hoisted(() => ({
+  suggest: vi.fn(),
+  replace: vi.fn(),
+}));
+
+vi.mock("../lib/backend", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/backend")>();
+  return {
+    ...actual,
+    djSuggest: (request: DjRequest) => backend.suggest(request),
+    djReplace: (request: DjRequest, current: DjStepRef[], index: number) =>
+      backend.replace(request, current, index),
+  };
+});
+
+import { useAutoDj } from "../hooks/useAutoDj";
+import { AutoDjPanel } from "./AutoDjPanel";
+
+function step(position: number, patch: Partial<DjStep> = {}): DjStep {
+  return {
+    position,
+    path: `/m/${position}.flac`,
+    title: `Şarkı ${position + 1}`,
+    artist: `Sanatçı ${position + 1}`,
+    bpm: 120 + position,
+    key: "8A",
+    durationSecs: 200,
+    explanation: `Gerekçe ${position + 1}: tempo uyumlu.`,
+    locked: false,
+    hardPair: false,
+    discovery: false,
+    ...patch,
+  };
+}
+
+function djSet(steps: DjStep[], patch: Partial<DjSet> = {}): DjSet {
+  return {
+    seed: 7,
+    steps,
+    totalSecs: steps.length * 200,
+    hardPairs: 0,
+    notes: ["Tını benzerliği henüz yok."],
+    ...patch,
+  };
+}
+
+function Harness({
+  onPlay = () => {},
+  currentPath = null,
+  available = true,
+}: {
+  onPlay?: (paths: string[]) => void;
+  currentPath?: string | null;
+  available?: boolean;
+}) {
+  const autoDj = useAutoDj(currentPath);
+  return (
+    <AutoDjPanel
+      autoDj={autoDj}
+      available={available}
+      hasCurrent={currentPath !== null}
+      onPlay={onPlay}
+    />
+  );
+}
+
+async function suggest() {
+  fireEvent.click(screen.getByRole("button", { name: "Set öner" }));
+  await screen.findByRole("list", { name: "Önerilen set" });
+}
+
+describe("Otomatik DJ paneli", () => {
+  beforeEach(() => {
+    backend.suggest.mockReset();
+    backend.replace.mockReset();
+    backend.suggest.mockResolvedValue(djSet([step(0), step(1), step(2)]));
+  });
+  afterEach(cleanup);
+
+  it("varsayılan seçeneklerle öneri ister ve sırayı gösterir", async () => {
+    render(<Harness />);
+    // Varsayılanlar: yükselen tek tepe, keşif %15.
+    expect(screen.getByRole("radio", { name: /Yükselen tek tepe/ })).toBeChecked();
+    expect(screen.getByLabelText("Keşif")).toHaveValue("15");
+
+    await suggest();
+    expect(backend.suggest).toHaveBeenCalledTimes(1);
+    expect(backend.suggest.mock.calls[0]![0]).toMatchObject({
+      start: null,
+      tracks: 12,
+      minutes: null,
+      curve: "singlePeak",
+      exploration: 0.15,
+      locks: [],
+      seed: null,
+    });
+    const items = screen.getAllByRole("listitem").filter((li) => li.className.includes("step"));
+    expect(items).toHaveLength(3);
+    expect(screen.getByText("Şarkı 1")).toBeInTheDocument();
+    expect(screen.getByText(/Sanatçı 2 · 121 BPM · La minör \(8A\) · 03:20/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("3 şarkı · 10:00");
+    expect(screen.getByText("Tını benzerliği henüz yok.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yeniden öner" })).toBeInTheDocument();
+  });
+
+  it("seçenekler isteğe geçer: süre, eğri, keşif, çalan şarkıdan başla", async () => {
+    render(<Harness currentPath="/c.flac" />);
+    fireEvent.click(screen.getByRole("radio", { name: "Süre" }));
+    fireEvent.change(screen.getByLabelText("Süre", { selector: "input[type=range]" }), {
+      target: { value: "90" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: /Dalga/ }));
+    fireEvent.change(screen.getByLabelText("Keşif"), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Çalan şarkıdan başla/ }));
+    await suggest();
+    expect(backend.suggest.mock.calls[0]![0]).toMatchObject({
+      start: "/c.flac",
+      tracks: null,
+      minutes: 90,
+      curve: "wave",
+      exploration: 0.3,
+    });
+  });
+
+  it("şarkı çalmıyorsa 'çalan şarkıdan başla' kapalıdır", () => {
+    render(<Harness />);
+    expect(screen.getByRole("checkbox", { name: /Çalan şarkıdan başla/ })).toBeDisabled();
+  });
+
+  it("'Neden?' açıklamayı açar ve kapatır", async () => {
+    render(<Harness />);
+    await suggest();
+    const why = screen.getAllByRole("button", { name: "Neden?" })[1]!;
+    expect(why).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Gerekçe 2: tempo uyumlu.")).not.toBeVisible();
+    fireEvent.click(why);
+    expect(why).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Gerekçe 2: tempo uyumlu.")).toBeVisible();
+    expect(why.getAttribute("aria-controls")).toBe(screen.getByText("Gerekçe 2: tempo uyumlu.").id);
+    fireEvent.click(why);
+    expect(screen.getByText("Gerekçe 2: tempo uyumlu.")).not.toBeVisible();
+  });
+
+  it("kilitlenen adım yeniden önerirken istekte kilit olarak gider; kilitli adım değiştirilemez", async () => {
+    render(<Harness />);
+    await suggest();
+    const lock = screen.getByRole("button", { name: "Kilitle: Şarkı 2" });
+    expect(lock).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(lock);
+    expect(lock).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 1" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Yeniden öner" }));
+    await waitFor(() => expect(backend.suggest).toHaveBeenCalledTimes(2));
+    expect(backend.suggest.mock.calls[1]![0].locks).toEqual([{ position: 1, path: "/m/1.flac" }]);
+  });
+
+  it("'Değiştir' mevcut seti ve kilitleri çekirdeğe gönderir, dönen seti gösterir", async () => {
+    render(<Harness />);
+    await suggest();
+    fireEvent.click(screen.getByRole("button", { name: "Kilitle: Şarkı 3" }));
+    backend.replace.mockResolvedValue(
+      djSet([
+        step(0),
+        step(1, { path: "/m/9.flac", title: "Yeni Şarkı" }),
+        step(2, { locked: true }),
+      ]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
+    expect(await screen.findByText("Yeni Şarkı")).toBeInTheDocument();
+    expect(screen.queryByText("Şarkı 2")).not.toBeInTheDocument();
+    const [request, current, index] = backend.replace.mock.calls[0]!;
+    expect(index).toBe(1);
+    expect(current).toEqual([
+      { path: "/m/0.flac", locked: false, discovery: false },
+      { path: "/m/1.flac", locked: false, discovery: false },
+      { path: "/m/2.flac", locked: true, discovery: false },
+    ]);
+    expect(request).toMatchObject({ tracks: 12, curve: "singlePeak" });
+    expect(screen.getByRole("button", { name: "Kilitle: Şarkı 3" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("'Buradan değiştir' bu ve sonraki kilitsiz şarkıların yeniden seçileceğini söyler", async () => {
+    render(<Harness />);
+    await suggest();
+    const replace = screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" });
+    expect(replace).toHaveTextContent("Buradan değiştir");
+    expect(replace).toHaveAccessibleDescription(
+      "Bu şarkı ve sonraki kilitsiz şarkılar yeniden seçilir; kilitliler yerinde kalır.",
+    );
+    expect(
+      screen.getByText(
+        "Bu şarkı ve sonraki kilitsiz şarkılar yeniden seçilir; kilitliler yerinde kalır.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("kilit düğmesinin görünen yazısı erişilebilir adının içindedir; kilitli satır rozet taşır", async () => {
+    render(<Harness />);
+    await suggest();
+    const lock = screen.getByRole("button", { name: "Kilitle: Şarkı 2" });
+    const nameHasText = () =>
+      (lock.getAttribute("aria-label") ?? "").includes(String(lock.textContent));
+    expect(nameHasText()).toBe(true);
+    fireEvent.click(lock);
+    expect(lock).toHaveAttribute("aria-pressed", "true");
+    expect(nameHasText()).toBe(true);
+    expect(screen.getByText("kilitli")).toBeInTheDocument();
+  });
+
+  it("kilitli satırın 'Buradan değiştir'i tıklansa da çekirdeğe gitmez", async () => {
+    render(<Harness />);
+    await suggest();
+    fireEvent.click(screen.getByRole("button", { name: "Kilitle: Şarkı 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
+    expect(backend.replace).not.toHaveBeenCalled();
+  });
+
+  it("değiştirme sürerken 'Seti çal' çalmaz (set henüz değişiyor)", async () => {
+    const onPlay = vi.fn();
+    render(<Harness onPlay={onPlay} />);
+    await suggest();
+    let finish: (set: DjSet) => void = () => {};
+    backend.replace.mockReturnValue(new Promise<DjSet>((resolve) => (finish = resolve)));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
+    const play = screen.getByRole("button", { name: "Seti çal" });
+    expect(play).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(play);
+    expect(onPlay).not.toHaveBeenCalled();
+    finish(djSet([step(0), step(1, { path: "/m/9.flac", title: "Yeni Şarkı" }), step(2)]));
+    await screen.findByText("Yeni Şarkı");
+    fireEvent.click(screen.getByRole("button", { name: "Seti çal" }));
+    expect(onPlay).toHaveBeenCalledWith(["/m/0.flac", "/m/9.flac", "/m/2.flac"]);
+  });
+
+  it("ton herkesin dilinde, Camelot kodu yanında; ton yoksa yazılmaz", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0, { key: "8B" }), step(1, { key: null })]));
+    render(<Harness />);
+    await suggest();
+    expect(screen.getByText(/Sanatçı 1 · 120 BPM · Do majör \(8B\) · 03:20/)).toBeInTheDocument();
+    expect(screen.getByText("Sanatçı 2 · 121 BPM · 03:20")).toBeInTheDocument();
+  });
+
+  it("'Seti çal' bütün yolları setin sırasıyla verir", async () => {
+    const onPlay = vi.fn();
+    render(<Harness onPlay={onPlay} />);
+    await suggest();
+    fireEvent.click(screen.getByRole("button", { name: "Seti çal" }));
+    expect(onPlay).toHaveBeenCalledWith(["/m/0.flac", "/m/1.flac", "/m/2.flac"]);
+  });
+
+  it("hazırlanırken düğme kapanır ve 'Hazırlanıyor…' yazar", async () => {
+    let finish: (set: DjSet) => void = () => {};
+    backend.suggest.mockReturnValue(new Promise<DjSet>((resolve) => (finish = resolve)));
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Set öner" }));
+    const busy = await screen.findByRole("button", { name: "Hazırlanıyor…" });
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveAttribute("aria-busy", "true");
+    finish(djSet([step(0)]));
+    await screen.findByRole("list", { name: "Önerilen set" });
+  });
+
+  it("çekirdeğin hatasını olduğu gibi gösterir; set yoksa liste çıkmaz", async () => {
+    backend.suggest.mockRejectedValue(
+      "Set kurmak için şarkıların analizi bitmeli. Analiz arka planda sürüyor; biraz sonra yeniden deneyin.",
+    );
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Set öner" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Set kurmak için şarkıların analizi bitmeli",
+    );
+    expect(screen.queryByRole("list", { name: "Önerilen set" })).not.toBeInTheDocument();
+    // Hata sonrası yeniden denenebilir.
+    expect(screen.getByRole("button", { name: "Set öner" })).toBeEnabled();
+  });
+
+  it("değiştirme hatası setin kendisini bozmaz", async () => {
+    render(<Harness />);
+    await suggest();
+    backend.replace.mockRejectedValue("Değiştirilecek sıra sette yok.");
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 1" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Değiştirilecek sıra sette yok.");
+    expect(screen.getByText("Şarkı 1")).toBeInTheDocument();
+    expect(screen.getByText("Şarkı 3")).toBeInTheDocument();
+  });
+
+  it("masaüstü dışında öneri istenemez", () => {
+    render(<Harness available={false} />);
+    expect(screen.getByRole("button", { name: "Set öner" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByText(/yalnızca masaüstü programında/)).toBeInTheDocument();
+  });
+
+  it("zor geçiş ve keşif rozetleri görünür", async () => {
+    backend.suggest.mockResolvedValue(
+      djSet([step(0), step(1, { hardPair: true, discovery: true })], { hardPairs: 1 }),
+    );
+    render(<Harness />);
+    await suggest();
+    expect(screen.getByText("keşif")).toBeInTheDocument();
+    expect(screen.getAllByText("zor geçiş").length).toBeGreaterThan(0);
+    expect(screen.getByRole("status")).toHaveTextContent("1 zor geçiş");
+  });
+  it("çalan şarkı sonradan değişse de 'Değiştir' başlangıç göndermez (set ilk adımı zaten taşır)", async () => {
+    backend.replace.mockResolvedValue(djSet([step(0), step(1), step(2)]));
+    const { rerender } = render(<Harness currentPath="/a.flac" />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Çalan şarkıdan başla/ }));
+    await suggest();
+    expect(backend.suggest.mock.calls[0]![0].start).toBe("/a.flac");
+    // "Seti çal" sonrası çalan şarkı setin başka bir şarkısına geçti.
+    rerender(<Harness currentPath="/b.flac" />);
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
+    await waitFor(() => expect(backend.replace).toHaveBeenCalledTimes(1));
+    expect(backend.replace.mock.calls[0]![0].start).toBeNull();
+  });
+
+  it("meşgulken tıklamalar yok sayılır; düğme odağı kaybetmez (aria-disabled)", async () => {
+    render(<Harness />);
+    await suggest();
+    let finish: (set: DjSet) => void = () => {};
+    backend.replace.mockReturnValue(new Promise<DjSet>((resolve) => (finish = resolve)));
+    const first = screen.getByRole("button", { name: "Buradan değiştir: Şarkı 1" });
+    first.focus();
+    fireEvent.click(first);
+    expect(first).toHaveFocus();
+    expect(first).not.toBeDisabled();
+    expect(first).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yeniden öner" }));
+    expect(backend.replace).toHaveBeenCalledTimes(1);
+    expect(backend.suggest).toHaveBeenCalledTimes(1);
+    finish(djSet([step(0, { title: "Yeni" }), step(1), step(2)]));
+    await screen.findByText("Yeni");
+  });
+
+  it("'Değiştir' sonrası odak aynı sıradaki 'Değiştir' düğmesine döner", async () => {
+    render(<Harness />);
+    await suggest();
+    backend.replace.mockResolvedValue(
+      djSet([step(0), step(1, { path: "/m/9.flac", title: "Yeni Şarkı" }), step(2)]),
+    );
+    const old = screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" });
+    old.focus();
+    fireEvent.click(old);
+    await screen.findByText("Yeni Şarkı");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Buradan değiştir: Yeni Şarkı" })).toHaveFocus(),
+    );
+  });
+
+  it("öneri gelince odak set özetine gider", async () => {
+    render(<Harness />);
+    await suggest();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+  });
+
+  it("alt yazı 'Seti çal'ın karışık çalmayı kapattığını söyler", async () => {
+    render(<Harness />);
+    await suggest();
+    expect(screen.getByText(/karışık çalmayı kapatır/)).toBeInTheDocument();
+    // Seçicinin tempo uyumu geçişin hizalanacağı anlamına gelmez: alt yazı bunu söyler.
+    expect(screen.getByText(/en çok %2/)).toBeInTheDocument();
+    expect(screen.getByText(/vuruşa hizalanmadan/)).toBeInTheDocument();
+  });
+
+  it("başka uygun şarkı yoksa mesaj gelir, set olduğu gibi kalır", async () => {
+    render(<Harness />);
+    await suggest();
+    backend.replace.mockRejectedValue(
+      "Bu adım için başka uygun şarkı bulunamadı; set olduğu gibi kaldı.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("set olduğu gibi kaldı");
+    expect(screen.getAllByRole("button", { name: /^Buradan değiştir: / })).toHaveLength(3);
+    expect(screen.getByText("Şarkı 2")).toBeInTheDocument();
+  });
+
+  it("'Değiştir' isteği setteki keşif işaretini çekirdeğe geri gönderir", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0, { discovery: true }), step(1), step(2)]));
+    render(<Harness />);
+    await suggest();
+    backend.replace.mockResolvedValue(djSet([step(0, { discovery: true }), step(1), step(2)]));
+    fireEvent.click(screen.getByRole("button", { name: "Buradan değiştir: Şarkı 3" }));
+    await waitFor(() => expect(backend.replace).toHaveBeenCalledTimes(1));
+    expect(backend.replace.mock.calls[0]![1].map((s: DjStepRef) => s.discovery)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+});

@@ -1,10 +1,12 @@
 //! Her adımın Türkçe gerekçesi (S-K6: açıklama hep görünür). Ham sayıları değil, dinleyicinin
-//! anlayacağı cümleleri üretir: tempo farkı, ton komşuluğu, enerji hedefi, keşif, tercih.
+//! anlayacağı cümleleri üretir: tempo farkı (motorun hizalayıp hizalayamayacağı), ton komşuluğu,
+//! enerjinin yönü ve setin gidişine uyumu, keşif, tercih.
 
 use super::score::{
     card_energy, key_score, tempo_relation, Hardness, KeyKind, PREF_MIN_OBS, QUIET_EDGE_SECS,
     TEMPO_FULL,
 };
+use crate::audio::transition_plan::MAX_VARISPEED_DIFF;
 use crate::library::feature_card::FeatureCard;
 
 /// Adımın rolü.
@@ -63,10 +65,18 @@ fn tempo_piece(f: &Facts<'_>) -> Option<String> {
     if let Some(label) = label {
         text.push_str(&format!(" ({label}, oktav sayılmaz)"));
     }
-    if rel <= TEMPO_FULL {
-        text.push_str(&format!(", uyumlu (fark %{})", num(rel * 100.0, 1)));
+    // Seçicinin penceresi (%6) motorun hizalama sınırından (%2, varispeed) geniştir: "uyumlu" demek
+    // geçişin vuruşa oturacağını vaat ederdi. Yalnızca motorun kapatabildiği fark "hizalanabilir"
+    // sayılır (kesin değil: vuruşları güvenilir olmalı); ötesi açıkça söylenir. Puan değişmez.
+    let diff = num(rel * 100.0, 1);
+    if rel <= MAX_VARISPEED_DIFF + 1e-9 {
+        text.push_str(&format!(", hizalanabilir tempo (fark %{diff})"));
+    } else if rel <= TEMPO_FULL {
+        text.push_str(&format!(
+            ", yakın tempo (fark %{diff}; geçiş vuruşa hizalanmaz)"
+        ));
     } else {
-        text.push_str(&format!(", fark %{} (pencere dışı)", num(rel * 100.0, 1)));
+        text.push_str(&format!(", tempo farkı büyük (%{diff})"));
     }
     Some(text)
 }
@@ -90,12 +100,53 @@ fn key_piece(f: &Facts<'_>) -> Option<String> {
     }
 }
 
+/// Enerji düzeyinin adı (0..1).
+fn energy_level(e: f64) -> &'static str {
+    if e < 0.35 {
+        "düşük"
+    } else if e < 0.65 {
+        "orta"
+    } else {
+        "yüksek"
+    }
+}
+
+/// Bundan küçük enerji değişimi "aynı düzey" sayılır; bundan büyüğü "belirgin".
+const ENERGY_STEADY: f64 = 0.05;
+const ENERGY_MARKED: f64 = 0.2;
+/// Hedefe bu kadar yakın enerji setin gidişine "uyar".
+const ENERGY_ON_TARGET: f64 = 0.1;
+
 fn energy_piece(f: &Facts<'_>) -> Option<String> {
     let cur = card_energy(f.cur)?;
-    let target = num(f.target, 2);
+    // Ham sayılar (ör. "0,42 → 0,61") yerine yön, düzey ve setin gidişine uyum.
+    let fit = match cur - f.target {
+        d if d > ENERGY_ON_TARGET => "setin gidişinin üstünde",
+        d if d < -ENERGY_ON_TARGET => "setin gidişinin altında",
+        _ => "setin gidişine uyuyor",
+    };
+    let level = energy_level(cur);
     Some(match f.prev.and_then(card_energy) {
-        Some(prev) => format!("enerji {} → {} (hedef {target})", num(prev, 2), num(cur, 2)),
-        None => format!("enerji {} (hedef {target})", num(cur, 2)),
+        Some(prev) => {
+            let change = cur - prev;
+            let trend = if change.abs() < ENERGY_STEADY {
+                "enerji aynı düzeyde".to_owned()
+            } else {
+                let marked = if change.abs() >= ENERGY_MARKED {
+                    " belirgin"
+                } else {
+                    ""
+                };
+                let way = if change > 0.0 {
+                    "yükseliyor"
+                } else {
+                    "düşüyor"
+                };
+                format!("enerji{marked} {way}")
+            };
+            format!("{trend} ({level}), {fit}")
+        }
+        None => format!("enerji {level}, {fit}"),
     })
 }
 

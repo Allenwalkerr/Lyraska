@@ -107,6 +107,9 @@ kısaltılır.
   denemelerinde LTO'suz ayrı hedef klasörü (`CARGO_TARGET_DIR=D:/LyraskaVeri/target-profil`,
   `CARGO_PROFILE_RELEASE_LTO=false`, `CODEGEN_UNITS=16`): ilk sürüm derlemesi 16 dk, böyle 1,5 dk. Model ve deneme
   verisi `D:\LyraskaVeri` (depo dışı). Kurulumlarda sahibine yalnızca Windows izin penceresi düşer.
+- **PR'daki Windows deneme kurulumu LTO'suz derlenir** (12 Kasım 2026): tam LTO + `codegen-units=1` ile adım ~30 dk
+  sınırında kalıyor, #292'de zaman aşımına uğradı; `ci.yml` adımı `CARGO_PROFILE_RELEASE_LTO=false`,
+  `CODEGEN_UNITS=16` verir (yayınlanan `test-surumu.yml` etkilenmez). Süre sorunu yeniden çıkarsa önce bunu kontrol et.
 - **Disk dolunca önce eski `lyraska` derleme çıktıları silinir** (`target/debug/deps/lyraska*`, `liblyraska*`;
   her biri ~0,5–1,5 GB, her derlemede yenisi birikir). `CARGO_INCREMENTAL=0` ile derlemek birikmeyi azaltır.
   Ajanlar derlerken yalnızca eski test ikilileri silinir; `.rlib` silmek o anki derlemeyi bozdu (12 Kasım).
@@ -278,6 +281,10 @@ kısaltılır.
   yavaşken (kareler 18–20 ms, sıkı yolun hemen altı) titreme 8,4–9,7 ms ölçüldü, ortalama ~0, kod değişmemişti (#168
   yalnızca Rust). Sınır artık ölçülen karenin yarısı (`scripts/lib/lyricClock.mjs`, 60 Hz'te yine 8 ms; sahibinin
   onayıyla). Kare süresine bağlı bir sınır ölçülen kare süresinden hesaplanır; bir karelik gecikme yine yakalanır.
+- **Süre bütçesi testleri duvar saatiyle değil iş sayısıyla** (12 Kasım 2026): eşlenmiş süzgeç tasarımının bütçe testi
+  iki süreyi oranlıyordu (7 denemenin en kısası bile); paralel `cargo test`'te yük yalnızca ilk ölçüme denk gelince
+  düştü (oran 3,75; yerelde ilk ölçümü kısıtlayınca 12/28). Şimdi yalnızca `#[cfg(test)]` sayaç hesaplanan noktaları
+  sayar (`biquad::work`; iş parçacığına yerel, ses yoluna maliyetsiz); bütçe ölçülen iki sürümün geometrik ortası.
 - **Önizleme tuzakları:** başsız Chromium'un hızlandırılmış 2D tuvali bazı karelerde eski kareyi gösterir
   (`--disable-accelerated-2d-canvas`); "Kendi resmin" önizlemesinde sahte çekirdek `getVisualSpectrum` vermezse çubuklar
   32 banttan basamaklı çizilir — çubuklar gerçek sesten `spectrum.rs` modeliyle (Python eşi) üretilir, video sesli olur.
