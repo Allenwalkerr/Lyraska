@@ -30,9 +30,19 @@
 //!
 //!   Nyquist'e yakın süzgeçlerde üç nokta birden tutturulamayabilir; bu yüzden birkaç aday
 //!   kurulur (Nyquist hedefi 1, ½, ¼ katı; B2 merkezden ya da en küçük karelerle) ve her biri
-//!   duyulur bantta (20 Hz – 20 kHz, merkez çevresi sık) analog eğriye göre ölçülür; en yakını
-//!   seçilir. Sapma, analog eğrinin −12 dB üstünde tam, −30 dB'ye doğru ¼ ağırlıkla sayılır
-//!   ([`error_weight`]). RBJ de adaydır: sonuç hiçbir ayarda RBJ'den uzak olamaz.
+//!   seyrek bir ızgarada (20 Hz – 20 kHz arası 48 logaritmik nokta, merkez çevresinde bant
+//!   genişliğine göre 17, raflarda merkezin iki oktav çevresinde 9 nokta) analog eğriye göre
+//!   ölçülür; en yakını kazanır. Sapma, analog eğrinin −12 dB üstünde tam, −30 dB'ye doğru ¼
+//!   ağırlıkla sayılır ([`error_weight`]). Seyrek ızgara yüksek Q'lu rafın tümseğini noktaları
+//!   arasında kaçırabilir (Denetim 3, DSP-07): son söz bu yüzden sık (1 024 noktalı,
+//!   logaritmik) bir doğrulamadadır, yalnızca kazanan ile RBJ arasında ve ikisi tek taramada;
+//!   kazanan orada RBJ'den kötüyse (ya da kararsızsa) RBJ seçilir. Bütün adayları sık
+//!   ızgarada puanlamak tasarımı ~45 kat pahalandırırdı; tasarım ses iş parçacığında da
+//!   çalıştığı için yapılmaz (test `eslenmis_takimin_tasarimi_butce_icinde`). Sonuç ölçülmüştür,
+//!   kategorik değil: seçimden bağımsız 4 000 noktalı ölçerde RBJ'den Q ≤ 8'de en çok 0,05 dB
+//!   (ölçülen < 0,001), Q 30'a ve 192 kHz'e kadar bütün aralıkta en çok 0,1 dB (ölçülen 0,091,
+//!   `LS 15,9 kHz −18 Q12 @ 96 kHz`) kötüdür; iki ölçerin noktaları arasındaki fark kadar (test
+//!   `eslenmis_bagimsiz_olcerde_rbj_den_en_cok_az_kotu`).
 
 use std::f64::consts::PI;
 
@@ -354,6 +364,8 @@ impl Biquad {
 
         let mut best: Option<(f64, Self)> = None;
         let mut consider = |candidate: Self| {
+            // Adaylar seyrek ızgarada puanlanır: tasarım ses iş parçacığında da çalışır
+            // (`PeqControl::design`), aday başına sık tarama ~45 kat pahalıdır.
             let error = grid.error(&candidate);
             if error.is_finite() && best.is_none_or(|(e, _)| error < e) {
                 best = Some((error, candidate));
@@ -443,11 +455,17 @@ impl Biquad {
                 }
             }
         }
-        // RBJ de aday: yalnızca açıkça daha yakınsa seçilir.
-        let rbj_error = grid.error(&rbj);
-        match best {
-            Some((error, candidate)) if error <= rbj_error + 1e-9 => candidate,
-            _ => rbj,
+        // Son söz sık ızgarada, yalnızca kazananla RBJ arasında (Denetim 3, DSP-07): seyrek
+        // ızgara yüksek Q'lu rafın tümseğini kaçırıp RBJ'den kötü adayı seçebiliyordu.
+        let Some((_, candidate)) = best else {
+            return rbj;
+        };
+        let [candidate_error, rbj_error] =
+            verification_errors(spec, [&candidate, &rbj], sample_rate);
+        if candidate_error <= rbj_error + 1e-9 {
+            candidate
+        } else {
+            rbj
         }
     }
 
@@ -677,6 +695,34 @@ fn min_phase(b: [f64; 3]) -> [f64; 3] {
         -gain * (zeros[0] + zeros[1]),
         gain * zeros[0] * zeros[1],
     ]
+}
+
+/// Doğrulama noktası sayısı (20 Hz – 20 kHz, logaritmik).
+const VERIFY_POINTS: usize = 1024;
+
+/// Süzgeçlerin analog eğriden en büyük (ağırlıklı, [`error_weight`]) sapması (dB), sık
+/// logaritmik ızgarada; analog eğri nokta başına bir kez hesaplanır. Kararsız süzgecin sapması
+/// sonsuzdur (asla seçilmez). Bellek ayırmaz.
+fn verification_errors<const N: usize>(
+    spec: &Spec,
+    filters: [&Biquad; N],
+    sample_rate: f64,
+) -> [f64; N] {
+    let mut worst = filters.map(|f| if f.is_stable() { 0.0 } else { f64::INFINITY });
+    let high = (sample_rate / 2.0 * 0.999).min(20_000.0);
+    for i in 0..VERIFY_POINTS {
+        let hz = 20.0 * (high / 20.0).powf(i as f64 / (VERIFY_POINTS - 1) as f64);
+        let reference = spec.analog_db(hz);
+        if reference <= FLOOR_DB {
+            continue;
+        }
+        let (p0, p1, p2) = phi(2.0 * PI * hz / sample_rate);
+        let weight = error_weight(reference);
+        for (e, filter) in worst.iter_mut().zip(filters) {
+            *e = e.max((filter.response_db_phi(p0, p1, p2) - reference).abs() * weight);
+        }
+    }
+    worst
 }
 
 /// Adayların ölçüldüğü frekans ızgarası: 20 Hz – 20 kHz (ya da 0,49·fs) arası 48 logaritmik
@@ -1229,10 +1275,131 @@ mod tests {
             .fold(0.0, f64::max)
     }
 
-    /// Eşlenmiş tasarım her ayarda kararlı, en küçük fazlı ve RBJ'den uzak değil; ortalamada
-    /// analog eğriye RBJ'den çok daha yakın.
+    /// Q ≤ 8'de eşlenmiş tasarımın RBJ'den kötü olabileceği pay (dB). Son karar 1 024 noktalı
+    /// doğrulamada verilir, buradaki ölçer 1 000 noktalıdır; iki ölçerin farkı bu payın içinde
+    /// kalır. Daha geniş aralık (Q 30'a, 192 kHz'e kadar; pay 0,1 dB) ve seçimden bağımsız 4 000
+    /// noktalı ölçer: `eslenmis_bagimsiz_olcerde_rbj_den_en_cok_az_kotu`.
+    const RBJ_MARGIN_DB: f64 = 0.05;
+
+    /// Sık doğrulama kararsız adayı asla seçtirmez (eski seyrek ızgaranın güvenlik ağı):
+    /// kararsız süzgecin sapması sonsuz sayılır.
+    #[test]
+    fn dogrulama_kararsiz_adaya_sonsuz_verir() {
+        let spec = Spec {
+            kind: Kind::Peaking,
+            freq_hz: 1_000.0,
+            gain_db: 6.0,
+            q: 1.0,
+        };
+        let rate = 48_000.0;
+        let stable = Biquad::rbj(&spec, rate);
+        // Kutbu birim çemberin dışında (a2 > 1): genliği sonlu, ama süzgeç patlar.
+        let unstable = Biquad {
+            a1: -1.9,
+            a2: 1.05,
+            ..stable
+        };
+        assert!(!unstable.is_stable());
+        let [e_unstable, e_stable] = verification_errors(&spec, [&unstable, &stable], rate);
+        assert!(e_unstable.is_infinite(), "kararsız aday {e_unstable} dB");
+        assert!(
+            e_stable.is_finite() && e_stable < 1.0,
+            "kararlı aday {e_stable} dB"
+        );
+    }
+
+    /// Takım başına tasarım süresinin bütçesi (Denetim 3 DSP-07 düzeltmesinin incelemesi).
+    /// Parametrik takım ses iş parçacığında tasarlanır (`PeqControl::design`, `begin_block`;
+    /// bant sürüklenirken ≤ 30 ms'de bir en çok 20 süzgeç). Bütün adayları sık ızgarada
+    /// puanlamak tasarımı ~45 kat pahalandırmıştı. Süre makineye göre değiştiği için ölçüt
+    /// görelidir (CI'da kararlı): birim, aynı 20 süzgecin RBJ tasarımına yapılan tek süzgeçlik
+    /// sık doğrulama ([`verification_errors`]). Ölçülen (test profili, opt-level 1): bu tasarım
+    /// 1,4 birim (2,3 ms; seyrek ızgarada adaylar + kazanan ile RBJ'nin tek ortak sık taraması),
+    /// bütün adayları sık puanlayan sürüm 5,2 birim (8,4 ms). Sınır 3 birim: ikisinin arasında,
+    /// ikisine de ~2 kat uzak. Gürültüye karşı her ölçüm 7 denemenin en kısasıdır.
+    #[test]
+    fn eslenmis_takimin_tasarimi_butce_icinde() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        let rate = 48_000.0;
+        let kinds = [
+            Kind::Peaking,
+            Kind::LowShelf,
+            Kind::HighShelf,
+            Kind::Peaking,
+            Kind::Notch,
+        ];
+        let set: Vec<Spec> = (0..20)
+            .map(|i| Spec {
+                kind: kinds[i % kinds.len()],
+                freq_hz: 30.0 * 600f64.powf(i as f64 / 19.0),
+                gain_db: if i % 2 == 0 { 6.0 } else { -9.0 },
+                q: [0.7, 1.4, 4.0, 8.0][i % 4],
+            })
+            .collect();
+        let fastest = |f: &dyn Fn()| {
+            (0..7)
+                .map(|_| {
+                    let start = Instant::now();
+                    f();
+                    start.elapsed().as_secs_f64()
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        let matched = fastest(&|| {
+            for spec in &set {
+                black_box(Biquad::matched(black_box(spec), rate));
+            }
+        });
+        let unit = fastest(&|| {
+            for spec in &set {
+                let rbj = Biquad::rbj(spec, rate);
+                black_box(verification_errors(black_box(spec), [&rbj], rate));
+            }
+        });
+        let ratio = matched / unit;
+        println!(
+            "20 süzgeç: eşlenmiş {:.2} ms, 20 sık doğrulama {:.2} ms, oran {ratio:.2}",
+            matched * 1e3,
+            unit * 1e3
+        );
+        assert!(
+            ratio < 3.0,
+            "eşlenmiş takım {ratio:.1} sık doğrulama sürüyor"
+        );
+    }
+
+    /// DSP-07 (Denetim 3): yüksek Q'lu rafın tümseği seyrek ızgaranın noktaları arasında kalır;
+    /// eskiden seçim yalnızca orada yapılıyordu ve RBJ yerine 7 dB kötü aday seçiliyordu
+    /// (`HS 8,7 kHz +12 Q8`: 14,4 dB, RBJ 7,1 dB). Artık kazanan sık ızgarada RBJ ile
+    /// karşılaştırılır ve RBJ'ye düşer.
+    #[test]
+    fn eslenmis_yuksek_q_rafta_rbj_den_kotu_degil() {
+        for (kind, freq_hz, gain_db, q, rate) in [
+            (Kind::HighShelf, 8_700.0, 12.0, 8.0, 48_000.0),
+            (Kind::LowShelf, 6_300.0, 18.0, 8.0, 48_000.0),
+        ] {
+            let spec = Spec {
+                kind,
+                freq_hz,
+                gain_db,
+                q,
+            };
+            let matched = dense_error(&spec, &Biquad::matched(&spec, rate), rate);
+            let rbj = dense_error(&spec, &Biquad::rbj(&spec, rate), rate);
+            println!("{spec:?} @ {rate}: eşlenmiş {matched:.2} dB, RBJ {rbj:.2} dB");
+            assert!(
+                matched <= rbj + RBJ_MARGIN_DB,
+                "{spec:?} @ {rate}: eşlenmiş {matched:.2} dB, RBJ {rbj:.2} dB"
+            );
+        }
+    }
+
+    /// Eşlenmiş tasarım her ayarda kararlı, en küçük fazlı ve RBJ'den en çok [`RBJ_MARGIN_DB`]
+    /// kötü; ortalamada analog eğriye RBJ'den çok daha yakın.
     #[test]
     fn eslenmis_tasarim_analog_egriye_rbj_den_yakin() {
+        let mut worse: Vec<(f64, String)> = Vec::new();
         for rate in [44_100.0, 48_000.0, 96_000.0] {
             for kind in KINDS {
                 let (mut sum_rbj, mut sum_matched, mut n) = (0.0, 0.0, 0.0);
@@ -1249,10 +1416,12 @@ mod tests {
                         dense_error(&spec, &matched, rate),
                         dense_error(&spec, &rbj, rate),
                     );
-                    assert!(
-                        e_m <= e_r + 1.0,
-                        "{spec:?} @ {rate}: eşlenmiş {e_m:.2} dB, RBJ {e_r:.2} dB"
-                    );
+                    if e_m > e_r + RBJ_MARGIN_DB {
+                        worse.push((
+                            e_m - e_r,
+                            format!("{spec:?} @ {rate}: eşlenmiş {e_m:.2} dB, RBJ {e_r:.2} dB"),
+                        ));
+                    }
                     sum_rbj += e_r;
                     sum_matched += e_m;
                     n += 1.0;
@@ -1264,6 +1433,13 @@ mod tests {
                 );
             }
         }
+        worse.sort_by(|a, b| b.0.total_cmp(&a.0));
+        assert!(
+            worse.is_empty(),
+            "{} ayarda eşlenmiş RBJ'den > {RBJ_MARGIN_DB} dB kötü; en kötü 5: {:#?}",
+            worse.len(),
+            worse.iter().take(5).map(|w| &w.1).collect::<Vec<_>>()
+        );
     }
 
     /// Duyulur bantta sık kullanılan ayarlarda (f ≤ 10 kHz, Q ≤ 4, ±12 dB) eşlenmiş tasarım
@@ -1312,6 +1488,108 @@ mod tests {
             mid_worst.0,
             mid_worst.1
         );
+    }
+
+    /// Tasarımın seçim ölçütünden (seyrek ızgara + 1 024 noktalı doğrulama) bağımsız ölçer: 4 000
+    /// logaritmik nokta, 20 Hz – 20 kHz (ya da Nyquist'in hemen altı), aynı ağırlık. İki
+    /// süzgecin sapması birlikte (analog eğri nokta başına bir kez).
+    fn independent_errors(spec: &Spec, filters: [&Biquad; 2], rate: f64) -> [f64; 2] {
+        const POINTS: usize = 4_000;
+        let high = (rate / 2.0 * 0.999).min(20_000.0);
+        let mut worst = [0.0f64; 2];
+        for i in 0..POINTS {
+            let hz = 20.0 * (high / 20.0).powf(i as f64 / (POINTS - 1) as f64);
+            let reference = spec.analog_db(hz);
+            if reference <= FLOOR_DB {
+                continue;
+            }
+            let w = 2.0 * PI * hz / rate;
+            for (e, filter) in worst.iter_mut().zip(filters) {
+                *e = e.max((filter.response_db(w) - reference).abs() * error_weight(reference));
+            }
+        }
+        worst
+    }
+
+    /// Belgedeki "RBJ'den en çok … kötü" iddiası (Denetim 3, DSP-07 incelemesi): seçimin kendi
+    /// ölçütünden bağımsız 4 000 noktalı ızgarada, geniş ayar taramasında (35 960 ayar: sekiz
+    /// tür, 20 Hz – 0,49·fs, Q 0,3–30, ±18 dB, 44,1–192 kHz). Seçim 1 024 noktada yapıldığından
+    /// iki ölçer arasındaki fark kadar kötü olabilir. Ölçülen: Q ≤ 8'de hiç (0,000 dB), bütün
+    /// aralıkta en çok 0,091 dB (`LS 15,9 kHz −18 dB Q12 @ 96 kHz`). İddia: Q ≤ 8'de ≤ 0,05 dB,
+    /// tümünde ≤ 0,1 dB. Hızlar ayrı iş parçacıklarında (test süresi).
+    #[test]
+    fn eslenmis_bagimsiz_olcerde_rbj_den_en_cok_az_kotu() {
+        let results: Vec<SweepResult> = std::thread::scope(|scope| {
+            let handles: Vec<_> = [44_100.0, 48_000.0, 96_000.0, 192_000.0]
+                .map(|rate| scope.spawn(move || sweep_against_rbj(rate)))
+                .into_iter()
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("tarama iş parçacığı"))
+                .collect()
+        });
+        let count: usize = results.iter().map(|r| r.0).sum();
+        let pick = |f: fn(&SweepResult) -> &(f64, String)| {
+            results
+                .iter()
+                .map(f)
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .cloned()
+                .unwrap_or_default()
+        };
+        let (worst_low_q, worst_all) = (pick(|r| &r.1), pick(|r| &r.2));
+        println!(
+            "{count} ayar; Q ≤ 8 en kötü {}; tümü en kötü {}",
+            worst_low_q.1, worst_all.1
+        );
+        assert!(worst_low_q.0 <= 0.05, "Q ≤ 8: {}", worst_low_q.1);
+        assert!(worst_all.0 <= 0.1, "tümü: {}", worst_all.1);
+    }
+
+    /// Ayar sayısı, Q ≤ 8'de ve tümünde en kötü fazla (dB, açıklama).
+    type SweepResult = (usize, (f64, String), (f64, String));
+
+    /// Bir hızdaki tarama: ayar sayısı, Q ≤ 8'de ve tümünde eşlenmişin RBJ'den en büyük fazlası.
+    fn sweep_against_rbj(rate: f64) -> SweepResult {
+        let (mut worst_low_q, mut worst_all) = ((0.0f64, String::new()), (0.0f64, String::new()));
+        let mut count = 0;
+        for kind in KINDS {
+            for i in 0..31 {
+                let freq_hz = 20.0 * 1000f64.powf(f64::from(i) / 30.0);
+                if freq_hz >= MAX_FREQ_RATIO * rate {
+                    continue;
+                }
+                for q in [0.3, 0.5, 0.707, 1.0, 2.0, 4.0, 8.0, 12.0, 16.0, 30.0] {
+                    let gains: &[f64] = if kind.has_gain() {
+                        &[-18.0, -12.0, -6.0, -1.0, 1.0, 6.0, 12.0, 18.0]
+                    } else {
+                        &[0.0]
+                    };
+                    for &gain_db in gains {
+                        let spec = Spec {
+                            kind,
+                            freq_hz,
+                            gain_db,
+                            q,
+                        };
+                        count += 1;
+                        let (matched, rbj) =
+                            (Biquad::matched(&spec, rate), Biquad::rbj(&spec, rate));
+                        let [e_m, e_r] = independent_errors(&spec, [&matched, &rbj], rate);
+                        let excess = e_m - e_r;
+                        let label = format!("{spec:?} @ {rate}: {excess:+.3} dB");
+                        if excess > worst_all.0 {
+                            worst_all = (excess, label.clone());
+                        }
+                        if q <= 8.0 && excess > worst_low_q.0 {
+                            worst_low_q = (excess, label);
+                        }
+                    }
+                }
+            }
+        }
+        (count, worst_low_q, worst_all)
     }
 
     /// Belgedeki tablo: `cargo test --lib biquad::tests::dogruluk_tablosu -- --ignored --nocapture`.
