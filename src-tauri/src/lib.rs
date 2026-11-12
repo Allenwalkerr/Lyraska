@@ -74,27 +74,25 @@ pub fn run() {
         .as_ref()
         .map(|(_, local)| launch::Mailbox::new(local.join("acma-kutusu")));
     if let Some(Err(data_dirs::LockError::AlreadyRunning)) = lock {
-        // Dosyayla açılan ikinci kopya yolları çalışan kopyaya bırakıp kapanır. Çalışan kopya kısa
-        // sürede almazsa (kapanıyor, kurulum sürüyor, eski sürüm) istek geri çekilir ve kullanıcıya
-        // söylenir: dosya sessizce kaybolmasın. Dosyasız kopya eskisi gibi "zaten açık" der.
-        let delivered = if launch_files.is_empty() {
-            None
-        } else {
-            mailbox
-                .as_ref()
-                .and_then(|mailbox| Some((mailbox, mailbox.post(&launch_files).ok()?)))
-                .map(|(mailbox, request)| mailbox.wait_taken(&request, FORWARD_WAIT, FORWARD_STEP))
-        };
-        match delivered {
-            Some(true) => {}
-            Some(false) => forward_failed_notice(),
-            None => already_running_notice(),
+        // Dosyayla açılan ikinci kopya yolları çalışan kopyaya bırakıp kapanır. Kutuya yazılamazsa
+        // ya da çalışan kopya kısa sürede almazsa (kapanıyor, eski sürüm) istek geri çekilir ve
+        // kullanıcıya söylenir: dosya sessizce kaybolmasın. Dosyasız kopya "zaten açık" der.
+        match launch::forward(mailbox.as_ref(), &launch_files, FORWARD_WAIT, FORWARD_STEP) {
+            launch::Forward::Delivered => {}
+            launch::Forward::Failed => forward_failed_notice(),
+            launch::Forward::NoFiles => already_running_notice(),
         }
         return;
     }
-    if let Some(mailbox) = &mailbox {
+    // "Birlikte aç" gelen kutusu ve kutuyu yoklayan iş parçacığı kilitten hemen sonra, kütüphane
+    // açılmadan kurulur (bkz. `launch::spawn_receiver`). Açılıştaki dosyalar önce girer: sıra korunur.
+    let inbox = std::sync::Arc::new(launch::LaunchInbox::default());
+    inbox.push(launch_files);
+    let launch_notifier = launch::LaunchNotifier::default();
+    if let Some(mailbox) = mailbox {
         // Çökmüş eski kopyadan kalan istekler yeni açılışta çalmasın.
         mailbox.clear_stale();
+        let _ = launch::spawn_receiver(mailbox, &inbox, launch_notifier.clone(), LAUNCH_POLL);
     }
     // Eski sürümün Roaming'e yazdıkları bir kez taşınır (kilitten sonra: iki kopya aynı anda taşımaz).
     let early = paths.map(|(roaming, local)| data_dirs::DataDirs::migrate(roaming, &local));
@@ -202,32 +200,20 @@ pub fn run() {
             app.manage(commands::LibraryState::new(service));
 
             // "Birlikte aç". KARAR (11 Kasım 2026): dosyayla açılış, kaldığı yerden sürdürmenin önüne
-            // geçer. Açılışta gelen dosyalar burada gelen kutusuna konur; arayüz açılırken
-            // `launch_files_take` ile alır (src/hooks/useLaunchFiles.ts, tek karar yeri): kutu doluysa
-            // o şarkılar çalınır, sürdürülen sıra açılmaz. Çalışırken gelen dosyalar için ayrı bir
-            // iş parçacığı kutuyu yoklar, pencereyi öne getirir ve arayüze olay gönderir.
-            let inbox = launch::LaunchInbox::default();
-            inbox.push(launch_files);
+            // geçer. Açılışta gelen dosyalar ve kurulum sürerken kutudan alınanlar gelen kutusunda
+            // bekler; arayüz açılırken `launch_files_take` ile alır. Karar yeri `src/hooks/usePlayback.ts`
+            // (açılış kararı): kutu doluysa o şarkılar çalınır, sürdürülen sıra açılmaz. Bundan sonra
+            // kutudan gelen dosyada pencere öne gelir ve arayüze olay gider (`useLaunchFiles`).
             app.manage(inbox);
-            if let Some(mailbox) = mailbox {
-                let handle = app.handle().clone();
-                let _ = std::thread::Builder::new()
-                    .name("lyraska-acma".to_owned())
-                    .spawn(move || loop {
-                        std::thread::sleep(LAUNCH_POLL);
-                        let files = mailbox.collect();
-                        if files.is_empty() {
-                            continue;
-                        }
-                        handle.state::<launch::LaunchInbox>().push(files);
-                        if let Some(window) = handle.get_webview_window("main") {
-                            let _ = window.unminimize();
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
-                        let _ = tauri::Emitter::emit(&handle, launch::LAUNCH_FILES_EVENT, ());
-                    });
-            }
+            let handle = app.handle().clone();
+            launch_notifier.set(move || {
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                let _ = tauri::Emitter::emit(&handle, launch::LAUNCH_FILES_EVENT, ());
+            });
 
             // Şarkı haritası önbelleği kütüphaneyle aynı veritabanında; kütüphane arka
             // planda, düşük öncelikle analiz edilir (önce çalan, sonra sıradaki şarkı).
@@ -511,7 +497,8 @@ fn log_migration(migration: &data_dirs::Migration) {
     }
 }
 
-/// Program zaten açıkken ikinci kez başlatılınca: kullanıcıya kısa bir not (Windows).
+/// Program zaten açıkken dosyayla başlatıldı ama dosya çalışan kopyaya iletilemedi (kutuya
+/// yazılamadı ya da alınmadı): kullanıcıya kısa bir not (Windows).
 fn forward_failed_notice() {
     diagnostics::notice_dialog(
         "Lyraska zaten açık; dosya iletilemedi. Açık Lyraska penceresine geçip dosyayı oradan açın.",
@@ -519,6 +506,7 @@ fn forward_failed_notice() {
     );
 }
 
+/// Program zaten açıkken dosyasız ikinci kez başlatılınca: kullanıcıya kısa bir not (Windows).
 fn already_running_notice() {
     diagnostics::notice_dialog(
         "Lyraska zaten açık. Görev çubuğundaki Lyraska penceresine geçin.",

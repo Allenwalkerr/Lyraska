@@ -5,6 +5,8 @@
 //! - [`accept`]: tek bir yolun doğrulanması; yol dışarıdan gelir, bu yüzden güvenilmez.
 //! - [`Mailbox`]: program zaten açıksa ikinci kopya yolları çalışan kopyaya yerel bir dosya
 //!   kutusuyla iletir ve kapanır. Ağ yok (soket bile), eklenti yok, `unsafe` yok.
+//! - [`forward`]: ikinci kopyanın iletme yolu (iletildi / iletilemedi / dosya yok).
+//! - [`spawn_receiver`]: çalışan kopyada kutuyu yoklayan iş parçacığı; kilitten hemen sonra başlar.
 //! - [`LaunchInbox`]: çalışan kopyada arayüzün henüz almadığı yollar.
 //!
 //! Neden eklenti (`tauri-plugin-single-instance`) değil: tek örnek kilidi (`data_dirs.rs`) Tauri
@@ -16,7 +18,7 @@
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use crate::audio::decode::SUPPORTED_EXTENSIONS;
@@ -171,6 +173,11 @@ impl Mailbox {
     /// istek silinmez ve içeriği kullanılmaz: sonraki yoklamada yeniden denenir (silinemeyen
     /// dosya her yoklamada yeniden çalmasın diye içeriği silinmeden alınmaz).
     pub fn collect(&self) -> Vec<PathBuf> {
+        self.collect_with(|path| std::fs::remove_file(path))
+    }
+
+    /// [`Self::collect`]; okunan isteğin silinmesi `remove` ile yapılır (testte silinemeyen istek).
+    fn collect_with(&self, remove: impl Fn(&Path) -> io::Result<()>) -> Vec<PathBuf> {
         let now = SystemTime::now();
         let (stale, mut fresh): (Vec<_>, Vec<_>) =
             self.requests().into_iter().partition(|(modified, _)| {
@@ -205,7 +212,7 @@ impl Mailbox {
                 }
             };
             // Silinemiyorsa içerik kullanılmaz: kullanılırsa her yoklamada yeniden çalardı.
-            if std::fs::remove_file(&path).is_err() {
+            if remove(&path).is_err() {
                 continue;
             }
             for line in text.lines().map(str::trim).take(MAX_FILES) {
@@ -242,6 +249,91 @@ impl Mailbox {
             }
         }
     }
+}
+
+/// İkinci kopyanın, dosyaları çalışan kopyaya iletme sonucu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Forward {
+    /// İletilecek dosya yoktu (dosyasız açılış): "zaten açık" denir.
+    NoFiles,
+    /// Çalışan kopya isteği aldı.
+    Delivered,
+    /// Dosya iletilemedi (kutuya yazılamadı ya da çalışan kopya almadı): kullanıcıya söylenir.
+    Failed,
+}
+
+/// İkinci kopyanın yolu: dosyaları kutuya bırakır ve alınmasını en çok `timeout` bekler.
+pub fn forward(
+    mailbox: Option<&Mailbox>,
+    files: &[PathBuf],
+    timeout: Duration,
+    step: Duration,
+) -> Forward {
+    if files.is_empty() {
+        return Forward::NoFiles;
+    }
+    // Kutu yoksa ya da yazılamıyorsa (disk dolu, erişim reddi) dosya iletilemedi: "zaten açık"
+    // demek dosyanın sessizce kaybolması olurdu.
+    let Some(mailbox) = mailbox else {
+        return Forward::Failed;
+    };
+    let Ok(request) = mailbox.post(files) else {
+        return Forward::Failed;
+    };
+    if mailbox.wait_taken(&request, timeout, step) {
+        Forward::Delivered
+    } else {
+        Forward::Failed
+    }
+}
+
+/// Kutudan dosya geldiğinde çalışan kopyanın yapacağı iş (pencereyi öne getirme, arayüze olay).
+/// Tauri kurulunca bir kez verilir; ondan önce gelen dosyalar yalnızca gelen kutusuna konur
+/// (arayüz açılırken onları zaten alır).
+#[derive(Clone, Default)]
+pub struct LaunchNotifier(Arc<OnceLock<Box<dyn Fn() + Send + Sync>>>);
+
+impl LaunchNotifier {
+    /// Bildirim işini kurar; ikinci çağrı yok sayılır.
+    pub fn set(&self, notify: impl Fn() + Send + Sync + 'static) {
+        let _ = self.0.set(Box::new(notify));
+    }
+
+    fn notify(&self) {
+        if let Some(notify) = self.0.get() {
+            notify();
+        }
+    }
+}
+
+/// Kutuyu `poll` aralığıyla yoklayan iş parçacığını (`lyraska-acma`) başlatır: gelen yollar gelen
+/// kutusuna konur, sonra bildirilir. Gelen kutusu bırakılınca (tüm `Arc`'lar) iş parçacığı biter.
+///
+/// Tek örnek kilidi alınır alınmaz, kütüphane ve Tauri kurulmadan başlatılır: çökme sonrası tam
+/// denetim ya da veritabanı göçü saniyeler sürse de ikinci kopyalar beklerken (`FORWARD_WAIT`)
+/// istekleri alınır; yoksa kapalıyken on dosyayla açılışta dokuz "iletilemedi" penceresi çıkardı.
+/// Bildirim kurulmadan alınanlar gelen kutusunda bekler, arayüz açılırken ilk alışta gelir.
+pub fn spawn_receiver(
+    mailbox: Mailbox,
+    inbox: &Arc<LaunchInbox>,
+    notifier: LaunchNotifier,
+    poll: Duration,
+) -> io::Result<std::thread::JoinHandle<()>> {
+    let inbox = Arc::downgrade(inbox);
+    std::thread::Builder::new()
+        .name("lyraska-acma".to_owned())
+        .spawn(move || loop {
+            std::thread::sleep(poll);
+            let Some(inbox) = inbox.upgrade() else {
+                return;
+            };
+            let files = mailbox.collect();
+            if files.is_empty() {
+                continue;
+            }
+            inbox.push(files);
+            notifier.notify();
+        })
 }
 
 /// Çalışan kopyada arayüzün henüz almadığı dosyalar. Arayüz açılırken ve [`LAUNCH_FILES_EVENT`]
@@ -722,5 +814,114 @@ mod tests {
             vec!["/a.flac".to_owned(), "/b.flac".to_owned()]
         );
         assert!(inbox.take().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cift_bolulu_yol_ayni_dosyaya_ulassa_da_ag_yolu_sayilir() {
+        // Linux'ta `//tmp/x/a.flac` ile `/tmp/x/a.flac` aynı dosyadır: ret yalnızca ağ yolu
+        // kuralından gelebilir (dosya var, uzantı uygun, yol mutlak).
+        let dir = temp_path("ac-cift-bolu");
+        let file = song(&dir, "a.flac");
+        let doubled = PathBuf::from(format!("/{}", file.display()));
+        assert!(doubled.is_file(), "deneme yolu gerçek dosyaya ulaşmalı");
+        assert_eq!(accept(&file), Some(file.clone()));
+        assert_eq!(accept(&doubled), None);
+        // Kutudan gelen satır da aynı kurala takılır.
+        let mailbox = Mailbox::new(dir.join("acma-kutusu"));
+        mailbox.post(&[doubled]).unwrap();
+        assert!(mailbox.collect().is_empty());
+    }
+
+    #[test]
+    fn silinemeyen_istek_kullanilmaz_ve_yeniden_calmaz() {
+        let dir = temp_path("ac-silinemez");
+        let a = song(&dir, "a.flac");
+        let mailbox = Mailbox::new(dir.join("acma-kutusu"));
+        let request = mailbox.post(std::slice::from_ref(&a)).unwrap();
+        let locked = |_: &Path| Err(io::Error::new(io::ErrorKind::PermissionDenied, "kilitli"));
+        // Her yoklamada silinemiyor: içerik bir kez bile alınmaz (yoksa her yoklamada çalardı).
+        for _ in 0..3 {
+            assert!(mailbox.collect_with(locked).is_empty());
+        }
+        assert!(request.exists());
+        // Kilit kalkınca bir kez alınır.
+        assert_eq!(mailbox.collect(), vec![a]);
+        assert!(mailbox.collect().is_empty());
+    }
+
+    #[test]
+    fn kutuya_yazilamazsa_iletilemedi_denir_dosyasizsa_zaten_acik() {
+        let dir = temp_path("ac-ilet");
+        let a = song(&dir, "a.flac");
+        let step = Duration::from_millis(5);
+        let wait = Duration::from_millis(30);
+        // Kutu klasörünün yerinde bir dosya var (ya da disk dolu): istek yazılamaz.
+        let blocked = dir.join("dosya-olan-kutu");
+        std::fs::write(&blocked, b"x").unwrap();
+        let mailbox = Mailbox::new(blocked.join("acma-kutusu"));
+        let files = std::slice::from_ref(&a);
+        assert_eq!(forward(Some(&mailbox), files, wait, step), Forward::Failed);
+        // Veri klasörü hiç bulunamadıysa da dosya iletilemedi.
+        assert_eq!(forward(None, files, wait, step), Forward::Failed);
+        assert_eq!(forward(Some(&mailbox), &[], wait, step), Forward::NoFiles);
+        assert_eq!(forward(None, &[], wait, step), Forward::NoFiles);
+        // Kimse almazsa da iletilemedi; alınırsa iletildi.
+        let open = Mailbox::new(dir.join("acma-kutusu"));
+        assert_eq!(forward(Some(&open), files, wait, step), Forward::Failed);
+        let inbox = Arc::new(LaunchInbox::default());
+        spawn_receiver(open.clone(), &inbox, LaunchNotifier::default(), step).unwrap();
+        assert_eq!(
+            forward(Some(&open), files, Duration::from_secs(5), step),
+            Forward::Delivered
+        );
+    }
+
+    #[test]
+    fn kutu_kurulum_bitmeden_alinir_bildirim_kurulunca_gider() {
+        // Soğuk açılış: kilit alındı, kütüphane açılıyor (çökme sonrası denetim, göç). Kurulumun
+        // süresi enjekte edilir: bildirim, ikinci kopyanın bekleme süresi dolduktan SONRA kurulur.
+        let dir = temp_path("ac-soguk");
+        let first = song(&dir, "ilk.flac");
+        let a = song(&dir, "a.flac");
+        let b = song(&dir, "b.flac");
+        let mailbox = Mailbox::new(dir.join("acma-kutusu"));
+        let inbox = Arc::new(LaunchInbox::default());
+        inbox.push(vec![first.clone()]);
+        let notifier = LaunchNotifier::default();
+        let step = Duration::from_millis(5);
+        spawn_receiver(mailbox.clone(), &inbox, notifier.clone(), step).unwrap();
+        let wait = Duration::from_millis(300);
+        // İkinci kopya: kurulum sürerken bile istek alınır, "iletilemedi" denmez.
+        assert_eq!(
+            forward(Some(&mailbox), std::slice::from_ref(&a), wait, step),
+            Forward::Delivered
+        );
+        // Kurulum ancak şimdi bitti (gecikme > bekleme süresi).
+        std::thread::sleep(wait);
+        let notified = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = Arc::clone(&notified);
+        notifier.set(move || {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+        // Arayüzün ilk alışı: ilk kopyanın dosyası ve kutudan gelen tek seferde, sırayla.
+        let text = |p: &PathBuf| p.to_str().unwrap().to_owned();
+        assert_eq!(inbox.take(), vec![text(&first), text(&a)]);
+        // Kurulumdan sonra gelen dosya gelen kutusuna konur ve bildirilir.
+        assert_eq!(
+            forward(
+                Some(&mailbox),
+                std::slice::from_ref(&b),
+                Duration::from_secs(5),
+                step
+            ),
+            Forward::Delivered
+        );
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while notified.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+            assert!(std::time::Instant::now() < deadline, "bildirim gelmedi");
+            std::thread::sleep(step);
+        }
+        assert_eq!(inbox.take(), vec![text(&b)]);
     }
 }

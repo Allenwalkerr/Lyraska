@@ -358,7 +358,9 @@ pub fn app_info() -> AppInfo {
 
 /// "Birlikte aç" ile gelen ve arayüzün henüz almadığı dosyalar (doğrulanmış yollar; bir kez verilir).
 #[tauri::command]
-pub fn launch_files_take(inbox: State<'_, crate::launch::LaunchInbox>) -> Vec<String> {
+pub fn launch_files_take(
+    inbox: State<'_, std::sync::Arc<crate::launch::LaunchInbox>>,
+) -> Vec<String> {
     inbox.take()
 }
 
