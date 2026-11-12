@@ -579,3 +579,8 @@ kısaltılır.
 - **Bulut oturumları ikinci bilgisayar gibi** (12 Kasım 2026; sahibi: "2 bilgisayar çalıştıramaz mısın"): derleme
   isteyen bağımsız işler `create_session` ile ayrı bulut makinelerine verilir (kendi diski, kendi `target/`'ı); sonucu
   `claude/intelligent-pascal-u6jw89-<ad>` dalına push eder, PR açmaz. Ana makinede disk sıkışınca ilk çare budur.
+- **Tercih testinde eşitleme ipucu olabilir** (12 Kasım 2026, M4a incelemesi): bütün bölüme tek kazanç veren LUFS
+  eşitlemesi, iki sürümün örnek örnek aynı olan kısmını (geçişten önceki giriş) farklı düzeyde çaldırır; dinleyici
+  karışımı duymadan "hangisi" olduğunu girişten anlar. Ortak yolu paylaşan çizimlere kazanç verilmez, farklı bölümün
+  düzey farkı ölçülüp kayda yazılır. Aynı çiftin tekrarı bağımsız deneme değildir (binom yalnızca ilk yanıtla); test
+  sürerken özette yalnızca eşiğe ulaşmış tür görünür. Dosya G/Ç'si oynatıcı kilidi dışında: kopyala → yaz → işle.

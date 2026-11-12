@@ -139,7 +139,7 @@ lyraska/
 │   │   │   │                 #   (paylaşımlı; ayarla özel mod = bit-perfect), output/simulated.rs = testlerde
 │   │   │   │                 #   aygıtsız sanal çıkış
 │   │   │   ├── abx.rs        #   kör dinleme testi: iki sürümü hizalama, ses yüksekliği eşitleme, işlemsiz A/B/X
-│   │   │   ├── crossfade_abx.rs # kör geçiş testi (M4a): akıllı geçiş (plan + bas takası) aynı yerde ya düz 5 sn geçişle ya bas takasısız planla karşılaştırılır (tür kayda yazılır); çevrimdışı çalmayla çizilir, geçişin ortasına göre aynı uzunlukta kesilir, ABX gibi eşitlenip "1"/"2" diye tohumlu rastgele dinletilir; results.rs yerel sonuç JSON'u (bozuk dosya kenara alınır), tür başına özet (çift sayısı, binom p; eşikler bilgi); arayüzü 2. parçada
+│   │   │   ├── crossfade_abx.rs # kör geçiş testi (M4a): akıllı geçiş (plan + bas takası) aynı yerde ya düz 5 sn geçişle ya bas takasısız planla karşılaştırılır (tür kayda yazılır); çevrimdışı çalmayla çizilir, geçişin ortasına göre aynı uzunlukta kesilir, kazanç verilmeden (özdeş bölümler özdeş kalır; farklı bölümün düzey farkı kayda) "1"/"2" diye tohumlu rastgele dinletilir, dosya işi oynatıcının kilidi dışında; results.rs yerel sonuç JSON'u (bozuk dosya kenara alınır, yazma tek sırada), tür başına özet (ilk yanıtlarla çift sayısı, binom p, tekrarlar, tanıdıklık; tür başına eşikler bilgi); arayüzü 2. parçada
 │   │   │   ├── waveform.rs   #   görseller (MilkDrop) için ham dalga: çözme iş parçacığının yazdığı 44,1 kHz kopya,
 │   │   │   │                 #   önceden ayrılmış 4 sn halka; komut iş parçacığı duyulan ana kadarki 1024 örneği okur
 │   │   │   ├── spectrum.rs   #   "Kendi resmin" çubukları: aynı kopyadan 200 çubuk, 20 Hz – 2 kHz doğrusal, 4096 örnek Hann, doğrusal genlik

@@ -166,6 +166,10 @@ pub struct AbxRequest {
 
 /// Rastgele tahminle `total` denemenin en az `correct` tanesini bilme olasılığı:
 /// P(K ≥ correct), K ~ Binom(total, 1/2).
+///
+/// Logaritma uzayında hesaplanır: doğrudan `C(n, k) / 2ⁿ` n ≈ 1000'in üstünde taşar (2⁻ⁿ sıfıra
+/// iner, C(n, k) sonsuza çıkar). Her terim `ln C(n, k) − n ln 2`, toplam en büyük terime göre
+/// ölçeklenir (log-sum-exp); her n'de kararlı, küçük n'de eski hesapla aynı (≤ 1e-12).
 pub fn binomial_tail(correct: usize, total: usize) -> f64 {
     if correct == 0 {
         return 1.0;
@@ -173,17 +177,19 @@ pub fn binomial_tail(correct: usize, total: usize) -> f64 {
     if correct > total {
         return 0.0;
     }
-    // C(n, k) / 2ⁿ, k = 0'dan başlayarak ardışık oranla; n ≤ 50 için f64 yeterli.
     let n = total as f64;
-    let mut term = 0.5f64.powi(total as i32);
-    let mut tail = 0.0;
+    // ln C(n, k), k = 0'dan ardışık oranla: ln C(n, k+1) = ln C(n, k) + ln((n − k) / (k + 1)).
+    let mut ln_c = 0.0f64;
+    let mut terms = Vec::with_capacity(total + 1 - correct);
     for k in 0..=total {
         if k >= correct {
-            tail += term;
+            terms.push(ln_c - n * std::f64::consts::LN_2);
         }
-        term *= (n - k as f64) / (k as f64 + 1.0);
+        ln_c += ((n - k as f64) / (k as f64 + 1.0)).ln();
     }
-    tail.min(1.0)
+    let top = terms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let sum: f64 = terms.iter().map(|t| (t - top).exp()).sum();
+    (top + sum.ln()).exp().min(1.0)
 }
 
 /// Denemeler: X'in her denemede gizli seçimi ve verilen yanıtlar.
@@ -606,6 +612,12 @@ impl Playback {
 
     pub(crate) fn pause(&self) {
         self.shared.paused.store(true, Ordering::Release);
+    }
+
+    /// Çalınmak üzere seçili bölüm (testler için: hangi etiketin hangi bölümü çaldığı).
+    #[cfg(test)]
+    pub(crate) fn selected_source(&self) -> AbxSource {
+        AbxSource::from_u8(self.selected.load(Ordering::Acquire))
     }
 
     /// Bölüm içindeki duyulan konum (saniye).

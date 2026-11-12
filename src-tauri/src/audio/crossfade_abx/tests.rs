@@ -238,31 +238,35 @@ fn bas_takasi_karsilastirmasinda_yalnizca_bas_takasi_farkli() {
 }
 
 #[test]
-fn ses_yukseklikleri_esitlenir_ve_etiketler_dogru_yere() {
+fn duzey_farki_olculur_kazanc_uygulanmaz_etiketler_dogru_yere() {
     let mut d = drawn("kor-gecis-esit", ComparisonKind::SmartVsFlat);
-    // Sentetik çiftte iki çizim zaten yakın yükseklikte: düz çizim 6 dB kısılır ki eşitlemenin
-    // gerçekten iş yaptığı görülsün (eşitleme kapatılınca bu test düşer).
+    // Gerçek çiftte düzey farkı küçük (yalnızca karışım yöntemi): ölçülür, eşiğin altında.
+    let natural = differing_level_db(&d);
+    assert!(natural.abs() < 3.0, "{natural}");
+    // Düz çizim 6 dB kısılır: fark ölçülür ve kayda gider, çizimlere kazanç verilmez.
     for x in &mut d.baseline {
         *x *= 0.5;
     }
-    let lufs = |s: &[Sample]| abx::loudness(s, d.channels, d.rate).unwrap();
-    let before = lufs(&d.smart) - lufs(&d.baseline);
-    assert!(before > 5.0, "{before}");
+    let six = 20.0 * 2f64.log10();
     for smart_label in [PairLabel::One, PairLabel::Two] {
         let (clips, smart_minus_baseline) = label_clips(&d, smart_label);
-        assert!((smart_minus_baseline - before).abs() < 1e-9);
-        // Eşitlemeden sonra fark < 0,1 dB (ölçümle).
-        let after = lufs(&clips.a) - lufs(&clips.b);
-        assert!(after.abs() < 0.1, "önce {before} sonra {after}");
+        // LUFS kapısı yüzünden tam 6,02 değil.
+        assert!(
+            (smart_minus_baseline - six).abs() < 0.1,
+            "{smart_minus_baseline}"
+        );
+        let one_minus_two = match smart_label {
+            PairLabel::One => smart_minus_baseline,
+            PairLabel::Two => -smart_minus_baseline,
+        };
+        assert_eq!(clips.level_diff_db, one_minus_two);
         assert_eq!(clips.frames, d.frames());
-        // "1" (A bölümü) gerçekten etiketin çizimi: ilinti ~1 (yalnızca ölçek farkı).
+        // "1" (A bölümü) örnek örnek etiketin çizimi.
         let (one, two) = match smart_label {
             PairLabel::One => (&d.smart, &d.baseline),
             PairLabel::Two => (&d.baseline, &d.smart),
         };
-        assert!(corr(&clips.a, one) > 0.999);
-        assert!(corr(&clips.b, two) > 0.999);
-        assert!(corr(&clips.a, two) < 0.9);
+        assert!(clips.a[..] == one[..] && clips.b[..] == two[..]);
     }
 }
 
@@ -294,6 +298,8 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
     assert_eq!(prepared.smart_label(), label_for_seed(7));
     for i in 0..19 {
         let mut r = prepared.record.clone();
+        // Farklı çiftler (aynı çiftin tekrarı tek sayılır).
+        r.incoming = PathBuf::from(format!("/m/gelen-{i}.flac"));
         r.preference = r.smart_label;
         r.recorded_at = i;
         prior.trials.push(r.clone());
@@ -307,7 +313,11 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
     }
     crate::atomic_file::write(&request.results_path, &serde_json::to_vec(&prior).unwrap()).unwrap();
 
-    let mut test = prepared.start().unwrap();
+    // Özet hazırlıkta okunur (kilit dışında): dosya yazıldıktan sonra yeniden hazırla.
+    let mut test = CrossfadeAbx::prepare_with_plan(&request, &plan)
+        .unwrap()
+        .start()
+        .unwrap();
     let status = test.status();
     assert!(status.active && !status.answered && status.playing.is_none());
     assert_eq!(status.recorded_pairs, 19);
@@ -323,9 +333,9 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
         PairLabel::One => PairLabel::Two,
         PairLabel::Two => PairLabel::One,
     };
-    test.answer_after(flat, 33.5).unwrap();
+    test.answer_after(flat, Some(true), 33.5).unwrap();
     // İkinci yanıt yok sayılır.
-    test.answer_after(smart, 40.0).unwrap();
+    test.answer_after(smart, None, 40.0).unwrap();
     let status = test.status();
     assert!(status.answered);
     assert_eq!(status.recorded_pairs, 20);
@@ -335,10 +345,9 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
     assert_eq!(flat_kind.kind, ComparisonKind::SmartVsFlat);
     assert_eq!((flat_kind.pairs, flat_kind.smart_preferred), (20, 19));
     assert_eq!(flat_kind.p_value, crate::audio::abx::binomial_tail(19, 20));
-    assert_eq!(
-        (summary.kinds[1].pairs, summary.kinds[1].smart_preferred),
-        (5, 5)
-    );
+    // Öteki tür (5 çift) dinleyiciye giden özette yok: ara sonucu görünmez.
+    assert_eq!(summary.kinds.len(), 1);
+    assert_eq!(flat_kind.familiar, 1);
 
     let file = results::read(&request.results_path).unwrap();
     assert_eq!(file.trials.len(), 25);
@@ -354,7 +363,11 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
     assert_eq!(last.kind, ComparisonKind::SmartVsFlat);
     assert_eq!(last.baseline_overlap_secs, f64::from(FLAT_SECS));
     assert!(last.recorded_at > 0);
-    assert_eq!(summary_of(&request.results_path).unwrap(), summary);
+    assert_eq!(last.familiar, Some(true));
+    // Bütün özet (ölçüm için) iki türü de verir.
+    let full = summary_of(&request.results_path).unwrap();
+    assert_eq!(full.kinds[0], summary.kinds[0]);
+    assert_eq!((full.kinds[1].pairs, full.kinds[1].smart_preferred), (5, 5));
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -370,7 +383,211 @@ fn kayit_yazilamazsa_cift_yanitlanmamis_kalir() {
         .start()
         .unwrap();
     assert!(test.status().notice.is_some());
-    assert!(test.answer_after(PairLabel::One, 1.0).is_err());
+    assert!(test.answer_after(PairLabel::One, None, 1.0).is_err());
     assert!(!test.status().answered);
     std::fs::remove_dir_all(dir).ok();
+}
+
+// --- İnceleme bulgularının testleri (önce düşen) ---
+
+#[test]
+fn ozet_yalnizca_yirmiye_ulasan_turu_gosterir() {
+    let (request, dir) = request("kor-gecis-sizinti", 60.0);
+    let plan = planned(&request);
+    let prepared = CrossfadeAbx::prepare_with_plan(&request, &plan).unwrap();
+    let mut prior = ResultsFile::default();
+    for i in 0..19u64 {
+        let mut r = prepared.record.clone();
+        r.incoming = PathBuf::from(format!("/m/gelen-{i}.flac"));
+        r.preference = r.smart_label;
+        prior.trials.push(r.clone());
+        if i < 5 {
+            prior.trials.push(PairRecord {
+                kind: ComparisonKind::BassSwapVsNoSwap,
+                ..r
+            });
+        }
+    }
+    crate::atomic_file::write(&request.results_path, &serde_json::to_vec(&prior).unwrap()).unwrap();
+    let mut test = CrossfadeAbx::prepare_with_plan(&request, &plan)
+        .unwrap()
+        .start()
+        .unwrap();
+    test.answer_after(PairLabel::One, None, 3.0).unwrap();
+    let summary = test.status().summary.unwrap();
+    // Bas takası türü 5 çiftte: sayısı ve p değeri dinleyiciye gitmez.
+    assert_eq!(summary.kinds.len(), 1, "{summary:?}");
+    assert_eq!(summary.kinds[0].kind, ComparisonKind::SmartVsFlat);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn esitleme_ozdes_bolumleri_ozdes_birakir() {
+    let d = drawn("kor-gecis-ozdes", ComparisonKind::SmartVsFlat);
+    let ch = d.channels;
+    // İki çizimin örnek örnek aynı olduğu baş bölüm.
+    let same = d
+        .smart
+        .chunks_exact(ch)
+        .zip(d.baseline.chunks_exact(ch))
+        .take_while(|(a, b)| a == b)
+        .count();
+    assert!(same > d.rate as usize, "baş bölüm aynı olmalı: {same}");
+    for label in [PairLabel::One, PairLabel::Two] {
+        let (clips, _) = label_clips(&d, label);
+        assert!(
+            clips.a[..same * ch] == clips.b[..same * ch],
+            "eşitlemeden sonra da örnek örnek aynı kalmalı"
+        );
+    }
+}
+
+#[test]
+fn baslatma_sonuc_dosyasini_okumaz() {
+    let (request, dir) = request("kor-gecis-kilit", 60.0);
+    let plan = planned(&request);
+    let prepared = CrossfadeAbx::prepare_with_plan(&request, &plan).unwrap();
+    // Hazırlıktan sonra dosya okunamaz hale gelir: kurulum (oynatıcının kilidi altında) okumaz.
+    std::fs::create_dir_all(request.results_path.join("ic")).unwrap();
+    let test = prepared.start().unwrap();
+    assert!(test.status().notice.is_none());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Karıştırıcının `label` seçiliyken çaldığı (döngü ve geçiş kısmalarından uzak) orta bölüm.
+fn mixed(clips: &Clips, label: PairLabel) -> Vec<Sample> {
+    let mut mixer = crate::audio::abx::Mixer::new(clips.clone());
+    let mut out = vec![0.0; clips.frames * clips.channels];
+    mixer.fill(&mut out, label.source());
+    let edge = (clips.rate as usize / 10) * clips.channels;
+    out[edge..out.len() - edge].to_vec()
+}
+
+#[test]
+fn etiket_calinan_cizimle_ve_kayitla_tutarli() {
+    let (mut request, dir) = request("kor-gecis-etiket", 60.0);
+    let plan = planned(&request);
+    let d = draw(
+        &request.outgoing,
+        &request.incoming,
+        &plan,
+        request.kind,
+        48_000,
+    )
+    .unwrap();
+    // Akıllının "1"de ve "2"de olduğu iki tohum.
+    let seeds: Vec<u64> = [PairLabel::One, PairLabel::Two]
+        .iter()
+        .map(|&l| (0..).find(|&s| label_for_seed(s) == l).unwrap())
+        .collect();
+    for seed in seeds {
+        request.seed = Some(seed);
+        let prepared = CrossfadeAbx::prepare_with_plan(&request, &plan).unwrap();
+        let smart = prepared.smart_label();
+        let other = match smart {
+            PairLabel::One => PairLabel::Two,
+            PairLabel::Two => PairLabel::One,
+        };
+        // Karıştırıcı akıllının etiketiyle örnek örnek akıllı çizimi, ötekiyle karşı çizimi çalar.
+        let edge = (d.rate as usize / 10) * d.channels;
+        let inner = |s: &[Sample]| s[edge..s.len() - edge].to_vec();
+        assert!(
+            mixed(&prepared.clips, smart) == inner(&d.smart),
+            "{smart:?}"
+        );
+        assert!(
+            mixed(&prepared.clips, other) == inner(&d.baseline),
+            "{other:?}"
+        );
+        // Çalıcı seçilen etiketin bölümünü çalar.
+        let mut test = prepared.start().unwrap();
+        test.select(smart);
+        assert_eq!(test.playback.selected_source(), smart.source());
+        test.select(other);
+        assert_eq!(test.playback.selected_source(), other.source());
+        // Akıllıyı çalan etiket seçilince kayıt "akıllı tercih edildi" der.
+        test.answer_after(smart, None, 1.0).unwrap();
+        let file = results::read(&request.results_path).unwrap();
+        let last = file.trials.last().unwrap();
+        assert_eq!(last.seed, seed);
+        assert!(last.smart_preferred());
+    }
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn yanit_kilit_disinda_yazilir_ikinci_yanit_alinmaz() {
+    let (request, dir) = request("kor-gecis-ayrik", 60.0);
+    let plan = planned(&request);
+    let mut test = CrossfadeAbx::prepare_with_plan(&request, &plan)
+        .unwrap()
+        .start()
+        .unwrap();
+    // İlk adım dosyaya dokunmaz; yazma sürerken gelen ikinci yanıt alınmaz.
+    let first = test
+        .begin_answer_after(PairLabel::One, Some(false), 2.0)
+        .unwrap();
+    assert!(!request.results_path.exists());
+    assert!(test.begin_answer_after(PairLabel::Two, None, 2.5).is_none());
+    assert!(!test.status().answered);
+    let written = first.write();
+    test.finish_answer(written).unwrap();
+    assert!(test.status().answered);
+    assert!(test.begin_answer_after(PairLabel::Two, None, 3.0).is_none());
+    let file = results::read(&request.results_path).unwrap();
+    assert_eq!(file.trials.len(), 1);
+    assert_eq!(file.trials[0].preference, PairLabel::One);
+    assert_eq!(file.trials[0].familiar, Some(false));
+
+    // Yazılamazsa çift yeniden yanıtlanabilir; başka çiftin yanıtı bu çifte uygulanmaz.
+    let mut other = CrossfadeAbx::prepare_with_plan(&request, &plan)
+        .unwrap()
+        .start()
+        .unwrap();
+    let pending = other.begin_answer_after(PairLabel::Two, None, 1.0).unwrap();
+    crate::atomic_file::fault::fail_next_after(10);
+    assert!(other.finish_answer(pending.write()).is_err());
+    assert!(!other.status().answered);
+    let stale = test.begin_answer_after(PairLabel::One, None, 1.0);
+    assert!(stale.is_none());
+    let retry = other.begin_answer_after(PairLabel::Two, None, 1.5).unwrap();
+    let mut third = CrossfadeAbx::prepare_with_plan(&request, &plan)
+        .unwrap()
+        .start()
+        .unwrap();
+    third.finish_answer(retry.write()).unwrap();
+    assert!(!third.status().answered, "başka çiftin yanıtı");
+    assert_eq!(
+        results::read(&request.results_path).unwrap().trials.len(),
+        2
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn plan_uygulanmadiysa_cizim_reddedilir() {
+    let rate = 48_000;
+    let seg = |first_output_frame: u64, start_frame: u64| OfflineSegment {
+        path: PathBuf::new(),
+        sample_rate: rate,
+        first_output_frame,
+        start_frame,
+        rate_ratio: 1.0,
+    };
+    let engine = EnginePlan {
+        out_at_secs: 10.0,
+        in_at_secs: 2.0,
+        overlap_secs: 20.0,
+        speed: 1.0,
+    };
+    let first = seg(0, 0);
+    // Gelen giriş noktası gidenin çıkış karesine (480 000) düşmeli.
+    for (offset, ok) in [(0, true), (2, true), (3, false), (480, false)] {
+        let next = seg(480_000 + offset, 96_000);
+        assert_eq!(
+            check_plan_applied(&first, &next, &engine).is_ok(),
+            ok,
+            "{offset}"
+        );
+    }
 }

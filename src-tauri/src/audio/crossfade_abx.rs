@@ -16,21 +16,39 @@
 //! Her çizim geçişinin ortasına (çalan şarkının değiştiği ana) göre ortalanır ve ikisi aynı
 //! uzunlukta kesilir: akıllı geçişin örtüşmesi + iki yanda [`ROLL_SECS`].
 //!
-//! ABX'ten (`abx.rs`, ayırt etme testi: X hangisi?) yalnızca ses yüksekliği eşitlemesi
-//! ([`abx::equalize`]) ve işlemsiz çalıcı ([`Playback`]) alınır; iki dosyayı hizalama ve "farklı
-//! kayıtlar reddedilir" denetimi tercih testine uymaz (iki çizim zaten aynı çalma zamanında, ama
-//! farklı karışımdır), kullanılmaz. Eşitleme tercihi yükseklik farkı belirlemesin diye; çalıcı
-//! paylaşımlı modda, ekolayzer ve kulaklık düzeltmesi atlanır (bit-perfect ayarı bu testi
-//! etkilemez, ABX gibi). Hangi çizimin "1", hangisinin "2" olduğu tohumdan ([`label_for_seed`])
+//! ABX'ten (`abx.rs`, ayırt etme testi: X hangisi?) yalnızca işlemsiz çalıcı ([`Playback`]) ve
+//! ses yüksekliği ölçümü alınır; iki dosyayı hizalama ve "farklı kayıtlar reddedilir" denetimi
+//! tercih testine uymaz (iki çizim zaten aynı çalma zamanında, ama farklı karışımdır),
+//! kullanılmaz. Çalıcı paylaşımlı modda, ekolayzer ve kulaklık düzeltmesi atlanır (bit-perfect
+//! ayarı bu testi etkilemez, ABX gibi).
+//!
+//! **Ses yüksekliği (karar).** ABX'in eşitlemesi ([`abx::equalize`]: bütün bölümün LUFS'u, tek
+//! kazanç) burada kullanılmaz. İki çizimin geçişten önceki ve sonraki bölümleri örnek örnek
+//! aynıdır (aynı şarkı, aynı yer); bütün bölüme göre kazanç verilseydi özdeş giriş bölümü de iki
+//! çizimde farklı düzeyde çalardı ve dinleyici geçişi duymadan "hangisi" olduğunu girişin
+//! düzeyinden anlardı. Kazanca da gerek yoktur: iki çizim oynatıcının eşitlemesinden
+//! (normalize, −14 LUFS) aynı şarkı kazançlarıyla geçer; aradaki tek düzey farkı karışım
+//! yönteminin kendisidir ve programda da böyle duyulur. Bu fark, iki çizimin farklı olduğu
+//! bölümde (ilk farklı kareden son farklı kareye) ölçülür ve kayda yazılır
+//! (`PairRecord::level_diff_db`); [`results::LEVEL_CUE_DB`]'yi (0,5 dB) aşan çift dinletilir ama
+//! "düzey ipucu" sayılır, özet bunları ayrıca sayar (atlansaydı, örtüşmede düzeyi değiştiren
+//! yöntem sistematik olarak testten düşerdi). Hangi çizimin "1", hangisinin "2" olduğu tohumdan ([`label_for_seed`])
 //! çıkar; tohum kayda yazılır, atama yeniden üretilebilir. Sonuçlar yalnızca yerel bir JSON'a
 //! yazılır ([`results`]).
 //!
 //! Planı yapılamayan çift (`Safe`: tempo uymuyor, analiz eksik…) denemeye girmez: "atlandı" diye
-//! gerekçesiyle ayrıca kaydedilir, özete girmez.
+//! gerekçesiyle ayrıca kaydedilir (bir kez), özete girmez.
+//!
+//! Dosya işi oynatıcının kilidi altında yapılmaz: özet hazırlıkta okunur ([`CrossfadeAbx::prepare`]
+//! kilit dışında), yanıt üç adımdır: kilit altında kaydı kopyala ([`CrossfadeAbx::begin_answer`]),
+//! kilit dışında yaz ([`PendingAnswer::write`]), kilit altında durumu güncelle
+//! ([`CrossfadeAbx::finish_answer`]). Yazma sürerken ikinci yanıt alınmaz.
 
 pub mod results;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -43,7 +61,7 @@ use super::crossfade::planned::EnginePlan;
 use super::decode::Decoder;
 use super::loudness::Loudness;
 use super::output;
-use super::player::offline::{render_offline_with, OfflineRender, OfflineRequest};
+use super::player::offline::{render_offline_with, OfflineRender, OfflineRequest, OfflineSegment};
 use super::transition_plan::{
     plan_transition, PlanConfig, PlanInput, TransitionPlan, TransitionStyle, SAFE_SECONDS,
 };
@@ -115,7 +133,7 @@ pub enum PairLabel {
 
 impl PairLabel {
     /// ABX çalıcısındaki karşılığı: "1" = A bölümü, "2" = B bölümü.
-    fn source(self) -> AbxSource {
+    pub(crate) fn source(self) -> AbxSource {
         match self {
             Self::One => AbxSource::A,
             Self::Two => AbxSource::B,
@@ -299,16 +317,28 @@ fn render_planned(
         }
     };
     if let [first, next, ..] = render.segments.as_slice() {
-        let out_frame = first.output_frame(engine.out_at_secs);
-        let in_frame = next.output_frame(engine.in_at_secs);
-        if (out_frame - in_frame).abs() > PLAN_TOLERANCE_FRAMES {
-            return Err(AudioError::CrossfadeAbx(format!(
-                "geçiş planlandığı yerde yapılmadı (giden {out_frame:.0}. karede, gelen \
-                 {in_frame:.0}. karede)"
-            )));
-        }
+        check_plan_applied(first, next, &engine)?;
     }
     Ok((render, mid))
+}
+
+/// Plan uygulandı mı: gidenin çıkış noktası ile gelenin giriş noktası aynı çıkış karesine
+/// ([`PLAN_TOLERANCE_FRAMES`] içinde) düşmeli; düşmüyorsa oynatıcı planı bırakıp başka bir geçiş
+/// yapmıştır ve dinletilen "akıllı" geçiş olmazdı.
+fn check_plan_applied(
+    first: &OfflineSegment,
+    next: &OfflineSegment,
+    engine: &EnginePlan,
+) -> Result<(), AudioError> {
+    let out_frame = first.output_frame(engine.out_at_secs);
+    let in_frame = next.output_frame(engine.in_at_secs);
+    if (out_frame - in_frame).abs() > PLAN_TOLERANCE_FRAMES {
+        return Err(AudioError::CrossfadeAbx(format!(
+            "geçiş planlandığı yerde yapılmadı (giden {out_frame:.0}. karede, gelen \
+             {in_frame:.0}. karede)"
+        )));
+    }
+    Ok(())
 }
 
 /// İki çizimi oynatıcının yolundan çalar ve geçişlerinin ortasına göre aynı uzunlukta keser.
@@ -374,17 +404,44 @@ pub(crate) fn draw(
     })
 }
 
-/// Eşitlenmiş iki çizimi etiketlerine göre ABX çalıcısının bölümlerine yerleştirir: "1" = A,
-/// "2" = B. Dönen ikinci değer eşitlemeden önce akıllının karşı çizimden yüksekliği (dB).
-pub(crate) fn label_clips(drawings: &Drawings, smart_label: PairLabel) -> (Clips, f64) {
-    let (one, two) = match smart_label {
-        PairLabel::One => (&drawings.smart, &drawings.baseline),
-        PairLabel::Two => (&drawings.baseline, &drawings.smart),
+/// İki çizimin farklı olduğu bölümde akıllının karşı çizimden yüksekliği (dB, bütünleşik LUFS).
+/// Bölüm: ilk farklı kareden son farklı kareye. Çizimler aynıysa ya da bölüm ölçülemeyecek kadar
+/// kısaysa 0.
+pub(crate) fn differing_level_db(drawings: &Drawings) -> f64 {
+    let ch = drawings.channels.max(1);
+    let differs = |(a, b): (&[Sample], &[Sample])| a != b;
+    let pairs = || {
+        drawings
+            .smart
+            .chunks_exact(ch)
+            .zip(drawings.baseline.chunks_exact(ch))
     };
-    let (a, b, diff_one_minus_two) = abx::equalize(one, two, drawings.channels, drawings.rate);
-    let smart_minus_baseline = match smart_label {
-        PairLabel::One => diff_one_minus_two,
-        PairLabel::Two => -diff_one_minus_two,
+    let Some(first) = pairs().position(differs) else {
+        return 0.0;
+    };
+    let last = pairs().rposition(differs).unwrap_or(first);
+    let range = first * ch..(last + 1) * ch;
+    match (
+        abx::loudness(&drawings.smart[range.clone()], ch, drawings.rate),
+        abx::loudness(&drawings.baseline[range], ch, drawings.rate),
+    ) {
+        (Some(smart), Some(baseline)) => smart - baseline,
+        _ => 0.0,
+    }
+}
+
+/// İki çizimi etiketlerine göre ABX çalıcısının bölümlerine yerleştirir: "1" = A, "2" = B
+/// ([`PairLabel::source`]). Kazanç uygulanmaz (modül başı: özdeş bölümler özdeş kalır). Dönen
+/// ikinci değer iki çizimin farklı bölümünde akıllının karşı çizimden yüksekliği (dB).
+pub(crate) fn label_clips(drawings: &Drawings, smart_label: PairLabel) -> (Clips, f64) {
+    let (smart, baseline): (Arc<[Sample]>, Arc<[Sample]>) = (
+        Arc::from(drawings.smart.as_slice()),
+        Arc::from(drawings.baseline.as_slice()),
+    );
+    let smart_minus_baseline = differing_level_db(drawings);
+    let (a, b, diff_one_minus_two) = match smart_label {
+        PairLabel::One => (smart, baseline, smart_minus_baseline),
+        PairLabel::Two => (baseline, smart, -smart_minus_baseline),
     };
     let clips = Clips {
         a,
@@ -463,7 +520,8 @@ impl CrossfadeAbxStatus {
     }
 }
 
-/// Bu türde kayıtlı çift sayısı ve özet (yalnızca o türde `REVEAL_PAIRS` çift varsa).
+/// Bu türde kayıtlı çift sayısı ve özet: yalnızca bu tür `REVEAL_PAIRS` çifte ulaştıysa, ve
+/// içinde yalnızca o sayıya ulaşmış türler ([`results::revealed`]).
 fn overview_of(
     file: &results::ResultsFile,
     kind: ComparisonKind,
@@ -471,7 +529,9 @@ fn overview_of(
     let pairs = results::summarize_kind(file, kind).pairs;
     (
         pairs,
-        (pairs >= REVEAL_PAIRS).then(|| results::summarize(file)),
+        (pairs >= REVEAL_PAIRS)
+            .then(|| results::revealed(file))
+            .flatten(),
     )
 }
 
@@ -496,26 +556,33 @@ pub struct PreparedCrossfadeAbx {
     mid_frame: usize,
     record: PairRecord,
     results_path: PathBuf,
+    /// Sonuç dosyasının hazırlıkta (kilit dışında) okunan özeti.
+    recorded_pairs: usize,
+    summary: Option<CrossfadeSummary>,
     notice: Option<String>,
 }
 
+/// Kurulan her çiftin kimliği: yanıt yazılırken başka çift kurulduysa sonuç eskisine uygulanmaz.
+static NEXT_TEST_ID: AtomicU64 = AtomicU64::new(1);
+
 impl PreparedCrossfadeAbx {
-    /// Ses aygıtını açar; ses duraklatılmış başlar.
+    /// Ses aygıtını açar; ses duraklatılmış başlar. Dosyaya dokunmaz (oynatıcının kilidi altında
+    /// çağrılır).
     pub fn start(self) -> Result<CrossfadeAbx, AudioError> {
         let rate = self.clips.rate;
         let mid_secs = self.mid_frame as f64 / f64::from(rate);
         let playback = Playback::start(self.clips)?;
-        let (recorded, summary, notice) = results_overview(&self.results_path, self.record.kind);
         Ok(CrossfadeAbx {
+            id: NEXT_TEST_ID.fetch_add(1, Ordering::Relaxed),
             playback,
             record: self.record,
             results_path: self.results_path,
             started: Instant::now(),
             playing: None,
-            answered: false,
-            recorded_pairs: recorded,
-            summary,
-            notice: notice.or(self.notice),
+            answer: AnswerState::Open,
+            recorded_pairs: self.recorded_pairs,
+            summary: self.summary,
+            notice: self.notice,
             mid_secs,
             sample_rate: rate,
         })
@@ -528,15 +595,61 @@ impl PreparedCrossfadeAbx {
     }
 }
 
+/// Yanıtın durumu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AnswerState {
+    /// Yanıt bekleniyor.
+    Open,
+    /// Yanıt kilit dışında yazılıyor: ikinci yanıt alınmaz.
+    Writing,
+    /// Yanıt kaydedildi.
+    Answered,
+}
+
+/// Kilit altında kopyalanmış, kilit dışında yazılacak yanıt.
+#[derive(Debug, Clone)]
+pub struct PendingAnswer {
+    test_id: u64,
+    record: PairRecord,
+    results_path: PathBuf,
+}
+
+impl PendingAnswer {
+    /// Kaydı sonuç dosyasına yazar (okuma, serileştirme, fsync, ad değiştirme). Oynatıcının
+    /// kilidi dışında çağrılır; aynı anda iki yazma sonuçlar modülünde sıraya girer.
+    pub fn write(self) -> WrittenAnswer {
+        let result = results::append_trial(&self.results_path, self.record).map_err(results_error);
+        WrittenAnswer {
+            test_id: self.test_id,
+            result,
+        }
+    }
+}
+
+/// Yazılmış (ya da yazılamamış) yanıt: [`CrossfadeAbx::finish_answer`]'a verilir.
+#[derive(Debug)]
+pub struct WrittenAnswer {
+    test_id: u64,
+    result: Result<results::ResultsFile, AudioError>,
+}
+
+impl WrittenAnswer {
+    /// Yazmanın sonucu (kurulu çift yokken).
+    pub fn into_result(self) -> Result<(), AudioError> {
+        self.result.map(|_| ())
+    }
+}
+
 /// Kurulu bir çift.
 pub struct CrossfadeAbx {
+    id: u64,
     playback: Playback,
     /// Yanıtlanınca tamamlanan kayıt (tercih ve süre o zaman yazılır).
     record: PairRecord,
     results_path: PathBuf,
     started: Instant,
     playing: Option<PairLabel>,
-    answered: bool,
+    answer: AnswerState,
     recorded_pairs: usize,
     summary: Option<CrossfadeSummary>,
     notice: Option<String>,
@@ -589,6 +702,8 @@ impl CrossfadeAbx {
         let (clips, smart_minus_baseline) = label_clips(&drawings, smart_label);
         let clip_secs = clips.frames as f64 / f64::from(rate);
         let engine = drawings.engine;
+        let (recorded_pairs, summary, notice) =
+            results_overview(&request.results_path, request.kind);
         let record = PairRecord {
             kind: request.kind,
             outgoing: outgoing.path.clone(),
@@ -612,13 +727,16 @@ impl CrossfadeAbx {
             clip_secs,
             level_diff_db: smart_minus_baseline,
             recorded_at: 0,
+            familiar: None,
         };
         Ok(PreparedCrossfadeAbx {
             clips,
             mid_frame: drawings.mid_frame,
             record,
             results_path: request.results_path.clone(),
-            notice: None,
+            recorded_pairs,
+            summary,
+            notice,
         })
     }
 
@@ -633,31 +751,82 @@ impl CrossfadeAbx {
         self.playback.pause();
     }
 
-    /// Tercihi kaydeder (bir çiftte bir kez). Kayıt yazılamazsa hata döner ve çift yanıtlanmamış
-    /// kalır (yeniden denenebilir).
-    pub fn answer(&mut self, preference: PairLabel) -> Result<(), AudioError> {
-        self.answer_after(preference, self.started.elapsed().as_secs_f64())
+    /// Tercihi kaydeder (bir çiftte bir kez): [`Self::begin_answer`], yazma ve
+    /// [`Self::finish_answer`] bir arada. Dosyaya yazdığı için oynatıcının kilidi altında
+    /// çağrılmamalı (testler ve kilitsiz kullanım için). Kayıt yazılamazsa hata döner ve çift
+    /// yanıtlanmamış kalır (yeniden denenebilir).
+    pub fn answer(
+        &mut self,
+        preference: PairLabel,
+        familiar: Option<bool>,
+    ) -> Result<(), AudioError> {
+        self.answer_after(preference, familiar, self.started.elapsed().as_secs_f64())
     }
 
     pub(crate) fn answer_after(
         &mut self,
         preference: PairLabel,
+        familiar: Option<bool>,
         decision_secs: f64,
     ) -> Result<(), AudioError> {
-        if self.answered {
-            return Ok(());
+        match self.begin_answer_after(preference, familiar, decision_secs) {
+            Some(pending) => self.finish_answer(pending.write()),
+            None => Ok(()),
         }
-        let record = PairRecord {
-            preference,
-            decision_secs,
-            recorded_at: unix_now(),
-            ..self.record.clone()
-        };
-        let file = results::append_trial(&self.results_path, record).map_err(results_error)?;
-        self.answered = true;
-        (self.recorded_pairs, self.summary) = overview_of(&file, self.record.kind);
-        self.notice = None;
-        Ok(())
+    }
+
+    /// Yanıtın kilit altındaki ilk adımı: kaydı kopyalar, dosyaya dokunmaz. Çift zaten
+    /// yanıtlandıysa ya da yanıtı yazılıyorsa `None` (ikinci yanıt yok sayılır).
+    pub fn begin_answer(
+        &mut self,
+        preference: PairLabel,
+        familiar: Option<bool>,
+    ) -> Option<PendingAnswer> {
+        self.begin_answer_after(preference, familiar, self.started.elapsed().as_secs_f64())
+    }
+
+    pub(crate) fn begin_answer_after(
+        &mut self,
+        preference: PairLabel,
+        familiar: Option<bool>,
+        decision_secs: f64,
+    ) -> Option<PendingAnswer> {
+        if self.answer != AnswerState::Open {
+            return None;
+        }
+        self.answer = AnswerState::Writing;
+        Some(PendingAnswer {
+            test_id: self.id,
+            record: PairRecord {
+                preference,
+                decision_secs,
+                familiar,
+                recorded_at: unix_now(),
+                ..self.record.clone()
+            },
+            results_path: self.results_path.clone(),
+        })
+    }
+
+    /// Yanıtın kilit altındaki son adımı. Yazma başarısızsa çift yeniden yanıtlanabilir ve hata
+    /// döner. Yanıt başka bir çiftinse (arada yeni çift kuruldu) durum değişmez.
+    pub fn finish_answer(&mut self, written: WrittenAnswer) -> Result<(), AudioError> {
+        let mine = written.test_id == self.id;
+        match written.result {
+            Ok(file) if mine => {
+                self.answer = AnswerState::Answered;
+                (self.recorded_pairs, self.summary) = overview_of(&file, self.record.kind);
+                self.notice = None;
+                Ok(())
+            }
+            Ok(_) => Ok(()),
+            Err(error) => {
+                if mine {
+                    self.answer = AnswerState::Open;
+                }
+                Err(error)
+            }
+        }
     }
 
     pub fn status(&self) -> CrossfadeAbxStatus {
@@ -670,7 +839,7 @@ impl CrossfadeAbx {
             position_secs: self.playback.position_secs(),
             mid_secs: self.mid_secs,
             playing: self.playing,
-            answered: self.answered,
+            answered: self.answer == AnswerState::Answered,
             recorded_pairs: self.recorded_pairs,
             reveal_pairs: REVEAL_PAIRS,
             summary: self.summary.clone(),
@@ -680,8 +849,8 @@ impl CrossfadeAbx {
     }
 }
 
-/// Sonuç dosyasının özeti (arayüzün sonuç ekranı için; `REVEAL_PAIRS`'tan önce de okunabilir,
-/// ama arayüz bunu ancak dinleyici isterse göstermeli).
+/// Sonuç dosyasının bütün özeti (her tür, kaç çift olursa olsun): ölçüm ve devir için; dinleyiciye
+/// test sürerken gösterilmez (ara sonuç). Dinleyicinin gördüğü [`CrossfadeAbxStatus::summary`].
 pub fn summary_of(results_path: &Path) -> Result<CrossfadeSummary, AudioError> {
     results::read(results_path)
         .map(|file| results::summarize(&file))

@@ -5,7 +5,8 @@
 
 use super::{Player, Transition};
 use crate::audio::crossfade_abx::{
-    CrossfadeAbx, CrossfadeAbxRequest, CrossfadeAbxStatus, PairLabel, PreparedCrossfadeAbx,
+    CrossfadeAbx, CrossfadeAbxRequest, CrossfadeAbxStatus, PairLabel, PendingAnswer,
+    PreparedCrossfadeAbx, WrittenAnswer,
 };
 use crate::audio::AudioError;
 
@@ -65,13 +66,43 @@ impl Player {
         self.crossfade_abx_status()
     }
 
-    /// Tercihi kaydeder (yerel sonuç dosyasına, bir kez). Kayıt yazılamazsa hata.
+    /// Tercihi kaydeder (yerel sonuç dosyasına, bir kez): üç adım bir arada. Dosyaya kilit
+    /// altında yazar; arayüz komutu [`Self::crossfade_abx_begin_answer`] ve
+    /// [`Self::crossfade_abx_finish_answer`] ile yazmayı kilit dışında yapar. Kayıt yazılamazsa
+    /// hata.
     pub fn crossfade_abx_answer(
         &mut self,
         preference: PairLabel,
+        familiar: Option<bool>,
     ) -> Result<CrossfadeAbxStatus, AudioError> {
-        if let Some(test) = &mut self.crossfade_abx {
-            test.answer(preference)?;
+        match self.crossfade_abx_begin_answer(preference, familiar) {
+            Some(pending) => self.crossfade_abx_finish_answer(pending.write()),
+            None => Ok(self.crossfade_abx_status()),
+        }
+    }
+
+    /// Yanıtın kilit altındaki ilk adımı: kaydı kopyalar (dosyaya dokunmaz). Test yoksa, çift
+    /// yanıtlandıysa ya da yanıtı yazılıyorsa `None`. Dönen yanıt kilit dışında yazılır
+    /// ([`PendingAnswer::write`]).
+    pub fn crossfade_abx_begin_answer(
+        &mut self,
+        preference: PairLabel,
+        familiar: Option<bool>,
+    ) -> Option<PendingAnswer> {
+        self.crossfade_abx
+            .as_mut()
+            .and_then(|test| test.begin_answer(preference, familiar))
+    }
+
+    /// Yanıtın kilit altındaki son adımı: yazılan kaydı kurulu çifte işler. Test arada kapandıysa
+    /// kayıt dosyada kalır, durum değişmez. Yazma başarısızsa hata (çift yeniden yanıtlanabilir).
+    pub fn crossfade_abx_finish_answer(
+        &mut self,
+        written: WrittenAnswer,
+    ) -> Result<CrossfadeAbxStatus, AudioError> {
+        match &mut self.crossfade_abx {
+            Some(test) => test.finish_answer(written)?,
+            None => written.into_result()?,
         }
         Ok(self.crossfade_abx_status())
     }

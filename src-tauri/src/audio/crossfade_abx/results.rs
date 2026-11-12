@@ -3,11 +3,18 @@
 //!
 //! Her yanıtlanan çift bir kayıttır (hangi çift, akıllı geçiş hangi etikette, tercih, süre,
 //! plan). Planı yapılamayan çift (`Safe`) tercih sorulmadan ayrıca kaydedilir: "akıllı ile düz
-//! aynı" denemesi sayılmaz, özete girmez. Kayıt bölünmez yazılır (`atomic_file`). Okunamayan
-//! (bozuk) dosyanın üstüne yazılmaz: önce `.bozuk-<zaman>` adıyla kenara alınır. Daha yeni bir
-//! sürümün yazdığı dosyaya hiç dokunulmaz.
+//! aynı" denemesi sayılmaz, özete girmez; aynı çift bir kez kaydedilir. Kayıt bölünmez yazılır
+//! (`atomic_file`). Okunamayan (bozuk) dosyanın üstüne yazılmaz: önce `.bozuk-<zaman>` adıyla
+//! kenara alınır. Daha yeni bir sürümün yazdığı dosyaya hiç dokunulmaz. Okuma-değiştirme-yazma
+//! süreç içinde tek sıradadır ([`UPDATE_LOCK`]): aynı anda iki kayıt eklense de biri kaybolmaz.
+//!
+//! Tekrarlar: aynı (giden, gelen, tür) çifti yeniden kurulup yanıtlanabilir (kayıt tutulur), ama
+//! özette yalnızca ilk yanıt sayılır; aynı çiftin tekrarları bağımsız deneme değildir (dinleyici
+//! geçişi hatırlar), sayılsaydı binom p iyimser çıkardı. Tekrarlar ayrıca sayılır.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
@@ -22,21 +29,42 @@ pub const RESULTS_FILE_NAME: &str = "gecis-testi.json";
 /// görülüp tercih etkilenmesin). Oturumun boyu sabit değildir: özet her zaman kaç çift yapıldığını
 /// ve p değerini verir, eşikler ([`THRESHOLDS`]) yalnızca bilgidir.
 pub const REVEAL_PAIRS: usize = 20;
-/// Bilgi olarak gösterilen eşikler: `(çift, öldürme sınırı, hedef)`. 20 çiftte < 12 akıllı tercih
-/// ise (bas takası karşılaştırmasında) bas takası varsayılan olmaz, ≥ 15 hedef (YOL-HARITASI M4);
-/// 30 çiftte (S-K5, iki gün; güç 0,89) hedef ≥ 20 (binom p ≈ 0,049).
-pub const THRESHOLDS: [Threshold; 2] = [
-    Threshold {
+/// Eşitlemeden önce iki çizimin farklı bölümündeki ses yüksekliği farkı bundan büyükse çift
+/// "düzey ipucu" diye işaretlenir (dB). Geniş bantlı seste duyulabilen en küçük düzey farkı
+/// yaklaşık 0,5–1 dB'dir; alt sınır seçildi ki ipucu olabilecek her çift görünsün.
+pub const LEVEL_CUE_DB: f64 = 0.5;
+
+/// Bilgi olarak gösterilen eşikler, karşılaştırma türüne göre. Akıllı ↔ düz (M4a): 20 çiftte
+/// ≥ 15 hedef (binom p ≈ 0,021), 30 çiftte (S-K5, iki gün; güç 0,89) ≥ 20 (p ≈ 0,049); öldürme
+/// sayısı yok (plan: "düz yeğleniyorsa P4–P6'ya dönülür", sayı belirlenmedi). Bas takası ↔
+/// takassız (P5'in öldürme ölçütü): 20 çiftte < 12 ise bas takası varsayılan olmaz, ≥ 15 hedef.
+pub fn thresholds(kind: ComparisonKind) -> &'static [Threshold] {
+    const FLAT: [Threshold; 2] = [
+        Threshold {
+            pairs: 20,
+            kill_below: None,
+            target_at_least: 15,
+        },
+        Threshold {
+            pairs: 30,
+            kill_below: None,
+            target_at_least: 20,
+        },
+    ];
+    const SWAP: [Threshold; 1] = [Threshold {
         pairs: 20,
         kill_below: Some(12),
         target_at_least: 15,
-    },
-    Threshold {
-        pairs: 30,
-        kill_below: None,
-        target_at_least: 20,
-    },
-];
+    }];
+    match kind {
+        ComparisonKind::SmartVsFlat => &FLAT,
+        ComparisonKind::BassSwapVsNoSwap => &SWAP,
+    }
+}
+
+/// Sonuç dosyasının okuma-değiştirme-yazmasını süreç içinde sıraya koyar (oynatıcının kilidinden
+/// ayrı; yalnızca dosya işi sırasında tutulur, ses yoluyla ilgisi yoktur).
+static UPDATE_LOCK: Mutex<()> = Mutex::new(());
 
 /// Planın türü (kayıt için).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,16 +112,27 @@ pub struct PairRecord {
     pub decision_secs: f64,
     /// Dinletilen bölümün uzunluğu (saniye; iki çizimde aynı).
     pub clip_secs: f64,
-    /// Eşitlemeden önce akıllının karşı çizimden ne kadar yüksek olduğu (dB, LUFS farkı).
+    /// İki çizimin farklı bölümünde akıllının karşı çizimden ne kadar yüksek olduğu (dB, LUFS
+    /// farkı). Dinletilen çizimlere kazanç uygulanmaz (bkz. `crossfade_abx` modül başı); fark
+    /// [`LEVEL_CUE_DB`]'yi aşarsa çift "düzey ipucu" sayılır.
     pub level_diff_db: f64,
     /// Kayıt zamanı (Unix saniyesi).
     pub recorded_at: u64,
+    /// "Şarkıları tanıyor muydun?" (aşinalık yanlılığı; `SECIM-ARASTIRMASI.md`): yanıtlanmadıysa
+    /// `None`. Eski kayıtlarda yoktur.
+    #[serde(default)]
+    pub familiar: Option<bool>,
 }
 
 impl PairRecord {
     /// Akıllı geçiş mi seçildi?
     pub fn smart_preferred(&self) -> bool {
         self.preference == self.smart_label
+    }
+
+    /// İki çizimin düzey farkı duyulabilir mi (tercihi düzey belirlemiş olabilir)?
+    pub fn level_cue(&self) -> bool {
+        self.level_diff_db.abs() > LEVEL_CUE_DB
     }
 }
 
@@ -189,11 +228,17 @@ fn move_aside(path: &Path, now: u64) -> std::io::Result<PathBuf> {
 
 /// Dosyayı okuyup `change` ile değiştirir ve bölünmez yazar. Bozuk dosya önce kenara alınır
 /// (günlüğe yazılır); daha yeni sürümün dosyasına dokunulmaz.
+/// `change` dosyayı değiştirmediyse (`false`) yazılmaz.
 fn update(
     path: &Path,
     now: u64,
-    change: impl FnOnce(&mut ResultsFile),
+    change: impl FnOnce(&mut ResultsFile) -> bool,
 ) -> Result<ResultsFile, ResultsError> {
+    // Zehirlenmiş kilit (başka bir iş parçacığı yazarken çöktü) yine kullanılır: dosya bölünmez
+    // yazıldığı için yarım kalmış olamaz.
+    let _guard = UPDATE_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut file = match read(path) {
         Ok(file) => file,
         Err(ResultsError::Corrupt(reason)) => {
@@ -207,8 +252,10 @@ fn update(
         }
         Err(error) => return Err(error),
     };
+    if !change(&mut file) {
+        return Ok(file);
+    }
     file.version = RESULTS_VERSION;
-    change(&mut file);
     let json =
         serde_json::to_vec_pretty(&file).map_err(|e| ResultsError::Corrupt(e.to_string()))?;
     crate::atomic_file::write(path, &json)?;
@@ -218,13 +265,25 @@ fn update(
 /// Yanıtlanan çifti dosyaya ekler.
 pub fn append_trial(path: &Path, record: PairRecord) -> Result<ResultsFile, ResultsError> {
     let now = record.recorded_at;
-    update(path, now, |file| file.trials.push(record))
+    update(path, now, |file| {
+        file.trials.push(record);
+        true
+    })
 }
 
-/// Planı yapılamayan çifti dosyaya ekler.
+/// Planı yapılamayan çifti dosyaya ekler; aynı (giden, gelen) zaten kayıtlıysa eklemez.
 pub fn append_skipped(path: &Path, skipped: SkippedPair) -> Result<ResultsFile, ResultsError> {
     let now = skipped.recorded_at;
-    update(path, now, |file| file.skipped.push(skipped))
+    update(path, now, |file| {
+        let known = file
+            .skipped
+            .iter()
+            .any(|s| s.outgoing == skipped.outgoing && s.incoming == skipped.incoming);
+        if !known {
+            file.skipped.push(skipped);
+        }
+        !known
+    })
 }
 
 /// Bilgi olarak gösterilen bir eşik.
@@ -245,11 +304,20 @@ pub struct Threshold {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct KindSummary {
     pub kind: ComparisonKind,
-    /// Kaydedilen çiftler ve onlarda akıllının seçildiği.
+    /// Kaydedilen farklı çiftler (her çiftin ilk yanıtı) ve onlarda akıllının seçildiği.
     pub pairs: usize,
     pub smart_preferred: usize,
-    /// Rastgele tercihle en az bu kadar akıllı tercih olasılığı (tek yönlü binom, H0: p = 1/2).
+    /// Rastgele tercihle en az bu kadar akıllı tercih olasılığı (tek yönlü binom, H0: p = 1/2;
+    /// yalnızca ilk yanıtlarla).
     pub p_value: f64,
+    /// Aynı çiftin sonraki yanıtları (özete ve p değerine girmez).
+    pub repeats: usize,
+    /// Sayılan çiftlerden düzey farkı duyulabilir olanlar ([`LEVEL_CUE_DB`]).
+    pub level_cues: usize,
+    /// Sayılan çiftlerden dinleyicinin şarkıları tanıdığını söyledikleri.
+    pub familiar: usize,
+    /// Bu türün bilgi olarak eşikleri.
+    pub thresholds: Vec<Threshold>,
 }
 
 /// Sonuçların özeti: her karşılaştırma türü ayrı.
@@ -260,19 +328,29 @@ pub struct CrossfadeSummary {
     pub kinds: Vec<KindSummary>,
     /// Planı yapılamadığı için dinletilmeyen çiftler.
     pub skipped: usize,
-    /// Bilgi olarak eşikler.
-    pub thresholds: Vec<Threshold>,
 }
 
-/// Bir türün özeti.
+/// Bir türün özeti: her (giden, gelen) çiftinin yalnızca ilk yanıtı sayılır.
 pub fn summarize_kind(file: &ResultsFile, kind: ComparisonKind) -> KindSummary {
-    let trials: Vec<&PairRecord> = file.trials.iter().filter(|t| t.kind == kind).collect();
-    let smart = trials.iter().filter(|t| t.smart_preferred()).count();
+    let mut seen = HashSet::new();
+    let (mut firsts, mut repeats) = (Vec::new(), 0);
+    for trial in file.trials.iter().filter(|t| t.kind == kind) {
+        if seen.insert((&trial.outgoing, &trial.incoming)) {
+            firsts.push(trial);
+        } else {
+            repeats += 1;
+        }
+    }
+    let smart = firsts.iter().filter(|t| t.smart_preferred()).count();
     KindSummary {
         kind,
-        pairs: trials.len(),
+        pairs: firsts.len(),
         smart_preferred: smart,
-        p_value: binomial_tail(smart, trials.len()),
+        p_value: binomial_tail(smart, firsts.len()),
+        repeats,
+        level_cues: firsts.iter().filter(|t| t.level_cue()).count(),
+        familiar: firsts.iter().filter(|t| t.familiar == Some(true)).count(),
+        thresholds: thresholds(kind).to_vec(),
     }
 }
 
@@ -284,8 +362,15 @@ pub fn summarize(file: &ResultsFile) -> CrossfadeSummary {
             .map(|&kind| summarize_kind(file, kind))
             .collect(),
         skipped: file.skipped.len(),
-        thresholds: THRESHOLDS.to_vec(),
     }
+}
+
+/// Dinleyiciye gösterilebilen özet: yalnızca [`REVEAL_PAIRS`] çifte ulaşmış türler (öteki türün
+/// ara sonucu görülüp o türdeki tercih etkilenmesin). Hiçbiri ulaşmadıysa `None`.
+pub fn revealed(file: &ResultsFile) -> Option<CrossfadeSummary> {
+    let mut summary = summarize(file);
+    summary.kinds.retain(|k| k.pairs >= REVEAL_PAIRS);
+    (!summary.kinds.is_empty()).then_some(summary)
 }
 
 #[cfg(test)]
@@ -316,6 +401,7 @@ mod tests {
             clip_secs: 42.0,
             level_diff_db: 0.4,
             recorded_at: 1_700_000_000 + n,
+            familiar: None,
         }
     }
 
@@ -346,12 +432,21 @@ mod tests {
         let p = |w, t| summarize_kind(&file_with(w, t), ComparisonKind::SmartVsFlat).p_value;
         assert!(p(15, 20) < 0.05 && p(14, 20) > 0.05);
         assert!(p(20, 30) < 0.05 && p(19, 30) > 0.05);
-        let t = summarize(&ResultsFile::default()).thresholds;
+        let s = summarize(&ResultsFile::default());
+        let t = &s.kinds[0].thresholds;
+        assert_eq!(s.kinds[0].kind, ComparisonKind::SmartVsFlat);
         assert_eq!(
             (t[0].pairs, t[0].kill_below, t[0].target_at_least),
-            (20, Some(12), 15)
+            (20, None, 15)
         );
         assert_eq!((t[1].pairs, t[1].target_at_least), (30, 20));
+        // Öldürme sınırı yalnızca bas takası karşılaştırmasında.
+        let t = &s.kinds[1].thresholds;
+        assert_eq!(s.kinds[1].kind, ComparisonKind::BassSwapVsNoSwap);
+        assert_eq!(
+            (t.len(), t[0].pairs, t[0].kill_below, t[0].target_at_least),
+            (1, 20, Some(12), 15)
+        );
     }
 
     #[test]
@@ -462,5 +557,166 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+    use crate::audio::test_util::temp_path;
+
+    fn rec(n: u64, smart: bool) -> PairRecord {
+        PairRecord {
+            kind: ComparisonKind::SmartVsFlat,
+            outgoing: PathBuf::from(format!("/m/giden-{n}.flac")),
+            incoming: PathBuf::from(format!("/m/gelen-{n}.flac")),
+            plan: PlanRecord {
+                kind: PlanKind::Aligned,
+                out_at_secs: 100.0,
+                in_at_secs: 8.0,
+                overlap_secs: 30.0,
+                bars: 16,
+                varispeed: 1.0,
+                reason: String::new(),
+            },
+            bass_swap: true,
+            baseline_overlap_secs: 5.0,
+            seed: n,
+            smart_label: PairLabel::One,
+            preference: if smart {
+                PairLabel::One
+            } else {
+                PairLabel::Two
+            },
+            decision_secs: 1.0,
+            clip_secs: 40.0,
+            level_diff_db: 0.0,
+            recorded_at: n,
+            familiar: None,
+        }
+    }
+
+    #[test]
+    fn ayni_cift_tekrarlaninca_yalnizca_ilk_yanit_sayilir() {
+        let mut file = ResultsFile::default();
+        file.trials.push(rec(1, false));
+        // Aynı çift üç kez daha, hep akıllı: n şişmez, binom yalnızca ilk yanıtla.
+        for _ in 0..3 {
+            file.trials.push(rec(1, true));
+        }
+        file.trials.push(rec(2, true));
+        let s = summarize_kind(&file, ComparisonKind::SmartVsFlat);
+        assert_eq!((s.pairs, s.smart_preferred), (2, 1));
+        assert_eq!(s.p_value, binomial_tail(1, 2));
+    }
+
+    #[test]
+    fn atlanan_cift_tekrar_eklenmez() {
+        let dir = temp_path("gecis-testi-atlanan").with_extension("");
+        let path = dir.join(RESULTS_FILE_NAME);
+        for t in 0..3 {
+            let skipped = SkippedPair {
+                outgoing: "/m/a".into(),
+                incoming: "/m/b".into(),
+                reason: "tempo uymuyor".to_owned(),
+                recorded_at: t,
+            };
+            append_skipped(&path, skipped).unwrap();
+        }
+        assert_eq!(read(&path).unwrap().skipped.len(), 1);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn es_zamanli_eklemelerde_kayit_kaybolmaz() {
+        let dir = temp_path("gecis-testi-yaris").with_extension("");
+        let path = dir.join(RESULTS_FILE_NAME);
+        std::fs::create_dir_all(&dir).unwrap();
+        let handles: Vec<_> = (0..8u64)
+            .map(|t| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    for i in 0..5 {
+                        append_trial(&path, rec(t * 100 + i, true)).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        assert_eq!(read(&path).unwrap().trials.len(), 40);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn yazma_ortasinda_hata_eski_kaydi_bozmaz() {
+        let dir = temp_path("gecis-testi-yarim").with_extension("");
+        let path = dir.join(RESULTS_FILE_NAME);
+        append_trial(&path, rec(1, true)).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        // Yeni kayıt yazılırken yarıda hata: eski kayıt bayt bayt sağlam, okunur.
+        crate::atomic_file::fault::fail_next_after(40);
+        assert!(append_trial(&path, rec(2, true)).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(read(&path).unwrap().trials, vec![rec(1, true)]);
+        // Çökmeden kalan yarım geçici dosya: kayıt yine sağlam, sonraki ekleme çalışır.
+        let mut temp = path.as_os_str().to_owned();
+        temp.push(".tmp");
+        std::fs::write(PathBuf::from(temp), &before[..before.len() / 2]).unwrap();
+        assert_eq!(read(&path).unwrap().trials.len(), 1);
+        assert_eq!(append_trial(&path, rec(2, true)).unwrap().trials.len(), 2);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn tanidiklik_ve_duzey_ipucu_ozette_eski_kayit_okunur() {
+        let mut file = ResultsFile::default();
+        file.trials.push(PairRecord {
+            familiar: Some(true),
+            level_diff_db: -0.8,
+            ..rec(1, true)
+        });
+        file.trials.push(PairRecord {
+            familiar: Some(false),
+            level_diff_db: 0.4,
+            ..rec(2, true)
+        });
+        let s = summarize_kind(&file, ComparisonKind::SmartVsFlat);
+        assert_eq!((s.familiar, s.level_cues), (1, 1));
+        // `familiar` alanı olmayan eski kayıt okunur (None).
+        let mut json = serde_json::to_value(&file).unwrap();
+        json["trials"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("familiar");
+        let old: ResultsFile = serde_json::from_value(json).unwrap();
+        assert_eq!(old.trials[0].familiar, None);
+        assert_eq!(old.trials[1].familiar, Some(false));
+    }
+
+    #[test]
+    fn ozet_yalnizca_esige_ulasan_turleri_gosterir() {
+        let mut file = ResultsFile::default();
+        file.trials.extend((0..20).map(|i| rec(i, true)));
+        file.trials.extend((0..19).map(|i| PairRecord {
+            kind: ComparisonKind::BassSwapVsNoSwap,
+            ..rec(i, true)
+        }));
+        let shown = revealed(&file).unwrap();
+        assert_eq!(shown.kinds.len(), 1);
+        assert_eq!(shown.kinds[0].kind, ComparisonKind::SmartVsFlat);
+        file.trials.truncate(19);
+        assert!(revealed(&file).is_none());
+    }
+
+    #[test]
+    fn binom_buyuk_n_de_dogru() {
+        // Simetri: n çift (2m) iken P(K ≥ m) = 1/2 + P(K = m)/2 > 1/2; n = 2000'de ≈ 0,509.
+        let p = binomial_tail(1000, 2000);
+        assert!((p - 0.508_919_505_572_927).abs() < 1e-9, "{p}");
+        // Tamamlayıcı: P(K ≥ k) + P(K ≥ n − k + 1) = 1.
+        let (a, b) = (binomial_tail(1100, 3000), binomial_tail(1901, 3000));
+        assert!((a + b - 1.0).abs() < 1e-9, "{a} {b}");
     }
 }

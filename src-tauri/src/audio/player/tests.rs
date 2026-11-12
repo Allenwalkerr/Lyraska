@@ -4866,7 +4866,7 @@ fn kor_gecis_testi_sarkiyi_durdurur_bitince_kaldigi_yerde_acar() {
     );
     assert!(
         player
-            .crossfade_abx_answer(PairLabel::Two)
+            .crossfade_abx_answer(PairLabel::Two, None)
             .unwrap()
             .answered
     );
