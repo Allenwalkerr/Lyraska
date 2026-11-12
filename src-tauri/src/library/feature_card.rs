@@ -28,6 +28,7 @@ use crate::analysis::grid_fit::GridFit;
 use crate::analysis::key::MusicalKey;
 use crate::analysis::structure::{Section, DROP_CONFIDENCE_MIN};
 use crate::audio::tag_meta::split_genres;
+use crate::audio::transition_plan::bpm_rel_error;
 
 /// Girişi ya da çıkışı "sakin" saymak için bölüm enerjisinin şarkı ortalamasına oranı üst sınırı.
 const QUIET_RATIO: f32 = 0.75;
@@ -75,6 +76,13 @@ pub struct FeatureCard {
     pub dj_ready: bool,
     /// Ölçü başlarının güveni (0..1).
     pub meter_confidence: Option<f32>,
+    /// Ölçüdeki vuruş (`SongMap::meter`; planlayıcı yalnızca 4/4'ü hizalar); harita yoksa `None`.
+    pub meter: Option<usize>,
+    /// Aksak ölçü (`SongMap::grouping` boş değil).
+    pub aksak: bool,
+    /// Tempo ölçümünün göreli hatası ([`crate::audio::transition_plan::bpm_rel_error`]); ızgarası
+    /// uydurulmamış şarkıda sonsuz (planlayıcıda "analiz eksik").
+    pub bpm_rel_error: f64,
     /// Ton ve güveni. Gösterilecek kadar güvenli mi: [`MusicalKey::is_confident`].
     pub key: Option<MusicalKey>,
     /// Bütünleşik ses yüksekliği (LUFS).
@@ -98,6 +106,8 @@ pub struct FeatureCard {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct MapLite {
+    meter: Option<usize>,
+    grouping: Vec<u8>,
     meter_confidence: Option<f32>,
     sections: Vec<Section>,
     drops: Vec<f64>,
@@ -243,6 +253,11 @@ impl RawRow {
                 .or(self.bpm.filter(|&b| b.is_finite() && b > 0.0)),
             dj_ready: map.as_ref().is_some_and(|m| m.grid_fit.dj_ready),
             meter_confidence: map.as_ref().and_then(|m| m.meter_confidence),
+            meter: map.as_ref().and_then(|m| m.meter),
+            aksak: map.as_ref().is_some_and(|m| !m.grouping.is_empty()),
+            bpm_rel_error: map
+                .as_ref()
+                .map_or(f64::INFINITY, |m| bpm_rel_error(&m.grid_fit)),
             key,
             loudness_lufs: self.lufs.filter(|l| l.is_finite()),
             energy: map
@@ -493,6 +508,9 @@ mod tests {
         assert_eq!((a.bpm, a.key, a.loudness_lufs), (None, None, None));
         assert_eq!((a.energy, a.meter_confidence), (None, None));
         assert!(a.drops.is_empty() && !a.dj_ready && !a.has_lyric_timing);
+        // Planlayıcının ön denetimi için: ölçü yok, ölçüm hatası sonsuz (analiz eksik).
+        assert_eq!((a.meter, a.aksak), (None, false));
+        assert!(a.bpm_rel_error.is_infinite());
 
         // Etiketsiz: başlık dosya adı, tür ve yıl yok.
         let b = card(&cards, "/m/etiketsiz.flac");
@@ -529,6 +547,13 @@ mod tests {
         assert_eq!(a.bpm, Some(127.98));
         assert!(a.dj_ready);
         assert_eq!(a.meter_confidence, Some(0.9));
+        // Planlayıcının çift kararı için ölçü, aksak ve tempo ölçüm hatası haritadan okunur.
+        assert_eq!((a.meter, a.aksak), (Some(4), false));
+        assert_eq!(
+            a.bpm_rel_error,
+            crate::audio::transition_plan::bpm_rel_error(&sample_map().grid_fit)
+        );
+        assert!(a.bpm_rel_error.is_finite());
         let k = a.key.unwrap();
         assert_eq!(
             (k.camelot_code(), k.is_confident()),

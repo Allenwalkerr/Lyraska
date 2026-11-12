@@ -5,6 +5,7 @@
 
 use super::{EnergyCurve, FeatureCard};
 use crate::analysis::key::MusicalKey;
+use crate::audio::transition_plan::{alignment_block, AlignTraits, PlanConfig, SafeBlock};
 
 /// Puan ağırlıkları. Hepsi **elle seçilmiş başlangıç değeridir**, ölçülmüş değil (S5 kör testi ve S6
 /// öğrenen ağırlıklar bunları sınar; araştırma §7.4). Sıra kanıta göre: şarkının hedef eğriye uyumu ve
@@ -38,6 +39,21 @@ pub struct Weights {
     pub boundary: f64,
     /// Aynı sanatçının son birkaç adım içinde yeniden çıkması cezasının en büyüğü (en yakın adımda).
     pub artist_repeat: f64,
+    /// Geçişi motorun hizalayamayacağı (planlayıcının `Safe` diyeceği) çiftin cezası (S7 hafif ön
+    /// denetim, [`transition_block`]). **Ölçümle seçildi** (`docs/dj/S7-ON-DENETIM.md`): GTZAN
+    /// satırlarından kurulan kütüphanelerde ayar tohumlarında {0…1,2} taranıp koruma şartlarını
+    /// (korelasyon ≥ 0,8, zor çift ≤ %10, çeşitlilik) geçenlerden en küçüğü; güvenli geçiş %61 → %0,3
+    /// (G-hepsi), %78 → %0,9 (G-dans). Tempo terimiyle (0,25) aynı ölçekte: %2–6 farkı tam puanı
+    /// silmez, ama hizalanabilir bir seçenek varken onu öne alır.
+    pub safe_transition: f64,
+    /// Tohumlu çeşitlilik payının genliği: **yalnızca açılış şarkısına** (konum 0; başlangıç
+    /// verilmişse etkisiz) tohumdan gelen 0..1 sayının bu katı eklenir; farklı tohum ("Set öner"e
+    /// yeniden basmak) başka açılışla başka set kurar, sonraki adımlar puana sadık kalır. **Ölçümle
+    /// seçildi** (`docs/dj/S7-ON-DENETIM.md`, Ek 1–2): ön denetim cezası tek bir en iyi zinciri öne
+    /// çıkarıp tohumların setlerini birbirine benzetiyordu; her adıma eklenen pay tercihi (en çok
+    /// ~0,055) boğduğu için açılışa sınırlandı. 0,5 G kütüphanelerinde ortak şarkıyı 1,00'den
+    /// 0,36–0,57'ye indirir; 1500'lük sentetikte 0,60 (bugünkü 0,21'e inmez; bilinen bedel).
+    pub variety: f64,
 }
 
 pub const WEIGHTS: Weights = Weights {
@@ -51,6 +67,8 @@ pub const WEIGHTS: Weights = Weights {
     discovery: 0.35,
     boundary: 0.08,
     artist_repeat: 0.25,
+    safe_transition: 0.2,
+    variety: 0.5,
 };
 
 /// Bu orana kadar tempo farkı "tam uyumlu" sayılır (DJ'lerin pitch penceresi, YOL §3.2).
@@ -213,6 +231,38 @@ pub fn repeat_penalty(card: &FeatureCard, now: i64) -> f64 {
 /// Keşif adayı: yeterince dinlenmemiş ve "bir daha çalma" denmemiş.
 pub fn is_discovery_candidate(card: &FeatureCard) -> bool {
     card.plays < DISCOVERY_MAX_PLAYS && card.feedback != Some(-1)
+}
+
+/// Kartın planlayıcıya göre özellikleri ([`AlignTraits`]). Kartta değişken tempo yok: ızgarası
+/// değişken tempolu (ya da aksak, ölçü güveni düşük) şarkı hiçbir zaman "DJ'e hazır" değildir
+/// (`grid_fit::assess`) ve planlayıcı hazır bayrağına ondan önce bakar; karar ve nedeni aynı çıkar.
+/// Tempo yoksa ya da ızgara uydurulmamışsa (ölçüm hatası sonsuz) analiz eksik sayılır: planlayıcı da
+/// yuvarlı tempoya düşmez.
+pub fn align_traits(card: &FeatureCard) -> AlignTraits {
+    let bpm = card
+        .bpm
+        .filter(|b| b.is_finite() && *b > 0.0)
+        .unwrap_or(0.0);
+    AlignTraits {
+        bpm,
+        complete: bpm > 0.0
+            && card.bpm_rel_error.is_finite()
+            && card.duration_secs.is_some_and(|d| d.is_finite() && d > 0.0)
+            && card.meter.is_some(),
+        dj_ready: Some(card.dj_ready),
+        variable_tempo: false,
+        aksak: card.aksak,
+        meter: card.meter.unwrap_or(0),
+        meter_confidence: card.meter_confidence.unwrap_or(0.0),
+        bpm_rel_error: card.bpm_rel_error,
+    }
+}
+
+/// `a → b` geçişini motorun planlayıcısı vuruşa hizalayamayacaksa nedeni (ürünün varsayılan ayarıyla:
+/// hız eşitleme açık). Planlayıcının kendi kararıdır ([`alignment_block`]); `None` çiftin hizalı
+/// planlanabileceğini söyler (giden şarkıda cümle başı bulunması şartıyla).
+pub fn transition_block(a: &AlignTraits, b: &AlignTraits) -> Option<SafeBlock> {
+    alignment_block(a, b, PlanConfig::default())
 }
 
 /// Çiftin zorluğu: neden listesi ve toplam ceza (≥ 0). Zor çift yasak değildir, cezalıdır (araştırma

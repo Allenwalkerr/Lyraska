@@ -6,7 +6,7 @@ use super::score::{
     artist_keys, camelot_score, key_score, pair_hardness, repeat_penalty, tempo_relation,
     tempo_score, KeyKind, WEIGHTS,
 };
-use super::search::solve_with;
+use super::search::{self, solve_with};
 use super::*;
 use crate::analysis::key::MusicalKey;
 use crate::library::feature_card::{EnergySummary, FeatureCard};
@@ -50,6 +50,9 @@ fn plain(path: &str, artist: &str, bpm: f64, energy: f32) -> FeatureCard {
         bpm: Some(bpm),
         dj_ready: true,
         meter_confidence: Some(0.9),
+        meter: Some(4),
+        aksak: false,
+        bpm_rel_error: 1e-5,
         key: Some(MusicalKey::new(0, true, 0.9)),
         loudness_lufs: Some(-9.0),
         energy: Some(EnergySummary {
@@ -262,20 +265,34 @@ fn ayni_tohum_ayni_sonuc_baska_tohum_baska_sonuc() {
     assert_ne!(a.paths(), c.paths());
 }
 
-/// 40 000 şarkılık sentetik kütüphanede 60 şarkılık setin süresi. Sınır konmaz (bulut makinesi, test
-/// profili: opt-level 1); ölçülen süre `--nocapture` çıktısındadır.
+/// Aramanın iş bütçesi (M3: 656 şarkıda < 1 sn, 40 000'de < 60 sn). Süre duvar saatiyle değil iş
+/// sayısıyla denetlenir: konum başına en çok `beam × SHORTLIST` adım puanı (ilk kademe; kademe 1–2
+/// yalnızca kısa liste boşalınca) ve kısa liste için konum başına bir şarkı puanı. Tam çizge (her
+/// durum × bütün kütüphane) 40 000'de bunun ~67 katıdır; bütçe onu yakalar. Ölçülen süre
+/// `--nocapture` çıktısındadır (bilgi; paralel testte oynar).
+fn work_budget(n: usize, eligible: usize) -> (u64, u64) {
+    let steps = (n * DEFAULT_BEAM_WIDTH * search::SHORTLIST.min(eligible)) as u64;
+    let songs = (n * eligible) as u64;
+    (steps, songs)
+}
+
 #[test]
-fn kirk_bin_sarkida_altmis_sarkilik_set_olculur() {
+fn kirk_bin_sarkida_altmis_sarkilik_set_is_butcesinde() {
     let cards = library(40_000, 8);
+    search::work::take();
     let started = Instant::now();
     let set = select_set(&cards, &request(60, 1)).unwrap();
     let elapsed = started.elapsed();
+    let (steps, songs) = search::work::take();
+    let (step_budget, song_budget) = work_budget(60, cards.len());
     println!(
-        "40 000 şarkıda 60 şarkılık set: {:.2} sn (zor çift {}, ilk: {})",
+        "40 000 şarkıda 60 şarkılık set: {:.2} sn; adım puanı {steps} (bütçe {step_budget}), kısa liste {songs} (bütçe {song_budget}); zor çift {}, ilk: {}",
         elapsed.as_secs_f64(),
         set.hard_pairs,
         set.steps[0].explanation
     );
+    assert!(steps <= step_budget, "adım puanı {steps} > {step_budget}");
+    assert!(songs <= song_budget, "kısa liste {songs} > {song_budget}");
     assert_eq!(set.steps.len(), 60);
     for pair in set.steps.windows(2) {
         let a = card_of(&cards, &pair[0].path).artist.as_ref().unwrap();
@@ -310,7 +327,9 @@ fn her_adimin_turkce_aciklamasi_ve_puan_bilesenleri_var() {
             + step.parts.repeat
             + step.parts.artist
             + step.parts.discovery
-            + step.parts.boundary;
+            + step.parts.boundary
+            + step.parts.transition
+            + step.parts.variety;
         assert!((sum - step.parts.total).abs() < 1e-9);
     }
     // İlk adımda çift terimleri yok; sonrakilerde tempo ve ton açıklanır.
@@ -1053,6 +1072,64 @@ fn tempo_gerekcesi_motorun_hiza_sinirini_soyler() {
     assert!(!far.contains("pencere"), "{far}");
 }
 
+/// Gerekçe planlayıcının kararını söyler: tempo ≤ %2 ama şarkılardan biri hizaya uygun değilse
+/// "hizalanabilir" denmez, nedeni yazılır; adımın bayrağı ve sayacı aynı kararı taşır.
+#[test]
+fn gerekce_planlayicinin_hiza_kararini_soyler() {
+    let mut three = plain("/b", "B", 121.0, 0.5);
+    three.meter = Some(3);
+    let text = second_explanation(plain("/a", "A", 120.0, 0.5), three);
+    assert!(text.contains("yakın tempo (fark %0,8)"), "{text}");
+    assert!(!text.contains("hizalanabilir"), "{text}");
+    assert!(
+        text.contains("geçiş vuruşa hizalanmaz: gelen şarkı 4/4 değil"),
+        "{text}"
+    );
+
+    let mut not_ready = plain("/a", "A", 120.0, 0.5);
+    not_ready.dj_ready = false;
+    let text = second_explanation(not_ready, plain("/b", "B", 120.0, 0.5));
+    assert!(
+        text.contains("giden şarkının ızgarası DJ geçişine hazır değil"),
+        "{text}"
+    );
+
+    // Tempo nedeni (%2–8 kayma) ikinci kez yazılmaz: tempo parçası söyler.
+    let text = second_explanation(plain("/a", "A", 120.0, 0.5), plain("/b", "B", 124.8, 0.5));
+    assert!(!text.contains("geçiş vuruşa hizalanmaz:"), "{text}");
+
+    let cards = vec![
+        plain("/a", "A", 120.0, 0.5),
+        plain("/b", "B", 121.0, 0.5),
+        {
+            let mut c = plain("/c", "C", 121.5, 0.5);
+            c.meter = Some(3);
+            c
+        },
+    ];
+    let mut req = request(3, 1);
+    req.locks = vec![
+        Lock {
+            position: 0,
+            path: "/a".to_owned(),
+        },
+        Lock {
+            position: 1,
+            path: "/b".to_owned(),
+        },
+        Lock {
+            position: 2,
+            path: "/c".to_owned(),
+        },
+    ];
+    let set = select_set(&cards, &req).unwrap();
+    let flags: Vec<bool> = set.steps.iter().map(|s| s.safe_transition).collect();
+    assert_eq!(flags, [false, false, true]);
+    assert_eq!(set.safe_transitions, 1);
+    assert!(set.steps[2].parts.transition < 0.0);
+    assert_eq!(set.steps[1].parts.transition, 0.0);
+}
+
 /// Metinde "0,42" gibi iki ondalıklı ham sayı var mı.
 fn has_raw_decimal(text: &str) -> bool {
     let chars: Vec<char> = text.chars().collect();
@@ -1102,4 +1179,61 @@ fn set_notu_proje_dilini_kullanmaz() {
         .expect("tını notu");
     assert!(!note.contains("S3"), "{note}");
     assert!(!note.contains("vektör"), "{note}");
+}
+
+#[test]
+fn alti_yuz_elli_alti_sarkida_set_is_butcesinde() {
+    let cards = library(656, 30);
+    search::work::take();
+    let set = select_set(&cards, &request(30, 1)).unwrap();
+    let (steps, songs) = search::work::take();
+    let (step_budget, song_budget) = work_budget(30, cards.len());
+    println!(
+        "656 şarkıda 30 şarkılık set: adım puanı {steps} (bütçe {step_budget}), kısa liste {songs}"
+    );
+    assert_eq!(set.steps.len(), 30);
+    assert!(steps <= step_budget, "adım puanı {steps} > {step_budget}");
+    assert!(songs <= song_budget, "kısa liste {songs} > {song_budget}");
+}
+
+/// M3: sanatçı tekrarı 0, "ardışık ≤ 5 şarkı": setin her 5 ardışık şarkısında sanatçı anahtarları
+/// ("feat.", "&" ile ayrılan adlar) ortak değil.
+#[test]
+fn bes_ardisik_sarkida_ayni_sanatci_yok() {
+    let cards = library(300, 4);
+    for seed in 1..=10 {
+        let set = select_set(&cards, &request(60, seed)).unwrap();
+        for window in set.steps.windows(5) {
+            let keys: Vec<Vec<String>> = window
+                .iter()
+                .map(|s| artist_keys(card_of(&cards, &s.path)))
+                .collect();
+            for i in 0..keys.len() {
+                for j in i + 1..keys.len() {
+                    assert!(
+                        !keys[i].iter().any(|k| keys[j].contains(k)),
+                        "tohum {seed}: {}. ve {}. sırada aynı sanatçı",
+                        window[i].position,
+                        window[j].position
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Küçük kütüphanede pencere yetmezse set kısalmaz: sanatçı yalnızca art arda yasak kalır.
+#[test]
+fn az_sanatcida_pencere_seti_kisaltmaz() {
+    let cards: Vec<FeatureCard> = (0..12)
+        .map(|i| plain(&format!("/s/{i:02}"), &format!("S{}", i % 3), 120.0, 0.5))
+        .collect();
+    let set = select_set(&cards, &request(12, 1)).unwrap();
+    assert_eq!(set.steps.len(), 12);
+    for pair in set.steps.windows(2) {
+        assert_ne!(
+            card_of(&cards, &pair[0].path).artist,
+            card_of(&cards, &pair[1].path).artist
+        );
+    }
 }
