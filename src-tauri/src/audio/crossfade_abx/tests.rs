@@ -321,7 +321,6 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
     let status = test.status();
     assert!(status.active && !status.answered && status.playing.is_none());
     assert_eq!(status.recorded_pairs, 19);
-    assert!(status.summary.is_none(), "20 çiftten önce özet görünmez");
     assert!((status.mid_secs - status.clip_secs / 2.0).abs() < 0.01);
     test.select(PairLabel::Two);
     assert_eq!(test.status().playing, Some(PairLabel::Two));
@@ -340,7 +339,13 @@ fn yanit_kaydedilir_tohum_ve_etiket_yazilir_ozet_yirmide() {
     assert!(status.answered);
     assert_eq!(status.recorded_pairs, 20);
     assert_eq!(status.kind, ComparisonKind::SmartVsFlat);
-    let summary = status.summary.unwrap();
+    // Test sürerken özet yok (20. çiftte bile); test kapanınca ilerlemede görünür.
+    assert!(pair::overview(&request.results_path, true)
+        .summary
+        .is_none());
+    let summary = pair::overview(&request.results_path, false)
+        .summary
+        .unwrap();
     let flat_kind = &summary.kinds[0];
     assert_eq!(flat_kind.kind, ComparisonKind::SmartVsFlat);
     assert_eq!((flat_kind.pairs, flat_kind.smart_preferred), (20, 19));
@@ -414,7 +419,9 @@ fn ozet_yalnizca_yirmiye_ulasan_turu_gosterir() {
         .start()
         .unwrap();
     test.answer_after(PairLabel::One, None, 3.0).unwrap();
-    let summary = test.status().summary.unwrap();
+    let summary = pair::overview(&request.results_path, false)
+        .summary
+        .unwrap();
     // Bas takası türü 5 çiftte: sayısı ve p değeri dinleyiciye gitmez.
     assert_eq!(summary.kinds.len(), 1, "{summary:?}");
     assert_eq!(summary.kinds[0].kind, ComparisonKind::SmartVsFlat);
@@ -656,10 +663,10 @@ fn analiz_edilmemis_sarki_nedeniyle_reddedilir() {
 fn ilerleme_sayilari_verir_ozeti_yirmiye_kadar_saklar() {
     let (request, dir) = request("kor-gecis-ilerleme", 60.0);
     // Dosya yokken: sıfır, not yok.
-    let empty = pair::overview(&request.results_path);
+    let empty = pair::overview(&request.results_path, false);
     assert!(empty.kinds.iter().all(|k| k.pairs == 0));
     assert_eq!(empty.kinds.len(), ComparisonKind::ALL.len());
-    assert!(empty.summary.is_none() && empty.notice.is_none());
+    assert!(empty.summary.is_none() && empty.notice.is_none() && !empty.summary_held);
     assert_eq!(empty.reveal_pairs, 20);
 
     let prepared = CrossfadeAbx::prepare_with_plan(&request, &planned(&request)).unwrap();
@@ -676,7 +683,7 @@ fn ilerleme_sayilari_verir_ozeti_yirmiye_kadar_saklar() {
         file.trials.push(r);
     }
     crate::atomic_file::write(&request.results_path, &serde_json::to_vec(&file).unwrap()).unwrap();
-    let overview = pair::overview(&request.results_path);
+    let overview = pair::overview(&request.results_path, false);
     let count = |kind| {
         overview
             .kinds
@@ -687,6 +694,11 @@ fn ilerleme_sayilari_verir_ozeti_yirmiye_kadar_saklar() {
     };
     assert_eq!(count(ComparisonKind::SmartVsFlat), 20);
     assert_eq!(count(ComparisonKind::BassSwapVsNoSwap), 19);
+    assert!(!overview.summary_held);
+    // Test kuruluyken özet verilmez, yalnızca tutulduğu söylenir.
+    let held = pair::overview(&request.results_path, true);
+    assert!(held.summary.is_none() && held.summary_held);
+    assert_eq!(held.kinds, overview.kinds);
     let summary = overview.summary.unwrap();
     // 19 çiftlik tür özette yok.
     assert_eq!(summary.kinds.len(), 1);
@@ -694,7 +706,7 @@ fn ilerleme_sayilari_verir_ozeti_yirmiye_kadar_saklar() {
 
     // Bozuk dosya: sayılar sıfır, not dolu (hata değil).
     std::fs::write(&request.results_path, b"bozuk").unwrap();
-    let broken = pair::overview(&request.results_path);
+    let broken = pair::overview(&request.results_path, false);
     assert!(broken.notice.is_some() && broken.summary.is_none());
     std::fs::remove_dir_all(dir).ok();
 }

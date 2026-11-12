@@ -488,11 +488,12 @@ pub struct CrossfadeAbxStatus {
     /// Bu çift yanıtlandı mı (yanıt kaydedildi).
     pub answered: bool,
     /// Bu türde sonuç dosyasında kayıtlı çift sayısı ve özetin görünmesi için gereken.
+    ///
+    /// Özet bu durumda **hiç yoktur**: test sürerken (eşik geçilmiş olsa da) her yanıttan sonra
+    /// güncellenen bir sayı, az önce yanıtlanan çiftte akıllının hangi etiket olduğunu söylerdi.
+    /// Özet yalnızca test kurulu değilken verilir ([`pair::overview`]).
     pub recorded_pairs: usize,
     pub reveal_pairs: usize,
-    /// Özet (her tür ayrı; kaç çift, p değeri, bilgi olarak eşikler): ancak bu türde
-    /// `reveal_pairs` çift kaydedilince (öncesinde `None`: ara sonuç görülüp tercih etkilenmesin).
-    pub summary: Option<CrossfadeSummary>,
     /// Aygıtın örnekleme hızı.
     pub sample_rate: u32,
     /// Bilgi notu (ör. sonuç dosyası okunamadı, ilk kayıtta kenara alınacak).
@@ -514,39 +515,22 @@ impl CrossfadeAbxStatus {
             answered: false,
             recorded_pairs: 0,
             reveal_pairs: REVEAL_PAIRS,
-            summary: None,
             sample_rate: 0,
             notice: None,
         }
     }
 }
 
-/// Bu türde kayıtlı çift sayısı ve özet: yalnızca bu tür `REVEAL_PAIRS` çifte ulaştıysa, ve
-/// içinde yalnızca o sayıya ulaşmış türler ([`results::revealed`]).
-fn overview_of(
-    file: &results::ResultsFile,
-    kind: ComparisonKind,
-) -> (usize, Option<CrossfadeSummary>) {
-    let pairs = results::summarize_kind(file, kind).pairs;
-    (
-        pairs,
-        (pairs >= REVEAL_PAIRS)
-            .then(|| results::revealed(file))
-            .flatten(),
-    )
+/// Bu türde kayıtlı çift sayısı (yalnızca sayı; tercih değil).
+fn pairs_of(file: &results::ResultsFile, kind: ComparisonKind) -> usize {
+    results::summarize_kind(file, kind).pairs
 }
 
-/// Sonuç dosyasının özeti; okunamıyorsa not.
-fn results_overview(
-    path: &Path,
-    kind: ComparisonKind,
-) -> (usize, Option<CrossfadeSummary>, Option<String>) {
+/// Sonuç dosyasındaki çift sayısı; okunamıyorsa not.
+fn results_overview(path: &Path, kind: ComparisonKind) -> (usize, Option<String>) {
     match results::read(path) {
-        Ok(file) => {
-            let (pairs, summary) = overview_of(&file, kind);
-            (pairs, summary, None)
-        }
-        Err(error) => (0, None, Some(error.to_string())),
+        Ok(file) => (pairs_of(&file, kind), None),
+        Err(error) => (0, Some(error.to_string())),
     }
 }
 
@@ -557,9 +541,8 @@ pub struct PreparedCrossfadeAbx {
     mid_frame: usize,
     record: PairRecord,
     results_path: PathBuf,
-    /// Sonuç dosyasının hazırlıkta (kilit dışında) okunan özeti.
+    /// Sonuç dosyasında bu türün hazırlıkta (kilit dışında) okunan çift sayısı.
     recorded_pairs: usize,
-    summary: Option<CrossfadeSummary>,
     notice: Option<String>,
 }
 
@@ -582,7 +565,6 @@ impl PreparedCrossfadeAbx {
             playing: None,
             answer: AnswerState::Open,
             recorded_pairs: self.recorded_pairs,
-            summary: self.summary,
             notice: self.notice,
             mid_secs,
             sample_rate: rate,
@@ -652,7 +634,6 @@ pub struct CrossfadeAbx {
     playing: Option<PairLabel>,
     answer: AnswerState,
     recorded_pairs: usize,
-    summary: Option<CrossfadeSummary>,
     notice: Option<String>,
     mid_secs: f64,
     sample_rate: u32,
@@ -709,8 +690,7 @@ impl CrossfadeAbx {
         let (clips, smart_minus_baseline) = label_clips(&drawings, smart_label);
         let clip_secs = clips.frames as f64 / f64::from(rate);
         let engine = drawings.engine;
-        let (recorded_pairs, summary, notice) =
-            results_overview(&request.results_path, request.kind);
+        let (recorded_pairs, notice) = results_overview(&request.results_path, request.kind);
         let record = PairRecord {
             kind: request.kind,
             outgoing: outgoing.path.clone(),
@@ -742,7 +722,6 @@ impl CrossfadeAbx {
             record,
             results_path: request.results_path.clone(),
             recorded_pairs,
-            summary,
             notice,
         })
     }
@@ -822,7 +801,7 @@ impl CrossfadeAbx {
         match written.result {
             Ok(file) if mine => {
                 self.answer = AnswerState::Answered;
-                (self.recorded_pairs, self.summary) = overview_of(&file, self.record.kind);
+                self.recorded_pairs = pairs_of(&file, self.record.kind);
                 self.notice = None;
                 Ok(())
             }
@@ -849,7 +828,6 @@ impl CrossfadeAbx {
             answered: self.answer == AnswerState::Answered,
             recorded_pairs: self.recorded_pairs,
             reveal_pairs: REVEAL_PAIRS,
-            summary: self.summary.clone(),
             sample_rate: self.sample_rate,
             notice: self.notice.clone(),
         }
@@ -857,7 +835,7 @@ impl CrossfadeAbx {
 }
 
 /// Sonuç dosyasının bütün özeti (her tür, kaç çift olursa olsun): ölçüm ve devir için; dinleyiciye
-/// test sürerken gösterilmez (ara sonuç). Dinleyicinin gördüğü [`CrossfadeAbxStatus::summary`].
+/// test sürerken gösterilmez (ara sonuç). Dinleyicinin gördüğü [`pair::overview`] (test kurulu değilken).
 pub fn summary_of(results_path: &Path) -> Result<CrossfadeSummary, AudioError> {
     results::read(results_path)
         .map(|file| results::summarize(&file))

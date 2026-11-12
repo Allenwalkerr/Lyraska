@@ -294,7 +294,7 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     her tür için kaç çift yapıldığını ve tek yönlü binom p değerini verir (aynı çiftin tekrarı bağımsız deneme
     değildir: yalnızca ilk yanıt sayılır, tekrarlar ayrıca); eşikler tür başınadır ve yalnızca bilgidir (düz: 20'de
     ≥ 15, 30'da ≥ 20; bas takası: 20'de < 12 öldürme, ≥ 15 hedef). Binom logaritma uzayında hesaplanır (her n'de
-    kararlı). Özet o türde 20 çift kaydedilmeden dinleyiciye gösterilmez ve içinde yalnızca 20'ye ulaşmış türler
+    kararlı). Özet o türde 20 çift kaydedilmeden ve test sürerken dinleyiciye gösterilmez; içinde yalnızca 20'ye ulaşmış türler
     bulunur (öteki türün ara sonucu görünmez).
   - Arayüz (Kör test panelinde "Geçiş" sekmesi; `CrossfadeAbxPanel`, `useCrossfadeAbx`, saf metinler
     `lib/crossfadeAbx.ts`): tür seçimi, çalma sırasından önerilen ardışık çiftler ya da kütüphaneden iki şarkı, çiftin
@@ -308,10 +308,13 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     `finish_answer`. Sonuç dosyası küçük kullanıcı verisinin klasöründe (Roaming). Test kurulu değilken ilerleme
     `crossfade_abx_overview`: her türde yalnızca çift sayısı, özet yalnızca 20'ye ulaşan türde. Körlük: arayüze giden
     durumda etiketin akıllı olduğu, tohum, plan ve düzey farkı yoktur (`kor_gecis_durumu_ipucu_tasimaz` alan listesini
-    sabitler); dinlerken "akıllı/düz" yazılmaz, türün yansız adı gösterilir. Bilinen sınır (çekirdeğin kuralı): bir
-    türde 20 çift dolduktan sonra özet her yanıttan sonra güncellenir; akıllı tercih sayısının artıp artmadığına bakan
-    dinleyici, az önce yanıtladığı çiftte akıllının hangi etiket olduğunu öğrenebilir (yanıttan sonra; sonraki
-    çiftleri etkileyebilir). Arayüz komutlarının sıra numarası yanıt gelince verilir: komut sürerken gönderilmiş eski
+    sabitler); dinlerken "akıllı/düz" yazılmaz, türün yansız adı gösterilir. Sonuç test
+    sürerken hiç verilmez (20 çift dolmuş olsa da; düzenleyici oturumun kararı, 12 Kasım 2026): her yanıttan sonra
+    güncellenen sayı, akıllı tercih sayısının artıp artmadığından az önce yanıtlanan çiftte akıllının hangi etiket
+    olduğunu söylerdi. Bu yüzden `CrossfadeAbxStatus`'ta özet alanı yoktur; `crossfade_abx_overview` kör geçiş testi
+    kuruluyken özeti vermez, yalnızca `summaryHeld` ("sonuç hazır, testi bitirince görünür") der. Karar çekirdekte:
+    arayüz atlayamaz (`kor_gecis_sonucu_test_surerken_gosterilmez`). Sonuç test kapatılınca ("Testi bitir"), panel
+    test kapalıyken açılınca ya da sonraki oturumda görünür. Arayüz komutlarının sıra numarası yanıt gelince verilir: komut sürerken gönderilmiş eski
     bir durum sorgusu komutun yanıtını ezmez.
 
 ## Görsel yolu

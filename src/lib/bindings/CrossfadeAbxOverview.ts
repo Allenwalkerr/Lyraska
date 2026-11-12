@@ -15,9 +15,14 @@ kinds: Array<KindProgress>,
  */
 revealPairs: number, 
 /**
- * Özet: yalnızca `reveal_pairs` çifte ulaşmış türler; hiçbiri ulaşmadıysa `None`.
+ * Özet: yalnızca `reveal_pairs` çifte ulaşmış türler; hiçbiri ulaşmadıysa ya da kör geçiş
+ * testi kuruluysa `None`.
  */
 summary: CrossfadeSummary | null, 
+/**
+ * Özet var ama test sürdüğü için verilmedi: "sonuç testi bitirince görünür".
+ */
+summaryHeld: boolean, 
 /**
  * Planı yapılamadığı için atlanan çiftler.
  */

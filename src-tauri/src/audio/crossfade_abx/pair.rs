@@ -54,8 +54,11 @@ pub struct CrossfadeAbxOverview {
     pub kinds: Vec<KindProgress>,
     /// Özetin görünmesi için bir türde gereken çift sayısı.
     pub reveal_pairs: usize,
-    /// Özet: yalnızca `reveal_pairs` çifte ulaşmış türler; hiçbiri ulaşmadıysa `None`.
+    /// Özet: yalnızca `reveal_pairs` çifte ulaşmış türler; hiçbiri ulaşmadıysa ya da kör geçiş
+    /// testi kuruluysa `None`.
     pub summary: Option<CrossfadeSummary>,
+    /// Özet var ama test sürdüğü için verilmedi: "sonuç testi bitirince görünür".
+    pub summary_held: bool,
     /// Planı yapılamadığı için atlanan çiftler.
     pub skipped: usize,
     /// Sonuç dosyası okunamadıysa not (ilk kayıtta kenara alınır).
@@ -154,14 +157,16 @@ pub fn prepare_pair(
     })
 }
 
-/// Test kurulu değilken gösterilen ilerleme. Dosya okunamıyorsa sayılar sıfır, not dolu (hata
-/// değil: ilk kayıtta dosya kenara alınır ve test sürebilir).
-pub fn overview(results_path: &Path) -> CrossfadeAbxOverview {
+/// İlerleme. Dosya okunamıyorsa sayılar sıfır, not dolu (hata değil: ilk kayıtta dosya kenara
+/// alınır ve test sürebilir). `test_active`: kör geçiş testi kuruluysa özet verilmez (her yanıttan
+/// sonra güncellenen sayı az önceki çiftte akıllının etiketini söylerdi); yalnızca tutulduğu bildirilir.
+pub fn overview(results_path: &Path, test_active: bool) -> CrossfadeAbxOverview {
     let (file, notice) = match results::read(results_path) {
         Ok(file) => (file, None),
         Err(error) => (results::ResultsFile::default(), Some(error.to_string())),
     };
     let summary = results::summarize(&file);
+    let revealed = results::revealed(&file);
     CrossfadeAbxOverview {
         kinds: summary
             .kinds
@@ -172,7 +177,8 @@ pub fn overview(results_path: &Path) -> CrossfadeAbxOverview {
             })
             .collect(),
         reveal_pairs: REVEAL_PAIRS,
-        summary: results::revealed(&file),
+        summary_held: test_active && revealed.is_some(),
+        summary: revealed.filter(|_| !test_active),
         skipped: summary.skipped,
         notice,
     }

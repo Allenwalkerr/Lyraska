@@ -2326,14 +2326,24 @@ async fn finish_crossfade_abx_stop(player: &PlayerState) -> Result<(), String> {
     Ok(())
 }
 
-/// Kör geçiş testinin ilerlemesi (test kurulu değilken de): her türde kaç çift, özet yalnızca
-/// 20 çifte ulaşan türde.
+/// Kör geçiş testinin ilerlemesi: her türde kaç çift; özet yalnızca 20 çifte ulaşan türde ve
+/// yalnızca test kurulu değilken (sürerken verilmez; arayüz isteyemez).
 #[tauri::command]
 pub async fn crossfade_abx_overview(
+    player: State<'_, PlayerState>,
     roaming: State<'_, RoamingDataDir>,
 ) -> Result<CrossfadeAbxOverview, String> {
     let results = crossfade_results(&roaming)?;
-    blocking(move || Ok(crossfade_pair::overview(&results))).await
+    overview_on(&player, results).await
+}
+
+/// [`crossfade_abx_overview`]'ın gövdesi (testler `State` olmadan çağırır).
+async fn overview_on(
+    player: &PlayerState,
+    results: PathBuf,
+) -> Result<CrossfadeAbxOverview, String> {
+    let active = player.lock()?.crossfade_abx_status().active;
+    blocking(move || Ok(crossfade_pair::overview(&results, active))).await
 }
 
 /// Konum, durum ve şarkı bilgisi. Arayüz bunu düzenli aralıklarla sorar.
@@ -2651,7 +2661,6 @@ mod tests {
                 "recordedPairs",
                 "revealPairs",
                 "sampleRate",
-                "summary",
             ]
         );
         // Türün adı ("smartVsFlat") karşılaştırmanın kendisidir, etiketi söylemez; geri kalanda
@@ -2691,7 +2700,6 @@ mod tests {
         .unwrap();
         assert!(status.answered);
         assert_eq!(status.recorded_pairs, 1);
-        assert!(status.summary.is_none());
         let again =
             tauri::async_runtime::block_on(answer_crossfade_on(&player, PairLabel::One, None))
                 .unwrap();
@@ -2756,6 +2764,55 @@ mod tests {
         assert!(error.contains("plan yapılamadı"), "{error}");
         let status = player.lock().unwrap().crossfade_abx_status();
         assert!(status.active && status.outgoing_name == "giden.wav");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Yirminci çift yanıtlansa da test sürerken sonuç arayüze gitmez (her yanıtta değişen sayı
+    /// akıllının etiketini söylerdi); test kapanınca görünür.
+    #[test]
+    fn kor_gecis_sonucu_test_surerken_gosterilmez() {
+        use crate::audio::crossfade_abx::results;
+        use crate::audio::crossfade_abx::CrossfadeAbx;
+        let (request, dir) =
+            crate::audio::crossfade_abx::tests::request("komut-kor-gecis-sonuc", 60.0);
+        // Dosyada aynı türde 19 farklı çift.
+        let prepared = CrossfadeAbx::prepare(&request).unwrap();
+        let player = PlayerState::default();
+        player
+            .lock()
+            .unwrap()
+            .crossfade_abx_install(Ok(prepared))
+            .unwrap();
+        tauri::async_runtime::block_on(answer_crossfade_on(&player, PairLabel::One, None)).unwrap();
+        let mut file = results::read(&request.results_path).unwrap();
+        let first = file.trials[0].clone();
+        file.trials = (0..19)
+            .map(|i| results::PairRecord {
+                incoming: PathBuf::from(format!("/m/gelen-{i}.flac")),
+                ..first.clone()
+            })
+            .collect();
+        crate::atomic_file::write(&request.results_path, &serde_json::to_vec(&file).unwrap())
+            .unwrap();
+        let prepared = CrossfadeAbx::prepare(&request).unwrap();
+        player
+            .lock()
+            .unwrap()
+            .crossfade_abx_install(Ok(prepared))
+            .unwrap();
+        let status =
+            tauri::async_runtime::block_on(answer_crossfade_on(&player, PairLabel::Two, None))
+                .unwrap();
+        assert_eq!(status.recorded_pairs, 20);
+        let json = serde_json::to_value(&status).unwrap();
+        assert!(json.get("summary").is_none(), "{json}");
+        let path = request.results_path.clone();
+        let during = tauri::async_runtime::block_on(overview_on(&player, path.clone())).unwrap();
+        assert!(during.summary.is_none() && during.summary_held);
+        tauri::async_runtime::block_on(finish_crossfade_abx_stop(&player)).unwrap();
+        let after = tauri::async_runtime::block_on(overview_on(&player, path)).unwrap();
+        assert!(!after.summary_held);
+        assert_eq!(after.summary.unwrap().kinds[0].pairs, 20);
         std::fs::remove_dir_all(dir).ok();
     }
 

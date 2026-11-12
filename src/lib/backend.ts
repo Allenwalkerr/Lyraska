@@ -360,7 +360,6 @@ export const CROSSFADE_ABX_INACTIVE: CrossfadeAbxStatus = {
   answered: false,
   recordedPairs: 0,
   revealPairs: 20,
-  summary: null,
   sampleRate: 0,
   notice: null,
 };
@@ -373,6 +372,7 @@ export const CROSSFADE_OVERVIEW_EMPTY: CrossfadeAbxOverview = {
   ],
   revealPairs: 20,
   summary: null,
+  summaryHeld: false,
   skipped: 0,
   notice: null,
 };

@@ -19,7 +19,7 @@ const core = vi.hoisted(() => ({
   checks: new Map<string, PairCheck>(),
   startError: null as string | null,
   answerError: null as string | null,
-  /** Yanıttan sonra çekirdeğin vereceği özet (20. çift). */
+  /** Yanıttan sonra sonuç dosyasının özeti (20. çift); çekirdek onu test sürerken vermez. */
   revealAfterAnswer: null as CrossfadeSummary | null,
   start: vi.fn(),
   select: vi.fn(),
@@ -43,7 +43,14 @@ vi.mock("../lib/backend", async (importOriginal) => {
       return actual.ABX_INACTIVE;
     },
     crossfadeAbxStatus: async () => now(),
-    crossfadeAbxOverview: async () => core.overview ?? actual.CROSSFADE_OVERVIEW_EMPTY,
+    // Çekirdeğin kuralı: test kuruluyken özet verilmez, yalnızca tutulduğu söylenir.
+    crossfadeAbxOverview: async () => {
+      const base = core.overview ?? actual.CROSSFADE_OVERVIEW_EMPTY;
+      const summary = core.revealAfterAnswer ?? base.summary;
+      return core.status?.active
+        ? { ...base, summary: null, summaryHeld: summary !== null }
+        : { ...base, summary, summaryHeld: false };
+    },
     crossfadeAbxCheck: async (pair: import("../lib/backend").CrossfadePair) => {
       core.check(pair);
       return core.checks.get(pair.incoming) ?? { alignable: true, reason: null };
@@ -76,7 +83,6 @@ vi.mock("../lib/backend", async (importOriginal) => {
         ...current,
         answered: true,
         recordedPairs: current.recordedPairs + 1,
-        summary: core.revealAfterAnswer,
       };
       return now();
     },
@@ -101,7 +107,6 @@ function listening(kind: ComparisonKind = "smartVsFlat"): CrossfadeAbxStatus {
     answered: false,
     recordedPairs: 18,
     revealPairs: 20,
-    summary: null,
     sampleRate: 48000,
     notice: null,
   };
@@ -270,7 +275,7 @@ describe("Kör test paneli: Geçiş sekmesi", () => {
     expect(screen.getByRole("button", { name: "Testi bitir" })).toBeTruthy();
   });
 
-  it("sonuç ancak 20. çiftte; dürüst metin ve bas takası eşiği", async () => {
+  it("sonuç 20. çiftte bile test sürerken yok; testi bitirince dürüst metin", async () => {
     core.status = { ...listening("bassSwapVsNoSwap"), recordedPairs: 19 };
     core.revealAfterAnswer = summary("bassSwapVsNoSwap", 20, 11);
     render(<Harness />);
@@ -279,6 +284,15 @@ describe("Kör test paneli: Geçiş sekmesi", () => {
     fireEvent.click(screen.getByRole("button", { name: "2" }));
     await screen.findByText("Şimdi çalan: 2.");
     fireEvent.click(screen.getByRole("button", { name: "1'i tercih ederim" }));
+    await screen.findByText(/Sonuç hazır; testi bitirince görünür/);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/akıllı|tercih edildi/i);
+    // Sonraki çift seçilirken de (test kurulu) sonuç görünmez.
+    fireEvent.click(screen.getByRole("button", { name: "Sonraki çift" }));
+    await screen.findByRole("button", { name: "Çifti hazırla" });
+    await screen.findByText(/Sonuç hazır; testi bitirince görünür/);
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Testi bitir" }));
     const result = await screen.findByRole("status");
     const text = result.textContent ?? "";
     expect(text).toMatch(/20 çiftin 11 tanesinde bas takaslı geçiş tercih edildi/);

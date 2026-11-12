@@ -179,6 +179,11 @@ function Setup({ test, available, tracks, queue, queueIndex }: CrossfadeAbxPanel
       </div>
 
       {overview.summary && <Summary summary={overview.summary} />}
+      {overview.summaryHeld && (
+        <p className="sync__caption">
+          Sonuç hazır; testi bitirince görünür (test sürerken bilerek gösterilmez).
+        </p>
+      )}
       {overview.notice && <p className="library__notice">{overview.notice}</p>}
 
       <div className="marker__actions">
@@ -269,11 +274,11 @@ function Listening({ test }: { test: CrossfadeAbxControls }) {
       {status.answered ? (
         <div className="abx__answer" aria-live="polite">
           <p className="abx__trial">
-            Yanıt kaydedildi. Bu türde {status.recordedPairs} çift.
-            {status.summary === null &&
-              ` Sonuç ${status.revealPairs} çiftte görünür (${Math.max(0, status.revealPairs - status.recordedPairs)} çift kaldı).`}
+            Yanıt kaydedildi. Bu türde {status.recordedPairs} çift.{" "}
+            {status.recordedPairs >= status.revealPairs
+              ? "Sonuç hazır; testi bitirince görünür (test sürerken bilerek gösterilmez)."
+              : `Sonuç ${status.revealPairs} çiftte görünür (${status.revealPairs - status.recordedPairs} çift kaldı).`}
           </p>
-          {status.summary && <Summary summary={status.summary} />}
           <div className="marker__actions">
             <button
               type="button"
