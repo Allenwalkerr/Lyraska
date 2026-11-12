@@ -289,6 +289,45 @@ describe("kaldığı yerden sürdürme", () => {
     expect(backend.saves.at(-1)?.paths).toEqual(["X", "Y"]);
   });
 
+  it("sürdürme yanıtı gelmeden çalan şarkıdan başlayan DJ seti uygulanırsa kayıtlı sıra onu ezmez", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const restore = gate();
+    backend.restoreGate = restore.promise;
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    // Çekirdek kayıtlı şarkıyı (B) kurdu, yanıt henüz gelmedi; arayüz durumu okuyup B'yi görür.
+    await act(async () => {
+      await result.current.player.refresh();
+    });
+    expect(result.current.player.status.track?.path).toBe("B");
+    // Otomatik DJ çalan şarkıdan başlayan seti uygular: B yeniden açılmaz, yalnızca sıra kurulur.
+    act(() => result.current.playSet(["B", "D", "E"]));
+    await act(async () => restore.open());
+    await settle();
+    await settle();
+    expect(backend.opens).toEqual([]);
+    expect(result.current.queue.paths).toEqual(["B", "D", "E"]);
+    expect(result.current.upcoming).toBe("D");
+    expect(backend.saves.at(-1)?.paths).toEqual(["B", "D", "E"]);
+    expect(backend.saves.every((s) => s.paths.join() !== "A,B,C")).toBe(true);
+  });
+
+  it("kayıt okunurken DJ seti çalınırsa kayıtlı sıra uygulanmaz, set yazılır", async () => {
+    backend.restored = { session: saved(), removed: 0 };
+    const load = gate();
+    backend.loadGate = load.promise;
+    const { result } = renderHook(() => usePlayback(["flac"]));
+    await settle();
+    act(() => result.current.playSet(["X", "Y", "Z"]));
+    await settle();
+    await act(async () => load.open());
+    await settle();
+    await settle();
+    expect(backend.restores).toEqual([]);
+    expect(result.current.queue.paths).toEqual(["X", "Y", "Z"]);
+    expect(backend.saves.at(-1)?.paths).toEqual(["X", "Y", "Z"]);
+  });
+
   it("açılamayan şarkının sırası yazılmaz: kayıt çalan şarkıyla eşleşmeli", async () => {
     backend.broken = ["X"];
     const { result } = renderHook(() => usePlayback(["flac"]));

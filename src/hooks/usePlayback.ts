@@ -294,6 +294,10 @@ export function usePlayback(
     const first = paths[0];
     if (first === undefined) return;
     if (status.track?.path === first && status.state !== "ended") {
+      // DJ'in kurduğu sıra kullanıcının kurduğu sıradır: kaldığı yerden sürdürme onu ezmez, kayda
+      // o yazılır.
+      resume.current.chosen = true;
+      setNotice(null);
       setShuffle(false);
       setQueue(queueFrom(paths, first));
       return;
