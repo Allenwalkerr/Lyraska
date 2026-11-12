@@ -299,6 +299,7 @@ impl Player {
     ) -> Transition {
         // Kör test açıksa kapanır: ses aygıtı şarkıya geçer.
         self.abx = None;
+        self.crossfade_abx = None;
         self.abx_resume = None;
         self.last_error = None;
         // Sıradaki şarkı açılan şarkının kendisiyse (boşluksuz geçiş sonrası ya da ona geçildi) artık

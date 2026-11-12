@@ -52,7 +52,9 @@ impl Player {
     pub(super) fn auto_advance_target(&mut self, grace: Duration) -> Option<(u64, PathBuf)> {
         // Şarkı sonu ve boşluksuz geçişler arayüz olmadan da dinleme günlüğüne işlenir.
         self.sync_listening();
-        let ended = self.state() == PlaybackState::Ended && self.abx.is_none() && !self.shut_down;
+        let ended = self.state() == PlaybackState::Ended
+            && !self.listening_test_active()
+            && !self.shut_down;
         let next = self
             .next_path
             .clone()
