@@ -21,6 +21,9 @@ fn card(i: usize) -> FeatureCard {
         bpm: Some(118.0 + (i % 7) as f64),
         dj_ready: true,
         meter_confidence: Some(0.9),
+        meter: Some(4),
+        aksak: false,
+        bpm_rel_error: 1e-5,
         key: Some(MusicalKey::new(i % 12, i.is_multiple_of(2), 0.9)),
         loudness_lufs: Some(-9.0),
         energy: Some(EnergySummary {
