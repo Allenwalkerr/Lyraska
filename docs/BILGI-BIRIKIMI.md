@@ -140,6 +140,10 @@ kısaltılır.
 - **Bulut ağı:** web araması ağ kuralından bağımsız çalışır ama sayfaların kendisi açılmaz; birincil kaynak için
   sahibi ortamın Allowed domains listesine adres ekler (ortam hizmeti Claude'un önerisini reddetti). Otomatik izin
   denetimi GitHub'dan indirilmiş kodu çalıştırmayı durdurur; PyPI paketleri (ör. demucs) çalışır.
+- **Testler geçici klasör bırakmaz** (12 Kasım 2026): `audio::test_util::temp_path` her test iş parçacığında açtığı
+  klasörleri iş parçacığı bitince (panikte de) siler (thread-local `Drop`); eskiden `lyraska-test-<pid>` hiç silinmeyip
+  bir makinede 389 klasör/6,3 GB oldu. Yeni test yardımcıları da kendi klasörünü silmeli; küresel durum (günlük) silinen
+  klasörü yeniden yaratabilir, test sonunda kapatılır. Geçici klasörü silmeden önce `/tmp/lyraska-*` sayısına bakın.
 
 ## 5. Teknik dersler
 
