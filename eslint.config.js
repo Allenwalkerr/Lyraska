@@ -68,14 +68,9 @@ export default tseslint.config(
       globals: globals.node,
     },
   },
-  // Sahne denetimi: bir kısmı tarayıcıda (page.evaluate) çalışır. keepAwake.mjs sayfada çalışan
-  // işlevleri taşır, testi sahte `window` kurar.
+  // Sahne denetimi: bir kısmı tarayıcıda (page.evaluate) çalışır.
   {
-    files: [
-      "scripts/check-scenes.mjs",
-      "scripts/lib/keepAwake.mjs",
-      "scripts/lib/keepAwake.test.mjs",
-    ],
+    files: ["scripts/check-scenes.mjs"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 );

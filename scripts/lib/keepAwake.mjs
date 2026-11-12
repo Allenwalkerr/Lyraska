@@ -17,19 +17,29 @@
 /** Sayfaya gönderilen `pointermove`'lar arası süre (ms); `IDLE_MS`'in çok altında olmalı. */
 export const KEEP_AWAKE_INTERVAL_MS = 500;
 
-/** Sayfada çalışır (`page.evaluate`); kendi içinde tamdır, dışarıdan değer almaz. */
+/*
+ * Sayfada çalışan iki işlev `page.evaluate` ile gönderilir: kendi içinde tamdırlar, dışarıdan değer almazlar.
+ * Tarayıcıda `globalThis` pencerenin kendisidir; Node türleriyle denetlenen betikte `window` olmadığından
+ * onun üzerinden gidilir (tsconfig.scripts.json gevşetilmez).
+ */
+
+/** Sayfada çalışır (`page.evaluate`). */
 export function startKeepAwakeInPage(intervalMs) {
-  window.clearInterval(window.__keepAwake);
-  window.__keepAwake = window.setInterval(
-    () => window.dispatchEvent(new PointerEvent("pointermove")),
+  /** @type {any} */
+  const win = globalThis;
+  win.clearInterval(win.__keepAwake);
+  win.__keepAwake = win.setInterval(
+    () => win.dispatchEvent(new win.PointerEvent("pointermove")),
     intervalMs,
   );
 }
 
 /** Sayfada çalışır (`page.evaluate`). */
 export function stopKeepAwakeInPage() {
-  window.clearInterval(window.__keepAwake);
-  window.__keepAwake = undefined;
+  /** @type {any} */
+  const win = globalThis;
+  win.clearInterval(win.__keepAwake);
+  win.__keepAwake = undefined;
 }
 
 /** Ölçüm boyunca sinema görünümünü kapalı tutar; ölçüm bitince `stopKeepAwake` çağrılır. */
