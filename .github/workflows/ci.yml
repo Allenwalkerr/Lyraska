@@ -377,8 +377,13 @@ jobs:
         # Tauri CLI doğrudan: üçüncü taraf eylem ve token gerekmez. Derleme kodu etiket olarak PR'ın
         # ucudur; içerik ise GitHub'ın PR'ı main ile birleştirdiği hâlidir (deneme dosyası, yayın değil).
         # tauri.ritim.conf.json ritim modelini kaynak olarak ekler.
+        # Bu yalnızca deneme kurulumudur (yayınlanmaz): LTO'suz ve 16 derleme birimiyle derlenir. Tam
+        # LTO + codegen-units=1 `lyraska` sandığında 18+ dk sürüp 30 dk sınırını aşıyordu; yayınlanan
+        # test sürümü (test-surumu.yml) profile dokunmaz, tam LTO ile derlenir.
         env:
           LYRASKA_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
         run: npm run tauri build -- --ci --config src-tauri/tauri.ritim.conf.json -- --locked
       - name: Ritim modeli kurulumda mı
         shell: bash
