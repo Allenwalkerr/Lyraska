@@ -109,6 +109,7 @@ kısaltılır.
   verisi `D:\LyraskaVeri` (depo dışı). Kurulumlarda sahibine yalnızca Windows izin penceresi düşer.
 - **Disk dolunca önce eski `lyraska` derleme çıktıları silinir** (`target/debug/deps/lyraska*`, `liblyraska*`;
   her biri ~0,5–1,5 GB, her derlemede yenisi birikir). `CARGO_INCREMENTAL=0` ile derlemek birikmeyi azaltır.
+  Ajanlar derlerken yalnızca eski test ikilileri silinir; `.rlib` silmek o anki derlemeyi bozdu (12 Kasım).
 - **Sahibinin bilgisayarında en çok 4 çekirdek** (1 Kasım 2026): `cargo … -j 4`, `RUST_TEST_THREADS=4`; makineyi
   kendisi de kullanıyor. Gözetimsiz ölçüm için sahibinin yt-dlp'si (`Masaüstü\DLP\yt-dlp.exe`) yalnızca altyazı
   indirir: `--js-runtimes node` şart; otomatik çeviri altyazısı (`tr`) 429 verdirir, yalnızca `en-orig,tr-orig` ve
