@@ -227,3 +227,9 @@ Bugünkü eşik 0,35 (ham cevap, %95 GA):
    GiantSteps MTG Key gibi ayrı bir sette verilmelidir (aşırı uyum).
 
 Ölçülmeyenler: sahibinin kütüphanesi (Türkçe / makam şarkıları), bölüm bölüm ton, kroma ilintisiyle yumuşak puan.
+
+## Ton v2 (12 Kasım 2026, ayrı ön kayıtla)
+
+Reddin ardından üç aday aynı araç ve aynı protokolle, ölçümden önce yazılmış ayrı bir ön kayıtla ölçüldü:
+[`v2/ON-KAYIT.md`](v2/ON-KAYIT.md), sonuç [`v2/SONUC.md`](v2/SONUC.md). GS'de madmom AllConv 73,0, Essentia bgate 68,0,
+libKeyFinder 67,4: üçü de 59,30'u geçti (bu bölümün kendi yöntemi ve eşiği değişmedi).

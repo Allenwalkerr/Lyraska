@@ -70,9 +70,11 @@ def make_estimator(aday, model):
             # libKeyFinder dosyanın kendi örnekleme hızıyla çalışır (Mixxx de öyle verir); mono = kanal ortalaması
             raw = subprocess.run(["ffmpeg", "-v", "quiet", "-i", str(path), "-f", "f32le", "-ac", "1", "pipe:1"],
                                  check=True, stdout=subprocess.PIPE).stdout
-            rate = int(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
-                                       "stream=sample_rate", "-of", "csv=p=0", str(path)], check=True,
-                                      stdout=subprocess.PIPE, text=True).stdout.strip())
+            probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+                                    "stream=sample_rate", "-of", "csv=p=0", str(path)], check=True,
+                                   stdout=subprocess.PIPE, text=True).stdout
+            # bazı mp3'lerde ffprobe "44100," yazar (boş ikinci alan): ilk sayı alınır
+            rate = int(probe.replace(",", " ").split()[0])
             x = np.frombuffer(raw, dtype="<f4").astype(float)
             key, sc = keyfinder_port.key_of_audio(x, rate)
             top = np.sort(sc)[::-1]

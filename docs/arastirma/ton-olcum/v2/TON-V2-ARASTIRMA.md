@@ -98,3 +98,4 @@ profilleri GS'de 47–49'da kalır, Lyraska'nın 46,5'i bununla uyumlu.
 - **B** resmî kodla ölçülür: PyPI'daki Essentia tekeri (`essentia 2.1b6.dev1389`, cp313 manylinux).
 
 Ön kayıt: [`ON-KAYIT.md`](ON-KAYIT.md).
+Sonuç: [`SONUC.md`](SONUC.md).
