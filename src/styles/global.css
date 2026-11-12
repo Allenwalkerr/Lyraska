@@ -38,6 +38,10 @@
   /* Vega'nın mavimsi beyazı (Lyra'nın en parlak yıldızı, A0): sözlerin ışığı, lir teli, yıldızlar. */
   --vega: #cad7ff;
   --violet: #7c5cff;
+  /* Ekolayzer panosu (ARY-08): dB ölçeğinin yazısı (opak; pano zemininin üstünde ≥ 4,5:1, kuzey ışığında da)
+     ve seçili olmayan bant çizgisi (≥ 3:1, WCAG 1.4.11). Değerleri EqualizerAccess.test.tsx denetler. */
+  --scale-ink: #9ea7ad;
+  --band-line: rgba(168, 148, 255, 0.75);
   /* Sağdan açılan çekmecenin genişliği */
   --drawer-width: min(620px, 50vw);
   /* Pencerenin altından çalma çubuğunun üst kenarına uzaklık; programda ölçülüp güncellenir
@@ -4795,7 +4799,8 @@ kbd {
   border-radius: 10px;
   border: 1px solid #1d2125;
   background:
-    radial-gradient(ellipse at 50% 50%, rgba(108, 246, 223, 0.035), transparent 70%), var(--glass);
+    radial-gradient(ellipse at 50% 50%, rgba(108, 246, 223, 0.035), transparent 70%),
+    var(--glass-strong);
   box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.8);
 }
 
@@ -4809,7 +4814,7 @@ kbd {
   transform: translateY(-50%);
   font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
   font-size: 10px;
-  color: #4d575e;
+  color: var(--scale-ink);
 }
 
 .eq__plot {
@@ -5661,7 +5666,8 @@ kbd {
   border-radius: 10px;
   border: 1px solid #1d2125;
   background:
-    radial-gradient(ellipse at 50% 50%, rgba(108, 246, 223, 0.035), transparent 70%), var(--glass);
+    radial-gradient(ellipse at 50% 50%, rgba(108, 246, 223, 0.035), transparent 70%),
+    var(--glass-strong);
   box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.8);
 }
 
@@ -5673,14 +5679,14 @@ kbd {
 
 .peq__band-line {
   fill: none;
-  stroke: rgba(124, 92, 255, 0.45);
+  stroke: var(--band-line);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
 
 .peq__band-line.is-selected {
   stroke: var(--violet);
-  stroke-width: 1.5;
+  stroke-width: 2.25;
 }
 
 .peq__band-line.is-disabled {
