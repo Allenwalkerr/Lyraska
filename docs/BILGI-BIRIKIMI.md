@@ -393,6 +393,9 @@ kısaltılır.
 ## 7. Proje sahibinin kararları (özet; ayrıntı devir notlarında)
 
 - Lyraska **ücretsiz** kalacak, ticarileştirme yok (22 Ekim 2026).
+- **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
+  değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
+  araştırması bu kuralla başladı: aday sırası "en yüksek beklenen isabet".
 - **PR'ları Claude birleştirir** (6 Kasım 2026; önceden sahibi birleştiriyordu): CI tamamen yeşilse, büyük iş
   bağımsız incelemeden geçtiyse; her birleştirme sahibine bildirilir (kural CLAUDE.md "Git ve yayın akışı").
 - **Kod imzası olmayacak** (23 Ekim 2026).
@@ -576,6 +579,12 @@ kısaltılır.
 - **Tuzak: kısa test şarkısı halka tampona sığar** (#264, Windows CI): 2 sn şarkı 2 sn tampona tamamen yazılınca çözme,
   test sıradakini bildirmeden dosyanın sonuna varabilir (yük altında). Boşluksuz geçiş testinde şarkı tampondan uzun
   (4 sn) olur ve duraklatılmış açılır, sıradaki bildirilince çalınır; tampon dolunca çözme bekler, yarış kalkar.
+- **Tuzak: arka planda gelen ölçümün anlık görüntüsü** (12 Kasım 2026, #309 Windows CI): `load` ses yüksekliğini ayrı iş
+  parçacığında ölçer; test beklenen korumayı `current_level()` ile, gerçeğini ardından `equalizer_state()` ile okuyordu.
+  Ölçüm araya girince −12,47 ↔ 0 dB (uzun dosya + araya bekleme ile birebir üretildi). Aygıt hızının `thread_local`'ı
+  değildi: `load` aygıtı test iş parçacığında açar. Ölçüme bağlı karşılaştırmadan önce analiz bitene kadar beklenir
+  (`wait_until_state`). Ek ders: yerelde ölçüm hep önce geliyordu, iddia iki hızda da 0 = 0'dı (boş); her iddianın
+  boş olmadığı ayrıca sınanır (192 ↔ 48 kHz farkı > 1 dB).
 - **Ölçüm aracının hatası önce dışlanır** (11 Kasım): 126 ↔ 124 BPM'de 16 sn örtüşmedeki "tık" motorun değil ölçüm
   tezgâhının bir kare kaymış referansıydı. Kalıntı sabit tek kare gecikmeyse referans, ortada değişiyorsa motordur.
 - **Seçim kararları S-K1…S-K6** (11 Kasım 2026; sahibinin "vizyon kararlarını sen ver" yetkisiyle Claude, önerildiği

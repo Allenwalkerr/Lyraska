@@ -12,6 +12,9 @@
 // - Üçüncü taraf eylemler 40 haneli commit SHA'sıyla sabit.
 // - "Test sürümü": `workflow_run` ile gelen yayın yalnızca bu deponun main push'unun yeşil CI'sinden; elle
 //   başlatma yalnızca main'den (fork PR'ı ya da başka dal sabit linke yayımlanamaz).
+// - Elle verilen girdiler (`inputs.*`) kabuğa gömülmez: yalnızca `AD: ${{ inputs.x }}` biçiminde env'e.
+// - "Dal temizliği" (dal silen tek iş akışı): yalnızca elle başlatma, yalnızca main'den, üst düzeyde izin
+//   yok, işi scripts/dal-temizligi.sh yapar (o betiğin güvenlik testleri dalTemizligi.test.mjs).
 // - ci.yml: zorunlu işler ve zorunlu komutlar yerinde; iş düzeyinde `if` yalnızca bilinen üç yerde.
 
 /** ci.yml'de bulunması zorunlu işler (silinen bir iş kapıyı da siler). */
@@ -219,6 +222,61 @@ export function workflowProblems(files) {
     const ifs = conditions(lines);
     for (const c of ifs) {
       if (/^(false|0|'')$/.test(c.value)) add(c.n, "'if: false' işi/adımı sessizce kapatır");
+    }
+    for (const { n, text: line } of lines) {
+      if (
+        /\b(?:github\.event\.)?inputs\./.test(line) &&
+        /\$\{\{/.test(line) &&
+        !/^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{\s*inputs\.[\w-]+\s*\}\}\s*$/.test(line)
+      ) {
+        add(
+          n,
+          "girdi (inputs.*) yalnızca env'e 'AD: ${{ inputs.x }}' olarak geçer (kabuğa gömülmez)",
+        );
+      }
+    }
+
+    if (path.endsWith("/dal-temizligi.yml")) {
+      const triggers = [];
+      let inOn = false;
+      for (const { text: line } of lines) {
+        if (/^on:\s*$/.test(line)) inOn = true;
+        else if (/^\S/.test(line)) inOn = false;
+        const m = inOn ? /^ {2}([\w-]+):/.exec(line) : null;
+        if (m) triggers.push(m[1]);
+      }
+      if (triggers.join(",") !== "workflow_dispatch") {
+        add(
+          1,
+          `dal temizliği yalnızca elle başlatılır (on: workflow_dispatch; bulunan: ${triggers})`,
+        );
+      }
+      if (!lines.some((l) => /^permissions:\s*\{\}\s*$/.test(l.text))) {
+        add(1, "dal temizliği üst düzeyde 'permissions: {}' taşımalı (yazma izni yalnızca işte)");
+      }
+      const jobs = [];
+      let inJobs = false;
+      for (const { n, text: line } of lines) {
+        if (/^jobs:\s*$/.test(line)) inJobs = true;
+        else if (/^\S/.test(line)) inJobs = false;
+        const m = inJobs ? /^ {2}([\w-]+):\s*$/.exec(line) : null;
+        if (m) jobs.push({ n, job: m[1] });
+      }
+      for (const { n, job } of jobs) {
+        const gate = ifs.find((c) => c.indent === 4 && c.job === job);
+        if (!gate || !gate.value.includes("github.ref == 'refs/heads/main'")) {
+          add(
+            n,
+            `dal temizliği '${job}' işi yalnızca main'den (if: github.ref == 'refs/heads/main')`,
+          );
+        }
+      }
+      if (!lines.some((l) => /^\s+bash scripts\/dal-temizligi\.sh\s*$/.test(l.text))) {
+        add(
+          1,
+          "dal temizliği işi scripts/dal-temizligi.sh'e bırakmalı (denetimleri ve testi orada)",
+        );
+      }
     }
 
     if (path.endsWith("/test-surumu.yml")) {

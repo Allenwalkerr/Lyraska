@@ -381,6 +381,11 @@ Görsel güvenlik (zorunlu):
   paket olarak bulursa kullanır, yoksa lisansı temiz yolla çalışır. Lisansı hiç yazılmamış ya da belirsiz modeller
   de yerel pakette kullanılabilir; en iyi sonuç için modeller harmanlanabilir (ensemble). İkisi de sahibinin
   kararıdır (6 Kasım 2026, "o kuralı kaldır, en iyi şekilde olacak şekilde yapacağız"). Yerel kalma şartı aynen sürer.
+- **Lisans yüzünden kalite kısılmaz** (proje sahibinin kararı, 12 Kasım 2026: "Lisanslı programlardan dolayı kaliteyi
+  kısma, bunu sakın unutma"): bir iş için yöntem ya da model seçilirken lisans **eleme ölçütü değildir**; ölçümle en
+  iyi sonucu veren seçilir. Lisans yalnızca dağıtım yolunu belirler: GPL-3.0 ile uyumluysa programın içinde, değilse
+  (ticari olmayan, araştırma lisanslı, belirsiz) sahibinin bilgisayarında yerel pakette. "Lisansı temiz ama daha kötü"
+  seçenek, daha iyisi yerel pakette çalışabiliyorsa tercih edilmez.
 - İzin verilen lisanslar `src-tauri/deny.toml` içinde listelidir (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0,
   LGPL, GPL-3.0, AGPL-3.0, yazı tipleri için OFL-1.1 vb.). Listede olmayan bir lisans gerekirse önce proje sahibine sorulur.
 - CI iki denetim yapar: `cargo deny check licenses bans sources` ve `npm run check:licenses`.
