@@ -375,35 +375,6 @@ pub(super) fn decode_loop(
     shared.decode_done.store(true, Ordering::Release);
 }
 
-/// Testlerin çözme iş parçacığına kancası: ayarın bir turun ortasında değiştiği yarışı zamanlamaya
-/// dayanmadan kurmak için. Kanca, kuran iş parçacığında çalışan `decode_loop`'a özeldir.
-#[cfg(test)]
-pub(super) mod test_hook {
-    use std::cell::RefCell;
-
-    use super::SharedState;
-
-    type Hook = Box<dyn FnMut(&SharedState)>;
-
-    thread_local! {
-        static END_OF_FILE: RefCell<Option<Hook>> = const { RefCell::new(None) };
-    }
-
-    /// Çözücü dosyanın sonuna varınca, aynı turda sıradaki açılmadan hemen önce çağrılacak kanca
-    /// (o turun geçiş ayarı okunduktan sonra).
-    pub(in crate::audio::player) fn set_end_of_file(hook: impl FnMut(&SharedState) + 'static) {
-        END_OF_FILE.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
-    }
-
-    pub(super) fn end_of_file(shared: &SharedState) {
-        END_OF_FILE.with(|slot| {
-            if let Some(hook) = slot.borrow_mut().as_mut() {
-                hook(shared);
-            }
-        });
-    }
-}
-
 /// Oturumun ilk şarkısının saati: sarılmışsa başlangıç noktası şarkı zamanında yazılıdır.
 fn first_clock(shared: &SharedState) -> SongClock {
     let (start_frame, rate, speed) = shared
@@ -592,4 +563,33 @@ pub(super) fn blend_ratio(shared: &SharedState, path: &Path) -> f64 {
         10f64.powf((gain_db(incoming) - gain_db(outgoing)) / 20.0),
     );
     levels.blend_ratio(incoming)
+}
+
+/// Testlerin çözme iş parçacığına kancası: ayarın bir turun ortasında değiştiği yarışı zamanlamaya
+/// dayanmadan kurmak için. Kanca, kuran iş parçacığında çalışan `decode_loop`'a özeldir.
+#[cfg(test)]
+pub(super) mod test_hook {
+    use std::cell::RefCell;
+
+    use super::SharedState;
+
+    type Hook = Box<dyn FnMut(&SharedState)>;
+
+    thread_local! {
+        static END_OF_FILE: RefCell<Option<Hook>> = const { RefCell::new(None) };
+    }
+
+    /// Çözücü dosyanın sonuna varınca, aynı turda sıradaki açılmadan hemen önce çağrılacak kanca
+    /// (o turun geçiş ayarı okunduktan sonra).
+    pub(in crate::audio::player) fn set_end_of_file(hook: impl FnMut(&SharedState) + 'static) {
+        END_OF_FILE.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
+    }
+
+    pub(super) fn end_of_file(shared: &SharedState) {
+        END_OF_FILE.with(|slot| {
+            if let Some(hook) = slot.borrow_mut().as_mut() {
+                hook(shared);
+            }
+        });
+    }
 }
