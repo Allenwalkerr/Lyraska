@@ -10,7 +10,7 @@ use super::*;
 use crate::audio::test_util::temp_path;
 use crate::library::covers;
 
-fn dirs(name: &str) -> DataDirs {
+pub(super) fn dirs(name: &str) -> DataDirs {
     let root = temp_path(name);
     let roaming = root.join("roaming");
     let big = root.join("big");
@@ -19,7 +19,7 @@ fn dirs(name: &str) -> DataDirs {
     DataDirs { roaming, big }
 }
 
-fn open(dirs: &DataDirs) -> Connection {
+pub(super) fn open(dirs: &DataDirs) -> Connection {
     let mut conn = Connection::open(dirs.big.join("library.sqlite3")).unwrap();
     crate::storage::migrate(&mut conn).unwrap();
     conn
@@ -46,13 +46,13 @@ fn add_track(conn: &Connection, path: &str, artist: &str, title: &str, secs: f64
     .unwrap();
 }
 
-fn write(path: &Path, bytes: &[u8]) {
+pub(super) fn write(path: &Path, bytes: &[u8]) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, bytes).unwrap();
 }
 
 /// Kullanıcı verisi dolu bir veri klasörü çifti.
-fn populated(name: &str) -> DataDirs {
+pub(super) fn populated(name: &str) -> DataDirs {
     let d = dirs(name);
     let conn = open(&d);
     add_track(&conn, "/m/a.flac", "Sanatçı", "Bir", 200.0);
@@ -103,7 +103,7 @@ fn populated(name: &str) -> DataDirs {
     d
 }
 
-fn names(path: &Path) -> Vec<String> {
+pub(super) fn names(path: &Path) -> Vec<String> {
     Reader::open(path)
         .unwrap()
         .manifest()
@@ -113,17 +113,17 @@ fn names(path: &Path) -> Vec<String> {
         .collect()
 }
 
-fn backup_of(src: &DataDirs, dest: &Path) -> BackupSummary {
+pub(super) fn backup_of(src: &DataDirs, dest: &Path) -> BackupSummary {
     let data = userdata::export(&open(src)).unwrap();
     create(dest, src, &data).unwrap()
 }
 
-fn restore_into(target: &DataDirs, file: &Path) -> RestoreReport {
+pub(super) fn restore_into(target: &DataDirs, file: &Path) -> RestoreReport {
     stage(file, &target.big).unwrap();
     apply_pending(target).unwrap()
 }
 
-fn read_playlists(conn: &Connection) -> Vec<(i64, String, Vec<String>)> {
+pub(super) fn read_playlists(conn: &Connection) -> Vec<(i64, String, Vec<String>)> {
     let mut stmt = conn
         .prepare("SELECT id, name FROM playlists ORDER BY id")
         .unwrap();
@@ -454,7 +454,7 @@ fn yeniden_eslemede_soz_ve_kapak_yeni_yola_tasinir() {
 
 // ---- Bozuk ve kötü niyetli yedekler ----
 
-fn good_backup(name: &str) -> PathBuf {
+pub(super) fn good_backup(name: &str) -> PathBuf {
     let src = populated(name);
     let file = temp_path(&format!("{name}.lyraska-yedek"));
     backup_of(&src, &file);
@@ -496,14 +496,14 @@ fn bozuk_dosyalar_panik_olmadan_reddedilir() {
 }
 
 /// Elle kurulmuş kap: (ad, sıkıştırılmış veri, bildirilen boyut, özet).
-struct RawEntry {
+pub(super) struct RawEntry {
     name: String,
     packed: Vec<u8>,
     size: u64,
     sha: String,
 }
 
-fn raw_entry(name: &str, data: &[u8]) -> RawEntry {
+pub(super) fn raw_entry(name: &str, data: &[u8]) -> RawEntry {
     RawEntry {
         name: name.to_owned(),
         packed: miniz_oxide::deflate::compress_to_vec(data, 6),
@@ -515,7 +515,7 @@ fn raw_entry(name: &str, data: &[u8]) -> RawEntry {
     }
 }
 
-fn raw_container(path: &Path, entries: &[RawEntry], format: u32, schema: i64) {
+pub(super) fn raw_container(path: &Path, entries: &[RawEntry], format: u32, schema: i64) {
     let mut out = b"LYRYEDEK".to_vec();
     out.extend_from_slice(&1u32.to_le_bytes());
     for e in entries {
@@ -535,7 +535,7 @@ fn raw_container(path: &Path, entries: &[RawEntry], format: u32, schema: i64) {
     fs::write(path, out).unwrap();
 }
 
-fn user_json() -> Vec<u8> {
+pub(super) fn user_json() -> Vec<u8> {
     serde_json::to_vec(&UserData {
         version: userdata::DATA_VERSION,
         ..UserData::default()
@@ -555,7 +555,6 @@ fn yol_kacisi_ve_gecersiz_adlar_reddedilir() {
         "sozler/a/b.lrc",
         "sozler\\a.lrc",
         "sozler/C:evil",
-        "sozler/.gizli",
         "sozler/ad.",
         "baska/a.lrc",
         "ayarlar/baska.json",
@@ -840,9 +839,10 @@ fn gecici_ve_gecersiz_adli_dosyalar_yedege_girmez() {
     let all = names(&file);
     assert_eq!(
         all.iter().filter(|n| n.starts_with("sozler/")).count(),
-        1,
+        2, // söz + baştaki nokta geçerli bir addır (".gizli")
         "{all:?}"
     );
+    assert!(all.contains(&"sozler/.gizli".to_owned()));
 }
 
 #[test]

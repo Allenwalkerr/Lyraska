@@ -117,13 +117,20 @@ impl ScanRequest {
 /// Yedekten geri yüklerken bulunamayan şarkıları, kütüphane değişince yeniden eşler. Bekleyen yoksa
 /// (olağan durum) yalnızca bir dosya denetimidir.
 fn rematch_backup(library: &Mutex<Library>, dir: &Path) {
-    if !crate::backup::userdata::has_pending(dir) {
+    use crate::backup::userdata;
+    if !userdata::has_pending(dir) {
         return;
     }
+    // Dosya sistemi sorguları kütüphane kilidi **dışında** yapılır (yavaş ya da takılan bir disk
+    // kütüphaneyi kilitlemesin); ağ yolları hiç sorulmaz ([`userdata::playlist_exists`]).
+    let present: std::collections::HashSet<String> = userdata::pending_paths(dir)
+        .into_iter()
+        .filter(|path| userdata::playlist_exists(path))
+        .collect();
     let Ok(library) = library.lock() else {
         return;
     };
-    match crate::backup::userdata::rematch(library.conn(), dir, |path| Path::new(path).exists()) {
+    match userdata::rematch(library.conn(), dir, |path| present.contains(path)) {
         Ok(0) => {}
         Ok(moved) => crate::diagnostics::info(&format!(
             "Yedekten gelen {moved} şarkı kütüphanede bulundu ve eşlendi"
