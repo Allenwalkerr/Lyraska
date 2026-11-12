@@ -140,6 +140,10 @@ kısaltılır.
 - **Bulut ağı:** web araması ağ kuralından bağımsız çalışır ama sayfaların kendisi açılmaz; birincil kaynak için
   sahibi ortamın Allowed domains listesine adres ekler (ortam hizmeti Claude'un önerisini reddetti). Otomatik izin
   denetimi GitHub'dan indirilmiş kodu çalıştırmayı durdurur; PyPI paketleri (ör. demucs) çalışır.
+- **Testler geçici klasör bırakmaz** (12 Kasım 2026): `audio::test_util::temp_path` her test iş parçacığında açtığı
+  klasörleri iş parçacığı bitince (panikte de) siler (thread-local `Drop`); eskiden `lyraska-test-<pid>` hiç silinmeyip
+  bir makinede 389 klasör/6,3 GB oldu. Yeni test yardımcıları da kendi klasörünü silmeli; küresel durum (günlük) silinen
+  klasörü yeniden yaratabilir, test sonunda kapatılır. Geçici klasörü silmeden önce `/tmp/lyraska-*` sayısına bakın.
 
 ## 5. Teknik dersler
 
@@ -149,9 +153,16 @@ kısaltılır.
   ikisine birden.
 - **Testte sabit bekleme değil, ilerleyene kadar bekleme** (6 Kasım 2026, #240): "30 ms bekle, konum değişsin" yüklü
   Windows CI'da düştü. Başa saran değer (konum mod bölüm) yerine başa sarmayan sayaç izlenir, süre sınırıyla beklenir.
+- **Testte "sorgudan önce alınan saat" üst sınır olamaz** (12 Kasım 2026): `durum_konumun_olculdugu_ani_bildirir`
+  sorgudan önce saat okuyup `ölçüm ≤ o saat` diyordu; çıkış iş parçacığı arada yazarsa (yükte test kesilir) düşer.
+  Program doğruydu (`ölçüm ≤ read_at_ms` hep sağlanır). Eskiliği sorgunun kendi `read_at_ms`'ine göre ölç.
 - **Playwright tıklaması arayüzün uyandığı anda** (6 Kasım 2026, #236): fare pencereye girince sinema görünümü uyanır,
   cam denetimler (`backdrop-filter`) belirir; yazılımla çizen CI'da sayfa saniyelerce ağırlaşır. Önce `hover`, sayfa
   sakinleşince (göreli eşik) tıklanır.
+- **Sinema görünümü ölçümü boyunca sayfayı uyanık tut** (12 Kasım 2026): `useIdle` 4 sn gerçek saatle çalışır; "denetimler
+  görünürken" ölçen denetim fare hareketi + 1,2 sn bekleme + ölçüm yapar. Yavaş koşucuda ana iş parçacığı tıkanınca bu
+  4 sn doluyor ("sinema görünümüne geçti (ölçülemedi)"). Çözüm `scripts/lib/keepAwake.mjs`: ölçüm boyunca her 0,5 sn
+  `pointermove`; ürün kodu değişmez. Yeni "denetimler görünürken" ölçümü de `startKeepAwake`/`stopKeepAwake` kullanır.
 - **Ağır işleri aynı anda çalıştırma** (6 Kasım 2026): 4 çekirdekte PyTorch (kendi iş parçacıklarıyla) + Demucs +
   `cargo` birlikte yük 11'e çıktı, hepsi yavaşladı. Öncelik ver: kaldığı yerden sürebileni durdur.
 - **Beat This → ONNX** (6 Kasım 2026): `rotary_embedding_torch`'un önbelleği (`cache_if_possible`) kapatılmadan

@@ -570,6 +570,7 @@ export function PlayerScreen() {
               playing={playing}
               onPlay={playFromLibrary}
               onPlayPaths={playPaths}
+              onEnqueue={playback.enqueue}
             />
           </ErrorBoundary>
         </div>
