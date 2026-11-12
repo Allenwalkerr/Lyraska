@@ -17,7 +17,7 @@ use crate::library::feature_card::FeatureCard;
 type Beam = (f64, Vec<usize>, Vec<u64>);
 
 /// Her konumda durumların gezdiği kısa listenin boyu.
-pub(super) const SHORTLIST: usize = 600;
+const SHORTLIST: usize = 600;
 /// Kısa liste seçiminde şarkı puanına eklenen tohumlu oynaklık: farklı tohum farklı küme verir.
 const SHORTLIST_JITTER: f64 = 0.06;
 /// Bir setin en çok şarkı sayısı (kötü niyetli ya da hatalı büyük istek bellek yemesin).

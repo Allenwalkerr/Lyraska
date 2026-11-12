@@ -105,12 +105,56 @@ kaybın nedeni %2–6 tempo penceresi ve kartın ölçüyü bilmemesiydi (hazır
 **Seçilen ağırlıklar:** `safe_transition = 0,2`, `variety = 0,5` (yalnızca açılış). Sentetik S4 kütüphaneleri: korelasyon
 en küçük 0,941 (≥ 0,8), zor çift 0/290, zor kütüphane 9/90 (%10, sınırda), LUFS sıçraması 6/90.
 
-**Tutmayan koruma (Ek 1):** 1500'lük sentetik kütüphanede tohumlar arası ortak şarkı bugünkü 0,21'e inmedi (0,60;
-300'lükte 0,78 → 0,58, G'lerde 1,00 → 0,60/0,77 iyileşti). Her adıma eklenen pay (v = 0,1) bunu sağlıyordu (0,14) ama
-tercihi boğuyordu; ikisi birden sağlanamadı. Bilinen bedel; karar ana oturumda/sahibinde.
+Tablodaki "tohumlar arası ortak" sütunu aynı eğrinin beş sınama tohumu arasındadır; çeşitliliğin sabit ölçümü aşağıda.
 
-**Yan bulgu:** M3 sanatçı penceresi (5 ardışık) tek başına zor sentetik kütüphanede zor çifti 6/90'dan 12/90'a çıkarıyor
-(14 sanatçı, 72 şarkı, 4 tempo kümesi); S7 terimleriyle 9/90.
+## Ek 3: inceleme sonrası (12 Kasım 2026, bağımsız Opus incelemesi)
 
-**Sınırlar:** GTZAN 30 sn parçalar, süre ve ölçü başları sentetik; ön denetim cümle başı ve süreye bakmaz (tam uzunluklu
-şarkıda ölçülen payı 0); sahibinin kütüphanesinin tür karışımı farklı. Gerçek setlerde M2 (vuruş ≤ 10 ms) ölçülmedi.
+**Çeşitlilik ölçümü kuruluma bağlı çıktı.** Ek 1'deki "1500'lük sentetikte ortak şarkı 0,21 → 0,60" sayısını üreten
+kurulum (20 şarkı, tohum 1–10, geçici test) kodda kalmamıştı; inceleyen kendi kurulumuyla ters yön buldu. Ölçüm artık
+**sabit kurulumla** testtedir (`gtzan_tests::cesitlilik_ve_kapsam_sabit_kurulumda`: varsayılan eğri, 30 şarkı, tohum
+1–10). Bu kurulumla:
+
+| Kütüphane     | Seçici  | Ortak şarkı | Farklı şarkı (10 set) | Hizaya uygun: kütüphane / seçilen | Açılış enerji farkı |
+| ------------- | ------- | ----------- | --------------------- | --------------------------------- | ------------------- |
+| G-hepsi       | bugünkü | 1,00        | 30                    | %28,3 / %100                      | 0,008               |
+| G-hepsi       | S7      | 0,56        | 84                    | %28,3 / %100                      | 0,036               |
+| G-dans        | bugünkü | 1,00        | 30                    | %56,4 / %100                      | 0,002               |
+| G-dans        | S7      | 0,60        | 69                    | %56,4 / %100                      | 0,037               |
+| sentetik 300  | bugünkü | 0,84        | 44                    | %78,0 / %100                      | 0,009               |
+| sentetik 300  | S7      | 0,55        | 74                    | %78,0 / %100                      | 0,062               |
+| sentetik 1500 | bugünkü | 0,79        | 52                    | %80,3 / %100                      | 0,004               |
+| sentetik 1500 | S7      | 0,31        | 117                   | %80,3 / %100                      | 0,016               |
+
+- Ek 1 koruması belgedeki (eski) kurulumda tutmamıştı; sabit kurulumda dört kütüphanede de tutuyor. Yani sonuç kurulum
+  bağımlıdır. **Karar** (Claude'un, sahibinin "vizyon kararları" yetkisiyle): S7 ağırlıkları kalır, çünkü gerçek
+  dağılımlı G kütüphanelerinde çeşitlilik ve kapsam iyileşiyor (bugünkü seçici G'lerde her tohumda aynı seti veriyordu).
+  Yeni ağırlık araması yapılmadı.
+- **Sonradan eklenen regresyon denetimi:** G-hepsi ve G-dans'ta S7'nin ortak şarkı oranı bugünkünden **küçük** olmalı
+  (eşitlik yetmez: çeşitlilik payı 0 iken ceza tek başına 1,00'de bırakıyor; bozmayla sınandı).
+- **Bilinen bedel:** açılışa 0,5'lik pay açılış şarkısının enerjisini eğrinin başından biraz uzaklaştırıyor (yukarıdaki
+  son sütun); inceleme ayrıca beğenilen şarkının nadiren açılış olduğunu gördü (ölçmedim). Alternatif, sonraki iş: pay
+  yerine "önceki önerinin şarkılarına ceza".
+- **Planlayıcının gerekçe metni:** inceleme eski/yeni `plan_transition`'ı 400 000 rastgele çiftte karşılaştırdı: tür,
+  noktalar, ölçü, örtüşme ve oran aynı; metin 105 çiftte değişti. Durum: 16 ölçü kaymadan engellenir, 8 ve 4 ölçüde cümle
+  başı yoktur. Eski metin "…10 ms'den fazla kayar" diyordu (yanlış: kısa seçenekler kaymıyordu); yeni metin "uygun cümle
+  başı bulunamadı". Test: `uzun_secenek_kayip_kisada_cumle_basi_yoksa_gerekce_dogru`.
+- **Gerekçe:** ≤ %2 ama tempo ölçümünün payı yüzünden kayan çift artık "tempo ölçümü yeterince kesin değil, geçiş vuruşa
+  hizalanmaz" der (önce yalnızca "yakın tempo").
+- **Bütçe testi:** sınır kodun sabitlerinden hesaplanıyordu (kısa liste 600 → 5000 bozması geçti); artık sabit sayı.
+
+## Kapsam
+
+Hizaya uygun olmayan şarkılar (G-hepsi 716/998, G-dans 174/399) setlere **hiç girmiyor**: seçilenlerin %100'ü hizaya
+uygun (yukarıdaki tablo). Bu S7'den önce de böyleydi (zor çift cezası). Sahibinin kütüphanesinde "DJ'e hazır" oranı
+GTZAN'daki gibi ~%30 ise şarkıların çoğu Otomatik DJ'de çalmaz. Plandaki çözüm yolları: P6 (perdeyi bozmadan zaman germe:
+hizalanamayan çiftler de planlanır) ve "DJ'e hazır" eşiğinin Y1 doğrulaması (M1b: bugünkü eşik kesinlik 0,93, TPR 0,39).
+
+## Sınırlar
+
+- GTZAN 30 sn parçalar; süre (180–300 sn), ölçü başları ve bölümler sentetik.
+- Tempo ölçüm hatası (`bpm_rel_error`) 30 sn'lik artıkla ama 180–300 sn'lik tek bölüm üzerinden hesaplandı: gerçek 30 sn
+  uydurmasınınkinden ~20 kat küçük. Ölçüm hatası yüzünden kayan çiftler bu yüzden az görünebilir; **etkisi ölçülmedi**.
+- Ön denetim cümle başı ve süreye bakmaz (tam uzunluklu sentetik şarkıda ölçülen payı 0; gerçek şarkıda ölçülmedi).
+- Sahibinin kütüphanesinin tür karışımı farklı. Gerçek setlerde M2 (vuruş ≤ 10 ms) ölçülmedi.
+- Yan bulgu: M3 sanatçı penceresi (5 ardışık) tek başına zor sentetik kütüphanede zor çifti 6/90'dan 12/90'a çıkarıyor
+  (14 sanatçı, 72 şarkı, 4 tempo kümesi); S7 terimleriyle 9/90.

@@ -41,18 +41,19 @@ pub struct Weights {
     pub artist_repeat: f64,
     /// Geçişi motorun hizalayamayacağı (planlayıcının `Safe` diyeceği) çiftin cezası (S7 hafif ön
     /// denetim, [`transition_block`]). **Ölçümle seçildi** (`docs/dj/S7-ON-DENETIM.md`): GTZAN
-    /// satırlarından kurulan kütüphanelerde ayar tohumlarında {0…1,2} taranıp koruma şartlarını
-    /// (korelasyon ≥ 0,8, zor çift ≤ %10, çeşitlilik) geçenlerden en küçüğü; güvenli geçiş %61 → %0,3
-    /// (G-hepsi), %78 → %0,9 (G-dans). Tempo terimiyle (0,25) aynı ölçekte: %2–6 farkı tam puanı
-    /// silmez, ama hizalanabilir bir seçenek varken onu öne alır.
+    /// satırlarından kurulan kütüphanelerde ayar tohumlarında taranıp koruma şartlarını geçenlerden
+    /// en küçüğü; sınama tohumlarında (11–15) güvenli geçiş %61,2 → %0 (G-hepsi), %78,4 → %0,7
+    /// (G-dans). Tempo terimiyle (0,25) aynı ölçekte: %2–6 farkı tam puanı silmez, ama hizalanabilir
+    /// bir seçenek varken onu öne alır.
     pub safe_transition: f64,
     /// Tohumlu çeşitlilik payının genliği: **yalnızca açılış şarkısına** (konum 0; başlangıç
     /// verilmişse etkisiz) tohumdan gelen 0..1 sayının bu katı eklenir; farklı tohum ("Set öner"e
     /// yeniden basmak) başka açılışla başka set kurar, sonraki adımlar puana sadık kalır. **Ölçümle
-    /// seçildi** (`docs/dj/S7-ON-DENETIM.md`, Ek 1–2): ön denetim cezası tek bir en iyi zinciri öne
-    /// çıkarıp tohumların setlerini birbirine benzetiyordu; her adıma eklenen pay tercihi (en çok
-    /// ~0,055) boğduğu için açılışa sınırlandı. 0,5 G kütüphanelerinde ortak şarkıyı 1,00'den
-    /// 0,36–0,57'ye indirir; 1500'lük sentetikte 0,60 (bugünkü 0,21'e inmez; bilinen bedel).
+    /// seçildi** (`docs/dj/S7-ON-DENETIM.md`, Ek 1–3): ön denetim cezası tek başına tohumların
+    /// setlerini aynı bırakıyordu; her adıma eklenen pay tercihi (en çok ~0,055) boğduğu için açılışa
+    /// sınırlandı. Sabit kurulumda (`gtzan_tests::cesitlilik_ve_kapsam_sabit_kurulumda`) ortak şarkı
+    /// G-hepsi 1,00 → 0,56, G-dans 1,00 → 0,60. Bedeli: açılışın enerjisi eğrinin başından biraz uzak
+    /// (ortalama fark 0,008 → 0,036 ve 0,002 → 0,037).
     pub variety: f64,
 }
 

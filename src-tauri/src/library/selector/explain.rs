@@ -84,6 +84,19 @@ fn tempo_piece(f: &Facts<'_>) -> Option<String> {
     let diff = num(rel * 100.0, 1);
     if rel <= MAX_VARISPEED_DIFF + 1e-9 && f.transition == Transition::Aligned {
         text.push_str(&format!(", hizalanabilir tempo (fark %{diff})"));
+    } else if rel <= MAX_VARISPEED_DIFF + 1e-9
+        && matches!(
+            f.transition,
+            Transition::Safe {
+                cause: SafeCause::TempoDrift,
+                ..
+            }
+        )
+    {
+        // Hız eşitlenir ama tempo ölçümünün payı en kısa geçişte bile 10 ms'den fazla kaydırır.
+        text.push_str(&format!(
+            ", yakın tempo (fark %{diff}; tempo ölçümü yeterince kesin değil, geçiş vuruşa hizalanmaz)"
+        ));
     } else if rel <= MAX_VARISPEED_DIFF + 1e-9 {
         text.push_str(&format!(", yakın tempo (fark %{diff})"));
     } else if rel <= TEMPO_FULL {

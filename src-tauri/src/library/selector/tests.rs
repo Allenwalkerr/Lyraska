@@ -74,7 +74,7 @@ fn plain(path: &str, artist: &str, bpm: f64, energy: f32) -> FeatureCard {
 
 /// Sentetik kütüphane: tempo 80–170, enerji 0,1–0,95, rastgele ton; %10 DJ'e hazır değil, %10
 /// ölçü güveni düşük; `n / 6` sanatçı; çoğu hiç çalınmamış, bir kısmının dinleme geçmişi var.
-fn library(n: usize, seed: u64) -> Vec<FeatureCard> {
+pub(super) fn library(n: usize, seed: u64) -> Vec<FeatureCard> {
     let mut rng = Rng(seed);
     let artists = (n / 6).max(2) as u64;
     (0..n)
@@ -266,15 +266,16 @@ fn ayni_tohum_ayni_sonuc_baska_tohum_baska_sonuc() {
 }
 
 /// Aramanın iş bütçesi (M3: 656 şarkıda < 1 sn, 40 000'de < 60 sn). Süre duvar saatiyle değil iş
-/// sayısıyla denetlenir: konum başına en çok `beam × SHORTLIST` adım puanı (ilk kademe; kademe 1–2
-/// yalnızca kısa liste boşalınca) ve kısa liste için konum başına bir şarkı puanı. Tam çizge (her
-/// durum × bütün kütüphane) 40 000'de bunun ~67 katıdır; bütçe onu yakalar. Ölçülen süre
-/// `--nocapture` çıktısındadır (bilgi; paralel testte oynar).
-fn work_budget(n: usize, eligible: usize) -> (u64, u64) {
-    let steps = (n * DEFAULT_BEAM_WIDTH * search::SHORTLIST.min(eligible)) as u64;
-    let songs = (n * eligible) as u64;
-    (steps, songs)
-}
+/// sayısıyla denetlenir (`docs/BILGI-BIRIKIMI.md`). Bütçe **sabit sayıdır**, kodun sabitlerinden
+/// (`SHORTLIST`, ışın genişliği) hesaplanmaz: onlar büyütülünce test düşmeli. Değer bugünkü
+/// tasarımın en kötü durumu: konum başına ışın (32) × kısa liste (600) adım puanı, kısa liste için
+/// konum başına kütüphane kadar şarkı puanı. Ölçülen (12 Kasım, bulut, test profili): 40 000'de
+/// 395 bin adım + 2,4 milyon şarkı puanı 0,62 sn; bütçe ~3 kat pay bırakır ve 60 sn'nin çok altında
+/// kalır. Tam çizge (her durum × bütün kütüphane) 40 000'de bütçenin ~67 katıdır.
+const BUDGET_40K_STEPS: u64 = 1_152_000; // 60 konum × 32 × 600
+const BUDGET_40K_SONGS: u64 = 2_400_000; // 60 konum × 40 000
+const BUDGET_656_STEPS: u64 = 576_000; // 30 konum × 32 × 600
+const BUDGET_656_SONGS: u64 = 19_680; // 30 konum × 656
 
 #[test]
 fn kirk_bin_sarkida_altmis_sarkilik_set_is_butcesinde() {
@@ -284,7 +285,7 @@ fn kirk_bin_sarkida_altmis_sarkilik_set_is_butcesinde() {
     let set = select_set(&cards, &request(60, 1)).unwrap();
     let elapsed = started.elapsed();
     let (steps, songs) = search::work::take();
-    let (step_budget, song_budget) = work_budget(60, cards.len());
+    let (step_budget, song_budget) = (BUDGET_40K_STEPS, BUDGET_40K_SONGS);
     println!(
         "40 000 şarkıda 60 şarkılık set: {:.2} sn; adım puanı {steps} (bütçe {step_budget}), kısa liste {songs} (bütçe {song_budget}); zor çift {}, ilk: {}",
         elapsed.as_secs_f64(),
@@ -1094,6 +1095,16 @@ fn gerekce_planlayicinin_hiza_kararini_soyler() {
         "{text}"
     );
 
+    // ≤ %2 ama tempo ölçümünün payı büyük (ızgara artığı): planlayıcı kayma der, gerekçe de söyler.
+    let mut loose = plain("/b", "B", 121.0, 0.5);
+    loose.bpm_rel_error = 0.002;
+    let text = second_explanation(plain("/a", "A", 120.0, 0.5), loose);
+    assert!(
+        text.contains("tempo ölçümü yeterince kesin değil, geçiş vuruşa hizalanmaz"),
+        "{text}"
+    );
+    assert!(!text.contains("hizalanabilir"), "{text}");
+
     // Tempo nedeni (%2–8 kayma) ikinci kez yazılmaz: tempo parçası söyler.
     let text = second_explanation(plain("/a", "A", 120.0, 0.5), plain("/b", "B", 124.8, 0.5));
     assert!(!text.contains("geçiş vuruşa hizalanmaz:"), "{text}");
@@ -1187,7 +1198,7 @@ fn alti_yuz_elli_alti_sarkida_set_is_butcesinde() {
     search::work::take();
     let set = select_set(&cards, &request(30, 1)).unwrap();
     let (steps, songs) = search::work::take();
-    let (step_budget, song_budget) = work_budget(30, cards.len());
+    let (step_budget, song_budget) = (BUDGET_656_STEPS, BUDGET_656_SONGS);
     println!(
         "656 şarkıda 30 şarkılık set: adım puanı {steps} (bütçe {step_budget}), kısa liste {songs}"
     );

@@ -42,6 +42,9 @@ F1=S2 #271 (~12 ms Linux) · F2=S3 yok (GTZAN k-NN ≥ %60) · F3=S4 #273 (korel
 5. Seçicinin ton puanı yalnız Camelot × güven (kroma ilintisi yok).
 6. Zor çiftte vokal yok; tür/yıl seçicide kullanılmıyor.
 7. Giderildi: sanatçı penceresi 5 ardışık şarkı (M3), testli.
+   **Kapsam (S7 sonrası da):** hizaya uygun olmayan şarkılar setlere hiç girmiyor (GTZAN satırlarıyla G-hepsi 716/998);
+   sahibinin kütüphanesinde "DJ'e hazır" ~%30 ise şarkıların çoğu Otomatik DJ'de çalmaz. Yol: P6 (germe) ve eşiğin Y1
+   doğrulaması (`S7-ON-DENETIM.md` "Kapsam").
 8. F4: plan `set_next(path, plan)` diyordu; kod `refresh_plan` ile çekirdekte yapıyor; çift başına elle düzeltme yok.
 9. Dinleme günlüğünde "Otomatik DJ" bağlamı yok (`StartReason`); S6 için gerekecek. Ayrı iş: göç gerekmez (kod tamsayı),
    ama arayüz ("Seti çal"), `ListenSource` bağları ve yedekten geri yüklemede bilinmeyen kodun eski sürümde okunması

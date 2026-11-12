@@ -578,3 +578,118 @@ fn agirlik_taramasi_ayar_tohumlarinda() {
         }
     }
 }
+
+/// Çeşitlilik ve kapsamın **sabit kurulumu** (inceleme sonrası eklendi, 12 Kasım; yöntem notu Ek 3):
+/// varsayılan eğri (yükselen tek tepe), 30 şarkı, tohum 1–10, keşif varsayılan. Belgedeki sayılar
+/// bu kodla üretilir.
+const DIVERSITY_SEEDS: std::ops::RangeInclusive<u64> = 1..=10;
+
+/// Sabit kurulumda ölçülenler.
+struct Diversity {
+    /// İki tohumun setlerinde ortak şarkı oranı (45 çiftin ortalaması).
+    overlap: f64,
+    /// On setin birleşimindeki farklı şarkı sayısı.
+    distinct: usize,
+    /// Kütüphanede ve seçilenlerde hizaya uygun (kendi başına engeli olmayan) şarkı oranı.
+    capable_library: f64,
+    capable_selected: f64,
+    /// Açılış şarkısının enerjisinin eğrinin başından uzaklığı (ortalama).
+    open_gap: f64,
+}
+
+fn capable(card: &FeatureCard) -> bool {
+    let t = align_traits(card);
+    transition_block(&t, &t).is_none()
+}
+
+fn diversity(cards: &[FeatureCard], weights: &Weights) -> Diversity {
+    let curve = EnergyCurve::default();
+    let sets: Vec<Vec<&FeatureCard>> = DIVERSITY_SEEDS
+        .map(|seed| {
+            let request = SelectionRequest::new(SetLength::Tracks(SET_TRACKS), seed, NOW);
+            let set = solve_with(cards, &request, &[], &[], &[], weights).unwrap();
+            set.steps
+                .iter()
+                .map(|s| cards.iter().find(|c| c.path == s.path).unwrap())
+                .collect()
+        })
+        .collect();
+    let (mut shared, mut pairs) = (0.0, 0);
+    for i in 0..sets.len() {
+        for j in i + 1..sets.len() {
+            let common = sets[i]
+                .iter()
+                .filter(|a| sets[j].iter().any(|b| b.path == a.path))
+                .count();
+            shared += common as f64 / sets[i].len() as f64;
+            pairs += 1;
+        }
+    }
+    let mut distinct: Vec<&str> = sets.iter().flatten().map(|c| c.path.as_str()).collect();
+    distinct.sort_unstable();
+    distinct.dedup();
+    let selected: Vec<&&FeatureCard> = sets.iter().flatten().collect();
+    let energy = |c: &FeatureCard| f64::from(c.energy.as_ref().map_or(0.5, |e| e.mean));
+    Diversity {
+        overlap: shared / pairs as f64,
+        distinct: distinct.len(),
+        capable_library: cards.iter().filter(|c| capable(c)).count() as f64 / cards.len() as f64,
+        capable_selected: selected.iter().filter(|c| capable(c)).count() as f64
+            / selected.len() as f64,
+        open_gap: sets
+            .iter()
+            .map(|s| (energy(s[0]) - curve.target(0.0)).abs())
+            .sum::<f64>()
+            / sets.len() as f64,
+    }
+}
+
+/// Tohumlar arası çeşitlilik ve kapsam, sabit kurulumda (bugünkü ↔ S7). **Regresyon denetimi sonradan
+/// eklendi** (bağımsız inceleme, 12 Kasım): gerçek dağılımlı G kütüphanelerinde S7'nin ortak şarkı
+/// oranı bugünkünden küçük olmalı. Sentetik 300 ve 1500 yalnızca yazdırılır (yön kuruluma bağlı).
+#[test]
+fn cesitlilik_ve_kapsam_sabit_kurulumda() {
+    let mut old = score::WEIGHTS;
+    old.safe_transition = 0.0;
+    old.variety = 0.0;
+    println!("| Kütüphane | Seçici | Ortak şarkı | Farklı şarkı (10 set) | Hizaya uygun: kütüphane / seçilen | Açılış enerji farkı |");
+    println!("|---|---|---|---|---|---|");
+    let libraries: Vec<(&str, Vec<FeatureCard>, bool)> = vec![
+        (
+            "G-hepsi",
+            library(false).into_iter().map(|s| s.card).collect(),
+            true,
+        ),
+        (
+            "G-dans",
+            library(true).into_iter().map(|s| s.card).collect(),
+            true,
+        ),
+        ("sentetik 300", super::tests::library(300, 1), false),
+        ("sentetik 1500", super::tests::library(1500, 22), false),
+    ];
+    for (name, cards, guarded) in &libraries {
+        let before = diversity(cards, &old);
+        let after = diversity(cards, &score::WEIGHTS);
+        for (label, d) in [("bugünkü", &before), ("S7", &after)] {
+            println!(
+                "| {name} | {label} | {:.2} | {} | {:.1} % / {:.1} % | {:.3} |",
+                d.overlap,
+                d.distinct,
+                100.0 * d.capable_library,
+                100.0 * d.capable_selected,
+                d.open_gap
+            );
+        }
+        if *guarded {
+            // Kesin küçük: ön denetim cezası tek başına (çeşitlilik payı 0) ortak oranı bugünkü gibi
+            // 1,00'de bırakıyordu; eşitlik o bozmayı geçirirdi.
+            assert!(
+                after.overlap < before.overlap,
+                "{name}: ortak şarkı {:.2} > {:.2}",
+                after.overlap,
+                before.overlap
+            );
+        }
+    }
+}

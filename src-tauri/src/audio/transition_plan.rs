@@ -1395,6 +1395,25 @@ mod tests {
         );
     }
 
+    /// 16 ölçü kaymadan engellenip kısa seçeneklerde cümle başı bulunamayınca gerekçe "kayar" demez:
+    /// 8 ve 4 ölçü kaymıyordu, sorun cümle başı (P4a'nın eski metni burada yanlıştı; 12 Kasım).
+    #[test]
+    fn uzun_secenek_kayip_kisada_cumle_basi_yoksa_gerekce_dogru() {
+        let cfg = PlanConfig::default();
+        let mut out = song(126.0, 18);
+        // Ölçüm payı: 16 ölçü (~30,5 sn) kayar, 8 ve 4 ölçü (≤ 20 sn) kaymaz.
+        out.bpm_rel_error = 2.5e-4;
+        let mut inc = song(126.0, 96);
+        inc.bpm_rel_error = 2.5e-4;
+        assert_eq!(alignment_block(&out.traits(), &inc.traits(), cfg), None);
+        let plan = plan_transition(&out, &inc, cfg);
+        assert_eq!(plan.style, TransitionStyle::Safe);
+        assert_eq!(
+            plan.reason,
+            "Kısa güvenli geçiş: uygun cümle başı bulunamadı"
+        );
+    }
+
     #[test]
     fn sayi_bicimi_turkce() {
         assert_eq!(fmt_num(1.6), "1,6");
