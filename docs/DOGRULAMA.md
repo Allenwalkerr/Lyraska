@@ -185,6 +185,21 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Neye bakılır: BPM şarkının hissettirdiği hızda; DnB 87, dubstep 70 ya da Türkçe pop 190 gibi yarısı/iki katı yok.
 - Olmadıysa: şarkının adını ve görünen BPM'i yazın ("dubstep 128" çıkan şarkının adı da istenir).
 
+**A17. Sıradakine ekle / Sıranın sonuna ekle (bu sürüm)**
+
+- Nasıl: Kütüphanede bir albümü çalmaya başlayın, çekmeceyi yeniden açın (Kütüphane düğmesi). Şarkı satırının
+  üstüne gelin: adın sonunda iki küçük düğme çıkar (üç satırlı simgeler). Birincisi **Sıradakine ekle**, ikincisi
+  **Sıranın sonuna ekle**. Satırı seçip `Q` (sıradakine) ve `Shift+Q` (sona) tuşlarını da deneyin. Albüm, sanatçı ve
+  çalma listesi sayfalarındaki **+ Sıraya ekle** menüsü sayfadaki bütün şarkıları ekler. Aynı şarkıyı iki kez
+  ekleyebilirsiniz. **Karışık çal** açıkken de deneyin.
+- Neye bakılır: eklenince listenin üstünde kısa bir yazı çıkar ("Sıradakine eklendi: …"). Çalan şarkı kesilmez.
+  **Sıradakine ekle** denen şarkı çalandan hemen sonra, karışık çal açıkken de, çalar (alttaki sıra sayacı 1 büyür);
+  **Sona ekle** denen şarkı sıranın en sonunda çalar. Şarkılar arasında boşluksuz geçiş bozulmaz. Hiçbir şey çalmıyorken
+  eklerseniz eklenen şarkı(lar) hemen çalmaya başlar.
+  Akıllı geçiş açıkken şarkının son saniyelerinde de ekleyin. Karışık çal kapalıyken eklenen şarkılar, sonra karışık
+  çal açılırsa yeniden karışır (eklediğiniz sıra korunmaz).
+- Olmadıysa: hangi düğmeye bastığınızı, karışık çal açık mıydı ve ne çaldığını yazın.
+
 ## B. Çalma ve ses
 
 **B1. Ses kalitesi (#25)**
@@ -355,6 +370,18 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Neye bakılır: günlükte "Paylaşımlı ses Raw modda: Windows ses iyileştirmeleri uygulanmıyor" satırı görünür ve ses
   iyileştirmeleri açıkken de kapalıyken de aynı duyulur. Günlükte "sürücü Raw modu desteklemiyor" yazıyorsa ses
   kartı sürücüsü bu modu sunmuyor demektir; o zaman iyileştirmeleri Windows'tan kapatmak gerekir.
+
+**B18. Akıllı geçiş: planlı geçiş ve bas takası (düğme, K9 kör testi)**
+
+- Önce: kütüphanede tempoları birbirine yakın (en çok %8 fark) dans/elektronik iki üç şarkı; analizleri bitmiş olsun
+  (kütüphane ilerlemesi sönmüş). **Ayarlar → Ses → Akıllı geçiş** başta **Kapalı** görünür; **Açık** yapın.
+- Nasıl: o şarkıları karışık sırada çalın, şarkı kendiliğinden bitsin (elle "Sonraki" geçiş yapmaz). Sonra aynı
+  şarkıları **Kapalı** ile bir kez daha çalın. Ayrıca: bir albümü sırasıyla ve **Bit-perfect** açıkken çalın.
+- Neye bakılır: Açıkken hizalanabilen çiftlerde şarkılar vuruşu tutturup birbirine geçer; geçişin ortasında bas bir
+  şarkıdan ötekine devrilir (iki bas üst üste binmez), ses zıplamaz. Hizalanamayan çiftte (tempo çok farklı, ritmi
+  belirsiz) karışım olmaz, şarkılar boşluksuz art arda çalar; hiçbir yerde düz eşit güçlü solma duyulmaz. Albüm sırasında
+  ve bit-perfect'te geçiş yok. Kapalıyken eskisi gibi boşluksuz. Hangisini beğendiğinizi (Açık / Kapalı) yazın:
+  varsayılan buna göre belirlenecek.
 
 ## C. Ekolayzer ve bas
 

@@ -215,7 +215,9 @@ function HeadphoneStrip({ headphone }: { headphone: HeadphoneControls }) {
         </>
       )}
       {headphone.error && (
-        <p className="library__notice library__problem hp__error">{headphone.error}</p>
+        <p className="library__notice library__problem hp__error" role="alert">
+          {headphone.error}
+        </p>
       )}
     </div>
   );
@@ -454,7 +456,7 @@ function GraphicEqualizer({
       </header>
 
       {bypassed && (
-        <p className="library__notice library__problem">
+        <p className="library__notice library__problem" role="status">
           Bit-perfect açık: ses hiç işlenmiyor, ekolayzer, kulaklık düzeltmesi ve crossfeed şimdilik
           devre dışı. Ayarlar &gt; Ses bölümünden kapatabilirsiniz.
         </p>
@@ -481,7 +483,11 @@ function GraphicEqualizer({
         ))}
       </div>
 
-      {error && <p className="library__notice library__problem">{error}</p>}
+      {error && (
+        <p className="library__notice library__problem" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className={`eq__board${enabled ? "" : " is-off"}`}>
         <div className="eq__scale" aria-hidden>

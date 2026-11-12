@@ -40,4 +40,11 @@ sessionSeq?: number,
  * Çalan şarkının ritmi analizden sonra kaç kez yenilendi (ritim modeli gelince artar): arayüz
  * şarkı haritasını buna bakarak yeniden ister. Arayüzde seçimlik.
  */
-rhythmRevision?: number, };
+rhythmRevision?: number, 
+/**
+ * Çözme iş parçacığının sıradaki olarak aldığı ama henüz duyulmayan şarkı (boşluksuz geçişte
+ * çekirdek sıradakini çalan şarkı bitmeden önce alır; planlı geçişte çok daha erken). O şarkı
+ * akışta zaten vardır: arayüz çalma sırasına eklemeyi onun arkasına yapar, yoksa sıra çekirdekle
+ * ayrılır. Duyulunca ya da çalma başka şarkıya geçince `None`. Arayüzde seçimlik.
+ */
+takenNext?: string, };

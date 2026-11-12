@@ -139,6 +139,26 @@ export function MusicPlusIcon() {
   );
 }
 
+/** Sıradakine ekle: üç satır, üstte çalma oku (çalandan hemen sonra). */
+export function QueueNextIcon() {
+  return (
+    <svg {...base}>
+      <path d="M3 5l5 3-5 3V5Z" />
+      <path d="M11 6h10v2H11zM3 14h18v2H3zM3 18h12v2H3z" />
+    </svg>
+  );
+}
+
+/** Sıranın sonuna ekle: üç satır, altta artı. */
+export function QueueEndIcon() {
+  return (
+    <svg {...base}>
+      <path d="M3 5h18v2H3zM3 9h18v2H3zM3 13h10v2H3z" />
+      <path d="M17 13h2v3h3v2h-3v3h-2v-3h-3v-2h3v-3Z" />
+    </svg>
+  );
+}
+
 /** Resim (çerçeve içinde dağ ve güneş): kapak seçme. */
 export function ImageIcon() {
   return (

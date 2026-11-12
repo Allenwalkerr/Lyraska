@@ -25,8 +25,15 @@ loudnessScope: LoudnessScope,
 /**
  * Geçiş (saniye; 0 = kapalı): şarkı kendiliğinden bitince son saniyeleri sıradakinin ilk
  * saniyeleriyle üst üste çalar (eşit güçlü geçiş). Çekirdek 0 / 2 / 5 / 10 sn kabul eder (en
- * çok 10); arayüzde henüz yok (düz geçiş kullanıcıya sunulmaz, vuruş/cümle hizalı geçişle
- * gelir). Varsayılan kapalı: boşluksuz çalma aynen sürer. Bit-perfect'te ve albüm sırasında
- * geçiş yapılmaz.
+ * çok 10); arayüzde yok (düz geçiş kullanıcıya sunulmaz; kullanıcıya yalnızca akıllı geçiş
+ * düğmesi, smartTransition, sunulur). Varsayılan kapalı: boşluksuz çalma aynen sürer.
+ * Bit-perfect'te ve albüm sırasında geçiş yapılmaz.
  */
-crossfadeSecs: number, };
+crossfadeSecs: number, 
+/**
+ * Akıllı geçiş (kullanıcının düğmesi): iki şarkı tempo ve cümle olarak hizalanabiliyorsa
+ * planlı geçiş (DJ gibi, bas takasıyla) yapılır; hizalanamıyorsa (plan yok, analiz bitmedi,
+ * `Safe`) düz eşit güçlü karışım **yapılmaz**, şarkılar boşluksuz art arda çalar. Albüm
+ * sırasında ve bit-perfect'te geçiş yok. Varsayılan kapalı (eski ayar dosyalarında da).
+ */
+smartTransition: boolean, };

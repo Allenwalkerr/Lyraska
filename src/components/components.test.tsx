@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_PARAMETRIC } from "../lib/parametric";
 import type { PlaybackStatus, TrackInfo } from "../lib/backend";
 import { marqueeWindow } from "./Marquee";
@@ -9,6 +9,13 @@ import { textToColumns } from "../lib/dotFont";
 import { clearCoverCache } from "../hooks/useCover";
 import { layoutSky } from "../lib/skyMap";
 import { clearAlbumCovers } from "../lib/albumCovers";
+
+// Bu dosyadaki testler bütün uygulamayı jsdom'a kurup kullanıcı gibi gezer: boşta 1–5 sn, tek çekirdekte
+// ve yükte (başka işlemler cargo derlerken) 5 sn test ve 1 sn `findBy`/`waitFor` varsayılanlarını aşıyordu
+// (ölçüm: çekirdek başına 5 işlemde 17 test düştü). Süreler dosya için bir kez, iddialar aynen:
+// gerçek bir takılma yine 30 sn / 5 sn içinde yakalanır.
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 5000 });
 
 // Rust çekirdeğini taklit eden sahte arka uç.
 const backend = vi.hoisted(() => ({
@@ -1131,6 +1138,63 @@ describe("kütüphane", () => {
       expect(screen.getByRole("button", { name: "Sonraki" })).toBeEnabled();
     }
     expect(backend.open).toHaveBeenCalledTimes(opened);
+  });
+
+  it("şarkı satırından sıraya ekleme: sıradakini çekirdeğe bildirir, bildirim okunur", async () => {
+    backend.desktop = true;
+    backend.library = library;
+    backend.tracks = [song(1, "Birinci Şarkı"), song(2, "İkinci Şarkı"), song(3, "Üçüncü Şarkı")];
+    const paths = backend.tracks.map((t) => t.path);
+    render(<App />);
+    backend.open.mockImplementation((path: string) => {
+      backend.status = {
+        ...playing,
+        positionSecs: 0,
+        track: { ...playing.track!, path, durationSecs: 200 },
+      };
+    });
+    const first = await screen.findByText("Birinci Şarkı");
+    await act(async () => fireEvent.doubleClick(first));
+    await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(paths[1]));
+
+    // Çalmaya başlayınca çekmece kapanır; kütüphane yeniden açılır.
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Kütüphane" })));
+
+    // Sıranın sonuna ekleme: sıradaki değişmez, bildirim yazılır.
+    const panel = screen.getByRole("region", { name: "Kütüphane" });
+    const notice = panel.querySelector(".library__queue-notice")!;
+    expect(notice).toHaveAttribute("role", "status");
+    await act(async () =>
+      fireEvent.click(
+        within(panel).getByRole("button", { name: "Sıranın sonuna ekle: Üçüncü Şarkı" }),
+      ),
+    );
+    await waitFor(() => expect(notice).toHaveTextContent("Sıranın sonuna eklendi: Üçüncü Şarkı"));
+    expect(backend.setNext).toHaveBeenLastCalledWith(paths[1]);
+
+    // Sıradakine ekleme (düğme): üçüncü şarkı hemen sonraya gelir.
+    await act(async () =>
+      fireEvent.click(within(panel).getByRole("button", { name: "Sıradakine ekle: Üçüncü Şarkı" })),
+    );
+    await waitFor(() => expect(notice).toHaveTextContent("Sıradakine eklendi: Üçüncü Şarkı"));
+    await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(paths[2]));
+
+    // Aynı metin art arda yazılınca da duyurulur: alan önce boşalır, sonra yazılır.
+    const again = within(panel).getByRole("button", { name: "Sıradakine ekle: Üçüncü Şarkı" });
+    await act(async () => fireEvent.click(again));
+    expect(notice.textContent).toBe("");
+    await waitFor(() => expect(notice).toHaveTextContent("Sıradakine eklendi: Üçüncü Şarkı"));
+
+    // Klavye: ikinci satırı seçip Q sıradakine, Shift+Q sona ekler.
+    const list = screen.getByRole("grid").querySelector(".library__list")!;
+    await act(async () => fireEvent.click(screen.getByText("İkinci Şarkı")));
+    await act(async () => fireEvent.keyDown(list, { key: "q" }));
+    await waitFor(() => expect(notice).toHaveTextContent("Sıradakine eklendi: İkinci Şarkı"));
+    await waitFor(() => expect(backend.setNext).toHaveBeenLastCalledWith(paths[1]));
+    await act(async () => fireEvent.keyDown(list, { key: "Q", shiftKey: true }));
+    await waitFor(() => expect(notice).toHaveTextContent("Sıranın sonuna eklendi: İkinci Şarkı"));
+    // Hiçbiri çalan şarkıyı kesmedi.
+    expect(backend.open).toHaveBeenCalledTimes(1);
   });
 
   it("arama sonucu küçülünce eski seçim düşer; Enter olmayan şarkıyı çalmaya kalkmaz", async () => {
@@ -4078,7 +4142,9 @@ describe("işaretleme", () => {
     expect(backend.saveMarks).toHaveBeenCalled();
     const [, beats] = backend.saveMarks.mock.calls.at(-1)!;
     expect(beats.length).toBeGreaterThanOrEqual(8);
-  }, 10_000);
+    // 4 sn gerçek zamanlı vuruş + kurulum: tek çekirdekte yükte 10 sn'yi aşıp sonraki testleri de
+    // bozuyordu (kalıntı durum); 60 sn.
+  }, 60_000);
 
   it("şarkı değişince kaydedilmemiş işaretler önceki şarkıya yazılır", async () => {
     await startMarking();
@@ -4230,6 +4296,24 @@ describe("bit-perfect", () => {
     // Eşitleme ayarı yerinde kalır.
     expect(
       screen.getByRole("button", { name: "Ses yüksekliği eşitleme: Açık" }),
+    ).toBeInTheDocument();
+  });
+
+  it("akıllı geçiş düğmesi varsayılan kapalıdır, açıklaması görünür ve açılır", async () => {
+    render(<App />);
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Ayarlar" })));
+    const toggle = await screen.findByRole("button", { name: "Akıllı geçiş: Kapalı" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/hizalanamazsa boşluksuz art arda çalar/)).toBeInTheDocument();
+    expect(screen.getByText(/Albüm sırasıyla çalarken ve bit-perfect/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(toggle));
+    expect(screen.getByRole("button", { name: "Akıllı geçiş: Açık" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // Bit-perfect ayarı yerinde kalır.
+    expect(
+      screen.getByRole("button", { name: "Bit-perfect (özel mod): Kapalı" }),
     ).toBeInTheDocument();
   });
 

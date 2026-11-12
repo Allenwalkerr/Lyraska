@@ -17,11 +17,11 @@ Denetlenen kod: `main` @ `5805853` (0.0.55; Faz 3'ün son PR'ları #83 ve #93 il
 > taraması, `docs/arastirma/plan-taramasi/donem-20-29-ekim.md` A1). §5.1 yapıldı (RTS-03, D1-01, DSP-01…03, RTS-01;
 > devlog 31 Ekim – 6 Kasım). §5.2 izlemeye `docs/ACIK-KONULAR.md`'de alındı. D1-05/ARY-05 (Equalizer APO `Preamp:`
 > satırları toplanıyor, kanal kanal ayrı düzeltmede anlaşılır hata), D1-02 ve D1-03 (EQ grafiği) #257 ile düzeldi.
-> ARY-04 (kapalı ekolayzerin dosyası) 12 Kasım'da kapandı: dosyaya `# Lyraska: kapalı` ve `# Lyraska tasarım:` işaretleri
-> yazılır; ana anahtar kapalıyken her süzgeç satırı `OFF` olur (Equalizer APO'da da kapalı) ve bantların durumu
-> `# Lyraska bantlar:` işaretinde saklanır. `ParametricSettings::from_apo` kapalı bantları korur (testler
-> `ary_kapali_ekolayzer_kaydedilip_geri_yuklenir`, `kapali_ekolayzer_apo_da_kapali_bant_durumu_isaretten_gelir`).
-> ARY-18 (tanımsız `--glass`) 10 Kasım'da kodda açıktı, sonra yeniden bakılmadı. ARY-07, ARY-08, DSP-06, DSP-07 ve
+> ARY-07, ARY-08 ve ARY-18 12 Kasım'da kapandı (aşağıda; testler `EqualizerAccess.test.tsx`). DSP-06 ve DSP-07 de 12
+> Kasım'da kapandı (aşağıda). ARY-04 (kapalı ekolayzerin dosyası) 12 Kasım'da kapandı: dosyaya `# Lyraska: kapalı` ve
+> `# Lyraska tasarım:` işaretleri yazılır; ana anahtar kapalıyken her süzgeç satırı `OFF` olur (Equalizer APO'da da
+> kapalı) ve bantların durumu `# Lyraska bantlar:` işaretinde saklanır; `ParametricSettings::from_apo` kapalı bantları
+> korur (testler `ary_kapali_ekolayzer_kaydedilip_geri_yuklenir`, `kapali_ekolayzer_apo_da_kapali_bant_durumu_isaretten_gelir`).
 > Düşükler yeniden denetlenmedi.
 
 ## 0. Yönetici özeti (proje sahibi için)
@@ -127,28 +127,28 @@ Y/O/D = Yüksek/Orta/Düşük. Kritik bulgu hiçbir alanda yok. Tam raporlar: `d
 İki doğrulayıcı (`DOGRULAMA-1.md`: DSP + ARY; `DOGRULAMA-2.md`: RTS + TST) her bulgunun kanıtını kendi kopyasında
 yeniden çalıştırdı, iddiayı ikinci bir yoldan göstermeye çalıştı ve çürütmeyi denedi.
 
-| Kod                               | Denetçinin önemi | Hüküm               | Son önem | Doğrulayıcının gerekçesi (kısa)                                                                                               |
-| --------------------------------- | ---------------- | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| DSP-01                            | Orta             | DOĞRULANDI          | Orta     | `LS 30 Hz +6` bile 1,03 dB eksik bildiriliyor; profilde `PK 12 Hz +10` sinüsü +6,74 dBFS'e çıkarıyor                          |
-| DSP-02                            | Orta             | KISMEN              | Orta     | kök neden doğru; RBJ'de 12 kHz üstü 2–3 dB; gerçekçi AutoEq profilinde ve varsayılanda ≤ 0,4 dB                               |
-| DSP-03                            | Orta             | DOĞRULANDI          | Orta     | `PK 22 kHz +12` ekranda +10,4 dB, duyulan 0; sınıra çekilen `HP 22 kHz` 16 kHz'te −46,6 dB                                    |
-| DSP-04                            | Orta             | KISMEN              | Düşük    | hazır ayarlarda eksik yalnız 0,06–0,22 dB; 3 dB yalnız ±12 zikzakta                                                           |
-| DSP-05                            | Orta             | KISMEN              | Düşük    | gerçekçi ayarlarda en kötü 0,89 dB; yalnız Windows 96/192 kHz'e ayarlıysa                                                     |
-| DSP-06                            | Orta             | KISMEN              | Orta     | "0,1 dB tolerans" geniş bantta tutmuyor (+0,64 dB); müzikte 0,03–0,2 dB                                                       |
-| DSP-07                            | Orta             | DOĞRULANDI          | Orta     | `HS 8,7 kHz +12 Q8`'de eşlenmiş 14,4 dB, RBJ 7,1 dB sapıyor; "RBJ'den uzak olamaz" yanlış                                     |
-| DSP-08                            | Orta             | DOĞRULANDI          | Düşük    | sayılar birebir; ama `BW Oct`'u AutoEq ve REW yazmıyor                                                                        |
-| ARY-01                            | Orta             | KISMEN              | Düşük    | düzenek doğru; program bozuk bant yazamıyor, ulaşma yolları varsayımsal                                                       |
-| ARY-02                            | Orta             | KISMEN              | Düşük    | kilit kaydetme boyunca tutuluyor (3,5–5,3 ms); görsel döngü cevabı beklemiyor                                                 |
-| ARY-03                            | Orta             | KISMEN              | Orta     | DSP-02 ile aynı kök (birleşti)                                                                                                |
-| ARY-04                            | Orta             | DOĞRULANDI          | Orta     | **KAPANDI (12 Kasım 2026):** kapalıyken kaydedilen dosya `Err(Empty)`; kapalı bant ve tasarım gidiş-dönüşte kayboluyor        |
-| ARY-05                            | Orta             | DOĞRULANDI          | Orta     | sol/sağ düzeltme iki kanala birden; hata verilmiyor                                                                           |
-| ARY-06                            | Orta             | KISMEN              | Düşük    | doğru, ama değer ekranda anında değişiyor ("sessizce" abartılı)                                                               |
-| ARY-07                            | Orta             | DOĞRULANDI          | Orta     | üç hata paragrafında ekran okuyucu duyurusu yok (WCAG 4.1.3)                                                                  |
-| ARY-08                            | Orta             | KISMEN              | Orta     | dB ölçeği 2,44–2,68:1 (gereken 4,5:1) kesin; öteki iki çizgi tartışmalı                                                       |
-| RTS-01                            | Orta             | KISMEN              | Orta     | yarış gerçek ve "Önceki"ye iki hızlı basışla ulaşılıyor; sonuç iki şarkının birlikte çalması değil, ~10–20 ms'lik kesik (tık) |
-| RTS-02                            | Orta             | KISMEN              | Düşük    | doğru, ama `restart` belgesi bunu söylüyor; görseller sesin zaten durduğu anda 0,1–0,3 sn durur                               |
-| RTS-03                            | Orta             | DOĞRULANDI          | Orta     | ikinci yoldan da gösterildi; "bit-perfect" etiketi yanlış, duyulan kalite değil; tek satırlık düzeltme                        |
-| RTS-04…07, DSP-09, DSP-11, ARY-18 | Düşük            | DOĞRULANDI / KISMEN | Düşük    | ayrıntı doğrulama raporlarında                                                                                                |
+| Kod                               | Denetçinin önemi | Hüküm               | Son önem | Doğrulayıcının gerekçesi (kısa)                                                                                                                                    |
+| --------------------------------- | ---------------- | ------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DSP-01                            | Orta             | DOĞRULANDI          | Orta     | `LS 30 Hz +6` bile 1,03 dB eksik bildiriliyor; profilde `PK 12 Hz +10` sinüsü +6,74 dBFS'e çıkarıyor                                                               |
+| DSP-02                            | Orta             | KISMEN              | Orta     | kök neden doğru; RBJ'de 12 kHz üstü 2–3 dB; gerçekçi AutoEq profilinde ve varsayılanda ≤ 0,4 dB                                                                    |
+| DSP-03                            | Orta             | DOĞRULANDI          | Orta     | `PK 22 kHz +12` ekranda +10,4 dB, duyulan 0; sınıra çekilen `HP 22 kHz` 16 kHz'te −46,6 dB                                                                         |
+| DSP-04                            | Orta             | KISMEN              | Düşük    | hazır ayarlarda eksik yalnız 0,06–0,22 dB; 3 dB yalnız ±12 zikzakta                                                                                                |
+| DSP-05                            | Orta             | KISMEN              | Düşük    | gerçekçi ayarlarda en kötü 0,89 dB; yalnız Windows 96/192 kHz'e ayarlıysa                                                                                          |
+| DSP-06                            | Orta             | KISMEN, KAPANDI     | Orta     | KAPANDI (12 Kasım): kod zaten 48 katsayı; kalan kaçırma 8× ızgaradan (0,40 fs'te 0,108 dB, 0,47 fs'te 0,149 dB), belge ölçülene göre                               |
+| DSP-07                            | Orta             | DOĞRULANDI, KAPANDI | Orta     | KAPANDI (12 Kasım): `HS 8,7 kHz +12 Q8` RBJ'ye düşer; kazanan aday sık ızgarada RBJ ile karşılaştırılır                                                            |
+| DSP-08                            | Orta             | DOĞRULANDI          | Düşük    | sayılar birebir; ama `BW Oct`'u AutoEq ve REW yazmıyor                                                                                                             |
+| ARY-01                            | Orta             | KISMEN              | Düşük    | düzenek doğru; program bozuk bant yazamıyor, ulaşma yolları varsayımsal                                                                                            |
+| ARY-02                            | Orta             | KISMEN              | Düşük    | kilit kaydetme boyunca tutuluyor (3,5–5,3 ms); görsel döngü cevabı beklemiyor                                                                                      |
+| ARY-03                            | Orta             | KISMEN              | Orta     | DSP-02 ile aynı kök (birleşti)                                                                                                                                     |
+| ARY-04                            | Orta             | DOĞRULANDI          | Orta     | KAPANDI (12 Kasım): kapalıyken kaydedilen dosya `Err(Empty)`; kapalı bant ve tasarım gidiş-dönüşte kayboluyor                                                      |
+| ARY-05                            | Orta             | DOĞRULANDI          | Orta     | sol/sağ düzeltme iki kanala birden; hata verilmiyor                                                                                                                |
+| ARY-06                            | Orta             | KISMEN              | Düşük    | doğru, ama değer ekranda anında değişiyor ("sessizce" abartılı)                                                                                                    |
+| ARY-07                            | Orta             | DOĞRULANDI          | Orta     | KAPANDI (12 Kasım): hata paragrafları `role="alert"`, bit-perfect uyarıları `role="status"`                                                                        |
+| ARY-08                            | Orta             | KISMEN              | Orta     | KAPANDI (12 Kasım): dB ölçeği `--scale-ink` (≥ 5,1:1), bant çizgisi `--band-line` (≥ 3:1); A/B ve kapalı eğri pasif durum sayıldı, `.xf.is-off` devre dışı denetim |
+| RTS-01                            | Orta             | KISMEN              | Orta     | yarış gerçek ve "Önceki"ye iki hızlı basışla ulaşılıyor; sonuç iki şarkının birlikte çalması değil, ~10–20 ms'lik kesik (tık)                                      |
+| RTS-02                            | Orta             | KISMEN              | Düşük    | doğru, ama `restart` belgesi bunu söylüyor; görseller sesin zaten durduğu anda 0,1–0,3 sn durur                                                                    |
+| RTS-03                            | Orta             | DOĞRULANDI          | Orta     | ikinci yoldan da gösterildi; "bit-perfect" etiketi yanlış, duyulan kalite değil; tek satırlık düzeltme                                                             |
+| RTS-04…07, DSP-09, DSP-11, ARY-18 | Düşük            | DOĞRULANDI / KISMEN | Düşük    | ayrıntı doğrulama raporlarında                                                                                                                                     |
 
 TST doğrulaması: TST
 
@@ -183,10 +183,10 @@ TST doğrulaması: TST
 - **RTS-03** bit-perfect'te sıradaki şarkının bit derinliği: ürünün "bit-perfect" vaadine doğrudan dokunuyor.
 - **RTS-01** hızlı "Önceki" basışlarında yarış ve tık.
 - **DSP-01** 20 Hz altındaki süzgeçlerin korumaya bildirilmemesi.
-- **DSP-06** sınırlayıcının ara değerleyicisi tizde zayıf: belgedeki "0,1 dB tolerans" geniş bantta tutmuyor.
-- **DSP-07** "eşlenmiş tasarım hiçbir ayarda RBJ'den kötü olamaz" iddiası yüksek Q'lu raflarda yanlış.
-- **ARY-04** (kapandı, 12 Kasım 2026) kapalı ekolayzerin kaydedilen dosyası geri yüklenemiyordu.
-- **ARY-07, ARY-08** erişilebilirlik: hata duyurusu ve kontrast.
+- ~~DSP-06~~ KAPANDI (12 Kasım): belge ölçülmüş toleransa göre düzeltildi (`limiter.rs` başı; ızgara payı `−20·log10 cos(π·f/8fs)`).
+- ~~DSP-07~~ KAPANDI (12 Kasım): seyrek ızgarada kazanan aday sık (1 024 noktalı) ızgarada RBJ ile karşılaştırılır, kötüyse RBJ.
+- ~~ARY-04~~ KAPANDI (12 Kasım): kapalı ekolayzerin kaydedilen dosyası geri yüklenemiyordu.
+- **ARY-07, ARY-08** erişilebilirlik: hata duyurusu ve kontrast. KAPANDI (12 Kasım).
 - **TST-04** A/B telafisinin işareti ters çevrilse ya da korumaya bildirim 0'a indirilse bile bütün testler geçiyor.
 - **TST-05** kararsız bileşen testi (5 sn zaman aşımının %95–99'unda bitiyor).
 - **Mutasyon skorları:** `crossfeed.rs` çekirdeği 83 mutantta %93,7 (kaçan 5'i eşdeğer: etkin %100); arayüz önizleme
@@ -220,11 +220,11 @@ Her madde önce hatayı yakalayan testle (kanıt testleri hazır: `docs/denetim-
 ### 5.2 Sonra (kullanım ve dosya biçimi)
 
 6. **D1-02** sürükleme başında grafik ölçeğini dondurmak. **D1-03** tekerleği yalnız düğüm üstünde/odakta yakalamak.
-7. **D1-05 / ARY-05** `Channel:` görülünce anlaşılır hata; `Preamp:` satırlarını toplamak. **ARY-04** (kapandı) kapalı
-   ekolayzeri geri yüklenebilir biçimde kaydetmek.
-8. **ARY-07, ARY-08** hata duyurusu (`role="alert"`) ve dB ölçeğinin kontrastı; **ARY-18** tanımsız `--glass`.
-9. **DSP-06** sınırlayıcının ara değerleyicisine geçiş bandı payı; **DSP-07** eşlenmiş tasarımın ızgarasına kutup
-   bölgesini eklemek; belgedeki iki iddiayı ölçülene göre düzeltmek.
+7. **D1-05 / ARY-05** `Channel:` görülünce anlaşılır hata; `Preamp:` satırlarını toplamak. **ARY-04** (kapandı, 12 Kasım)
+   kapalı ekolayzeri geri yüklenebilir biçimde kaydetmek.
+8. ~~**ARY-07, ARY-08** hata duyurusu (`role="alert"`) ve dB ölçeğinin kontrastı; **ARY-18** tanımsız `--glass`.~~ Yapıldı (12 Kasım): iki pano zemini `--glass-strong`; ARY-08'de seçili olmayan bant çizgisi açık menekşeye (`--band-line`), seçili çizgi 2,25 px; A/B'deki ve kapalıdaki gri eğri "pasif durum" (WCAG 1.4.11 kapsamı dışı, sesin işlenmediğini zaten düğme ve etiket söylüyor), `.xf.is-off` devre dışı denetim (1.4.3 muaf) olduğu için olduğu gibi bırakıldı.
+9. ~~**DSP-06**, **DSP-07**~~ KAPANDI (12 Kasım): DSP-06 belge ölçülene göre düzeltildi (kod zaten 48 katsayıydı),
+   DSP-07'de kazanan aday sık doğrulama ızgarasında RBJ ile karşılaştırılır.
 10. Geri kalan Düşük bulgular (D1-08…14, DSP-04/05/08/09/10/11/12, ARY-01/02/06/09–17, RTS-02/04–07).
 
 ### 5.3 Proje sahibinin kararı

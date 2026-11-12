@@ -46,7 +46,8 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use super::decode::TrackInfo;
 use super::Sample;
 
-/// En uzun geçiş (saniye). Çekirdek 0 / 2 / 5 / 10 sn kabul eder; arayüzde henüz yok.
+/// En uzun geçiş (saniye). Çekirdek 0 / 2 / 5 / 10 sn kabul eder; arayüzde yok (kullanıcıya
+/// yalnızca akıllı geçiş düğmesi sunulur).
 pub const MAX_SECONDS: u8 = 10;
 
 /// Bekletilen sonun (ve geçiş için çözülen gelen şarkı başının) en çok örnek sayısı: 32 MB
@@ -62,7 +63,15 @@ pub struct CrossfadeControl {
     /// Planlı geçişte bas takası ([`bass_swap`], P5). `Default` açık
     /// ([`bass_swap::DEFAULT_ENABLED`]), [`Self::new`] kapalı bırakır (planlı karışım düz eşit güçlü).
     bass_swap: AtomicBool,
+    /// Yalnızca planlı geçiş (akıllı geçiş düğmesi): plan yoksa ya da `Safe` ise bekletmeli düz
+    /// geçiş (P1) yapılmaz, şarkılar boşluksuz art arda çalar.
+    planned_only: AtomicBool,
 }
+
+/// Yalnızca planlı geçiş kipinde bekletilen son (saniye). Kuyruk düz geçiş için gerekmez; planlı
+/// geçişin bekletme kapısını ([`TailHold`]) açık tutar ve sıradaki geç bildirilse de şarkının
+/// hemen bitmemesini sağlar. Küçük tutulur (bellek).
+pub const PLANNED_ONLY_HOLD_SECONDS: u8 = 2;
 
 /// Varsayılan: geçiş kapalı, planlı geçişte bas takası [`bass_swap::DEFAULT_ENABLED`]. Üretim
 /// oynatıcıyı `Default` ile kurar (`PlayerState::default()`); bayrak orada açık olmalı.
@@ -71,6 +80,7 @@ impl Default for CrossfadeControl {
         Self {
             seconds: AtomicU8::new(0),
             bass_swap: AtomicBool::new(bass_swap::DEFAULT_ENABLED),
+            planned_only: AtomicBool::new(false),
         }
     }
 }
@@ -101,6 +111,31 @@ impl CrossfadeControl {
         self.bass_swap.store(enabled, Ordering::Relaxed);
     }
 
+    /// Yalnızca planlı geçiş kipi açık mı (akıllı geçiş düğmesi).
+    pub fn planned_only(&self) -> bool {
+        self.planned_only.load(Ordering::Relaxed)
+    }
+
+    /// Yalnızca planlı geçiş kipini aç/kapat (bir sonraki şarkı sınırında geçerli olur).
+    pub fn set_planned_only(&self, enabled: bool) {
+        self.planned_only.store(enabled, Ordering::Relaxed);
+    }
+
+    /// Geçiş herhangi bir biçimde açık mı (düz süre ya da yalnızca planlı kip).
+    pub fn active(&self) -> bool {
+        self.snapshot().active()
+    }
+
+    /// Süre ve kip birlikte, tek okumada. Aynı karar için ikisini ayrı ayrı okumak yarışır: ayar
+    /// iki okumanın arasında değişirse bekletilen sonun uzunluğu bir ayara, düz geçiş kararı
+    /// ötekine göre olur.
+    pub fn snapshot(&self) -> CrossfadeSettings {
+        CrossfadeSettings {
+            seconds: self.seconds(),
+            planned_only: self.planned_only(),
+        }
+    }
+
     /// Geçiş süresi; en çok [`MAX_SECONDS`].
     pub fn set(&self, seconds: u8) {
         self.seconds
@@ -113,11 +148,54 @@ impl CrossfadeControl {
 
     /// Geçişin uzunluğu (aygıt karesi); kapalıysa 0.
     pub fn frames(&self, sample_rate: u32) -> usize {
-        usize::from(self.seconds()) * sample_rate as usize
+        self.snapshot().frames(sample_rate)
     }
 
     /// Bekletilecek kare sayısı: geçişin uzunluğu, bellek sınırıyla ([`MAX_HOLD_SAMPLES`]).
     pub fn hold_frames(&self, sample_rate: u32, channels: usize) -> usize {
+        self.snapshot().hold_frames(sample_rate, channels)
+    }
+}
+
+/// Geçiş ayarının bir anki değeri ([`CrossfadeControl::snapshot`]): çözme iş parçacığı bir turda
+/// verdiği bütün kararları (bekletilen son, düz geçiş) bu tek değerden verir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CrossfadeSettings {
+    /// Düz geçiş süresi (saniye; 0 = kapalı).
+    pub seconds: u8,
+    /// Yalnızca planlı geçiş kipi (akıllı geçiş düğmesi).
+    pub planned_only: bool,
+}
+
+impl CrossfadeSettings {
+    /// Geçiş herhangi bir biçimde açık mı (düz süre ya da yalnızca planlı kip).
+    pub fn active(self) -> bool {
+        self.seconds > 0 || self.planned_only
+    }
+
+    /// Bekletmeli düz eşit güçlü geçişin (P1) süresi (saniye): akıllı geçiş kipinde ya da süre
+    /// 0 iken 0. Bekletilen son bundan uzun olabilir (akıllı geçiş kipinde
+    /// [`PLANNED_ONLY_HOLD_SECONDS`]); düz geçiş kararı bekletilen sona değil buna bakar.
+    pub fn flat_seconds(self) -> u8 {
+        if self.planned_only {
+            0
+        } else {
+            self.seconds
+        }
+    }
+
+    /// Geçişin uzunluğu (aygıt karesi); kapalıysa 0.
+    pub fn frames(self, sample_rate: u32) -> usize {
+        let seconds = if self.planned_only {
+            self.seconds.max(PLANNED_ONLY_HOLD_SECONDS)
+        } else {
+            self.seconds
+        };
+        usize::from(seconds) * sample_rate as usize
+    }
+
+    /// Bekletilecek kare sayısı: geçişin uzunluğu, bellek sınırıyla ([`MAX_HOLD_SAMPLES`]).
+    pub fn hold_frames(self, sample_rate: u32, channels: usize) -> usize {
         if channels == 0 {
             return 0;
         }
@@ -352,6 +430,33 @@ mod tests {
         control.set(200);
         assert_eq!(control.seconds(), MAX_SECONDS);
         assert_eq!(CrossfadeControl::new(2).frames(44_100), 88_200);
+    }
+
+    #[test]
+    fn akilli_gecis_kipinde_duz_gecis_suresi_sifir_bekletme_iki_saniye() {
+        let control = CrossfadeControl::new(0);
+        control.set_planned_only(true);
+        let fade = control.snapshot();
+        assert_eq!(
+            fade,
+            CrossfadeSettings {
+                seconds: 0,
+                planned_only: true
+            }
+        );
+        assert!(fade.active());
+        // Kuyruk planlı geçiş için 2 sn bekletilir, ama düz geçiş yoktur.
+        assert_eq!(fade.frames(8_000), 16_000);
+        assert_eq!(fade.flat_seconds(), 0);
+        // Düz süre verilse de akıllı geçiş kipinde düz geçiş yapılmaz.
+        control.set(5);
+        assert_eq!(control.snapshot().flat_seconds(), 0);
+        assert_eq!(control.frames(8_000), 40_000);
+        control.set_planned_only(false);
+        assert_eq!(control.snapshot().flat_seconds(), 5);
+        control.set(0);
+        assert!(!control.active());
+        assert_eq!(control.snapshot().flat_seconds(), 0);
     }
 
     #[test]

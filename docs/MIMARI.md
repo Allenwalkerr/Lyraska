@@ -67,8 +67,10 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   - RBJ: Equalizer APO ve AutoEq'in formülleri; kulaklık profillerinin varsayılanı (APO ile bire bir aynı ses).
   - Eşlenmiş: kutuplar analog kutupların tam karşılığı (z = e^{sT}); pay, genliğin karesinin φ-tabanındaki doğrusal
     yazılışıyla DC, merkez ve Nyquist'te ya da en küçük karelerle analog eğriye eşlenir (Vicanek 2016). Birkaç aday
-    duyulur bantta analog eğriye göre ölçülür, en yakını seçilir; RBJ de aday olduğu için hiçbir ayarda RBJ'den uzak
-    değildir. 44,1 kHz'te ortalama sapma: tepe 0,70 → 0,16 dB, raflar ~0,6 → ~0,2 dB, alçak geçiren
+    seyrek bir ızgarada (65–74 nokta) analog eğriye göre ölçülür, en yakını kazanır; kazanan sık (1 024 noktalı)
+    doğrulamada RBJ ile karşılaştırılır, kötüyse RBJ seçilir (Denetim 3, DSP-07; bütün adayları sık puanlamak ses iş
+    parçacığındaki tasarımı ~45 kat pahalandırırdı). Sonuç ölçülmüştür, kategorik "hiçbir ayarda" değil: bağımsız
+    4 000 noktalı ölçerde RBJ'den Q ≤ 8'de en çok 0,05 dB, Q 30'a ve 192 kHz'e kadar en çok 0,1 dB kötü. 44,1 kHz'te ortalama sapma: tepe 0,70 → 0,16 dB, raflar ~0,6 → ~0,2 dB, alçak geçiren
     3,97 → 0,16 dB, bant geçiren 4,06 → 0,33 dB (`biquad::tests::dogruluk_tablosu`).
   - Nyquist'e yakın ya da üstündeki süzgeç (f ≥ 0,49·fs): iki yöntemde de duyulur banttaki analog eğrisine
     uydurulur (silinmez, sınıra çekilmez; Denetim 3, DSP-03). Kutup seçenekleri için pay en küçük karelerle bulunur,
@@ -112,8 +114,8 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     boşluk yetiyorsa hiç kısılmaz, yetmezse yalnızca eksik kadar kısılır (hızlı iner, yavaş kalkar).
   - Oturumdaki her şarkının akıştaki başlangıç karesi `TrackLevels`'ta tutulur: boşluksuz geçişte kazanç tam
     şarkı sınırında değişir.
-- **Akıllı geçiş** (Faz 6, 1. bölüm; `audio/crossfade.rs`, `player/decode_thread.rs`; arayüzde henüz yok, düz geçiş
-  kullanıcıya sunulmaz): çekirdek ayarı açıksa (2/5/10 sn) şarkı kendiliğinden bitince son N saniyesi sıradakinin ilk N saniyesiyle eşit güçle (cos/sin) üst üste çalar.
+- **Akıllı geçiş** (Faz 6, 1. bölüm; `audio/crossfade.rs`, `player/decode_thread.rs`; kullanıcıya yalnızca "Akıllı geçiş"
+  düğmesi sunulur (aşağıda), düz geçiş sunulmaz): çekirdek geçiş süresi açıksa (2/5/10 sn; arayüzde yok) şarkı kendiliğinden bitince son N saniyesi sıradakinin ilk N saniyesiyle eşit güçle (cos/sin) üst üste çalar.
   Karıştırma çözme iş parçacığındadır: şarkının son N saniyesi halka tampona yazılmadan bekletilir, gelen şarkı
   kendi dönüştürücüsüyle aygıtın hızına çevrilip karıştırılır; halka tampona karışmış örnekler gider. "Çalan şarkı"
   (konum, durum, görseller, eşitleme kazancı) geçişin ortasında değişir; karışımda kazanç oranı o noktaya göre
@@ -132,14 +134,23 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     noktasından (seek) ve gerekirse `Converter::with_speed` ile hızla açılır, örtüşme **akıtılarak** karıştırılır
     (bekletme yok, bellek dilim kadar; `mix_range`). Hız örtüşmeden sonra oranla kalır; `Segment.speed`/`rate_ratio`
     ile konum ve süre şarkı zamanındadır (görseller doğru kareyi okur). `Safe`/plan yok/albüm sırası/geçiş kapalı/
-    bit-perfect: P1 aynen. Yeni ayar yok (geçiş ayarı > 0). Testler: `audio::player` `planli_gecis_*`,
+    bit-perfect: P1 aynen (geçiş süresi > 0 iken). Testler: `audio::player` `planli_gecis_*`,
     `audio::crossfade::bench` `planli_gecis_*`. Gerçek zamanlı ses iş parçacığına dokunmaz.
+  - **Akıllı geçiş düğmesi** (`PlaybackOptions::smart_transition`, Ayarlar → Ses; varsayılan kapalı; `settings.json`
+    `playback.smartTransition`, eski dosyada kapalı): çekirdekte `CrossfadeControl::planned_only` kipi. Açıkken yalnızca
+    planlı (`Aligned`) geçiş yapılır, örtüşme süresi planlayıcıdan gelir (ölçü sayısı; kullanıcıya süre sorulmaz) ve
+    bas takası eşlik eder. Plan yoksa (analiz bitmedi, `Safe`, pencere açılamadı) bekletmeli düz geçiş (P1) **yapılmaz**:
+    `decode_thread` P1 koluna girmez, şarkılar boşluksuz art arda çalar (bekletilen son `PLANNED_ONLY_HOLD_SECONDS` =
+    2 sn, yalnızca planlı geçişin kapısı ve sıradaki geç bildirilse de şarkının hemen bitmemesi için). Albüm sırası ve
+    bit-perfect aynen (geçiş yok). `crossfade_secs` arayüzde hâlâ yok (hep 0). Testler: `audio::player`
+    `akilli_gecis_*`, `oynatici_akilli_gecis_*`, `settings` `akilli_gecis_ayari_kalicidir`, arayüz
+    `usePlaybackOptions.test.ts`.
   - **Bas takası** (P5; `crossfade/bass_swap.rs` saf, `planned_blend.rs`'te çağrılır): planlı geçişte örtüşmenin
     ortasındaki ölçü sınırında (`pencere / 2`) gidenin bası iner, gelenin bası açılır. Her kaynak, karışımdan önce,
     çözme iş parçacığında iki katlı alçak raftan geçer (orta nokta 200 Hz, toplam −30 dB; 20–120 Hz'de ≥ 25 dB);
     kazanç 0 dB iken süzgeç girişe bit bit eşittir (tık yok). Bas eşit güç eğrisini izlemez: etkin yanın rafı payın
     kısılmasını bastan geri alır (karışımdaki bas sabit). Çekirdek bayrağı `CrossfadeControl::bass_swap`
-    (`bass_swap::DEFAULT_ENABLED`; `CrossfadeControl::default()` açık kurar (üretimde `PlayerState::default()` → `Player::default()`), `CrossfadeControl::new` kapalı; kullanıcı ayarı yok); yalnızca planlı (`Aligned`) geçişte
+    (`bass_swap::DEFAULT_ENABLED`; `CrossfadeControl::default()` açık kurar (üretimde `PlayerState::default()` → `Player::default()`), `CrossfadeControl::new` kapalı; kullanıcı ayarı yok, bas takası düğmeyle açılan planlı geçişte hep açık); yalnızca planlı (`Aligned`) geçişte
     çalışır, `Safe`/P1/albüm sırası/kapalı/bit-perfect aynen. Ölçüm: `crossfade/bench.rs` `TransitionStyle::BassSwap`,
     eşzamanlı bas çakışması (`measure::simultaneous_bass_overlap`). Gerçek zamanlı ses iş parçacığına dokunmaz.
     Tasarım: TASARIM.md 4. bölüm.
@@ -527,7 +538,7 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
   - Çekmece: kütüphane, ekolayzer, işaretleme, senkron, kör test, ayarlar. Yalnızca bir şey değişince (ses motorunun
     saniyede 4 bildirimi, kullanıcı) yeniden çizilir.
 - Durum ve davranış hook'lardadır:
-  - `usePlayback`: oynatıcı ve çalma sırası.
+  - `usePlayback`: oynatıcı ve çalma sırası; `enqueue` şarkıyı çalandan hemen sonraya ya da sona ekler (karışıkta da; sıradaki değişince `set_next` yeniden bildirilir; çekirdek sıradakini aldıysa, `PlaybackStatus.takenNext`, eklenenler onun arkasına girer).
   - `useDrawer`: çekmece ve Esc.
   - `useScene`: sahne seçimi; 1–9 ve 0 tuşları, PageDown/PageUp sıradaki/önceki sahne (`SceneGallery`: üst
     çubuktaki galeri listesi).
@@ -648,7 +659,7 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | Kör testte iki bölüm örnek düzeyinde hizalı ve eşit yükseklikte                                                                                                                                                                                   | `audio::abx` testi `hazirlik_hizalar_ve_ses_yuksekligini_esitler`                                                                                               |
 | Kör testte A/B/X geçişi aynı konumda, tıksız; başa dönüş yumuşak                                                                                                                                                                                  | `audio::abx` testleri `gecis_…`, `bolum_basa_donerken_…`                                                                                                        |
 | Kör test farklı kayıtları karşılaştırmaz                                                                                                                                                                                                          | `audio::abx` testi `farkli_kayitlar_reddedilir`                                                                                                                 |
-| Eşlenmiş süzgeç kararlı, en küçük fazlı, hiçbir ayarda RBJ'den uzak değil                                                                                                                                                                         | `audio::biquad` testleri `eslenmis_…`, `tipik_ayarlarda_…`                                                                                                      |
+| Eşlenmiş süzgeç kararlı, en küçük fazlı, RBJ'den Q ≤ 8'de en çok 0,05 dB, tümünde 0,1 dB kötü; tasarım süresi bütçede                                                                                                                             | `audio::biquad` testleri `eslenmis_…`, `tipik_ayarlarda_…`                                                                                                      |
 | Kulaklık profili Equalizer APO'nun anlamlarıyla okunur                                                                                                                                                                                            | `audio::peq` testleri `apo_…`                                                                                                                                   |
 | Parametrik EQ karşılaştırması filtresiz ve eşit yükseklikte                                                                                                                                                                                       | `audio::peq` testleri `karsilastirma_…`, `ses_yuksekligi_telafisi_…`                                                                                            |
 | Parametrik EQ Equalizer APO dosyasıyla gidip gelir                                                                                                                                                                                                | `audio::peq` testleri `parametrik_apo_ile_gidip_gelir`, `ary_kapali_ekolayzer_kaydedilip_geri_yuklenir` (kapalı ana anahtar, kapalı bant ve tasarım da)         |
