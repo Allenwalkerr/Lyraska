@@ -36,7 +36,7 @@ use crate::storage::SCHEMA_VERSION;
 use container::{Reader, Writer, FOLDERS, SETTINGS_ENTRY, USER_DATA_ENTRY};
 use userdata::UserData;
 
-pub use restore::{apply_pending, take_report};
+pub use restore::{apply_pending, clear_report, take_report};
 #[cfg(test)]
 pub(crate) use restore::{prune_auto, prune_auto_with, set_faults};
 
