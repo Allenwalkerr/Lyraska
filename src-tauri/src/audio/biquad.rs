@@ -37,8 +37,10 @@
 //!   arasında kaçırabilir (Denetim 3, DSP-07): son söz bu yüzden sık (1 024 noktalı,
 //!   logaritmik) bir doğrulamadadır, yalnızca kazanan ile RBJ arasında ve ikisi tek taramada;
 //!   kazanan orada RBJ'den kötüyse (ya da kararsızsa) RBJ seçilir. Bütün adayları sık
-//!   ızgarada puanlamak tasarımı ~45 kat pahalandırırdı; tasarım ses iş parçacığında da
-//!   çalıştığı için yapılmaz (test `eslenmis_takimin_tasarimi_butce_icinde`). Sonuç ölçülmüştür,
+//!   ızgarada puanlamak tasarımın işini ~3,3 kat artırırdı (20 süzgeçlik takımda 1,66 yerine
+//!   5,43 sık doğrulama kadar nokta hesabı); tasarım ses iş parçacığında da çalıştığı için
+//!   yapılmaz. Test `eslenmis_takimin_tasarimi_butce_icinde` bunu duvar saatiyle değil, yalnızca
+//!   testte derlenen bir sayaçla hesaplanan noktaları sayarak denetler. Sonuç ölçülmüştür,
 //!   kategorik değil: seçimden bağımsız 4 000 noktalı ölçerde RBJ'den Q ≤ 8'de en çok 0,05 dB
 //!   (ölçülen < 0,001), Q 30'a ve 192 kHz'e kadar bütün aralıkta en çok 0,1 dB (ölçülen 0,091,
 //!   `LS 15,9 kHz −18 Q12 @ 96 kHz`) kötüdür; iki ölçerin noktaları arasındaki fark kadar (test
@@ -118,6 +120,8 @@ impl Spec {
     /// Analog prototipin `hz`'teki karmaşık yanıtı (RBJ'nin analog prototipleri: Equalizer APO
     /// ve AutoEq'in parametreleri bu eğrileri tarif eder).
     pub fn analog(&self, hz: f64) -> Complex<f64> {
+        #[cfg(test)]
+        work::count_analog();
         let s = Complex::new(0.0, hz / self.freq_hz);
         let a = 10f64.powf(self.gain_db / 40.0);
         let q = self.q;
@@ -541,6 +545,8 @@ impl Biquad {
 
     /// `w` açısal frekansındaki (radyan/örnek) karmaşık yanıt.
     pub fn response(&self, w: f64) -> Complex<f64> {
+        #[cfg(test)]
+        work::count_response();
         let z1 = Complex::from_polar(1.0, -w);
         let z2 = z1 * z1;
         let num = z1 * self.b1 + z2 * self.b2 + self.b0;
@@ -566,6 +572,8 @@ impl Biquad {
     /// Güç kazancı |H|² (doğrusal), φ-tabanında (`phi(w)`). Çok sayıda süzgecin toplam yanıtı
     /// taranırken φ frekans başına bir kez hesaplanır, logaritma en sonda alınır. Bellek ayırmaz.
     pub fn power_gain(&self, (p0, p1, p2): (f64, f64, f64)) -> f64 {
+        #[cfg(test)]
+        work::count_response();
         let num = Power::of(self.b0, self.b1, self.b2);
         let den = Power::of(1.0, self.a1, self.a2);
         let n = num.b0 * p0 + num.b1 * p1 + num.b2 * p2;
@@ -969,6 +977,38 @@ impl Ceiling {
     }
 }
 
+/// Tasarımın iş sayacı, yalnızca testte derlenir (programda yoktur, ses yoluna maliyeti sıfır):
+/// analog eğrinin ([`Spec::analog`]) ve süzgeç yanıtının ([`Biquad::power_gain`],
+/// [`Biquad::response`]) kaç noktada hesaplandığı. Tasarımın süresini bu iki hesap belirler;
+/// süre bütçesi testi duvar saati yerine bu sayıyı ölçer (belirlenimci, makinenin yükünden
+/// bağımsız). İş parçacığına yereldir: paralel testler birbirinin sayısına karışmaz; `const`
+/// ilkli `Cell` bellek ayırmaz.
+#[cfg(test)]
+mod work {
+    use std::cell::Cell;
+
+    thread_local! {
+        static ANALOG: Cell<u64> = const { Cell::new(0) };
+        static RESPONSE: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(super) fn count_analog() {
+        ANALOG.with(|c| c.set(c.get() + 1));
+    }
+
+    pub(super) fn count_response() {
+        RESPONSE.with(|c| c.set(c.get() + 1));
+    }
+
+    /// Bu iş parçacığında son çağrıdan beri sayılanlar (analog, yanıt); sayaçlar sıfırlanır.
+    pub(super) fn take() -> (u64, u64) {
+        (
+            ANALOG.with(|c| c.replace(0)),
+            RESPONSE.with(|c| c.replace(0)),
+        )
+    }
+}
+
 /// Çok küçük (denormal) değerleri sıfırlar: işlemci denormal sayılarda çok yavaşlar.
 #[inline]
 pub fn flush(state: &mut State) {
@@ -1311,16 +1351,17 @@ mod tests {
     /// Takım başına tasarım süresinin bütçesi (Denetim 3 DSP-07 düzeltmesinin incelemesi).
     /// Parametrik takım ses iş parçacığında tasarlanır (`PeqControl::design`, `begin_block`;
     /// bant sürüklenirken ≤ 30 ms'de bir en çok 20 süzgeç). Bütün adayları sık ızgarada
-    /// puanlamak tasarımı ~45 kat pahalandırmıştı. Süre makineye göre değiştiği için ölçüt
-    /// görelidir (CI'da kararlı): birim, aynı 20 süzgecin RBJ tasarımına yapılan tek süzgeçlik
-    /// sık doğrulama ([`verification_errors`]). Ölçülen (test profili, opt-level 1): bu tasarım
-    /// 1,4 birim (2,3 ms; seyrek ızgarada adaylar + kazanan ile RBJ'nin tek ortak sık taraması),
-    /// bütün adayları sık puanlayan sürüm 5,2 birim (8,4 ms). Sınır 3 birim: ikisinin arasında,
-    /// ikisine de ~2 kat uzak. Gürültüye karşı her ölçüm 7 denemenin en kısasıdır.
+    /// puanlamak tasarımı birkaç kat pahalandırmıştı. Süre duvar saatiyle ölçülmez: paralel
+    /// testlerin yükü iki ölçümü farklı anlarda farklı etkiler (CI'da düzeltilmiş tasarım "3,8
+    /// sık doğrulama" ölçülüp düştü). Ölçülen iştir: tasarımın süresini belirleyen iki hesabın,
+    /// analog eğrinin ve süzgeç yanıtının kaç noktada yapıldığı ([`work`]; belirlenimci, yükten
+    /// bağımsız). Birim, tek süzgeçlik sık doğrulama ([`verification_errors`]: 1 024 analog +
+    /// 1 024 yanıt). 20 süzgeçte bu tasarım 1,66 birim (68 089 nokta: seyrek ızgarada adaylar +
+    /// kazanan ile RBJ'nin tek ortak sık taraması), bütün adayları sık puanlayan sürüm 5,43 birim
+    /// (222 569 nokta); duvar saatiyle oranlar yaklaşık aynıydı (1,4 ve 5,2). Bütçe 3 birim:
+    /// ikisinin arasında, ikisine de ~1,8 kat uzak (geometrik ortaları 3,0).
     #[test]
     fn eslenmis_takimin_tasarimi_butce_icinde() {
-        use std::hint::black_box;
-        use std::time::Instant;
         let rate = 48_000.0;
         let kinds = [
             Kind::Peaking,
@@ -1337,35 +1378,26 @@ mod tests {
                 q: [0.7, 1.4, 4.0, 8.0][i % 4],
             })
             .collect();
-        let fastest = |f: &dyn Fn()| {
-            (0..7)
-                .map(|_| {
-                    let start = Instant::now();
-                    f();
-                    start.elapsed().as_secs_f64()
-                })
-                .fold(f64::INFINITY, f64::min)
-        };
-        let matched = fastest(&|| {
-            for spec in &set {
-                black_box(Biquad::matched(black_box(spec), rate));
-            }
-        });
-        let unit = fastest(&|| {
-            for spec in &set {
-                let rbj = Biquad::rbj(spec, rate);
-                black_box(verification_errors(black_box(spec), [&rbj], rate));
-            }
-        });
-        let ratio = matched / unit;
-        println!(
-            "20 süzgeç: eşlenmiş {:.2} ms, 20 sık doğrulama {:.2} ms, oran {ratio:.2}",
-            matched * 1e3,
-            unit * 1e3
-        );
+        // Sayaç doğrulamanın bütün noktalarını görüyor mu (tepede analog eğri hiçbir yerde
+        // −30 dB'nin altında değil): birim tam 1 024 + 1 024.
+        work::take();
+        let rbj = Biquad::rbj(&set[0], rate);
+        std::hint::black_box(verification_errors(&set[0], [&rbj], rate));
+        assert_eq!(work::take(), (VERIFY_POINTS as u64, VERIFY_POINTS as u64));
+
+        const BUDGET_UNITS: f64 = 3.0;
+        for spec in &set {
+            std::hint::black_box(Biquad::matched(spec, rate));
+        }
+        let (analog, response) = work::take();
+        // Birim: tek süzgeçlik sık doğrulama (VERIFY_POINTS analog + VERIFY_POINTS yanıt).
+        let unit = (2 * VERIFY_POINTS * set.len()) as f64;
+        let ratio = (analog + response) as f64 / unit;
+        println!("20 süzgeç: analog {analog}, yanıt {response} nokta; {ratio:.2} sık doğrulama");
         assert!(
-            ratio < 3.0,
-            "eşlenmiş takım {ratio:.1} sık doğrulama sürüyor"
+            ratio <= BUDGET_UNITS,
+            "eşlenmiş takım {ratio:.2} sık doğrulama kadar iş yapıyor (analog {analog}, yanıt \
+             {response} nokta), bütçe {BUDGET_UNITS}"
         );
     }
 
