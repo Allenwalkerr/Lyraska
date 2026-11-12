@@ -51,7 +51,7 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 ## Unutulmuş işler (11 Kasım taraması; ayrıntı `docs/arastirma/belge-taramasi/`)
 
 - Yedek (#298), medya tuşları ve sürdürme (#291), "Birlikte aç" (#297), "Sıradakine ekle" (#281) birleşti; sahibi kendi
-  bilgisayarında dener (DOGRULAMA F3, H, I). Kör geçiş testi (M4a): çekirdek bu PR'da, arayüz ("Geçiş" sekmesi) sırada.
+  bilgisayarında dener (DOGRULAMA F3, H, I). Kör geçiş testi (M4a): çekirdek ve "Geçiş" sekmesi yapıldı; sahibi dener (DOGRULAMA I3).
 - Karneler: ton, yapı, DJ'e hazır, tını (S3). Eski `mutasyon-*`/`-yedek-*` dallarından içeriği `main`'de olanlar silinecek.
 - Faz 0 Orta bulguları: KAP-03 izin kapısı, BEL-01 indirme linki, YAY-01/02 kurulum CI'da açılmıyor, CODEOWNERS;
   `indexing_slicing` kuralı; oturum içi sarma gecikmesi (N10) hâlâ şikâyet mi.

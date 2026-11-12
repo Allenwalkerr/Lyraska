@@ -490,6 +490,14 @@ pub fn run() {
             commands::abx_answer,
             commands::abx_status,
             commands::abx_stop,
+            commands::crossfade_abx_check,
+            commands::crossfade_abx_start,
+            commands::crossfade_abx_select,
+            commands::crossfade_abx_pause,
+            commands::crossfade_abx_answer,
+            commands::crossfade_abx_status,
+            commands::crossfade_abx_stop,
+            commands::crossfade_abx_overview,
         ])
         .build(context);
     let app = match built {

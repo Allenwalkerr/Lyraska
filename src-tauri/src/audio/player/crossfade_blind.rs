@@ -27,6 +27,8 @@ impl Player {
         &mut self,
         prepared: Result<PreparedCrossfadeAbx, AudioError>,
     ) -> Result<CrossfadeAbxStatus, AudioError> {
+        // Her kurulum yeni dönem: daha eski bir hazırlık bu çiftin yerine geçmez.
+        self.listening_epoch += 1;
         self.abx = None;
         self.crossfade_abx = None;
         let prepared = match prepared {
@@ -49,6 +51,28 @@ impl Player {
                 Err(error)
             }
         }
+    }
+
+    /// Dinleme dönemi: kilit dışında hazırlığa başlarken okunur.
+    pub fn listening_epoch(&self) -> u64 {
+        self.listening_epoch
+    }
+
+    /// [`Self::crossfade_abx_install`], ama hazırlık sürerken dinleme dönemi değiştiyse (test
+    /// kapatıldı, şarkı açıldı, ABX ya da başka bir çift kuruldu) çift kurulmaz: eski hazırlık
+    /// kullanıcının arada yaptığını bozmasın (şarkıyı durdurmasın, ABX'i kapatmasın).
+    pub fn crossfade_abx_install_unless_closed(
+        &mut self,
+        prepared: PreparedCrossfadeAbx,
+        epoch_at_start: u64,
+    ) -> Result<CrossfadeAbxStatus, AudioError> {
+        if self.listening_epoch != epoch_at_start {
+            return Err(AudioError::CrossfadeAbx(
+                "çift kurulmadı: hazırlık sürerken test kapatıldı ya da başka bir şey çalmaya başladı; çifti yeniden hazırlayın."
+                    .to_owned(),
+            ));
+        }
+        self.crossfade_abx_install(Ok(prepared))
     }
 
     /// "1"i ya da "2"yi çalar (aynı konumdan).
