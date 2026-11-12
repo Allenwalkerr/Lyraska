@@ -1188,9 +1188,15 @@ describe("kütüphane", () => {
 
     // Aynı metin art arda yazılınca da duyurulur: alan önce boşalır, sonra yazılır.
     const again = within(panel).getByRole("button", { name: "Sıradakine ekle: Üçüncü Şarkı" });
+    // Ara "boş" durumu anında okumak 60 ms'lik gerçek zamanlayıcıyla yarışır (yükte `act` geç
+    // döner, metin çoktan yazılmış olur): değişimleri kaydeder, sırayı sonradan denetleriz.
+    const seen: string[] = [];
+    const recorder = new MutationObserver(() => seen.push(notice.textContent ?? ""));
+    recorder.observe(notice, { childList: true, characterData: true, subtree: true });
     await act(async () => fireEvent.click(again));
-    expect(notice.textContent).toBe("");
     await waitFor(() => expect(notice).toHaveTextContent("Sıradakine eklendi: Üçüncü Şarkı"));
+    recorder.disconnect();
+    expect(seen).toEqual(["", "Sıradakine eklendi: Üçüncü Şarkı"]);
 
     // Klavye: ikinci satırı seçip Q sıradakine, Shift+Q sona ekler.
     const list = screen.getByRole("grid").querySelector(".library__list")!;

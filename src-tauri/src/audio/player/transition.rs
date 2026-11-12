@@ -110,9 +110,13 @@ struct GateState {
 /// Yeni hazırlık, önceki hazırlık bitmezse en çok bu kadar bekler.
 const TURN_TIMEOUT: Duration = Duration::from_secs(10);
 /// Kör test, süren hazırlığın bitmesini en çok bu kadar bekler.
-const QUIESCE_TIMEOUT: Duration = Duration::from_secs(2);
+///
+/// Bu sınır yalnızca "takıldı" yedeğidir; testler takılmayan yolu sınar ve yük altında (tek çekirdek,
+/// meşgul makine) hazırlığın bitişi 2 sn'yi aşabilir, bu yüzden testlerde 60 sn.
+const QUIESCE_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 2 });
 /// Kilit dışında kapanan oturumun bitmesi en çok bu kadar beklenir (kısılma + iş parçacıkları).
-const CLOSING_TIMEOUT: Duration = Duration::from_millis(500);
+/// Testlerde yük altında 500 ms'yi aşabildiği için 60 sn (yalnızca "takıldı" yedeği).
+const CLOSING_TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 60_000 } else { 500 });
 
 impl TransitionGate {
     fn state(&self) -> MutexGuard<'_, GateState> {
