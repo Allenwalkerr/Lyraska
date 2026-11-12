@@ -1,0 +1,423 @@
+//! "Birlikte aç": Windows'ta müzik dosyasına sağ tık → "Birlikte aç → Lyraska" ya da çift tıklama
+//! programı dosya yoluyla başlatır (`lyraska.exe "C:\Müzik\a.flac"`).
+//!
+//! - [`launch_files`]: komut satırı argümanlarından çalınacak dosyaları süzer (saf).
+//! - [`accept`]: tek bir yolun doğrulanması; yol dışarıdan gelir, bu yüzden güvenilmez.
+//! - [`Mailbox`]: program zaten açıksa ikinci kopya yolları çalışan kopyaya yerel bir dosya
+//!   kutusuyla iletir ve kapanır. Ağ yok (soket bile), eklenti yok, `unsafe` yok.
+//! - [`LaunchInbox`]: çalışan kopyada arayüzün henüz almadığı yollar.
+//!
+//! Neden eklenti (`tauri-plugin-single-instance`) değil: tek örnek kilidi (`data_dirs.rs`) Tauri
+//! kurulmadan önce alınır ve ikinci kopyayı oradan çıkarır; eklenti ise Tauri kurulurken çalışır.
+//! İkisini birleştirmek ya kilidi eklentinin ardına taşımayı (veri klasörlerine dokunmadan çıkma
+//! güvencesi kaybolur) ya da iki ayrı tek-örnek mekanizmasını birlikte yürütmeyi gerektirirdi.
+//! Dosya kutusu mevcut kilidin yanında durur, yeni bağımlılık getirmez ve Linux'ta sınanır.
+
+use std::ffi::OsString;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
+
+use crate::audio::decode::SUPPORTED_EXTENSIONS;
+use crate::library::playlist_file::on_disk;
+
+/// Çalışan kopyaya bir seferde iletilebilecek en çok dosya (çok seçimli "Birlikte aç" ve
+/// kötü niyetli kalabalık argümanlara karşı sınır).
+pub const MAX_FILES: usize = 64;
+/// Arayüze, yeni dosya geldiğini bildiren olay (`src/lib/backend.ts` dinler).
+pub const LAUNCH_FILES_EVENT: &str = "dosya-geldi";
+/// Kutudaki isteğin geçerli kaldığı süre; eskisi (çalışan kopya çökmüş, kutu ortada kalmış) atılır.
+const REQUEST_TTL: Duration = Duration::from_secs(30);
+/// Kutudaki istek dosyasının uzantısı.
+const REQUEST_EXTENSION: &str = "istek";
+/// Bir istek dosyasının en büyük boyutu (64 yol, her biri en çok 32 KB).
+const MAX_REQUEST_BYTES: u64 = 64 * 1024;
+/// Klasör denetleyen tek yoklamada işlenen en çok istek dosyası.
+const MAX_REQUESTS_PER_POLL: usize = 16;
+
+/// Yolu çalınacak dosya olarak kabul eder; kabul edilmezse `None`.
+///
+/// Kurallar: yerel diskte var olan bir dosya, tam (mutlak) yol, desteklenen uzantı, UTF-8. Ağ
+/// yolları (`\\sunucu\…`, `//sunucu/…`) hiç denenmez (`on_disk` kuralı: erişilemeyen sunucu
+/// bekletir, Windows parola özetini sunucuya gönderir). `\\?\` ve `\\.\` önekleri de iki ters
+/// bölüyle başladığı için aynı kuralla düşer.
+pub fn accept(path: &Path) -> Option<PathBuf> {
+    let text = path.to_str()?;
+    if !path.is_absolute() || !has_supported_extension(path) || !on_disk(text) {
+        return None;
+    }
+    Some(path.to_path_buf())
+}
+
+fn has_supported_extension(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        SUPPORTED_EXTENSIONS
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(e))
+    })
+}
+
+/// Komut satırı argümanlarından (ilki program yolu) çalınacak dosyaları süzer. Göreli yol,
+/// çalışma klasörüne göre mutlaklaştırılır (ikinci kopyanın klasörü çalışan kopyanınkinden farklı
+/// olabilir; yol bu yüzden gönderilmeden önce mutlak olmalı). Geçersiz argümanlar sessizce atılır.
+/// Sıra korunur, aynı yol bir kez alınır, en çok [`MAX_FILES`] dosya.
+pub fn launch_files<I>(args: I) -> Vec<PathBuf>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut files: Vec<PathBuf> = Vec::new();
+    for arg in args.into_iter().skip(1) {
+        let Some(path) = absolute(Path::new(&arg)) else {
+            continue;
+        };
+        if let Some(path) = accept(&path) {
+            if !files.contains(&path) {
+                files.push(path);
+            }
+        }
+        if files.len() >= MAX_FILES {
+            break;
+        }
+    }
+    files
+}
+
+/// Göreli yolu çalışma klasörüne göre mutlaklaştırır (`\\?\` biçimine çevirmeden; `canonicalize`
+/// Windows'ta onu üretirdi ve ağ yolu kuralına takılırdı).
+fn absolute(path: &Path) -> Option<PathBuf> {
+    std::path::absolute(path).ok()
+}
+
+/// Çalışan kopyanın dinlediği dosya kutusu: bir klasör; her istek `*.istek` adlı, satır başına bir
+/// yol içeren küçük metin dosyasıdır. İkinci kopya yazar, çalışan kopya okuyup siler.
+#[derive(Debug, Clone)]
+pub struct Mailbox {
+    dir: PathBuf,
+}
+
+impl Mailbox {
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    /// Yolları çalışan kopyaya bırakır. Dosya bölünmez yazılır (yarım istek okunmaz).
+    pub fn post(&self, files: &[PathBuf]) -> io::Result<()> {
+        let mut text = String::new();
+        for file in files.iter().take(MAX_FILES) {
+            let line = file
+                .to_str()
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "yol UTF-8 değil"))?;
+            text.push_str(line);
+            text.push('\n');
+        }
+        let nanos = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let name = format!("{}-{nanos}.{REQUEST_EXTENSION}", std::process::id());
+        crate::atomic_file::write(&self.dir.join(name), text.as_bytes())
+    }
+
+    /// Bekleyen istekleri okur ve siler; doğrulanmış yolları sırayla döndürür. Süresi geçmiş,
+    /// aşırı büyük ya da okunamayan istekler silinip atılır. Kutu yoksa boş döner.
+    pub fn collect(&self) -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return Vec::new();
+        };
+        let mut requests: Vec<(SystemTime, PathBuf)> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == REQUEST_EXTENSION))
+            .filter_map(|p| Some((p.metadata().ok()?.modified().ok()?, p)))
+            .collect();
+        // Eskiden yeniye: ilk gelen ilk çalınır.
+        requests.sort();
+        let now = SystemTime::now();
+        let mut files: Vec<PathBuf> = Vec::new();
+        for (modified, path) in requests.into_iter().take(MAX_REQUESTS_PER_POLL) {
+            let fresh = now
+                .duration_since(modified)
+                .map_or(true, |age| age <= REQUEST_TTL);
+            let size_ok = path.metadata().is_ok_and(|m| m.len() <= MAX_REQUEST_BYTES);
+            let text = (fresh && size_ok)
+                .then(|| std::fs::read_to_string(&path).ok())
+                .flatten();
+            let _ = std::fs::remove_file(&path);
+            for line in text.iter().flat_map(|t| t.lines()).take(MAX_FILES) {
+                // Kutudaki içerik de güvenilmez: aynı doğrulama (başka bir yerel süreç yazmış olabilir).
+                if let Some(file) = accept(Path::new(line)) {
+                    if !files.contains(&file) && files.len() < MAX_FILES {
+                        files.push(file);
+                    }
+                }
+            }
+        }
+        files
+    }
+
+    /// Açılışta, geçerlilik süresi dolmuş artık istekleri siler.
+    pub fn clear_stale(&self) {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return;
+        };
+        let now = SystemTime::now();
+        for path in entries.flatten().map(|e| e.path()) {
+            let stale = path
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > REQUEST_TTL));
+            if stale && path.extension().is_some_and(|e| e == REQUEST_EXTENSION) {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+}
+
+/// Çalışan kopyada arayüzün henüz almadığı dosyalar. Arayüz açılırken ve [`LAUNCH_FILES_EVENT`]
+/// geldiğinde `launch_files_take` komutuyla alır: dinleyici kurulmadan gelen dosya kaybolmaz.
+#[derive(Debug, Default)]
+pub struct LaunchInbox(Mutex<Vec<PathBuf>>);
+
+impl LaunchInbox {
+    /// Dosyaları sona ekler (en çok [`MAX_FILES`]; tekrarlar atılır).
+    pub fn push(&self, files: Vec<PathBuf>) {
+        let mut inbox = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for file in files {
+            if inbox.len() < MAX_FILES && !inbox.contains(&file) {
+                inbox.push(file);
+            }
+        }
+    }
+
+    /// Bekleyenleri verir ve boşaltır (yollar arayüz için metin).
+    pub fn take(&self) -> Vec<String> {
+        let mut inbox = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::take(&mut *inbox)
+            .into_iter()
+            .filter_map(|p| p.to_str().map(str::to_owned))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::test_util::temp_path;
+
+    fn song(dir: &Path, name: &str) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, b"x").unwrap();
+        path
+    }
+
+    fn args(items: &[&str]) -> Vec<OsString> {
+        std::iter::once("lyraska.exe")
+            .chain(items.iter().copied())
+            .map(OsString::from)
+            .collect()
+    }
+
+    #[test]
+    fn var_olan_desteklenen_dosya_kabul_edilir_buyuk_harf_de() {
+        let dir = temp_path("ac-kabul");
+        let a = song(&dir, "a.flac");
+        let b = song(&dir, "B.MP3");
+        assert_eq!(accept(&a), Some(a));
+        assert_eq!(accept(&b), Some(b));
+    }
+
+    #[test]
+    fn desteklenmeyen_uzanti_olmayan_dosya_klasor_ve_goreli_yol_reddedilir() {
+        let dir = temp_path("ac-red");
+        let txt = song(&dir, "not.txt");
+        let noext = song(&dir, "uzantisiz");
+        assert_eq!(accept(&txt), None);
+        assert_eq!(accept(&noext), None);
+        assert_eq!(accept(&dir.join("yok.flac")), None);
+        // Klasör adı şarkı uzantılı olsa bile dosya değildir.
+        let folder = dir.join("albüm.flac");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(accept(&folder), None);
+        assert_eq!(accept(Path::new("a.flac")), None);
+    }
+
+    #[test]
+    fn ag_yollari_ve_windows_onekleri_hic_denenmeden_reddedilir() {
+        for p in [
+            r"\\sunucu\paylasim\a.flac",
+            "//sunucu/paylasim/a.flac",
+            r"\\?\C:\Müzik\a.flac",
+            r"\\.\pipe\a.flac",
+            r"\\?\UNC\sunucu\a.flac",
+        ] {
+            assert_eq!(accept(Path::new(p)), None, "{p}");
+        }
+    }
+
+    #[test]
+    fn argumanlardan_gecerli_dosyalar_sirayla_ve_tekrarsiz_suzulur() {
+        let dir = temp_path("ac-args");
+        let a = song(&dir, "a.flac");
+        let b = song(&dir, "b.ogg");
+        let a_text = a.to_str().unwrap();
+        let b_text = b.to_str().unwrap();
+        let files = launch_files(args(&[
+            "--bayrak",
+            a_text,
+            "yok.mp3",
+            b_text,
+            a_text,
+            r"\\sunucu\a.flac",
+        ]));
+        assert_eq!(files, vec![a, b]);
+        // Program yolundan başka argüman yoksa dosya yok.
+        assert!(launch_files(args(&[])).is_empty());
+    }
+
+    #[test]
+    fn goreli_arguman_calisma_klasorune_gore_mutlaklasir() {
+        // Test sürecinin çalışma klasöründe (paralel testleri bozmamak için klasör değiştirmeden):
+        // Cargo.toml var ama uzantısı desteklenmiyor → reddedilir; mutlaklaştırma hata vermez.
+        assert!(launch_files(args(&["Cargo.toml"])).is_empty());
+        let abs = absolute(Path::new("a.flac")).unwrap();
+        assert!(abs.is_absolute());
+    }
+
+    #[test]
+    fn dosya_sayisi_sinirlidir() {
+        let dir = temp_path("ac-sinir");
+        let names: Vec<String> = (0..MAX_FILES + 5).map(|i| format!("{i}.wav")).collect();
+        let items: Vec<String> = names
+            .iter()
+            .map(|n| song(&dir, n).to_str().unwrap().to_owned())
+            .collect();
+        let refs: Vec<&str> = items.iter().map(String::as_str).collect();
+        assert_eq!(launch_files(args(&refs)).len(), MAX_FILES);
+    }
+
+    #[test]
+    fn kutuya_birakilan_yollar_okunur_ve_istek_silinir() {
+        let dir = temp_path("ac-kutu");
+        let a = song(&dir, "a.flac");
+        let b = song(&dir, "b.m4a");
+        let mailbox = Mailbox::new(dir.join("acma-kutusu"));
+        assert!(mailbox.collect().is_empty());
+        mailbox.post(std::slice::from_ref(&a)).unwrap();
+        mailbox.post(&[b.clone(), a.clone()]).unwrap();
+        assert_eq!(mailbox.collect(), vec![a, b]);
+        // Okunan istekler silindi.
+        assert!(mailbox.collect().is_empty());
+        assert_eq!(
+            std::fs::read_dir(dir.join("acma-kutusu")).unwrap().count(),
+            0
+        );
+    }
+
+    #[test]
+    fn kutudaki_gecersiz_ve_agdaki_yollar_atilir() {
+        let dir = temp_path("ac-kutu-kotu");
+        let good = song(&dir, "iyi.opus");
+        let box_dir = dir.join("acma-kutusu");
+        std::fs::create_dir_all(&box_dir).unwrap();
+        let body = format!(
+            "\\\\sunucu\\a.flac\n/yok/yok.mp3\n{}\nnot.txt\n",
+            good.display()
+        );
+        std::fs::write(box_dir.join("1-1.istek"), body).unwrap();
+        // Uzantısı farklı dosyaya dokunulmaz.
+        std::fs::write(box_dir.join("baska.txt"), "x").unwrap();
+        let mailbox = Mailbox::new(box_dir.clone());
+        assert_eq!(mailbox.collect(), vec![good]);
+        assert!(box_dir.join("baska.txt").exists());
+    }
+
+    #[test]
+    fn asiri_buyuk_istek_okunmadan_silinir() {
+        let dir = temp_path("ac-kutu-buyuk");
+        let good = song(&dir, "iyi.flac");
+        let box_dir = dir.join("acma-kutusu");
+        std::fs::create_dir_all(&box_dir).unwrap();
+        let big = format!(
+            "{}\n{}",
+            good.display(),
+            "x".repeat(MAX_REQUEST_BYTES as usize)
+        );
+        std::fs::write(box_dir.join("1-1.istek"), big).unwrap();
+        let mailbox = Mailbox::new(box_dir.clone());
+        assert!(mailbox.collect().is_empty());
+        assert!(!box_dir.join("1-1.istek").exists());
+    }
+
+    #[test]
+    fn suresi_gecen_istek_acilmaz_ama_silinir() {
+        let dir = temp_path("ac-kutu-eski");
+        let good = song(&dir, "iyi.flac");
+        let box_dir = dir.join("acma-kutusu");
+        std::fs::create_dir_all(&box_dir).unwrap();
+        let request = box_dir.join("1-1.istek");
+        std::fs::write(&request, format!("{}\n", good.display())).unwrap();
+        let old = SystemTime::now() - REQUEST_TTL - Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&request)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        let mailbox = Mailbox::new(box_dir);
+        // Açılışta temizlik de, yoklama da eskiyi atar.
+        mailbox.clear_stale();
+        assert!(!request.exists());
+        std::fs::write(&request, format!("{}\n", good.display())).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&request)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        assert!(mailbox.collect().is_empty());
+        assert!(!request.exists());
+    }
+
+    #[test]
+    fn taze_istek_acilista_temizlikten_kurtulur() {
+        let dir = temp_path("ac-kutu-taze");
+        let good = song(&dir, "iyi.flac");
+        let mailbox = Mailbox::new(dir.join("acma-kutusu"));
+        mailbox.post(std::slice::from_ref(&good)).unwrap();
+        mailbox.clear_stale();
+        assert_eq!(mailbox.collect(), vec![good]);
+    }
+
+    #[test]
+    fn uzantilar_kurulum_dosyasiyla_ayni() {
+        // windows/hooks.nsh "Birlikte aç" listesini kurar: programın çaldığı biçimlerle birebir aynı olmalı.
+        let hooks = include_str!("../windows/hooks.nsh");
+        let mut listed: Vec<&str> = hooks
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("!insertmacro ${ACTION} \""))
+            .filter_map(|l| l.strip_suffix('"'))
+            .collect();
+        let mut supported: Vec<&str> = SUPPORTED_EXTENSIONS.to_vec();
+        listed.sort_unstable();
+        supported.sort_unstable();
+        assert_eq!(listed, supported);
+        // Varsayılan sınıfı çalan ilişkilendirme (Tauri'nin fileAssociations'ı) kullanılmaz.
+        let conf = include_str!("../tauri.conf.json");
+        assert!(!conf.contains("fileAssociations"));
+        assert!(conf.contains("\"installerHooks\": \"windows/hooks.nsh\""));
+    }
+
+    #[test]
+    fn gelen_kutusu_birikir_tekrarsiz_ve_bir_kez_alinir() {
+        let inbox = LaunchInbox::default();
+        assert!(inbox.take().is_empty());
+        inbox.push(vec![PathBuf::from("/a.flac")]);
+        inbox.push(vec![PathBuf::from("/a.flac"), PathBuf::from("/b.flac")]);
+        assert_eq!(
+            inbox.take(),
+            vec!["/a.flac".to_owned(), "/b.flac".to_owned()]
+        );
+        assert!(inbox.take().is_empty());
+    }
+}

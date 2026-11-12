@@ -941,6 +941,27 @@ export async function pickSongMapFile(): Promise<string | null> {
   return typeof selected === "string" ? selected : null;
 }
 
+/** Çekirdeğin, çalışırken yeni bir dosya "Birlikte aç"ıldığında gönderdiği olay (`launch.rs`: LAUNCH_FILES_EVENT). */
+export const LAUNCH_FILES_EVENT = "dosya-geldi";
+
+/**
+ * "Birlikte aç" ile (sağ tık ya da çift tık) gelen ve henüz alınmamış dosyalar: çekirdek yolları
+ * doğrulamıştır (var olan, desteklenen uzantılı, yerel dosya). Bir kez verilir, sonra boşalır.
+ */
+export function launchFilesTake(): Promise<string[]> {
+  return invoke<string[]>("launch_files_take");
+}
+
+/**
+ * Program çalışırken başka bir dosya "Birlikte aç"ılınca haber verir (dosyaları `launchFilesTake`
+ * verir). Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
+ */
+export async function onLaunchFiles(handler: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen(LAUNCH_FILES_EVENT, () => handler());
+}
+
 /** Çekirdeğin kütüphane bir taramayla değişince gönderdiği olay (`lib.rs`: LIBRARY_CHANGED_EVENT). */
 export const LIBRARY_CHANGED_EVENT = "kutuphane-degisti";
 

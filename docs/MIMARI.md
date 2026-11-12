@@ -24,6 +24,29 @@ PlayerScreen ── usePlayback ── invoke ──▶ commands.rs (ince) ─�
                               └─ görsel açılınca milkdrop_load ──▶ milkdrop (kullanıcının .milk dosyası → JSON)
 ```
 
+## Birlikte aç (dosyayla açılış)
+
+Windows'ta müzik dosyasına sağ tık → "Birlikte aç → Lyraska" ya da çift tık programı `lyraska.exe "yol"` ile başlatır
+(proje sahibinin kararı, 11 Kasım 2026).
+
+- **Kurulum** (`src-tauri/windows/hooks.nsh`, `tauri.conf.json` > `installerHooks`): Tauri'nin `fileAssociations`
+  ayarı bilerek kullanılmaz; NSIS betiği her uzantının varsayılan sınıfını ezer. Onun yerine `OpenWithProgids`
+  (yalnızca "Birlikte aç" listesi), `Applications\lyraska.exe` (listede görünen ad) ve `Capabilities` +
+  `RegisteredApplications` ("Varsayılan uygulamalar"da görünür) yazılır; varsayılanı kullanıcı seçer. Kaldırınca hepsi
+  silinir. Uzantılar `SUPPORTED_EXTENSIONS` ile aynıdır (`launch.rs` testi karşılaştırır).
+- **Doğrulama** (`launch::accept`): yol yerel diskte var olan bir dosya, mutlak, desteklenen uzantılı ve UTF-8 olmalı;
+  ağ yolları (`\\…`, `//…`, `\\?\…`) `playlist_file::on_disk` kuralıyla hiç denenmez. Aynı kural dosya kutusundan
+  okunurken yeniden uygulanır. En çok 64 dosya.
+- **Program açıkken ikinci kopya**: tek örnek kilidi (`data_dirs.rs`) aynen kalır. Kilidi alamayan kopya dosya
+  argümanlarını `Local/acma-kutusu/*.istek` dosyasına bölünmez yazar ve sessizce kapanır; çalışan kopyanın
+  `lyraska-acma` iş parçacığı kutuyu 250 ms'de bir okur, isteği siler (30 sn'den eskisi atılır), pencereyi öne
+  getirir ve arayüze `dosya-geldi` olayını yollar. Eklenti (`tauri-plugin-single-instance`) seçilmedi: kilit Tauri
+  kurulmadan önce alınıyor, eklenti kurulurken çalışıyor; ikisini birleştirmek veri klasörlerine dokunmadan çıkma
+  güvencesini bozar. Dosya kutusu yeni bağımlılık, ağ (soket dahil) ve `unsafe` gerektirmez, Linux'ta sınanır.
+- **Arayüz**: gelen yollar `LaunchInbox`'ta bekler; `useLaunchFiles` açılışta ve her olayda `launch_files_take` ile
+  alır ve sıra yapıp çalar (dinleyici kurulmadan gelen dosya kaybolmaz). **Dosyayla açılış, kaldığı yerden
+  sürdürmenin önüne geçer**: karar yeri bu hook'tur.
+
 ## İş parçacıkları
 
 | İş parçacığı                                                | Ne yapar                                                                            | Kural                                                                        |
@@ -37,6 +60,7 @@ PlayerScreen ── usePlayback ── invoke ──▶ commands.rs (ince) ─�
 | Arka plan analizi                                           | Kütüphaneyi düşük öncelikle analiz eder                                             | Çalan → sıradaki → geri kalan                                                |
 | Şarkı sırası (`player/auto_advance.rs`, `lyraska-sira`)     | Şarkı boşluksuz geçilemeden bittiyse sıradakini açar, arayüze olay yollar           | Bitişten 1,5 sn sonra; ses çıkışına dokunmaz; kilit kısa                     |
 | Medya kontrolleri (`media_keys.rs`, `lyraska-medya`)        | Windows'ta çalan şarkıyı 500 ms'de bir yoklar; değişeni sistem medya paneline yazar | Yalnızca Windows; `try_lock` (oynatıcı meşgulse bekler); ses yoluna dokunmaz |
+| "Birlikte aç" kutusu (`launch.rs`, `lyraska-acma`)          | Yerel dosya kutusunu yoklar; gelen yolu çalar, pencereyi öne getirir                | 500 ms; ses çıkışına dokunmaz; ağ yok                                        |
 | Özellik kartı (`library/feature_card.rs`)                   | Seçicinin okuyacağı şarkı başına özet; yalnızca okur (tek SQL)                      | Ses yoluna dokunmaz; tüketici sonra (F3)                                     |
 | Sessiz seçici (`library/selector/`)                         | Kartlardan açıklamalı set kurar (ışın araması); çağıran iş parçacığında, saf        | Ses yoluna ve DB'ye dokunmaz; arayüz/komut yok (F6'da gelecek)               |
 | Dinleme günlüğü (`library/listening.rs`)                    | Oynatıcının bıraktığı biten dinlemeleri veritabanına yazar (`lyraska-dinleme`)      | Oynatıcı kilidi altında DB işi yok                                           |

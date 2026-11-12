@@ -41,6 +41,7 @@ import { confidentDrops, themeAt } from "../lib/songMap";
 import { timelineLayout, type TimelineLayout } from "../lib/timeline";
 import { useDrawer, type Panel } from "../hooks/useDrawer";
 import { useDropToLibrary } from "../hooks/useDropToLibrary";
+import { useLaunchFiles } from "../hooks/useLaunchFiles";
 import { useEqualizer } from "../hooks/useEqualizer";
 import { useParametric } from "../hooks/useParametric";
 import { useHeadphone } from "../hooks/useHeadphone";
@@ -200,6 +201,9 @@ export function PlayerScreen() {
     library.addDropped,
     useCallback((tracks: string[]) => playAndReveal(tracks, tracks[0]!), [playAndReveal]),
   );
+
+  // "Birlikte aç" (sağ tık / çift tık, açılışta ya da çalışırken): gelen şarkılar sıra olur ve çalar.
+  useLaunchFiles(useCallback((paths: string[]) => playAndReveal(paths, paths[0]), [playAndReveal]));
 
   useEffect(() => {
     let cancelled = false;

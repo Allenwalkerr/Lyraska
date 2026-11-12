@@ -12,6 +12,7 @@
 //! - [`commands`]: arayüzün çağırabildiği Tauri komutları
 //! - [`diagnostics`]: yerel hata ve çökme günlüğü
 //! - [`data_dirs`]: veri klasörleri ve tek örnek kilidi; [`atomic_file`]: bölünmez dosya yazma
+//! - [`launch`]: "Birlikte aç": dosya yoluyla açılış ve çalışan kopyaya iletme
 
 pub mod analysis;
 pub mod atomic_file;
@@ -21,6 +22,7 @@ pub mod data_dirs;
 pub mod diagnostics;
 pub mod director;
 pub mod file_manager;
+pub mod launch;
 pub mod library;
 pub mod media_keys;
 pub mod milkdrop;
@@ -43,6 +45,8 @@ pub const PLAYBACK_ADVANCE_FAILED_EVENT: &str = "calma-ilerleyemedi";
 const AUTO_ADVANCE_GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
 /// Çekirdeğin şarkı bitişini yoklama aralığı.
 const AUTO_ADVANCE_POLL: std::time::Duration = std::time::Duration::from_millis(250);
+/// "Birlikte aç" dosya kutusunun yoklama aralığı (boş klasör okumak ucuzdur).
+const LAUNCH_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 /// Bir şarkının zamansız sözü arka planda sese oturtuldu (yük: şarkının yolu).
 pub const LYRICS_ALIGNED_EVENT: &str = "sozler-zamanlandi";
 
@@ -59,9 +63,27 @@ pub fn run() {
     let lock = paths
         .as_ref()
         .map(|(_, local)| data_dirs::acquire_instance_lock(local));
+    // "Birlikte aç": komut satırındaki müzik dosyaları (doğrulanmış; bkz. launch.rs). Dosya kutusu
+    // kilidin yanında, Local'da durur: ikinci kopya buraya yazar, çalışan kopya buradan okur.
+    let launch_files = launch::launch_files(std::env::args_os());
+    let mailbox = paths
+        .as_ref()
+        .map(|(_, local)| launch::Mailbox::new(local.join("acma-kutusu")));
     if let Some(Err(data_dirs::LockError::AlreadyRunning)) = lock {
-        already_running_notice();
+        // Dosyayla açılan ikinci kopya yolları çalışan kopyaya bırakıp sessizce kapanır; dosyasız
+        // ya da bırakılamayan kopya eskisi gibi "zaten açık" der.
+        let forwarded = !launch_files.is_empty()
+            && mailbox
+                .as_ref()
+                .is_some_and(|mailbox| mailbox.post(&launch_files).is_ok());
+        if !forwarded {
+            already_running_notice();
+        }
         return;
+    }
+    if let Some(mailbox) = &mailbox {
+        // Çökmüş eski kopyadan kalan istekler yeni açılışta çalmasın.
+        mailbox.clear_stale();
     }
     // Eski sürümün Roaming'e yazdıkları bir kez taşınır (kilitten sonra: iki kopya aynı anda taşımaz).
     let early = paths.map(|(roaming, local)| data_dirs::DataDirs::migrate(roaming, &local));
@@ -167,6 +189,34 @@ pub fn run() {
             }
             app.manage(commands::ListeningState(listening));
             app.manage(commands::LibraryState::new(service));
+
+            // "Birlikte aç". KARAR (11 Kasım 2026): dosyayla açılış, kaldığı yerden sürdürmenin önüne
+            // geçer. Açılışta gelen dosyalar burada gelen kutusuna konur; arayüz açılırken
+            // `launch_files_take` ile alır (src/hooks/useLaunchFiles.ts, tek karar yeri): kutu doluysa
+            // o şarkılar çalınır, sürdürülen sıra açılmaz. Çalışırken gelen dosyalar için ayrı bir
+            // iş parçacığı kutuyu yoklar, pencereyi öne getirir ve arayüze olay gönderir.
+            let inbox = launch::LaunchInbox::default();
+            inbox.push(launch_files);
+            app.manage(inbox);
+            if let Some(mailbox) = mailbox {
+                let handle = app.handle().clone();
+                let _ = std::thread::Builder::new()
+                    .name("lyraska-acma".to_owned())
+                    .spawn(move || loop {
+                        std::thread::sleep(LAUNCH_POLL);
+                        let files = mailbox.collect();
+                        if files.is_empty() {
+                            continue;
+                        }
+                        handle.state::<launch::LaunchInbox>().push(files);
+                        if let Some(window) = handle.get_webview_window("main") {
+                            let _ = window.unminimize();
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                        let _ = tauri::Emitter::emit(&handle, launch::LAUNCH_FILES_EVENT, ());
+                    });
+            }
 
             // Şarkı haritası önbelleği kütüphaneyle aynı veritabanında; kütüphane arka
             // planda, düşük öncelikle analiz edilir (önce çalan, sonra sıradaki şarkı).
@@ -299,6 +349,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::launch_files_take,
             commands::open_track,
             commands::track_cover,
             commands::track_lyrics,
