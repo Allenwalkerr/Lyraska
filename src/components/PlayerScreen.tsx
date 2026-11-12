@@ -23,6 +23,7 @@ import { SceneStage } from "./SceneStage";
 import { SettingsPanel } from "./SettingsPanel";
 import { SyncPanel } from "./SyncPanel";
 import { AbxPanel } from "./AbxPanel";
+import { AutoDjPanel } from "./AutoDjPanel";
 import { CloseIcon, LibraryIcon, LyraMark, SettingsIcon, SlidersIcon } from "./icons";
 import {
   BROWSER_FALLBACK,
@@ -76,6 +77,7 @@ import { useVisualSafe } from "../hooks/useVisualSafe";
 import { useMarker } from "../hooks/useMarker";
 import { useLibrary } from "../hooks/useLibrary";
 import { useAbx } from "../hooks/useAbx";
+import { useAutoDj } from "../hooks/useAutoDj";
 
 const PANELS: [Panel, string][] = [
   ["library", "Kütüphane"],
@@ -83,6 +85,7 @@ const PANELS: [Panel, string][] = [
   ["marker", "İşaretle"],
   ["sync", "Senkron"],
   ["lyrics", "Sözler"],
+  ["autodj", "Otomatik DJ"],
   ["abx", "Kör test"],
   ["settings", "Ayarlar"],
 ];
@@ -196,6 +199,12 @@ export function PlayerScreen() {
       list.map((t) => t.path),
       track.path,
     );
+  // Otomatik DJ: seti sırayla çalar (karışık çalma kapanır; sıra setin sırasıdır).
+  const autoDj = useAutoDj(statusPath);
+  const playSet = (paths: string[]) => {
+    playback.playSet(paths);
+    closeDrawer();
+  };
   const drop = useDropToLibrary(
     library.addDropped,
     useCallback((tracks: string[]) => playAndReveal(tracks, tracks[0]!), [playAndReveal]),
@@ -638,6 +647,22 @@ export function PlayerScreen() {
               trackPath={statusPath}
               trackTitle={status.track ? (status.track.title ?? status.track.fileName) : null}
               visible={drawer.open && drawer.panel === "lyrics"}
+            />
+          </ErrorBoundary>
+        </div>
+        <div
+          className="drawer__panel"
+          role="tabpanel"
+          id="drawer-panel-autodj"
+          aria-labelledby="drawer-tab-autodj"
+          hidden={drawer.panel !== "autodj"}
+        >
+          <ErrorBoundary name="Otomatik DJ">
+            <AutoDjPanel
+              autoDj={autoDj}
+              available={player.available}
+              hasCurrent={statusPath !== null}
+              onPlay={playSet}
             />
           </ErrorBoundary>
         </div>

@@ -33,6 +33,7 @@ use crate::audio::peq::{
 };
 use crate::audio::player::{NowPlaying, PlaybackState, PlaybackStatus, Player, Transition};
 use crate::audio::PlaybackOptions;
+use crate::library::auto_dj::{self, DjRequest, DjSet, DjStepRef};
 use crate::library::listening::{ListenSource, ListeningWriter, OpenIntent, PlayRecord};
 use crate::library::lyrics_online;
 use crate::library::{AlbumRow, ArtistRow, DropOutcome, LibraryService, LibraryStatus, TrackRow};
@@ -881,6 +882,50 @@ pub async fn clear_listening(
     player.lock()?.clear_listening_feedback();
     library
         .run(move |service| service.clear_listening().map_err(reported))
+        .await
+}
+
+/// Otomatik DJ hatası arayüze: kullanıcının karşılaşabileceği durumlar ("başka uygun şarkı yok",
+/// "adım kilitli") hata değildir, günlüğe yazılmaz; yalnızca program hatası yazılır.
+fn dj_error(error: auto_dj::DjError) -> String {
+    if error.is_fault() {
+        reported(error)
+    } else {
+        error.to_string()
+    }
+}
+
+/// Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar. Kartlar kilit dışında okunur, seçim
+/// engellenebilir iş parçacığında çalışır (büyük kütüphanede bile komut iş parçacığı tutulmaz).
+#[tauri::command]
+pub async fn dj_suggest(
+    request: DjRequest,
+    library: State<'_, LibraryState>,
+) -> Result<DjSet, String> {
+    library
+        .run(move |service| {
+            let cards = service.feature_cards().map_err(reported)?;
+            let (now, seed) = auto_dj::clock();
+            auto_dj::suggest(&cards, &request, now, seed).map_err(dj_error)
+        })
+        .await
+}
+
+/// Otomatik DJ: setin bir adımını başka şarkıyla değiştirir; kilitli adımlar ve öncekiler korunur.
+#[tauri::command]
+pub async fn dj_replace(
+    request: DjRequest,
+    current: Vec<DjStepRef>,
+    index: u32,
+    library: State<'_, LibraryState>,
+) -> Result<DjSet, String> {
+    library
+        .run(move |service| {
+            let cards = service.feature_cards().map_err(reported)?;
+            let (now, seed) = auto_dj::clock();
+            auto_dj::replace(&cards, &request, &current, index as usize, now, seed)
+                .map_err(dj_error)
+        })
         .await
 }
 

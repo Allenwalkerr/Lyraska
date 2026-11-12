@@ -364,6 +364,8 @@ pub fn run() {
             commands::clear_listening,
             commands::set_track_feedback,
             commands::track_feedback,
+            commands::dj_suggest,
+            commands::dj_replace,
             commands::log_frontend_error,
             commands::open_log,
             commands::annotation_get,

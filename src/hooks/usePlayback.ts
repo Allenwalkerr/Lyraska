@@ -77,6 +77,13 @@ export interface PlaybackControls {
    * `startIndex`: başlanan satırın sırası (aynı şarkı listede iki kez olabilir).
    */
   playList: (paths: string[], start?: string, order?: PlayOrder, startIndex?: number) => void;
+  /**
+   * Hazır bir seti (Otomatik DJ) düz sırayla çalar; karışık çalma kapanır. Setin ilk şarkısı zaten
+   * çalıyorsa yeniden açılmaz (kesinti olmaz): yalnızca sıra kurulur ve ikinci şarkı sıradaki olur;
+   * duraklatılmışsa çalmaya başlar. Çekirdek sıradakini çoktan aldıysa o şarkı önce çalar, set onun
+   * arkasından sürer.
+   */
+  playSet: (paths: string[]) => void;
   /** Karışık çal açık mı (düğmenin durumu; program yeniden açılınca hatırlanır). */
   shuffle: boolean;
   /** Karışık çalı açar/kapatır; çalan sıra da hemen karışır ya da asıl sırasına döner. */
@@ -285,6 +292,31 @@ export function usePlayback(
     },
     [playQueue, shuffle, setShuffle, random],
   );
+  const playSet = (paths: string[]) => {
+    const first = paths[0];
+    if (first === undefined) return;
+    // Hızlı yol yalnızca setin ilk şarkısı gerçekten çalan (ya da duraklatılmış) şarkıysa: başka bir
+    // şarkı açılırken (`replacing`) o açılınca sıra seti tanımazdı; o zaman setin ilk şarkısı açılır.
+    if (status.track?.path === first && status.state !== "ended" && replacing === null) {
+      // DJ'in kurduğu sıra kullanıcının kurduğu sıradır: kaldığı yerden sürdürme onu ezmez, kayda
+      // o yazılır.
+      resume.current.chosen = true;
+      setNotice(null);
+      setShuffle(false);
+      // Çekirdeğin sıradaki olarak aldığı ama henüz duyulmayan şarkı akışta zaten var ve geri
+      // alınamaz (`set_next` onu iki kez çaldırmamak için yeniden bildirmez): sırada yerinde kalır,
+      // set onun arkasından sürer. Yoksa çekirdek ona geçince sıra onu tanımaz ve çalma durur
+      // (`enqueue`'daki `announced` kuralı).
+      const taken = status.takenNext ?? null;
+      const order =
+        taken !== null && taken !== paths[1] ? [first, taken, ...paths.slice(1)] : paths;
+      setQueue(queueFrom(order, first));
+      // Sürdürmeyle duraklatılmış yüklenen şarkı: "Seti çal" çalmayı da başlatır.
+      if (status.state === "paused") void player.toggle();
+      return;
+    }
+    playList(paths, first, "ordered");
+  };
   // Çekirdek sıradakini aldı ama henüz duyulmuyor (`status.takenNext`): sıranın bir sonraki şarkısı.
   const coreHasUpcoming = upcoming !== null && (status.takenNext ?? null) === upcoming;
   const toggleShuffle = () => {
@@ -467,6 +499,7 @@ export function usePlayback(
   return {
     player,
     playList,
+    playSet,
     shuffle,
     toggleShuffle,
     enqueue,
