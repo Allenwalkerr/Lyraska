@@ -40,7 +40,8 @@ Windows'ta müzik dosyasına sağ tık → "Birlikte aç → Lyraska" ya da çif
 - **Program açıkken ikinci kopya**: tek örnek kilidi (`data_dirs.rs`) aynen kalır. Kilidi alamayan kopya dosya
   argümanlarını `Local/acma-kutusu/*.istek` dosyasına bölünmez yazar ve sessizce kapanır; çalışan kopyanın
   `lyraska-acma` iş parçacığı kutuyu 500 ms'de bir okur, isteği siler (120 sn'den eskisi atılır), pencereyi öne
-  getirir ve arayüze `dosya-geldi` olayını yollar. Eklenti (`tauri-plugin-single-instance`) seçilmedi: kilit Tauri
+  getirir ve arayüze `dosya-geldi` olayını yollar. İş parçacığı kilit alınır alınmaz, kütüphane açılmadan başlar:
+  çökme sonrası denetim ya da göç 5 sn'yi aşsa da istekler alınır; kurulum bitmeden gelenler gelen kutusunda bekler. Eklenti (`tauri-plugin-single-instance`) seçilmedi: kilit Tauri
   kurulmadan önce alınıyor, eklenti kurulurken çalışıyor; ikisini birleştirmek veri klasörlerine dokunmadan çıkma
   güvencesini bozar. Dosya kutusu yeni bağımlılık, ağ (soket dahil) ve `unsafe` gerektirmez, Linux'ta sınanır.
 - **İletilememe** (Ö1): ikinci kopya isteği bıraktıktan sonra 5 sn içinde alınmadığını görürse (çalışan kopya kapanıyor,
