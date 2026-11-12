@@ -11,6 +11,11 @@
 //! | İçe aktarılmış şarkı haritaları        | `haritalar/` (Roaming)                          |
 //! | Kullanıcının sözleri                   | `sozler/` (büyük veri klasörü)                  |
 //! | Seçilen kapaklar, "Kendi resmin"       | `kapaklar/` (büyük veri klasörü)                |
+//! | Kör geçiş testinin sonuçları           | `gecis-testi.json` (Roaming)                    |
+//!
+//! Eski kör testin (ABX) sonucu diske yazılmaz (yalnızca o testin ekranında durur); yedeklenecek
+//! dosyası yoktur. Kör geçiş testinin bozuk diye kenara aldığı `gecis-testi.json.bozuk-*` kopyaları
+//! yedeğe girmez.
 //!
 //! **Girmeyen** (program yeniden üretir; büyük): şarkılar ve etiketleri, analiz önbelleği, söz
 //! modelinin emisyonları ve zamanlanmış sözler, ritim ve söz model dosyaları, günlükler. Kaldığı
@@ -23,7 +28,18 @@
 //! açılır ve veri dosyaları **açılışın en başında**, hiçbir şey açılmadan değiştirilir
 //! ([`apply_pending`]). Değiştirmeden önce mevcut verinin otomatik yedeği alınır.
 //!
-//! Geri yükleme **değiştirir**, birleştirmez: yedek, alındığı andaki durumdur.
+//! Geri yükleme **değiştirir**, birleştirmez: yedek, alındığı andaki durumdur. Klasörler yedekteki
+//! hâline döner (yedekte olmayan dosya kalkar; eskisi otomatik yedekte durur). Tek dosyalar
+//! (`settings.json`, `gecis-testi.json`) ise yalnızca yedekte **varsa** değişir; yedekte yoksa
+//! mevcut dosyaya dokunulmaz. Gerekçe: yokluk "boş" demek değildir. Ayar dosyası okunamayınca ya da
+//! çok büyükse yedeğe girmez; geçiş testi sonucu bu sürümden önceki yedeklerde hiç yoktur ve
+//! günlerce süren dinlemenin birikimidir; eski bir yedeği geri yüklemek onu sessizce silmemeli
+//! (yedekte varsa yedektekiyle değişir, birleştirilmez).
+//!
+//! Kör geçiş testi sürerken geri yükleme seçilirse: verilen her yanıt anında diske yazılmıştır
+//! (bölünmez); yedek beklemeye alınır, program yeniden açılır ve dosya açılışın en başında,
+//! test henüz açılmadan değişir. Yarım kalan çift (yanıtlanmamış) kaybolur; o ana kadarki dosya
+//! otomatik yedekte durur.
 
 pub mod container;
 mod restore;
@@ -34,9 +50,12 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::audio::crossfade_abx::RESULTS_FILE_NAME;
 use crate::data_dirs::DataDirs;
 use crate::storage::SCHEMA_VERSION;
-use container::{Reader, Writer, FOLDERS, SETTINGS_ENTRY, USER_DATA_ENTRY};
+use container::{
+    Reader, Writer, CROSSFADE_TEST_ENTRY, FOLDERS, SETTINGS_ENTRY, USER_DATA_ENTRY,
+};
 use userdata::UserData;
 
 pub use restore::{apply_pending, clear_report, recovery_blocked, take_report};
@@ -46,8 +65,15 @@ pub(crate) use restore::{
     transient_denied,
 };
 
-/// Yedeğin içeriğinin biçim sürümü. Yeni bir sürüm eski yedekleri okur; eski sürüm yenisini reddeder.
-pub const FORMAT_VERSION: u32 = 1;
+/// Okunabilen en yeni içerik biçimi. Yeni bir sürüm eski yedekleri okur; eski sürüm yenisini açık
+/// Türkçe hatayla reddeder ([`BackupError::Newer`]). Her yedek, girdilerini okuyabilen en eski
+/// biçimle yazılır ([`container::required_format`]).
+///
+/// | Biçim | Eklenen                                   |
+/// | ----- | ----------------------------------------- |
+/// | 1     | ilk biçim (11 Kasım 2026)                 |
+/// | 2     | kör geçiş testinin sonuçları (12 Kasım 2026) |
+pub const FORMAT_VERSION: u32 = 2;
 /// Yedek dosyalarının uzantısı.
 pub const FILE_EXTENSION: &str = "lyraska-yedek";
 /// Geri yüklenmeyi bekleyen yedek (büyük veri klasöründe).
@@ -106,6 +132,8 @@ pub struct BackupSummary {
     /// İçe aktarılmış şarkı haritaları.
     pub maps: u32,
     pub settings: bool,
+    /// Kör geçiş testinin sonuçları.
+    pub crossfade_test: bool,
     /// Yedek dosyasının boyutu (bayt).
     #[cfg_attr(test, ts(type = "number"))]
     pub size_bytes: u64,
@@ -196,6 +224,18 @@ pub fn create(dest: &Path, dirs: &DataDirs, data: &UserData) -> Result<BackupSum
             writer.add(SETTINGS_ENTRY, &bytes)?;
         }
     }
+    // Kör geçiş testinin sonuçları: okunamazsa yedek alınmaz (sessizce eksik yedek olmasın).
+    let crossfade = dirs.roaming.join(RESULTS_FILE_NAME);
+    match std::fs::read(&crossfade) {
+        Ok(bytes) => writer.add(CROSSFADE_TEST_ENTRY, &bytes)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(BackupError::Io(format!(
+                "{} okunamadı: {e}",
+                crossfade.display()
+            )))
+        }
+    }
     for folder in FOLDERS {
         for (name, path) in list_files(&folder_dir(dirs, folder)) {
             match std::fs::read(&path) {
@@ -257,6 +297,10 @@ pub fn open_verified(path: &Path) -> Result<Verified, BackupError> {
         marks: count("isaretler"),
         maps: count("haritalar"),
         settings: manifest.entries.iter().any(|e| e.name == SETTINGS_ENTRY),
+        crossfade_test: manifest
+            .entries
+            .iter()
+            .any(|e| e.name == CROSSFADE_TEST_ENTRY),
         size_bytes: std::fs::metadata(path).map_or(0, |m| m.len()),
     };
     Ok(Verified { summary, data })

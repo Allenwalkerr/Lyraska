@@ -741,18 +741,25 @@ taşınamazsa eski yer kullanılır.
 **Yedek ve geri yükleme** (`backup/`; 11 Kasım 2026): Ayarlar'daki "Yedekle", yeniden üretilemeyen kullanıcı verisini
 kullanıcının seçtiği **tek dosyaya** (`*.lyraska-yedek`) yazar; yazmak ve okumak yereldir, ağ yoktur.
 
-| Yedeğe giren                                                           | Yedeğe girmeyen (yeniden üretilir ya da büyük)                   |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Çalma listeleri (adlar, sıra, kimlik; `playlists`, `playlist_entries`) | Şarkılar ve etiketleri (`tracks`), analiz önbelleği (`analyses`) |
-| Dinleme geçmişi ve beğeniler (`plays`, `play_tracks`)                  | Söz emisyonları ve zamanlanmış sözler (`lyrics_*`)               |
-| Ayarlar (`settings.json`)                                              | Ritim ve söz model dosyaları (`soz-paketi/`), günlükler          |
-| İşaretler (`isaretler/`), şarkı haritaları (`haritalar/`)              | Müzik dosyaları (depoya da yedeğe de girmez)                     |
-| Kullanıcının sözleri (`sozler/`), kapaklar (`kapaklar/`)               | Geçici, gizli ve kısayol dosyalar                                |
+| Yedeğe giren                                                           | Yedeğe girmeyen (yeniden üretilir ya da büyük)                    |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Çalma listeleri (adlar, sıra, kimlik; `playlists`, `playlist_entries`) | Şarkılar ve etiketleri (`tracks`), analiz önbelleği (`analyses`)  |
+| Dinleme geçmişi ve beğeniler (`plays`, `play_tracks`)                  | Söz emisyonları ve zamanlanmış sözler (`lyrics_*`)                |
+| Ayarlar (`settings.json`)                                              | Ritim ve söz model dosyaları (`soz-paketi/`), günlükler           |
+| İşaretler (`isaretler/`), şarkı haritaları (`haritalar/`)              | Müzik dosyaları (depoya da yedeğe de girmez)                      |
+| Kullanıcının sözleri (`sozler/`), kapaklar (`kapaklar/`)               | Geçici, gizli ve kısayol dosyalar                                 |
+| Kör geçiş testinin sonuçları (`gecis-testi.json`; biçim 2)             | ABX sonucu (diske yazılmaz), `gecis-testi.json.bozuk-*` kopyaları |
 
 Dosya biçimi (`backup/container.rs`): girdi başına ayrı sıkıştırma (deflate) ve SHA-256, sonda manifest (JSON: biçim
 sürümü, şema sürümü, Lyraska sürümü, girdi listesi), manifestin kendi özeti. Veritabanından yalnızca bu tablolar,
 kendi JSON biçimiyle (`veri/kullanici.json`, şema sürümünden bağımsız) ve **tek okuma işleminde** alınır: çalarken
-yazılan geçmişle yarışmaz. Yazılan yedek hemen baştan sona okunup doğrulanır.
+yazılan geçmişle yarışmaz. Yazılan yedek hemen baştan sona okunup doğrulanır. Her yedek, girdilerini okuyabilen
+**en eski biçimle** yazılır (`container::required_format`): biçim 1 ilk biçimdir, biçim 2 kör geçiş testinin sonuçlarını
+(`testler/gecis-testi.json`) ekler. Yeni program iki biçimi de açar; biçim 1'i bilen eski program, sonuç dosyası olmayan
+yeni yedeği açar, olanı girdilere bakmadan "daha yeni bir sürümüyle alınmış" diye reddeder (girdi adına gelse
+"geçersiz dosya adı" derdi). Tek dosyalar (`settings.json`, `gecis-testi.json`) yalnızca yedekte varsa değişir;
+yedekte yoksa mevcut dosyaya dokunulmaz: yokluk "boş" demek değildir (ayar okunamayınca yedeğe girmez, eski yedekte
+geçiş testi hiç yoktur), günlerce süren dinleme eski bir yedekle sessizce silinmesin. Klasörler ise yedekteki hâline döner.
 
 Geri yükleme **değiştirir, birleştirmez** ve **ya tamamen olur ya hiç** (`backup/restore.rs`). Çalışan programın
 altındaki dosyalar değişmez: yedek doğrulanıp `geri-yukle-bekliyor.lyraska-yedek` olarak beklemeye alınır (salt okunur yedeğin kopyasından bu işaret kaldırılır), program
@@ -766,7 +773,7 @@ Sıra kodun adım numaralarıyla aynıdır (`restore_inner`): (1) yedek yeniden 
 silinmez, `.bozuk-<zaman>` adıyla kenara alınır (hata mesajlarında da söylenir; `-wal`/`-shm` taşınamazsa taşınanlar
 geri konur, geri konamazsa mesaj "dokunulmadı" demez), daha yeniyse hiçbir şey değişmez,
 (3) **mevcut verinin otomatik yedeği** `otomatik-yedekler/`'e alınır (mevcut çalma listeleri ve geçmiş
-okunamıyorsa ya da yedek alınamıyorsa geri yükleme başlamaz), (4) bütün klasörler ve `settings.json` yan kopyalara
+okunamıyorsa ya da yedek alınamıyorsa geri yükleme başlamaz), (4) bütün klasörler ve yedekteki tek dosyalar (`settings.json`, `gecis-testi.json`) yan kopyalara
 (`*.geri-yukleniyor`) yazılıp diske işlenir (`sync_all`, **yazma izinli tutamakla**: Windows'ta `FlushFileBuffers` salt
 okunur tutamakta "erişim engellendi" der; Windows'ta klasör senkronu yok), (5) önceki işten kalan `*.onceki` park edilir
 (ad değişikliği klasör eşlenerek diske işlenir) ve günlük `geri-yukleme-gunlugu.json` yazılır, (6) yan kopyalar yerine geçer (eskisi `*.onceki`; ad değiştirme geçici "erişim
@@ -810,7 +817,7 @@ ve şarkının sözü/kapağı (`sozler/`, `kapaklar/sarki-*`; adları yolun öz
 Açık: işaretlerin (`isaretler/`) başka bilgisayarda şarkıyla eşleşmesi ayrıca sınanmadı (dosya adı yola ve etikete bağlı).
 
 **Güvenlik:** yedek dosyasına güvenilmez. Kap boyutları sınırlıdır (manifest 32 MB, en çok 100 000 girdi, girdi 256 MB,
-toplam 2 GB); girdi adı yalnızca izinli dört klasörde düz dosya adıdır (`..`, `/`, `\`, `:`, Windows aygıt adları
+toplam 2 GB); girdi adı üç sabit tek dosya ya da izinli dört klasörde düz dosya adıdır (`..`, `/`, `\`, `:`, Windows aygıt adları
 (CON, NUL, COM1…), büyük/küçük harf çifti yok; baştaki nokta serbest), böylece klasör dışına yazamaz; açma bildirilen boyutla sınırlıdır (zip bombası yok); her girdi SHA-256 ile
 doğrulanır; Lyraska'nın daha yeni sürümünün yedeği ("Lyraska'nın daha yeni bir sürümüyle alınmış…") reddedilir.
 `unwrap`/panik yoktur.
