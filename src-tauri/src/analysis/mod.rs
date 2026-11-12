@@ -17,6 +17,7 @@
 //!   emisyon önbelleği, işin kendisi ve sonucu, arka plan iş parçacığı, söz paketinin kurulumu).
 //! - [`rhythm_model`], [`rhythm_net`], [`net_rhythm`]: ritim modeli (Beat This): giriş ve çıkışın saf
 //!   hesabı, modelin `tract` ile çalıştırılması, sonucundan vuruş ızgarası ve ölçü.
+//! - [`timbre`]: tını vektörü v1 (32 bant karelerden sabit boyutlu tını / stil özeti; Otomatik DJ S3).
 //! - [`background`]: kütüphanenin arka planda, düşük öncelikle analizi.
 //!
 //! Analiz şarkı çalmadan önce yapılır ve sonuç SQLite'ta saklanır; böylece
@@ -48,6 +49,7 @@ pub mod separation_eval;
 pub mod spectrogram;
 pub mod structure;
 pub mod tempo;
+pub mod timbre;
 
 /// Analiz modülünün durumu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
