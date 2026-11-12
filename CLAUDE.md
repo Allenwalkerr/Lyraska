@@ -220,6 +220,7 @@ lyraska/
 │   │                         # gözetimsiz ölçümü (analiz, ses yolu, sözler; şarkı başına ayrı süreç, kaldığı yerden);
 │   │                         # ritim_olcum.rs: ritim analizinin standart setlerde ölçümü (vuruş, ölçü başı, tempo)
 │   │                         # gecis_olcum.rs: akıllı geçişin ölçümü (M2: vuruş farkı, bas, LUFS, dBTP, tık, zaman tabanı)
+│   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
 │   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli
 │   │                         # çalıştırıcısının küçük, özgün deneme modelleri)

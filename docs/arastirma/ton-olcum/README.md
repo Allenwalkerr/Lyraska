@@ -127,3 +127,103 @@ akort, süre); dosyada olan parça atlanır (kaldığı yerden sürer). `degerle
 kalibrasyon tablosunu, eşik kuralını ve katlamalı doğrulamayı yazar. Saf hesapların (MIREX puanı ve sınıfı, etiket
 okuma, Camelot, eşik kuralı) birim testleri örneğin içindedir ve `cargo test` ile çalışır (`Cargo.toml`'da örneğe
 `test = true`).
+
+## Sonuç (12 Kasım 2026)
+
+Ölçüm yukarıdaki yöntemle, yöntem commit'inden (`afb7d74`) sonra yapıldı; yöntem ve eşikler değiştirilmedi.
+GiantSteps'in 604 sesinin hepsi md5 denetiminden geçti ve açıldı; GTZAN'ın etiketli 837 parçasının hepsi açıldı
+(`jazz.00054` etiketsiz olduğu için zaten ölçüme girmiyordu). Analiz süresi parça başına 0,79 sn (GiantSteps, 120 sn
+mp3) ve 0,11 sn (GTZAN, 30 sn wav); tek iş parçacığı, bulut makinesi, tam analiz dahil.
+
+- **Ham sonuçlar:** [`giantsteps-2026-11-12.jsonl`](giantsteps-2026-11-12.jsonl),
+  [`gtzan-2026-11-12.jsonl`](gtzan-2026-11-12.jsonl) (parça başına etiket, tahmin, güven, akort, MIREX sınıfı ve puanı).
+  Değerlendirme çıktıları (tür tablosu, eşik ızgarası, katlar):
+  [`degerlendirme-giantsteps.txt`](degerlendirme-giantsteps.txt), [`degerlendirme-gtzan.txt`](degerlendirme-gtzan.txt).
+- **mir_eval denetimi:** `mireval_denetim.py` iki dosyada her parçanın puanını mir_eval 0.8.2 ile yeniden hesapladı:
+  fark 0 (GiantSteps 46,49; GTZAN 50,81). Birim testi 576 çiftin hepsinde aynı.
+
+| Set (parça)      | Cevap                     | Ağırlıklı puan       | Tam doğru        | Camelot komşuluğu | Kapsama |
+| ---------------- | ------------------------- | -------------------- | ---------------- | ----------------- | ------- |
+| GiantSteps (604) | **ham (ana ölçü)**        | **46,5** (43,2–49,8) | 33,8 (30,0–37,7) | 56,1 (52,2–60,1)  | %100    |
+| GiantSteps       | gösterilen (güven ≥ 0,35) | 39,1 (35,8–42,4)     | 28,1 (24,7–31,8) | 46,5 (42,5–50,5)  | %79,6   |
+| GTZAN (837)      | ham                       | 50,8 (48,0–53,6)     | 37,2 (33,9–40,5) | 62,4 (59,1–65,7)  | %100    |
+| GTZAN            | gösterilen                | 40,3 (37,4–43,3)     | 30,1 (27,0–33,2) | 47,1 (43,7–50,4)  | %68,9   |
+
+Yüzde; parantez içi %95 bootstrap GA. "Gösterilen"de cevapsız parça 0 sayılır (MIREX "X").
+
+Literatürle (GiantSteps, Knees 2015 Tablo 5): Essentia 44,85 ≤ **Lyraska 46,5** ≈ Beatport 46,37 < QM-Key 52,90 <
+KeyFinder 59,30 < Mixed-In-Key 74,60 < Rekordbox 79,55.
+
+### Karar: **red** (önceden yazılı eşik 59,30; Lyraska 46,5, GA'nın üst sınırı bile 49,8)
+
+Lyraska kendi sınıfının (kroma + profil) en iyisinin 13 puan gerisinde; Essentia düzeyinde.
+
+### Hata dağılımı (ham)
+
+| Sınıf          | GiantSteps  | GTZAN       |
+| -------------- | ----------- | ----------- |
+| doğru          | 204 (%33,8) | 311 (%37,2) |
+| beşli (yukarı) | 94 (%15,6)  | 151 (%18,0) |
+| göreli         | 30 (%5,0)   | 42 (%5,0)   |
+| paralel        | 104 (%17,2) | 131 (%15,7) |
+| başka          | 172 (%28,5) | 202 (%24,1) |
+| (aşağı beşli)  | 11          | 18          |
+
+Kip karışıklığı (satır etiket, sütun tahmin):
+
+| Etiket           | → majör | → minör |
+| ---------------- | ------- | ------- |
+| GiantSteps majör | 67      | 26      |
+| GiantSteps minör | **212** | 299     |
+| GTZAN majör      | 283     | 78      |
+| GTZAN minör      | **219** | 257     |
+
+**Asıl hata minörü majör sanmak:** GiantSteps'in 511 minör parçasının 212'si (%41) majör bulundu; bunların 100'ü paralel
+(aynı tonik), 28'i göreli, 84'ü başka. GTZAN'da da minörlerin %46'sı majör. Tam doğrunun düşüklüğü büyük ölçüde buradan.
+Bu, KK profillerinin EDM'deki minör / modal (dorian, phrygian) parçalarda zayıf kaldığı bilgisiyle uyumlu (Faraldo 2017;
+[`../genel-tarama/tarama-2/13-TON-DUYGU-TUR.md`](../genel-tarama/tarama-2/13-TON-DUYGU-TUR.md)) ama nedeni bu işte
+ayrıca ölçülmedi. Türe göre GTZAN: country 68,8, reggae 68,2, pop 67,2, rock 62,6; blues 21,1, hiphop 29,3 (tam tablo
+değerlendirme dosyalarında).
+
+### Güven kalibrasyonu
+
+| Güven   | GiantSteps parça | tam doğru | ağırlıklı | GTZAN parça | tam doğru | ağırlıklı |
+| ------- | ---------------- | --------- | --------- | ----------- | --------- | --------- |
+| 0,0–0,1 | 55               | 18,2      | 26,4      | 87          | 18,4      | 25,1      |
+| 0,1–0,2 | 11               | 27,3      | 30,9      | 53          | 18,9      | 26,8      |
+| 0,2–0,3 | 34               | 32,4      | 41,2      | 74          | 29,7      | 45,4      |
+| 0,3–0,4 | 55               | 30,9      | 43,1      | 77          | 27,3      | 41,7      |
+| 0,4–0,5 | 98               | 26,5      | 40,4      | 83          | 41,0      | 54,3      |
+| 0,5–0,6 | 91               | 26,4      | 44,5      | 106         | 45,3      | 59,7      |
+| 0,6–0,7 | 79               | 36,7      | 50,6      | 60          | 45,0      | 59,5      |
+| 0,7–0,8 | 54               | 42,6      | 58,1      | 75          | 34,7      | 53,9      |
+| 0,8–0,9 | 57               | 38,6      | 49,3      | 69          | 36,2      | 52,9      |
+| 0,9–1,0 | 70               | 55,7      | 65,1      | 153         | 53,6      | 67,1      |
+
+Bugünkü eşik 0,35 (ham cevap, %95 GA):
+
+| Küme         | GiantSteps parça | ağırlıklı        | tam doğru        | GTZAN parça | ağırlıklı        | tam doğru        |
+| ------------ | ---------------- | ---------------- | ---------------- | ----------- | ---------------- | ---------------- |
+| güven ≥ 0,35 | 481 (%79,6)      | 49,1 (45,4–52,8) | 35,3 (31,2–39,7) | 577 (%68,9) | 58,4 (55,2–61,6) | 43,7 (39,7–47,7) |
+| güven < 0,35 | 123 (%20,4)      | 36,3 (28,9–43,7) | 27,6 (19,5–35,8) | 260 (%31,1) | 33,9 (29,1–38,7) | 22,7 (17,7–27,7) |
+
+- Güven doğrulukla **birlikte artıyor ama zayıf ve düzensiz**: en üst dilimde (0,9–1) bile tam doğru %55,7 / %53,6;
+  GiantSteps'te 0,4–0,6 dilimleri 0,2–0,4'ten iyi değil. 0,35 eşiği GTZAN'da iki kümeyi açıkça ayırıyor (GA'lar
+  örtüşmüyor), GiantSteps'te ayrım zayıf (GA'lar örtüşüyor).
+- **Eşik kuralı:** hiçbir t'de ağırlıklı puan 74,6'ya ulaşmadı (GiantSteps'te en yüksek 65,1, t = 0,90, kapsama %11,6;
+  GTZAN'da en yüksek 69,6, t = 0,95, kapsama %12,7). 5 katın hiçbirinde eğitimde eşik çıkmadı. Kurala göre **eşik
+  önerilmez**.
+
+### Öneri (ürüne uygulanmadı; seçici başka oturumda değişiyor)
+
+1. **Seçicide ton ağırlığı düşürülsün** (önerim: ton terimi 0'a ya da tie-breaker düzeyine indirilir; bugün 0,12).
+   Gerekçe: Camelot uyumu %56, tam doğru %34 ve en güvenli dilimde bile %56;
+   eşik kuralı hiçbir güven düzeyinde "en iyi araçlar kadar güvenilir" bir alt küme bulamadı. Güven ağırlığıyla
+   çarpılması bunu düzeltmiyor (güven iyi kalibre değil).
+2. **Güven eşiği önerilmez:** önceden yazılı kural hiçbir t vermedi. 0,35 olduğu gibi kalır (gösterim için); yeni bir
+   değer bu ölçümle gerekçelendirilemez.
+3. **Ton tespitini iyileştirme ayrı iş:** önce minör→majör hatası (EDM/modal profiller, Temperley; ya da yerel pakette ton
+   CNN'i). Aynı araç, aynı setler, aynı kabul (≥ 59,30) ile ölçülür; GiantSteps'e göre ayarlanırsa kabul GTZAN'da ya da
+   GiantSteps MTG Key gibi ayrı bir sette verilmelidir (aşırı uyum).
+
+Ölçülmeyenler: sahibinin kütüphanesi (Türkçe / makam şarkıları), bölüm bölüm ton, kroma ilintisiyle yumuşak puan.

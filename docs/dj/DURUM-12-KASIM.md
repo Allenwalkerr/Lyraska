@@ -52,7 +52,7 @@ B18/H10 eskimiş; TAS:6-9 eskimiş; ROADMAP birkaç satır eskimiş; ACIK:17 P7'
 Bas takası `DEFAULT_ENABLED = true` ve ayarları (200 Hz, −30 dB, 60 ms); "DJ'e hazır" eşikleri (8/20/40 ms, 32 vuruş, 0,8);
 ölçü güveni ≥ 0,5; 10 ms kayma (bilinçli mühendislik hedefi); varispeed ≤ %2 (sahibinin kararı, ABX yok); tempo hata
 tabanı; 8 ölçülük faz; çıkış noktası puanları; örtüşme sonrası hız; varsayılan eğri; seçici ağırlıkları, keşif %15, 90 dk,
-sanatçı penceresi 3; ton güveni ≥ 0,35 (ton karnesi hiç yapılmadı); %6 tempo penceresi (B1'e dayanır ama motorla
+sanatçı penceresi 3; ton güveni ≥ 0,35 (ton karnesi eşik önermedi, aşağıda); %6 tempo penceresi (B1'e dayanır ama motorla
 uyumsuz). Ölçüme dayananlar: %8 tempo sınırı ve 16 ölçülük örtüşme (B1).
 
 ## Bekleyen sahibi soruları
@@ -68,3 +68,10 @@ varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa
 3. F6 v1 PR'ı (main'e oturtma, K8 önizleme, ROADMAP/YOL).
 4. Seçici–motor tutarlılığı (S7 hafif): seçici `plan_transition` ile ön denetim; M3 assert'leri; "Otomatik DJ" bağlamı.
 5. S3 tını vektörü + GTZAN karnesi; ardından ton karnesi ve P6 1. PR.
+
+## Ton karnesi (12 Kasım 2026)
+
+`docs/arastirma/ton-olcum/README.md` (yöntem önce, `afb7d74`): GiantSteps Key MIREX ağırlıklı puan **46,5** (GA
+43,2–49,8; tam doğru %33,8; Camelot komşuluğu %56,1) → önceden yazılı kabul (≥ 59,30, KeyFinder) **red**. GTZAN 50,8.
+Asıl hata minörü majör sanmak (GiantSteps minörlerinin %41'i). Güven eşiği kuralı (≥ t'de puan ≥ 74,6, kapsama ≥ %20)
+hiçbir t vermedi: yeni eşik önerilmez. Öneri (uygulanmadı): seçicide ton ağırlığı düşürülsün; iyileştirme ayrı iş.
