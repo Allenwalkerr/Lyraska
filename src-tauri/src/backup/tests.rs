@@ -7,8 +7,8 @@ use sha2::{Digest, Sha256};
 use super::container::{Reader, Writer, CROSSFADE_TEST_ENTRY, SETTINGS_ENTRY, USER_DATA_ENTRY};
 use super::userdata::{self, UserData};
 use super::*;
-use crate::audio::test_util::temp_path;
 use crate::audio::crossfade_abx::RESULTS_FILE_NAME;
+use crate::audio::test_util::temp_path;
 use crate::library::covers;
 
 /// Kör geçiş testinin sonuç dosyası (`populated`): bayt bayt korunmalı (sondaki boşluk dahil).
@@ -913,7 +913,10 @@ fn gecis_testi_sonuclari_yedege_girer_ve_bayt_bayt_geri_gelir() {
     // Eski programın bilmediği girdi: biçim 2 (eski program "daha yeni sürüm" der).
     assert_eq!(Reader::open(&file).unwrap().manifest().format, 2);
     let dst = dirs("gecis-hedef");
-    write(&dst.roaming.join(RESULTS_FILE_NAME), b"{\"version\":1,\"records\":[]}");
+    write(
+        &dst.roaming.join(RESULTS_FILE_NAME),
+        b"{\"version\":1,\"records\":[]}",
+    );
     let report = restore_into(&dst, &file);
     assert!(report.ok, "{}", report.message);
     assert_eq!(
@@ -947,7 +950,10 @@ fn gecis_testi_yoksa_yedek_eski_bicimde_ve_geri_yukleme_dosyaya_dokunmaz() {
     write(&dst.roaming.join(RESULTS_FILE_NAME), b"mevcut");
     let report = restore_into(&dst, &file);
     assert!(report.ok, "{}", report.message);
-    assert_eq!(fs::read(dst.roaming.join(RESULTS_FILE_NAME)).unwrap(), b"mevcut");
+    assert_eq!(
+        fs::read(dst.roaming.join(RESULTS_FILE_NAME)).unwrap(),
+        b"mevcut"
+    );
 }
 
 #[test]

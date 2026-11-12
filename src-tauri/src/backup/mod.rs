@@ -53,9 +53,7 @@ use thiserror::Error;
 use crate::audio::crossfade_abx::RESULTS_FILE_NAME;
 use crate::data_dirs::DataDirs;
 use crate::storage::SCHEMA_VERSION;
-use container::{
-    Reader, Writer, CROSSFADE_TEST_ENTRY, FOLDERS, SETTINGS_ENTRY, USER_DATA_ENTRY,
-};
+use container::{Reader, Writer, CROSSFADE_TEST_ENTRY, FOLDERS, SETTINGS_ENTRY, USER_DATA_ENTRY};
 use userdata::UserData;
 
 pub use restore::{apply_pending, clear_report, recovery_blocked, take_report};
