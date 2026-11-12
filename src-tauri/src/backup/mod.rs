@@ -36,9 +36,12 @@ use crate::storage::SCHEMA_VERSION;
 use container::{Reader, Writer, FOLDERS, SETTINGS_ENTRY, USER_DATA_ENTRY};
 use userdata::UserData;
 
-pub use restore::{apply_pending, clear_report, take_report};
+pub use restore::{apply_pending, clear_report, recovery_blocked, take_report};
 #[cfg(test)]
-pub(crate) use restore::{prune_auto, prune_auto_with, retry_denied, set_denied, set_faults};
+pub(crate) use restore::{
+    denied_left, prune_auto, prune_auto_with, retry_denied, set_denied, set_faults,
+    transient_denied,
+};
 
 /// Yedeğin içeriğinin biçim sürümü. Yeni bir sürüm eski yedekleri okur; eski sürüm yenisini reddeder.
 pub const FORMAT_VERSION: u32 = 1;
@@ -276,6 +279,7 @@ pub fn stage(file: &Path, big: &Path) -> Result<BackupSummary, BackupError> {
     temp_name.push(".tmp");
     let temp = PathBuf::from(temp_name);
     let copied = std::fs::copy(file, &temp)
+        .and_then(|_| make_writable(&temp))
         .and_then(|_| sync_file(&temp))
         .and_then(|_| std::fs::rename(&temp, &target))
         .and_then(|_| sync_dir(big));
@@ -284,6 +288,30 @@ pub fn stage(file: &Path, big: &Path) -> Result<BackupSummary, BackupError> {
         return Err(BackupError::Io(format!("Yedek hazırlanamadı: {error}")));
     }
     Ok(verified.summary)
+}
+
+/// `fs::copy` izinleri de kopyalar (Windows'ta salt okunur özniteliğini): salt okunur kopya yazma
+/// izniyle eşlenemez ([`sync_handle`]) ve Windows'ta silinemez. Kopyanın salt okunur işareti
+/// kaldırılır (yalnızca sahibine yazma izni; başkalarına açılmaz).
+pub(crate) fn make_writable(path: &Path) -> std::io::Result<()> {
+    let mut perms = std::fs::metadata(path)?.permissions();
+    if !perms.readonly() {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        perms.set_mode(perms.mode() | 0o200);
+    }
+    #[cfg(not(unix))]
+    {
+        #[allow(
+            clippy::permissions_set_readonly_false,
+            reason = "Windows'ta yalnızca salt okunur özniteliği kalkar; \"herkese yazma\" anlamı yoktur"
+        )]
+        perms.set_readonly(false);
+    }
+    std::fs::set_permissions(path, perms)
 }
 
 /// Dosyanın içeriğini diske işler (elektrik kesilse de yarım kalmasın).

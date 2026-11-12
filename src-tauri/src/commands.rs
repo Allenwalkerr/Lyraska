@@ -162,6 +162,15 @@ pub fn restore_settings(player: &PlayerState, store: &SettingsStore) {
     }
 }
 
+/// Ekran güvenli modunu yalnızca bu açılış için açar; kayıtlı ayara yazılmaz (yarım kalmış geri
+/// yükleme kilitsiz açılışta toparlanamadı: `backup::recovery_blocked`). Kullanıcı Ayarlar'dan
+/// değiştirebilir.
+pub fn force_visual_safe(player: &PlayerState) {
+    if let Ok(mut player) = player.lock() {
+        player.set_visual_safe(true);
+    }
+}
+
 /// Analiz önbelleğini oynatıcıya bağlar ve kütüphanenin arka plan analizini başlatır
 /// (program açılırken). Oynatıcının kendi analizleri sürerken arka plan bekler.
 pub fn start_analysis_cache(
@@ -2130,6 +2139,17 @@ mod tests {
         .unwrap();
         assert!(!settings.enabled);
         assert_eq!(settings.gains_db[0], 1.0);
+    }
+
+    #[test]
+    fn guvenli_mod_bellekte_acilir_kayitli_ayar_degismez() {
+        let store = SettingsStore::in_memory();
+        let player = PlayerState::default();
+        restore_settings(&player, &store);
+        assert!(!player.lock().unwrap().visual_safe());
+        force_visual_safe(&player);
+        assert!(player.lock().unwrap().visual_safe());
+        assert!(!store.get().visual_safe, "diske yazılmaz");
     }
 
     #[test]

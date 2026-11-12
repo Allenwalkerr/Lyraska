@@ -609,10 +609,11 @@ kendi JSON biçimiyle (`veri/kullanici.json`, şema sürümünden bağımsız) v
 yazılan geçmişle yarışmaz. Yazılan yedek hemen baştan sona okunup doğrulanır.
 
 Geri yükleme **değiştirir, birleştirmez** ve **ya tamamen olur ya hiç** (`backup/restore.rs`). Çalışan programın
-altındaki dosyalar değişmez: yedek doğrulanıp `geri-yukle-bekliyor.lyraska-yedek` olarak beklemeye alınır, program
+altındaki dosyalar değişmez: yedek doğrulanıp `geri-yukle-bekliyor.lyraska-yedek` olarak beklemeye alınır (salt okunur yedeğin kopyasından bu işaret kaldırılır), program
 yeniden açılır (eski kopya kilidi bırakana kadar yeni kopya 30 sn bekler; bırakmazsa anlaşılır bir mesaj çıkar;
 kapanış 10 sn'de bitmezse arayüz "kapatıp yeniden açın" der) ve `lib.rs`'te, **yalnızca tek örnek kilidi alınmışsa**
-(`data_dirs::restore_allowed`; kilit dosyası açılamadıysa yedek bekler, günlüğe yazılır), hiçbir şey açılmadan
+(`data_dirs::restore_allowed`; kilit dosyası açılamadıysa yedek bekler, günlüğe yazılır; yarım kalmış bir iş de
+kurtarılmaz, `backup::recovery_blocked` kullanıcıya söyler ve güvenli modu yalnızca bellekte açar), hiçbir şey açılmadan
 `backup::apply_pending` çalışır:
 (0) önceki yarım işler kurtarılır (aşağıda; tamamlanamazsa bekleyen yedek uygulanmaz, `.askida` olarak saklanır).
 Sıra kodun adım numaralarıyla aynıdır (`restore_inner`): (1) yedek yeniden doğrulanır, (2) veritabanı açılır: bozuksa
@@ -621,9 +622,9 @@ geri konur, geri konamazsa mesaj "dokunulmadı" demez), daha yeniyse hiçbir şe
 (3) **mevcut verinin otomatik yedeği** `otomatik-yedekler/`'e alınır (mevcut çalma listeleri ve geçmiş
 okunamıyorsa ya da yedek alınamıyorsa geri yükleme başlamaz), (4) bütün klasörler ve `settings.json` yan kopyalara
 (`*.geri-yukleniyor`) yazılıp diske işlenir (`sync_all`, **yazma izinli tutamakla**: Windows'ta `FlushFileBuffers` salt
-okunur tutamakta "erişim engellendi" der; Windows'ta klasör senkronu yok), (5) günlük
-`geri-yukleme-gunlugu.json` yazılır, (6) yan kopyalar yerine geçer (eskisi `*.onceki`; ad değiştirme geçici "erişim
-engellendi"de, ör. antivirüs, 10 × 100 ms yeniden denenir), (7) veritabanı tek işlemde
+okunur tutamakta "erişim engellendi" der; Windows'ta klasör senkronu yok), (5) önceki işten kalan `*.onceki` park edilir
+(ad değişikliği klasör eşlenerek diske işlenir) ve günlük `geri-yukleme-gunlugu.json` yazılır, (6) yan kopyalar yerine geçer (eskisi `*.onceki`; ad değiştirme geçici "erişim
+engellendi"de, ör. antivirüs, 10 × 100 ms yeniden denenir; Windows'ta paylaşım/kilit ihlali 32, 33 de), (7) veritabanı tek işlemde
 değişir ve işlemle birlikte günlükteki izi SQLite başlığındaki `application_id`'ye yazar, (8) **veritabanı değiştikten
 sonra** yedek kapsamı dışındaki dosyalar (alt klasör, özel adlı) eski klasörden yeni klasöre taşınır (geri alma
 yolunda bu dosyalar hep `*.onceki`'de kalır, silinmez), günlük silinir, `*.onceki` temizlenir (taşınamayan dosyası
@@ -635,7 +636,7 @@ izi okunamazsa ileri mi geri mi bilinmez, hiçbir şeye dokunulmaz (günlük `.s
 verir). İz günlüktekiyle aynıysa DB değişmiştir: iş ileriye tamamlanır (yan kopya duruyorsa yerine konur; hedefte eski içerik
 duruyor ve `.onceki` yoksa, yani ad değişimi diske yazılmadan kesildiyse, değişim yeniden yapılır; 8. adım tekrarlanır;
 eski kopyalar doğrulanmış otomatik yedekte durduğu için temizlenir, taşınamayan dosyası olan korunur); değilse geriye
-alınır. Otomatik yedeğe girmemiş `settings.json`'un (okunamadı ya da 16 MB'tan büyük) `.onceki`'si hiçbir yolda
+alınır (yan kopya hâlâ duruyorsa hedef yedekten gelemez: hedef silinmez, "toparlanamadı" denir, otomatik yedek kalır). Otomatik yedeğe girmemiş `settings.json`'un (okunamadı ya da 16 MB'tan büyük) `.onceki`'si hiçbir yolda
 silinmez.
 Günlük yazılmadan kesilmişse veriye dokunulmamıştır. `X` yok ve `X.onceki` varsa geri adlandırılır; ikisi de
 varsa dokunulmaz ve bir kez söylenir; sonraki geri yüklemenin yolunu tutan eski bir `*.onceki` silinmez, yanına

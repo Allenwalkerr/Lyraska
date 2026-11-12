@@ -1061,3 +1061,184 @@ fn budama_yeni_yedegi_saat_geride_olsa_da_en_yeni_sayar() {
     assert_eq!(prune_auto_with(&dir, None, 1), 2);
     assert_eq!(file_names(&dir), vec![name("2026-01-01-000000-10")]);
 }
+
+// ---- İkinci bağımsız incelemenin bulguları ----
+
+#[test]
+fn salt_okunur_yedek_dosyasi_beklemeye_alinabilir_ve_uygulanir() {
+    // Y1: `fs::copy` izinleri de kopyalar (Windows'ta salt okunur özniteliğini). Kopya salt okunur
+    // kalırsa eşleme tutamağı yazma izniyle açılamaz (root olmayan kullanıcıda "Permission
+    // denied"); root izinleri aştığı için bu ortamda açılış geçer, ama kopyanın salt okunur kalması
+    // her kullanıcıda ölçülür. Windows'ta salt okunur bekleyen dosya ayrıca silinemezdi.
+    let d = old_state("salt-okunur");
+    let src = populated("salt-okunur-kaynak");
+    let file = temp_path("salt-okunur.lyraska-yedek");
+    backup_of(&src, &file);
+    let mut perms = fs::metadata(&file).unwrap().permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&file, perms).unwrap();
+    let staged = stage(&file, &d.big);
+    assert!(staged.is_ok(), "{:?}", staged.err().map(|e| e.to_string()));
+    let pending = d.big.join(PENDING_RESTORE);
+    assert!(
+        !fs::metadata(&pending).unwrap().permissions().readonly(),
+        "bekleyen kopya salt okunur kalmamalı"
+    );
+    // Kaynak dosyaya dokunulmaz.
+    assert!(fs::metadata(&file).unwrap().permissions().readonly());
+    let report = apply_pending(&d).unwrap();
+    assert!(report.ok, "{}", report.message);
+    assert!(!pending.exists() && !d.big.join(RUNNING_RESTORE).exists());
+}
+
+#[test]
+fn park_adi_diske_yazilmadan_kesilirse_guncel_veri_silinmez() {
+    // Y2 (inceleyenin senaryosu): önceki bir işten `sozler.onceki` (bayat) kalmış. Yeni geri yükleme
+    // onu `sozler.onceki-1`'e park eder, günlüğü yazar; elektrik kesilir ve park ad değişikliği diske
+    // yazılmamış olur. Açılışta `sozler` (güncel), `sozler.onceki` (bayat) ve yan kopya birlikte durur.
+    let d = old_state("park-kesinti");
+    write(&d.big.join("sozler.onceki/bayat.lrc"), b"bayat");
+    staged_backup(&d, "park-kesinti-kaynak");
+    set_faults(&[("crash-after-journal", true)]);
+    // Kalıntı bildirimi döner; iş günlükten sonra kesildi.
+    let _ = apply_pending(&d);
+    set_faults(&[]);
+    assert!(d.big.join(JOURNAL_NAME).is_file());
+    fs::rename(d.big.join("sozler.onceki-1"), d.big.join("sozler.onceki")).unwrap();
+    let report = apply_pending(&d).unwrap();
+    assert!(!report.ok, "{}", report.message);
+    assert!(
+        report.message.contains("toparlanamadı"),
+        "{}",
+        report.message
+    );
+    assert!(
+        !report.message.contains("hiçbir şey kaybolmadı"),
+        "{}",
+        report.message
+    );
+    // Güncel veri yerinde, bayat kalıntı da silinmedi.
+    assert_eq!(
+        fs::read(d.big.join("sozler/eski.lrc")).unwrap(),
+        b"eski soz"
+    );
+    assert!(!d.big.join("sozler/bayat.lrc").exists());
+    assert_eq!(
+        fs::read(d.big.join("sozler.onceki/bayat.lrc")).unwrap(),
+        b"bayat"
+    );
+    // Otomatik yedek silinmez ve raporda durur.
+    let auto = PathBuf::from(report.auto_backup.clone().expect("otomatik yedek raporda"));
+    assert!(open_verified(&auto).is_ok(), "{}", auto.display());
+}
+
+#[test]
+fn windows_paylasim_ve_kilit_ihlali_gecici_engel_sayilir() {
+    // K1: Windows'ta antivirüs dosyayı paylaşımsız tutunca ERROR_SHARING_VIOLATION (32) ya da
+    // ERROR_LOCK_VIOLATION (33) döner; Rust bunları `PermissionDenied` saymayabilir.
+    use std::io::{Error, ErrorKind};
+    for code in [32, 33] {
+        assert!(transient_denied(&Error::from_raw_os_error(code), true));
+        // Başka platformda aynı sayı başka anlama gelir (Linux'ta 32 EPIPE).
+        assert!(!transient_denied(&Error::from_raw_os_error(code), false));
+    }
+    assert!(transient_denied(
+        &Error::from(ErrorKind::PermissionDenied),
+        false
+    ));
+    assert!(!transient_denied(&Error::from(ErrorKind::NotFound), true));
+    assert!(!transient_denied(&Error::from_raw_os_error(2), true));
+}
+
+#[test]
+fn bekleyen_yedegin_calisma_isaretine_gecisi_de_yeniden_denenir() {
+    // K1: bekleyen yedek → çalışma işareti ad değişikliği de geçici engelde yeniden denenir.
+    let d = old_state("isaret-engel");
+    staged_backup(&d, "isaret-engel-kaynak");
+    set_denied(2);
+    set_faults(&[("crash-before-journal", true)]);
+    assert!(
+        apply_pending(&d).is_none(),
+        "engel geçince uygulama başlamalı"
+    );
+    set_faults(&[]);
+    assert_eq!(denied_left(), 0, "engeller çalışma işaretinde tükenmeli");
+    set_denied(0);
+    assert!(d.big.join(RUNNING_RESTORE).is_file());
+}
+
+#[test]
+fn kilit_yokken_yarim_is_bildirilir_ve_guvenli_mod_sikilasir() {
+    // K2: tek örnek kilidi alınamadıysa yarım kalmış geri yükleme kurtarılmaz (başka kopya
+    // verileri kullanıyor olabilir), ama kullanıcıya söylenir ve ekran güvenli modu bu açılışta
+    // açılır (yarım ayar dosyası güvenli modu kapatmış olabilir). Veriye dokunulmaz.
+    let d = old_state("kilitsiz");
+    staged_backup(&d, "kilitsiz-kaynak");
+    set_faults(&[("crash-after-swaps", true)]);
+    assert!(apply_pending(&d).is_none());
+    set_faults(&[]);
+    let before: Vec<String> = file_names(&d.big);
+    let report = recovery_blocked(&d.big).expect("yarım iş bildirilmeli");
+    assert!(!report.ok);
+    assert!(report.message.contains("güvenli mod"), "{}", report.message);
+    let mut after = file_names(&d.big);
+    after.retain(|n| n != REPORT_FILE);
+    assert_eq!(
+        after, before,
+        "veriye dokunulmamalı (yalnızca rapor yazılır)"
+    );
+    for folder in ["sozler", "sozler.onceki", "kapaklar", "kapaklar.onceki"] {
+        assert!(d.big.join(folder).is_dir(), "{folder} yerinde kalmalı");
+    }
+    assert!(d.big.join(JOURNAL_NAME).is_file(), "günlük yerinde kalmalı");
+    assert!(!take_report(&d.big).unwrap().ok, "rapor arayüze gitmeli");
+    // Kilit alınabilen açılışta kurtarma yapılır.
+    let report = apply_pending(&d).unwrap();
+    assert!(
+        report.message.contains("yarıda kesilmişti"),
+        "{}",
+        report.message
+    );
+    // Yarım iş yoksa bildirim yok (bekleyen yedek tek başına yarım iş değildir).
+    let clean = old_state("kilitsiz-temiz");
+    staged_backup(&clean, "kilitsiz-temiz-kaynak");
+    assert!(recovery_blocked(&clean.big).is_none());
+    write(&clean.big.join(RUNNING_RESTORE), b"");
+    assert!(
+        recovery_blocked(&clean.big).is_none(),
+        "boş işaret yarım iş değil"
+    );
+    write(&clean.big.join(RUNNING_RESTORE), b"x");
+    assert!(recovery_blocked(&clean.big).is_some());
+}
+
+#[test]
+fn bozuk_veritabani_kenara_alinip_geri_konamazsa_dokunulmadi_denmez() {
+    // K3: ana dosya kenara alındı, `-wal` adımı başarısız, ana dosya da geri konamadı.
+    let d = dirs("bozuk-geri-konamaz");
+    fs::write(
+        d.big.join("library.sqlite3"),
+        b"bozuk bozuk bozuk bozuk bozuk bozuk bozuk",
+    )
+    .unwrap();
+    staged_backup(&d, "bozuk-geri-konamaz-kaynak");
+    set_faults(&[("err-aside-wal", false), ("err-aside-back", false)]);
+    let report = apply_pending(&d).unwrap();
+    set_faults(&[]);
+    assert!(!report.ok);
+    assert!(
+        !report.message.contains("dokunulmadı"),
+        "{}",
+        report.message
+    );
+    assert!(
+        report.message.contains("geri konamadı"),
+        "{}",
+        report.message
+    );
+    assert!(
+        report.message.contains("library.sqlite3.bozuk-"),
+        "{}",
+        report.message
+    );
+}

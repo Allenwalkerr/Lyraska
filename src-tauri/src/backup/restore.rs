@@ -124,6 +124,47 @@ fn injected_denied() -> std::io::Result<()> {
     Ok(())
 }
 
+/// Geçici "erişim engellendi" mi? Windows'ta antivirüs ya da dizinleyici dosyayı paylaşımsız
+/// tutunca `ERROR_SHARING_VIOLATION` (32) ya da `ERROR_LOCK_VIOLATION` (33) döner; Rust bunları
+/// `PermissionDenied` saymayabilir. Bu sayılar başka platformda başka anlama gelir (Linux'ta 32
+/// EPIPE), yalnızca `windows` doğruyken bakılır (çağıran `cfg!(windows)` verir; test ikisini sınar).
+pub(crate) fn transient_denied(error: &std::io::Error, windows: bool) -> bool {
+    error.kind() == std::io::ErrorKind::PermissionDenied
+        || (windows && matches!(error.raw_os_error(), Some(32 | 33)))
+}
+
+#[cfg(test)]
+pub(crate) fn denied_left() -> u32 {
+    DENIED.with(std::cell::Cell::get)
+}
+
+/// Yarım kalmış bir geri yükleme var mı (günlük ya da dolu çalıştırma işareti)?
+fn recovery_pending(big: &Path) -> bool {
+    big.join(JOURNAL).is_file()
+        || std::fs::metadata(big.join(RUNNING_RESTORE)).is_ok_and(|m| m.len() > 0)
+}
+
+/// Tek örnek kilidi alınamadığı (G/Ç hatası) açılışta: başka bir kopya verileri kullanıyor
+/// olabileceği için yarım kalmış iş **kurtarılmaz** (klasörlerin adını değiştirmek o kopyanın
+/// altından veri çeker). Ama yarım iş varsa veriler eksik görünebilir (ör. `settings.json` yerinde
+/// değilse ekran güvenli modu kapalı açılır): kullanıcıya söylenir, günlüğe yazılır ve çağıran bu
+/// açılış için güvenli modu **bellekte** açar (`Some`). Diske ayar yazılmaz: yarım işin yolları
+/// değişmesin, sonraki açılışın kurtarması günlükteki durumu bulsun. Güvenli mod yalnızca
+/// sıkılaşır (CLAUDE.md).
+pub fn recovery_blocked(big: &Path) -> Option<RestoreReport> {
+    if !recovery_pending(big) {
+        return None;
+    }
+    let report = report(
+        false,
+        "Önceki geri yükleme yarıda kalmış, ama Lyraska'nın tek örnek kilidi alınamadığı için bu açılışta toparlanmadı; verilerinize dokunulmadı. Bazı ayarlar, sözler ya da kapaklar eksik görünebilir; bu yüzden ekran güvenli modu bu açılış için açıldı. Lyraska'yı kapatıp yeniden açın: kilit alınabilen ilk açılışta iş kendiliğinden tamamlanır ya da geri alınır.".to_owned(),
+        None,
+    );
+    crate::diagnostics::error(&report.message);
+    write_report(big, &report);
+    Some(report)
+}
+
 /// İşlemi yalnızca "erişim engellendi" hatasında, en çok `attempts` kez, aralarında `delay`
 /// bekleyerek dener. Windows'ta antivirüs ya da arama dizinleyicisi yeni yazılan klasörü bir an
 /// tutunca ad değiştirme bu hatayı verir ve kısa süre sonra geçer. Başka hatalar hemen döner.
@@ -135,7 +176,7 @@ pub(crate) fn retry_denied<T>(
     let mut left = attempts.max(1);
     loop {
         match op() {
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && left > 1 => {
+            Err(e) if transient_denied(&e, cfg!(windows)) && left > 1 => {
                 left -= 1;
                 std::thread::sleep(delay);
             }
@@ -211,7 +252,9 @@ pub(crate) fn open_library(big: &Path) -> Result<(Connection, Option<String>), B
                     let stuck: Vec<String> = moved
                         .iter()
                         .rev()
-                        .filter(|(from, to)| rename(to, from).is_err())
+                        .filter(|(from, to)| {
+                            hook("err-aside-back") == Hook::Error || rename(to, from).is_err()
+                        })
                         .map(|(_, to)| to.display().to_string())
                         .collect();
                     return Err(if stuck.is_empty() {
@@ -485,9 +528,16 @@ fn park_leftovers(pairs: &[Pair], notes: &mut Vec<String>) -> Result<(), BackupE
     for pair in pairs {
         if pair.old.exists() {
             let parked = unique_name(&pair.old);
-            rename(&pair.old, &parked).map_err(|e| {
-                BackupError::Io(format!("{} kenara alınamadı: {e}", pair.old.display()))
-            })?;
+            // Ad değişikliği günlükten önce diske işlenir: işlenmeden elektrik kesilirse açılışta
+            // bayat kalıntı bu işin `.onceki`'si sanılırdı (geri almada ayrıca [`rollback`] denetler).
+            rename(&pair.old, &parked)
+                .and_then(|()| match pair.old.parent() {
+                    Some(parent) => sync_dir(parent),
+                    None => Ok(()),
+                })
+                .map_err(|e| {
+                    BackupError::Io(format!("{} kenara alınamadı: {e}", pair.old.display()))
+                })?;
             notes.push(format!(
                 "Önceki bir işten kalan \"{}\" silinmedi, \"{}\" adıyla duruyor.",
                 pair.old.display(),
@@ -549,6 +599,16 @@ fn rollback(pairs: &[Pair]) -> Vec<String> {
     for pair in pairs {
         let step = (|| -> std::io::Result<()> {
             if pair.had_old {
+                if pair.old.exists() && pair.new.exists() && pair.target.exists() {
+                    // Yan kopya hâlâ duruyor: hedef yedekten gelen kopya olamaz, bu yol hiç
+                    // değişmemiştir. `.onceki` ise bu işin değil, park ad değişikliği diske
+                    // yazılmadan kesilmiş eski bir kalıntıdır. Hedef silinmez; tahmin edilmez.
+                    return Err(std::io::Error::other(format!(
+                        "yedekteki kopya ({}) hâlâ duruyor, yani bu klasör değişmemiş; yanındaki \"{}\" önceki bir işten kalmış olabilir. Hiçbirine dokunulmadı",
+                        pair.new.display(),
+                        pair.old.display()
+                    )));
+                }
                 if pair.old.exists() {
                     // Değişim yapılmıştı: yedekten gelen kopya kalkar, eskisi döner.
                     if hook("err-rollback") == Hook::Error {
@@ -670,7 +730,7 @@ pub fn apply_pending(dirs: &DataDirs) -> Option<RestoreReport> {
             None,
         ))
     } else if pending.is_file() {
-        if let Err(error) = std::fs::rename(&pending, &running) {
+        if let Err(error) = rename(&pending, &running) {
             // Çalıştırma işareti konamadı: yedek uygulanmaz (kullanıcının hatırlamadığı bir açılışta
             // uygulanmasın); kaldırılamıyorsa söylenir.
             let removed = std::fs::remove_file(&pending).is_ok();
@@ -835,7 +895,7 @@ fn recover(dirs: &DataDirs) -> (Option<RestoreReport>, bool) {
                             let olds: Vec<String> = journal
                                 .pairs
                                 .iter()
-                                .filter(|p| p.old.exists())
+                                .filter(|p| p.old.exists() && !p.new.exists())
                                 .map(|p| p.old.display().to_string())
                                 .collect();
                             if olds.is_empty() {

@@ -93,14 +93,19 @@ pub fn run() {
     // Bekleyen yedek geri yüklemesi: veri dosyalarını hiçbir şey açılmadan önce değiştirmenin tek
     // güvenli anı budur (tek örnek kilidi alınmış, kütüphane ve ayarlar henüz açılmamış). Kilit
     // alınamadıysa (G/Ç hatası) başka bir kopya açık olabilir: veriye dokunulmaz, yedek bekler.
+    // Kilit yokken yarım kalmış bir iş de kurtarılmaz; söylenir ve güvenli mod bu açılış için açılır.
+    let mut force_visual_safe = false;
     if let Some(dirs) = &early {
         if data_dirs::restore_allowed(lock.as_ref()) {
             backup::apply_pending(dirs);
-        } else if backup::restore_waiting(&[dirs.big.as_path()]) {
-            diagnostics::error(
-                "Tek örnek kilidi alınamadığı için bekleyen geri yükleme bu açılışta uygulanmadı; \
-                 kilit alınabilen ilk açılışta uygulanır.",
-            );
+        } else {
+            force_visual_safe = backup::recovery_blocked(&dirs.big).is_some();
+            if backup::restore_waiting(&[dirs.big.as_path()]) {
+                diagnostics::error(
+                    "Tek örnek kilidi alınamadığı için bekleyen geri yükleme bu açılışta uygulanmadı; \
+                     kilit alınabilen ilk açılışta uygulanır.",
+                );
+            }
         }
     }
     let _instance = match lock {
@@ -279,6 +284,9 @@ pub fn run() {
                 Err(_) => settings::SettingsStore::in_memory(),
             };
             commands::restore_settings(&app.state::<commands::PlayerState>(), &store);
+            if force_visual_safe {
+                commands::force_visual_safe(&app.state::<commands::PlayerState>());
+            }
             app.manage(store);
 
             // İçe aktarılan şarkı haritaları: uygulama veri klasöründe, ses içermez.
