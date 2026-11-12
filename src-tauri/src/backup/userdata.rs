@@ -293,6 +293,7 @@ pub fn import(
     conn: &mut Connection,
     data: &UserData,
     exists: impl Fn(&str) -> bool,
+    marker: i32,
 ) -> Result<(Imported, Vec<TrackRef>), BackupError> {
     validate(data)?;
     let library = library_entries(conn)?;
@@ -405,6 +406,11 @@ pub fn import(
             report.plays += 1;
         }
     }
+    // Geri yüklemenin bu veritabanına işlendiğinin izi (SQLite başlığındaki `application_id`; işlemle
+    // birlikte yazılır). Açılışta yarım kalmış geri yükleme, veritabanının değişip değişmediğini
+    // buradan anlar ([`super::restore`]).
+    tx.pragma_update(None, "application_id", marker)
+        .map_err(db)?;
     tx.commit().map_err(db)?;
     report.unmatched = unmatched.len() as u32;
     Ok((report, unmatched))
@@ -591,6 +597,23 @@ fn move_if_free(from: &Path, to: &Path) {
     if from.is_file() && !to.exists() {
         let _ = std::fs::rename(from, to);
     }
+}
+
+/// Yedekten gelen yol bu bilgisayarın diskinde var mı. Ağ yolları (`\\sunucu\…`, `//sunucu/…`,
+/// `\\?\UNC\…`) hiç denenmez: Windows sunucuya bağlanır (parola özeti gider), erişilemeyen sunucu
+/// saniyelerce bekletir ve programın tek ağ isteği sözü internette aramadır
+/// ([`playlist_file::on_disk`]; `.m3u8` içe aktarmayla aynı kural).
+pub fn playlist_exists(path: &str) -> bool {
+    playlist_file::on_disk(path)
+}
+
+/// Eşlenemeyen şarkıların yolları (varlık denetimi kilit dışında yapılsın diye).
+pub fn pending_paths(big: &Path) -> Vec<String> {
+    read_pending(big)
+        .tracks
+        .into_iter()
+        .map(|t| t.path)
+        .collect()
 }
 
 /// Eşlenemeyenlerin dosya yolu (testler ve belgeler için).

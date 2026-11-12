@@ -95,14 +95,33 @@ pub fn valid_name(name: &str) -> bool {
     FOLDERS.contains(&folder) && valid_file_name(file)
 }
 
-/// Windows'ta da güvenli düz dosya adı.
+/// Windows'ta da güvenli düz dosya adı. Baştaki nokta serbesttir (".38 Special" gibi gerçek
+/// adlar vardır); `.`, `..`, sondaki nokta ya da boşluk ve Windows'un ayrılmış aygıt adları
+/// (CON, NUL, COM1, LPT1… `nul.txt` dahil) değildir.
 pub fn valid_file_name(file: &str) -> bool {
     !file.is_empty()
         && file.len() <= MAX_NAME_BYTES
-        && !file.starts_with('.')
+        && file != "."
+        && file != ".."
         && !file.ends_with(['.', ' '])
+        && !reserved_device_name(file)
         && !file.chars().any(|c| {
             c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+}
+
+/// Windows aygıt adı (uzantı ve büyük/küçük harf fark etmez): bu adlı dosya oluşturulamaz.
+fn reserved_device_name(file: &str) -> bool {
+    let stem = file
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].iter().any(|prefix| {
+            stem.strip_prefix(prefix)
+                .is_some_and(|n| matches!(n.as_bytes(), [b'1'..=b'9']))
         })
 }
 
