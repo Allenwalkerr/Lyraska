@@ -161,3 +161,45 @@ describe("iş akışı gevşetme kuralı: ci.yml zorunlulukları", () => {
     }
   });
 });
+
+describe("iş akışı kuralı: girdiler ve Dal temizliği", () => {
+  const path = ".github/workflows/dal-temizligi.yml";
+  const real = readFileSync(join(ROOT, path), "utf8");
+
+  it("gerçek dal-temizligi.yml geçer", () => {
+    expect(workflowProblems(wf(real, path))).toEqual([]);
+  });
+
+  it("girdi kabuğa gömülürse yakalanır (her iş akışında); env'e geçmesi serbest", () => {
+    bad(step('git push origin --delete "${{ inputs.dallar }}"'), /inputs\.\*/);
+    bad(step("echo ${{ github.event.inputs.dallar }}"), /inputs\.\*/);
+    bad("jobs:\n  a:\n    steps:\n      - run: |\n          echo ${{ inputs.x }}\n", /inputs\.\*/);
+    expect(
+      workflowProblems(
+        wf(
+          'jobs:\n  a:\n    steps:\n      - env:\n          DALLAR: ${{ inputs.dallar }}\n        run: echo "$DALLAR"\n',
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("başka tetikleyici, üst düzey izin, main kapısı ya da betik eksilince yakalanır", () => {
+    bad(
+      real.replace("on:\n  workflow_dispatch:", "on:\n  push:\n  workflow_dispatch:"),
+      /elle başlatılır/,
+      path,
+    );
+    bad(
+      real.replace("permissions: {}\n", "permissions:\n  contents: write\n"),
+      /permissions: \{\}/,
+      path,
+    );
+    bad(real.replace("    if: github.ref == 'refs/heads/main'\n", ""), /yalnızca main'den/, path);
+    bad(real.replace("refs/heads/main'", "refs/heads/x'"), /yalnızca main'den/, path);
+    bad(
+      real.replace("bash scripts/dal-temizligi.sh", 'git push origin --delete "$DALLAR"'),
+      /dal-temizligi\.sh/,
+      path,
+    );
+  });
+});
