@@ -62,14 +62,23 @@ pub fn run() {
         .is_some_and(|(roaming, local)| backup::restore_waiting(&[local, roaming]));
     let lock = paths.as_ref().map(|(_, local)| {
         let wait = if restarting {
-            std::time::Duration::from_secs(10)
+            std::time::Duration::from_secs(30)
         } else {
             std::time::Duration::ZERO
         };
         data_dirs::acquire_instance_lock_waiting(local, wait)
     });
     if let Some(Err(data_dirs::LockError::AlreadyRunning)) = lock {
-        already_running_notice();
+        if restarting {
+            // Geri yüklemeden sonraki yeniden başlatma: eski kopya kapanamadı.
+            diagnostics::notice_dialog(
+                "Lyraska'nın önceki kopyası hâlâ kapanmadı. Birkaç saniye bekleyip Lyraska'yı \
+                 yeniden açın; geri yüklenecek yedek açılışta uygulanır, verilerinize dokunulmadı.",
+                false,
+            );
+        } else {
+            already_running_notice();
+        }
         return;
     }
     // Eski sürümün Roaming'e yazdıkları bir kez taşınır (kilitten sonra: iki kopya aynı anda taşımaz).
