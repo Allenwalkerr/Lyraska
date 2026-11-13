@@ -893,6 +893,18 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 
 ---
 
+**H13. Zaman germe (P6): kör tercih ve işlemci (henüz programda yok)**
+
+- Durum: bulutta ölçülüp **Bungee** önerildi, Signalsmith Stretch ikinci (`docs/arastirma/p6-germe/SONUC.md`); hiçbiri
+  kulakla dinlenmedi. Germe programa girince (sonraki PR) denenir; şimdi denenecek bir şey yok.
+- Nasıl (o zaman): **Kör test → Geçiş** sekmesinde yeni karşılaştırma türüyle, tempoları %3–8 farklı 20 şarkı çiftinde
+  "1" ya da "2" (biri germeli hizalı geçiş, öbürü varispeed'li ya da düz geçiş; hangisinin hangisi olduğu gizli).
+  Lyraska'nın ABX'i bu iş için kullanılamaz: iki germe çıktısını "aynı kayıt değil" diye reddeder (ölçüldü).
+- Neye bakılır: germeli geçiş 20'de 15 ve üstü yeğlenirse germe kalır; varispeed 15 ve üstü yeğlenirse germe ürüne
+  girmez (yol haritası P6 öldürme maddesi). Aynı oturumda program günlüğündeki germe süresi (Ryzen'de gerçek zamanın
+  ≤ 0,2 katı olmalı).
+- Olmadıysa: sonucu ve duyduğunuz bozulmayı (ör. "zil sesleri bulanık", "vokal yankılı") yazın.
+
 ## I. Günlük kullanım
 
 **I1. Kapatıp açınca kaldığı yerden**

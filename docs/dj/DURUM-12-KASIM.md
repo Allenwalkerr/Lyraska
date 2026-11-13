@@ -19,7 +19,7 @@ Kaynak: bağımsız Opus ajanının belge + kod taraması (`origin/main` 51cdf8a
 
 P1 #255 (kulak denemesi yok) · P2 #260 (ölçüldü) · P3a #261 (M1b yok) · P3b yok · P3c yok (cümle fazı; Raveform, Y3) ·
 P4a #261 · P4b #264 (gerçek ≥ 20 EDM çifti ve %30 öldürme ölçülmedi) · P5 #265 (yalnız sentetik 12 sn; kör tercih yok)
-· P6 yalnız ön çalışma #277 · P7, P8 yok · düğme #287, #289.
+· P6 ön çalışma #277 + ölçüm ve karar (13 Kasım, [p6-germe/SONUC.md](../arastirma/p6-germe/SONUC.md): öneri Bungee, Signalsmith ikinci finalist, Rubber Band ölçüde geride; ürüne bağlanmadı) · P7, P8 yok · düğme #287, #289.
 
 ## Otomatik DJ (F, S)
 
@@ -70,8 +70,8 @@ uyumsuz). Ölçüme dayananlar: %8 tempo sınırı ve 16 ölçülük örtüşme 
 
 ## Bekleyen sahibi soruları
 
-K2 (8 DJ'den sonra dur?), K5 (Rubber Band lisansı), K7 (tez seçimi; Aşama C yazılmadı), K8 (panel görünümü), K9 (geçiş
-varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa modelin yeniden çalıştırılması.
+K2 (8 DJ'den sonra dur?), ~~K5 (Rubber Band lisansı)~~ (13 Kasım: sahibi onayladı, eşit şartlarda ölçüldü, seçilmedi), K7 (tez seçimi; Aşama C yazılmadı), K8 (panel görünümü), K9 (geçiş
+varsayılanı), ~~P6 kendi germe~~ (gerekmedi: Bungee ve Signalsmith kabulü geçti), §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa modelin yeniden çalıştırılması.
 
 ## Sıradaki 5 adım (öneri)
 
