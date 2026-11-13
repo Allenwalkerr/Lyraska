@@ -705,7 +705,10 @@ mod tests {
     /// Bir Layer III Info çerçevesi ve ardından aynı türden ikinci çerçevenin başlığı. `side`: yan bilginin son
     /// baytı (0 değilse symphonia etiketi tanımaz); `count`: Xing'in çerçeve sayısı; LAME uzantısının kodlayıcı adı
     /// `encoder`, gecikme/dolgu alanı `start`/`end` (12'şer bit).
-    #[allow(clippy::too_many_arguments, reason = "deneme yardımcısı: tek çağrı yerinde okunur")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "deneme yardımcısı: tek çağrı yerinde okunur"
+    )]
     fn tag_frame(
         header: [u8; 4],
         side: u8,
