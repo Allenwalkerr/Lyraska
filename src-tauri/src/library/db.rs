@@ -1298,11 +1298,11 @@ mod tests {
         assert_eq!(lib.analyzed_count().unwrap(), 1);
         assert_eq!(row("/muzik/a.flac").key.as_deref(), Some("8A"));
 
-        // Yalnızca ton eskidi (ör. ton hesabı değişti): BPM kalır, ton gösterilmez.
+        // Yalnızca ton eskidi ve gösterilmeyen bir sürümde (0: ton hesaplanamadı): BPM kalır, ton gösterilmez.
         analyze(
             "/muzik/a.flac",
             size,
-            [v.spectrum, v.rhythm, v.loudness, v.bass, v.key - 1],
+            [v.spectrum, v.rhythm, v.loudness, v.bass, 0],
             Some(128.0),
         );
         assert_eq!(
@@ -1310,6 +1310,15 @@ mod tests {
             (Some(128.0), false)
         );
         assert_eq!(row("/muzik/a.flac").key, None);
+        // Bgate'ten önceki paketsiz ton (sürüm 1): analiz "bekliyor" (yenilenecek) ama ton yenilenene kadar görünür.
+        analyze(
+            "/muzik/a.flac",
+            size,
+            [v.spectrum, v.rhythm, v.loudness, v.bass, 1],
+            Some(128.0),
+        );
+        assert!(!row("/muzik/a.flac").analyzed);
+        assert_eq!(row("/muzik/a.flac").key.as_deref(), Some("8A"));
         assert_eq!(row("/muzik/b.flac").key.as_deref(), Some("8A"));
 
         // Dosya değişti ya da ritim eskidi: BPM gösterilmez.
@@ -1536,6 +1545,10 @@ mod tests {
         assert_eq!(album(&lib).key, None);
         assert_eq!(track(&lib).key, None);
         assert_eq!(album(&lib).bpm, Some(128.0), "eski ton BPM'i gizlemez");
+        // Bgate'ten önceki paketsiz ton (key.rs, sürüm 1) yenilenene kadar gösterilir: Camelot kodları boşalmaz.
+        set_key_version(1);
+        assert_eq!(album(&lib).key.as_deref(), Some("8A"));
+        assert_eq!(track(&lib).key.as_deref(), Some("8A"));
         set_key_version(v.key);
         // Önbellek okunamıyorsa albümler yine listelenir (tempo ve tonsuz); arama da çalışır.
         lib.execute_for_test("DROP TRIGGER analyses_follow_tracks; DROP TABLE analyses;");

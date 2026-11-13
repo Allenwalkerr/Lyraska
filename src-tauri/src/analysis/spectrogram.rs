@@ -1579,6 +1579,138 @@ mod tests {
         spectrogram
     }
 
+    /// Paketsiz ürün yolunun ton analizi (ritim modeli ve ton paketi yok).
+    fn plain_key(path: &Path) -> KeyAnalysis {
+        let spectrogram = Spectrogram::new();
+        let mut decoder = Decoder::open(path).unwrap();
+        analyze_source_with_key(&mut decoder, &spectrogram, &mut || {}, None, None);
+        KeyAnalysis::clone(&spectrogram.key().unwrap())
+    }
+
+    /// Dosyanın kanal ortalaması, kendi hızında (ürünün ve ölçüm aracının karışımı).
+    fn mono_of(path: &Path) -> (Vec<Sample>, u32) {
+        let mut decoder = Decoder::open(path).unwrap();
+        let rate = decoder.info().sample_rate;
+        let channels = decoder.info().channels.max(1);
+        let mut mono = Vec::new();
+        while let Some(chunk) = decoder.next_chunk().unwrap() {
+            mono.extend(
+                chunk
+                    .chunks_exact(channels)
+                    .map(|f| f.iter().sum::<Sample>() / channels as Sample),
+            );
+        }
+        (mono, rate)
+    }
+
+    /// Ölçüm aracının yolu (`ton_olcum bgate`, BGATE-RUST.md'nin kabul aldığı yol): kanal ortalaması, 44,1 kHz değilse
+    /// 8192'lik bloklarla dönüştürücü, `key_bgate::estimate`, `musical_key`.
+    fn bgate_reference(path: &Path) -> Option<MusicalKey> {
+        let (mono, rate) = mono_of(path);
+        let samples = if rate == key_bgate::SAMPLE_RATE {
+            mono
+        } else {
+            let mut converter = Converter::new(rate, 1, key_bgate::SAMPLE_RATE, 1).unwrap();
+            let mut out = Vec::new();
+            for block in mono.chunks(8192) {
+                out.extend_from_slice(converter.process(block).unwrap());
+            }
+            out.extend_from_slice(converter.finish().unwrap());
+            out
+        };
+        key_bgate::estimate(&samples).map(|k| k.musical_key())
+    }
+
+    /// La minör akorları (i–iv–v–i), iki kanal farklı karışımla: kanal ortalaması da sınanır.
+    fn a_minor_song(rate: u32) -> std::path::PathBuf {
+        let path = temp_path(&format!("bgate-la-minor-{rate}")).with_extension("wav");
+        let chords: [[f64; 3]; 4] = [
+            [220.0, 261.63, 329.63],
+            [146.83, 174.61, 220.0],
+            [164.81, 196.0, 246.94],
+            [220.0, 261.63, 329.63],
+        ];
+        let seconds = 8.0;
+        write_wav(
+            &path,
+            rate,
+            2,
+            (seconds * f64::from(rate)) as usize,
+            |i, channel| {
+                let t = i as f64 / f64::from(rate);
+                let chord = chords[((t / 2.0) as usize).min(3)];
+                let gains = if channel == 0 {
+                    [0.2, 0.1, 0.15]
+                } else {
+                    [0.1, 0.2, 0.1]
+                };
+                chord
+                    .iter()
+                    .zip(gains)
+                    .map(|(&f, g)| {
+                        g * ((2.0 * std::f64::consts::PI * f * t).sin()
+                            + 0.4 * (4.0 * std::f64::consts::PI * f * t).sin())
+                    })
+                    .sum()
+            },
+        );
+        path
+    }
+
+    #[test]
+    fn paketsiz_urun_yolunun_tonu_olcum_aracininkiyle_ayni() {
+        // Ön kayıt (BGATE-URUN.md "Veri"): ürün yolu (`BgateAudio`) ölçüm aracıyla aynı hesabı yapar; eşik o aracın
+        // sonuçlarıyla seçildi. 48 kHz'te dönüştürme atlanırsa perde ~1,5 yarım ses kayar.
+        for rate in [44_100, 48_000] {
+            let path = a_minor_song(rate);
+            let product = plain_key(&path);
+            assert_eq!(product.source, KeySource::Bgate, "{rate} Hz");
+            let reference = bgate_reference(&path);
+            assert!(reference.is_some());
+            assert_eq!(product.key, reference, "{rate} Hz");
+            let key = product.key.unwrap();
+            assert_eq!((key.tonic, key.minor), (9, true), "{rate} Hz: {key:?}");
+        }
+    }
+
+    #[test]
+    fn bgate_ton_veremezse_kroma_yolunun_tonu_kalir() {
+        // Sessiz şarkı: bgate ton vermez (tepe yok). Ton kroma yolununki (aynı sesten `ChromaAnalyzer`), kaynak `Chroma`.
+        let path = temp_path("bgate-sessiz").with_extension("wav");
+        write_wav(&path, 44_100, 2, 44_100 * 4, |_, _| 0.0);
+        assert_eq!(bgate_reference(&path), None);
+        let (mono, rate) = mono_of(&path);
+        let mut chroma = ChromaAnalyzer::new(rate);
+        for &x in &mono {
+            chroma.add(x);
+        }
+        let expected = chroma.finish();
+        let product = plain_key(&path);
+        assert_eq!(product.source, KeySource::Chroma);
+        assert_eq!(product, expected);
+    }
+
+    #[test]
+    fn bgate_cevapsizken_kroma_analizi_aynen_doner() {
+        // Kroma yolunun bir tonu varken bgate ton vermezse (sessiz giriş) analiz olduğu gibi kalır: ton silinmez,
+        // kaynak bgate'e dönmez.
+        let analysis = KeyAnalysis {
+            chroma: vec![[255; 12]; 3],
+            key: Some(MusicalKey::new(9, true, 0.8)),
+            tuning: 0.01,
+            source: KeySource::Chroma,
+        };
+        let mut silent = BgateAudio::new(48_000).unwrap();
+        for _ in 0..48_000 {
+            silent.add(0.0);
+        }
+        assert_eq!(
+            finish_key(analysis.clone(), None, None, Some(silent)),
+            analysis
+        );
+        assert_eq!(finish_key(analysis.clone(), None, None, None), analysis);
+    }
+
     /// Çözme ortasında hata veren kaynak (ağ kopması, okunamayan disk).
     struct Kopan {
         decoder: Decoder,

@@ -135,12 +135,24 @@ pub fn current_key_version() -> i64 {
     })
 }
 
-/// Gösterilebilir tonun SQL koşulu (`<sütun> IN (paketsiz, paketli)`): iki yolun da güncel sürümle bulduğu ton
-/// gösterilir. Paket kurulunca kütüphanenin tonları yeniden hesaplanırken (saatler sürebilir) eski ton görünmeye
-/// devam eder, yenisi gelince yerini alır; ikisinin güveni aynı ölçekte ([`super::key_net::confidence`]).
+/// Hâlâ gösterilen eski paketsiz ton sürümleri: 1 = `key.rs` kroma yolu (bgate'ten önce). Paketsiz kütüphane bgate'le
+/// yeniden ton bulurken (binlerce şarkıda saatler sürebilir) eski ton görünmeye devam eder, yenisi gelince yerini
+/// alır; Camelot kodları boşalmaz. Bu kayıtlar yine de eski sayılır ([`AnalysisCache::expected_key_version`]) ve
+/// yenilenir. Eski tonun güveni kendi ölçeğinde saklıdır (key.rs'in 0,35'i): kütüphane ve seçici onu güncellemeden
+/// önceki sürümün davrandığı gibi kullanır (o sürüm de bu tonu bu güvenle gösteriyor ve seçicide kullanıyordu).
+pub const LEGACY_SHOWN_KEY_VERSIONS: [i64; 1] = [1];
+
+/// Gösterilebilir tonun SQL koşulu (`<sütun> IN (paketsiz, paketli, eski paketsiz)`): iki yolun da güncel sürümle
+/// bulduğu ton ve yenilenmeyi bekleyen eski paketsiz ton ([`LEGACY_SHOWN_KEY_VERSIONS`]) gösterilir. Paket kurulunca
+/// kütüphanenin tonları yeniden hesaplanırken (saatler sürebilir) eski ton görünmeye devam eder, yenisi gelince yerini
+/// alır; güncel iki yolun güveni aynı ölçekte ([`super::key_net::confidence`], [`super::key_bgate::confidence`]).
 pub fn shown_key_condition(column: &str) -> String {
+    let legacy: String = LEGACY_SHOWN_KEY_VERSIONS
+        .iter()
+        .map(|v| format!(", {v}"))
+        .collect();
     format!(
-        "{column} IN ({}, {})",
+        "{column} IN ({}, {}{legacy})",
         VERSIONS.key,
         KEY_NET_BASE + VERSIONS.key_net
     )

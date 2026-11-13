@@ -91,6 +91,14 @@ ağırlığı (0,12) ve 0,35 değişmedi; yalnızca ölçek eşlendi.
   gösterir ama gösterdiği çok daha doğru.
 - **`key.rs` kapsamasına denk eşik:** bgate ızgarada %79,6 kapsamayı t ≈ 0,80'de verir (kapsama %81,1, puan 74,2):
   key.rs'in gösterdiği kadar tonu, 49,1 yerine 74,2 doğrulukla. Eşik yine de 0,85: kural doğruluğu hedefler.
+- **Eşik sınırda** (bağımsız inceleme sonrası eklendi, 13 Kasım 2026): bir alttaki ızgara değeri t = 0,80 GS'de 74,2 ile
+  hedefin (74,6) yalnızca 0,4 puan altında. Dış örneğin 3. katı eğitimde 0,80'i seçti ve sınanan parçalarda 66,5 aldı
+  (öbür dört kat 0,85, 76,6–81,3). GTZAN'da kural kendi başına uygulansaydı eşik **0,75** çıkardı (kapsama %85,7,
+  75,05); yani EDM dışında 0,85 temkinli tarafta (daha az ton gösterir, gösterdiği daha doğru). Hüküm değişmedi.
+- **Ön kaydın gücü:** 0,85 ton v2'den (resmî Essentia'nın güveniyle) biliniyordu ve iki yolun güveni r ≥ 0,9998
+  aynı; bu ön kayıt yeni bir seçim yapmadı, ton karnesinin kuralını ürünün kendi güvenine aynen uyguladı. Değeri
+  sonucun önceden yazılı kuraldan çıkması ve eşleme biçiminin (Ton paketiyle aynı) önceden sabitlenmesidir; eşiğin
+  ayrı bir doğrulaması değildir.
 
 ## Ürüne bağlama (13 Kasım 2026)
 
@@ -102,13 +110,16 @@ ağırlığı (0,12) ve 0,35 değişmedi; yalnızca ölçek eşlendi.
   (`NetSkipped`). Bgate yolunda bölüm tonu verilmez (şarkıya tek ton; bölüm bölüm ton ölçülmedi).
 - **Önbellek:** yalnızca paketsiz ton sürümü `VERSIONS.key` 1 → 2. Bgate ve kroma kaynağı aynı paketsiz slotta;
   paketli sürüm (`KEY_NET_BASE + key_net`) değişmedi, paket kurulu kütüphanede yeniden hesap olmaz. Paketsiz kütüphanede
-  her şarkı bir kez yalnız ton için çözülür; yenilenene kadar o şarkının Camelot kodu listede boş görünür (gösterilen
-  ton sürümleri 2 ve 1001).
+  her şarkı bir kez yalnız ton için çözülür; yenilenene kadar eski `key.rs` tonu (sürüm 1) gösterilmeye devam eder
+  (`cache::LEGACY_SHOWN_KEY_VERSIONS`; gösterilen sürümler 2, 1001 ve 1), Camelot kodları boşalmaz. Seçici de o eski
+  tonu kendi güveniyle görür: güncellemeden önceki sürüm aynı tonu aynı güvenle kullanıyordu, davranış yenilenene
+  kadar o sürümünkiyle aynı kalır (bağımsız inceleme sonrası eklendi).
 - **Hız (sürüm derlemesi, bu bulut makinesi, 4 çekirdek; 3 dk sentetik stereo, 5 tekrarın ortancası):** tam paketsiz
   analiz 44,1 kHz wav 1,44 sn, 48 kHz wav 1,64 sn, 44,1 kHz mp3 1,58 sn; içinde bgate'in payı (dönüştürme dahil, aynı
   örneklerde ayrı ölçüldü) 0,15 / 0,27 / 0,15 sn. Yani şarkı başına ≈ +150 ms (44,1 kHz) ile +270 ms (48 kHz), tam
   analizin %10–17'si; dakika başına ≈ 50–90 ms. Kroma ayrıca hesaplanmaya devam ettiği için bu tamamen ek süredir.
-- **Testlerin bozma denemesi:** her bozmada ilgili test düştü.
+- **Testlerin bozma denemesi:** her bozmada ilgili test düştü. Son dört satır bağımsız incelemenin kaçırdığını
+  bulduğu bozmalar: eşlik testi (ön kayıtta söz verilmişti), kromaya düşüş ve kısa şarkı testi eklendi ya da sıkılaştırıldı.
 
 | Bozma                                                         | Yakalayan test                                                                |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -119,3 +130,7 @@ ağırlığı (0,12) ve 0,35 değişmedi; yalnızca ölçek eşlendi.
 | bgate yolunda bölüm tonu açık                                 | `key` `bolum_bolum_ton_degisimi_gorunur`                                      |
 | bgate paketli sürüm slotunda                                  | `cache` `bgate_ve_kroma_tonu_ayni_paketsiz_surumde_saklanir`                  |
 | eşik 0,85 → 0,80                                              | `key_bgate` `esik_on_kayitli_kalibrasyonun_sonucu` (ilk turda kaçtı, eklendi) |
+| 48 kHz'te 44,1 kHz'e çevirme yok (inceleme M4)                | `spectrogram` `paketsiz_urun_yolunun_tonu_olcum_aracininkiyle_ayni`           |
+| bgate ton veremeyince kroma yerine boş ton (inceleme M2)      | `spectrogram` `bgate_cevapsizken_…`, `bgate_ton_veremezse_…`                  |
+| `NetSkipped` tonu kroma yolununki değil (inceleme M3)         | `key_package` `ag_icin_cok_kisa_sarki_…` (beklenen ton `ChromaAnalyzer`'dan)  |
+| eski paketsiz ton (sürüm 1) yenilenirken gösterilmez          | `db` `bpm_ve_ton_yalnizca_gecerli_analizden_gelir`, `albumun_tempo_ve_tonu_…` |

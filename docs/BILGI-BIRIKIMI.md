@@ -186,7 +186,10 @@ kısaltılır.
   ölçeği `key_net::confidence` biçiminde eşlenir (bgate `strength` 0,85 ↔ ürünün 0,35 eşiği; ön kayıt
   `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`), seçicinin ağırlığı ölçülmeden değişmez. bgate şarkıya tek ton verdiği
   için bölüm tonları (kroma yolunun) verilmez (ağ gibi; iki yöntem karşılaştırılmaz). Çift örnekleme olmasın diye
-  paketliyken bgate çalışmaz (ağ önceliklidir; `NetSkipped` yedeği kroma kalır).
+  paketliyken bgate çalışmaz (ağ önceliklidir; `NetSkipped` yedeği kroma kalır). İnceleme iki ders verdi: ön kayıtta söz verilen
+  eşlik testi (ürün yolu = ölçüm aracının yolu) yazılmadan kalmıştı ve gevşetilen bir test (`is_some()`) bozmayı
+  kaçırıyordu; ayrıca sürüm artınca eski değeri yenilenene kadar **göstermek** gerekir (yoksa binlerce şarkılık
+  kütüphanede Camelot saatlerce boş: `LEGACY_SHOWN_KEY_VERSIONS`).
 - **Aktarımı başvurunun kendi çözdüğü seste de sına** (13 Kasım 2026, Essentia bgate → Rust): programın yolunda
   1441 parçadan 1'i farklı ton, 34 mp3'te güven 0,025'e kadar farklıydı; Essentia'nın `MonoLoader` çıktısı f32
   dosyasına yazılıp aynı aktarıma verilince 1441/1441 aynı (güven farkı ≤ 4·10⁻⁵). Farkın hepsi çözücüdendi: symphonia

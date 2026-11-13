@@ -114,7 +114,7 @@ pub fn uninstall(dir: &Path) -> Result<(), PackageError> {
 mod tests {
     use super::*;
     use crate::analysis::cache::{key_version, AnalysisCache, FileStamp, VERSIONS};
-    use crate::analysis::key::KeySource;
+    use crate::analysis::key::{ChromaAnalyzer, KeySource};
     use crate::analysis::key_net::{tests::test_path, KeyNet};
     use crate::analysis::lyrics_model::file_sha256;
     use crate::analysis::spectrogram::{
@@ -122,6 +122,7 @@ mod tests {
     };
     use crate::audio::decode::Decoder;
     use crate::audio::test_util::{temp_path, write_wav};
+    use crate::audio::Sample;
     use std::path::PathBuf;
 
     /// Deneme modelinin paketi.
@@ -343,7 +344,19 @@ mod tests {
         let net = KeyNet::open(&test_path(), &Toy::new().sha256).unwrap();
         let with = analyze(&path, Some(&net)).key.unwrap();
         assert_eq!(with.source, KeySource::NetSkipped);
-        assert!(with.key.is_some());
+        // Beklenen ton: aynı sesten kroma yolu (bgate değil).
+        let mut decoder = Decoder::open(&path).unwrap();
+        let (rate, channels) = (decoder.info().sample_rate, decoder.info().channels.max(1));
+        let mut chroma = ChromaAnalyzer::new(rate);
+        while let Some(chunk) = decoder.next_chunk().unwrap() {
+            for frame in chunk.chunks_exact(channels) {
+                chroma.add(frame.iter().sum::<Sample>() / channels as Sample);
+            }
+        }
+        let expected = chroma.finish();
+        assert!(expected.key.is_some());
+        assert_eq!(with.key, expected.key);
+        assert_eq!(with.chroma, expected.chroma);
         assert_eq!(key_version(with.source), key_version(KeySource::Net));
         assert_ne!(key_version(with.source), key_version(KeySource::Bgate));
     }

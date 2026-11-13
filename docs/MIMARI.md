@@ -441,7 +441,8 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   gösterme ölçeğine taşınır (`key_bgate::confidence`: 0 ↔ 0, `strength` 0,85 ↔ 0,35, 1 ↔ 1; eşik ton v2'nin
   kalibrasyonundan, `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`), yani bir bgate tonu ancak `strength ≥ 0,85` iken
   gösterilir; seçici ve kütüphane aynı 0,35 eşiğini kullanır. Şarkıya tek ton verdiği için bölüm tonları verilmez
-  (`KeySource::Bgate`, ağ gibi). Önbellekte paketsiz ton parçasının sürümü (`cache::VERSIONS.key`); paketsiz GiantSteps
+  (`KeySource::Bgate`, ağ gibi). Önbellekte paketsiz ton parçasının sürümü (`cache::VERSIONS.key`, 2); eski `key.rs` tonu (sürüm 1) yenilenene
+  kadar gösterilir (`cache::LEGACY_SHOWN_KEY_VERSIONS`), Camelot boşalmaz. Paketsiz GiantSteps
   46,5 → 68,0, GTZAN 50,8 → 69,3. Resmî Essentia ile aynılığı `ton_olcum bgate` ölçer (`BGATE-RUST.md`).
 - Açık şarkı haritası (`analysis/map_file.rs`, biçim belgesi `SARKI-HARITASI.md`): harita JSON olarak dışa ve içe
   aktarılır; ses içermez. Eşleşme ses parmak iziyle (`analysis/fingerprint.rs`): analiz karelerinden Haitsma–Kalker
