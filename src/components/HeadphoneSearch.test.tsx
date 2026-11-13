@@ -112,6 +112,37 @@ describe("HeadphoneSearch", () => {
     expect(screen.queryAllByRole("option")).toHaveLength(0);
   });
 
+  it("eski aramanın yanıtı yenisinden sonra gelirse yeni sonuçlar silinmez", async () => {
+    let release: (value: HeadphoneSearchResult) => void = () => undefined;
+    const search = vi
+      .fn<(query: string) => Promise<HeadphoneSearchResult>>()
+      .mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
+      .mockImplementation(async () => ({ presets, truncated: false }));
+    render(<HeadphoneSearch headphone={controls({ search })} />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: "hd" } });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    fireEvent.change(box(), { target: { value: "hd650" } });
+    expect(await screen.findAllByRole("option")).toHaveLength(2);
+    // "hd"nin geç gelen yanıtı (boş) "hd650"nin sonuçlarını silmemeli.
+    release({ presets: [], truncated: false });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryAllByRole("option")).toHaveLength(2);
+    expect(screen.getByRole("status").textContent).toBe("2 sonuç.");
+  });
+
+  it("profil uygulanırken listeden tıklama ikinci profili uygulamaz", async () => {
+    const hp = controls();
+    const { rerender } = render(<HeadphoneSearch headphone={hp} />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: "hd" } });
+    const options = await screen.findAllByRole("option");
+    rerender(<HeadphoneSearch headphone={{ ...hp, busy: true }} />);
+    fireEvent.click(nth(options, 1));
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(hp.applyPreset).not.toHaveBeenCalled();
+  });
+
   it("sonuç sınırda kesildiyse kaç tanesinin gösterildiğini söyler (sayı çekirdekten)", async () => {
     const search = vi.fn(async () => ({ presets, truncated: true }));
     render(<HeadphoneSearch headphone={controls({ search })} />);

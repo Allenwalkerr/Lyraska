@@ -84,6 +84,8 @@ kısaltılır.
   ağacıdır (`git/trees/<sha>`); `recursive=1` büyük ağaçta kesilebilir, kaynak klasörü başına istenir. Windows
   PowerShell 5.1'in JSON okuyucusu büyük yanıtta sınıra takılır: `JavaScriptSerializer` + `MaxJsonLength`. Bulut
   ortamında `codeload.github.com` (ZIP) ve `api.github.com` vekil sunucuda kapalı; raw.githubusercontent açık.
+  Kimliksiz GitHub API saatte 60 istek: liste bir kez alınıp yerelde saklanır, 403/429 yeniden denenmez (sınırı
+  harcar). .NET Framework'te `ServicePointManager.DefaultConnectionLimit` varsayılan 2: paralel indirme için yükseltilir.
 
 - **Disk küçük** (~250 GB görünür ama izin verilen alan dolar). Dolunca denetimler sessizce yarıda kalır.
   Kurtarma: `src-tauri/target/debug/incremental` ve `examples` silinir; geçici klasördeki indirmeler ve bitmiş ajan
