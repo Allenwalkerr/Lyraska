@@ -12,7 +12,7 @@ import {
 } from "./icons";
 import { formatTime } from "../lib/format";
 import type { TimelineLayout } from "../lib/timeline";
-import type { StripDetail, StripStyle } from "../lib/stripDraft";
+import type { DropEffect, StripDetail, StripStyle } from "../lib/stripDraft";
 import type { PlayerControls } from "../hooks/usePlayer";
 import { useTrackFeedback } from "../hooks/useTrackFeedback";
 
@@ -23,9 +23,11 @@ export interface DockProps {
   /** Şarkı haritası (analiz bitmediyse `null`: düz çubuk). */
   layout: TimelineLayout | null;
   /** Şeridin geçici taslağı (geliştirme bayrağı); `null` ürünün bugünkü şeridi. */
-  draft?: { style: StripStyle; detail: StripDetail } | null;
-  /** Epilepsi güvenli modu ya da "animasyonları azalt" (şerit taslakları durgun). */
-  calm?: boolean;
+  draft?: { style: StripStyle; detail: StripDetail; drop?: DropEffect } | null;
+  /** Epilepsi güvenli modu (şerit taslakları). */
+  safe?: boolean;
+  /** "Animasyonları azalt" (şerit taslakları durgun). */
+  reducedMotion?: boolean;
   canNext: boolean;
   onPrevious: () => void;
   onNext: () => void;
@@ -40,7 +42,8 @@ export function Dock({
   position,
   layout,
   draft = null,
-  calm = false,
+  safe = false,
+  reducedMotion = false,
   canNext,
   onPrevious,
   onNext,
@@ -63,7 +66,10 @@ export function Dock({
         layout={layout}
         draft={draft}
         // Duraklatılınca da durgun: tel titreşimi ya da parıltı donup kalmasın.
-        calm={calm || !playing}
+        calm={safe || reducedMotion || !playing}
+        safe={safe}
+        still={reducedMotion || !playing}
+        playing={playing}
       />
       <div className="dock__row">
         <time className="dock__time">{hasTrack ? formatTime(position) : "--:--"}</time>

@@ -1,9 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   DROP_STRONG,
   energyArea,
   energyAt,
   parseStripStyle,
+  parseDropEffect,
+  loadStripStyle,
+  loadDropEffect,
+  saveStripLook,
+  isGlStyle,
+  STRIP_STYLES,
+  DROP_EFFECTS,
   resampleEnergy,
   sectionRoles,
   shownRoles,
@@ -31,14 +38,35 @@ const map = (over: Partial<StripInput> = {}): StripInput => ({
   ...over,
 });
 
-describe("parseStripStyle", () => {
-  it("yalnızca a, b, c taslaktır; geri kalan her şey ürünün varsayılanı", () => {
-    expect(parseStripStyle("a")).toBe("a");
+describe("şeridin görünümü (Ayarlar)", () => {
+  afterEach(() => window.localStorage.clear());
+
+  it("sekiz görünüm tanınır; geri kalan her şey varsayılan (Klasik)", () => {
+    for (const id of ["klasik", "a", "b", "c", "d", "e", "f", "g"])
+      expect(parseStripStyle(id)).toBe(id);
     expect(parseStripStyle(" B ")).toBe("b");
-    expect(parseStripStyle("c")).toBe("c");
-    for (const v of [null, undefined, "", "d", "klasik", "ab"]) {
-      expect(parseStripStyle(v)).toBe("klasik");
-    }
+    for (const v of [null, undefined, "", "h", "ab"]) expect(parseStripStyle(v)).toBe("klasik");
+    expect(STRIP_STYLES.map((s) => s.id)).toEqual(["klasik", "a", "b", "c", "d", "e", "f", "g"]);
+  });
+
+  it("drop efekti: ışık patlaması, şimşek, süpernova; bilinmeyen ışık patlaması", () => {
+    expect(DROP_EFFECTS.map((e) => e.id)).toEqual(["isik", "simsek", "supernova"]);
+    expect(parseDropEffect("simsek")).toBe("simsek");
+    expect(parseDropEffect("x")).toBe("isik");
+  });
+
+  it("seçim saklanır; eski geliştirme bayrağı ilk açılışta okunur", () => {
+    expect(loadStripStyle()).toBe("klasik");
+    window.localStorage.setItem("lyraska.dev.serit", "f");
+    expect(loadStripStyle()).toBe("f");
+    saveStripLook("g", "supernova");
+    expect(loadStripStyle()).toBe("g");
+    expect(loadDropEffect()).toBe("supernova");
+  });
+
+  it("drop efekti yalnızca WebGL2 görünümlerinde", () => {
+    expect(["d", "e", "f", "g"].every((s) => isGlStyle(parseStripStyle(s)))).toBe(true);
+    expect(["klasik", "a", "b", "c"].some((s) => isGlStyle(parseStripStyle(s)))).toBe(false);
   });
 });
 

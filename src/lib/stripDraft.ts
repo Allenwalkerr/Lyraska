@@ -1,32 +1,87 @@
 /**
- * Şarkı haritası şeridinin taslakları (13 Kasım 2026; sahibi mevcut şeridi "yavan" buldu). Üç taslak
- * aynı veriyi farklı çizer; ürünün varsayılanı ("klasik") değişmez. Taslak geçici bir geliştirme
- * bayrağıyla seçilir (`localStorage` → `lyraska.dev.serit`: "a", "b", "c"); sahibi seçince seçilen
- * taslak ayrı işte varsayılan olur, bayrak ve öbür taslaklar silinir.
+ * Şarkı haritası şeridinin görünümleri (13 Kasım 2026; sahibi bugünküyü "yavan" buldu, sekizini de
+ * beğendi: "hepsini ekleyelim, kullanıcı değiştirebilsin"). Hepsi aynı veriyi farklı çizer; Ayarlar →
+ * Şarkı haritası şeridi'nden seçilir, varsayılan bugünkü ("Klasik"). A–C DOM ile (`SeekBarDrafts.tsx`),
+ * D–G WebGL2 ile (`SeekBarGl.tsx`); WebGL2 taslaklarında drop efekti de seçilir.
  *
- * Burada yalnızca saf hesaplar durur: enerji eğrisi, ölçü noktaları, drop'ların güven kademesi,
- * bölümlerin tahmini adı, telin titreşimi. Çizim `SeekBarDrafts.tsx`'te.
+ * Burada yalnızca saf hesaplar durur: seçimin saklanması, enerji eğrisi, ölçü noktaları, drop'ların
+ * güven kademesi, bölümlerin tahmini adı, telin titreşimi.
  */
 import { DROP_CONFIDENCE_MIN, METER_CONFIDENCE_MIN, sectionTheme } from "./songMap";
 
-export type StripStyle = "klasik" | "a" | "b" | "c";
+export type StripStyle = "klasik" | "a" | "b" | "c" | "d" | "e" | "f" | "g";
 
-/** Taslağı seçen geliştirme bayrağının anahtarı. */
-export const STRIP_STYLE_KEY = "lyraska.dev.serit";
+/** Ayarlar'daki sırayla şerit görünümleri. */
+export const STRIP_STYLES: readonly { id: StripStyle; name: string; hint: string }[] = [
+  { id: "klasik", name: "Klasik", hint: "Bölüm blokları ve drop işaretleri." },
+  { id: "a", name: "Enerji dalgası", hint: "Bölümün renginde akan enerji eğrisi." },
+  { id: "b", name: "Lir teli", hint: "Ölçü yıldızları, takımyıldız çizgileri, titreşen tel." },
+  { id: "c", name: "Cümle cetveli", hint: "Ayna dalga ve ölçü cetveli; drop'a kaç cümle kaldı." },
+  { id: "d", name: "Neon", hint: "Hâleli neon tüp, ıslak zemin yansıması." },
+  { id: "e", name: "3B dalga", hint: "Derinliğe uzanan ışıklı dalga sırtları." },
+  { id: "f", name: "Yıldız tozu", hint: "Müzikle akan binlerce parçacık." },
+  { id: "g", name: "Aurora", hint: "Enerjiyle parlayan kuzey ışığı perdesi." },
+];
 
-/** Bayrağın değerinden taslak; tanınmayan her değer (ya da hiç değer) ürünün varsayılanıdır. */
+/** WebGL2 şeritlerinin drop efekti (sıra gölgelendiricideki `uBurstKind`). */
+export type DropEffect = "isik" | "simsek" | "supernova";
+
+export const DROP_EFFECTS: readonly { id: DropEffect; name: string; hint: string }[] = [
+  {
+    id: "isik",
+    name: "Işık patlaması",
+    hint: "Beyaz çekirdek, ışık hüzmeleri, renkli şok halkaları.",
+  },
+  { id: "simsek", name: "Şimşek", hint: "Şerit boyunca koşan, dallanan, çakan şimşekler." },
+  { id: "supernova", name: "Süpernova", hint: "Işık drop'a çöker, drop anında patlar." },
+];
+
+/** Seçimin saklandığı anahtarlar; eski geliştirme bayrağı ilk açılışta okunur. */
+export const STRIP_STYLE_KEY = "lyraska.serit";
+export const DROP_EFFECT_KEY = "lyraska.seritDrop";
+const LEGACY_STYLE_KEY = "lyraska.dev.serit";
+
+/** Saklanan değerden görünüm; tanınmayan her değer (ya da hiç değer) varsayılandır. */
 export function parseStripStyle(value: string | null | undefined): StripStyle {
   const v = (value ?? "").trim().toLowerCase();
-  return v === "a" || v === "b" || v === "c" ? v : "klasik";
+  return STRIP_STYLES.find((s) => s.id === v)?.id ?? "klasik";
 }
 
-/** Bayrağı okur; depolama kapalıysa (ya da hata verirse) varsayılan. */
-export function readStripStyle(): StripStyle {
+export function parseDropEffect(value: string | null | undefined): DropEffect {
+  const v = (value ?? "").trim().toLowerCase();
+  return DROP_EFFECTS.find((e) => e.id === v)?.id ?? "isik";
+}
+
+/** Saklanan görünüm; depolama kapalıysa (ya da hata verirse) varsayılan. */
+export function loadStripStyle(): StripStyle {
   try {
-    return parseStripStyle(window.localStorage.getItem(STRIP_STYLE_KEY));
+    const saved = window.localStorage.getItem(STRIP_STYLE_KEY);
+    return parseStripStyle(saved ?? window.localStorage.getItem(LEGACY_STYLE_KEY));
   } catch {
     return "klasik";
   }
+}
+
+export function loadDropEffect(): DropEffect {
+  try {
+    return parseDropEffect(window.localStorage.getItem(DROP_EFFECT_KEY));
+  } catch {
+    return "isik";
+  }
+}
+
+export function saveStripLook(style: StripStyle, drop: DropEffect): void {
+  try {
+    window.localStorage.setItem(STRIP_STYLE_KEY, style);
+    window.localStorage.setItem(DROP_EFFECT_KEY, drop);
+  } catch {
+    /* Kaydedilemezse bir sonraki açılışta varsayılanla başlar. */
+  }
+}
+
+/** WebGL2 ile çizilen görünümler (D–G): drop efekti yalnızca bunlarda. */
+export function isGlStyle(style: StripStyle): style is "d" | "e" | "f" | "g" {
+  return style === "d" || style === "e" || style === "f" || style === "g";
 }
 
 /**

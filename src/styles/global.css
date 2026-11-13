@@ -2075,6 +2075,32 @@ kbd {
   height: 9px;
 }
 
+/* WebGL2 taslakları (D neon, E 3B dalga, F yıldız tozu, G aurora): şerit 64 px; tuval üste 180, yanlara
+   18 px taşar (drop patlamasının ışığı ve kıvılcımları camın dışına, sahneye düşer), fareyi geçirir. Çalma çizgisini gölgelendirici
+   çizer. Taşma payları SeekBarGl.tsx'teki GL_OVERFLOW ile aynı. */
+.seekbar--gl {
+  padding-top: 14px;
+}
+
+.seekbar--gl .strip-gl {
+  height: 64px;
+}
+
+.strip-gl__canvas {
+  position: absolute;
+  top: -180px;
+  left: -18px;
+  width: calc(100% + 36px);
+  height: calc(100% + 188px);
+  pointer-events: none;
+}
+
+.seekbar--gl .seekbar__thumb,
+.seekbar--gl.is-seekable:hover .seekbar__thumb,
+.seekbar--gl.is-dragging .seekbar__thumb {
+  opacity: 0;
+}
+
 .seekbar__tip-extra {
   font-weight: 500;
   color: rgba(7, 11, 20, 0.7);

@@ -2546,6 +2546,147 @@ console.log(`Tarayıcı: ${browser.version()} ${args.length ? `(${args.join(" ")
 // Denetimler önce sırayla listelenir, sonra bu parçanınkiler koşar (`SCENE_SHARD`, CI'da üç paralel
 // iş). Sıra eskisiyle aynı; tek parçada (yerelde) hepsi koşar.
 const tasks = [];
+/**
+ * Şarkı haritası şeridinin WebGL2 taslakları (D neon, E 3B dalga, F yıldız tozu, G aurora; geçici, bayrak
+ * `lyraska.dev.serit`): şerit iki drop'un (güçlü, normal) üstünden geçerken Görsel Yönetmen'in notu bilerek
+ * en kötü desende (saniyede 8 nabız, açılım ve beklenti açık-kapalı). Şeridin tuvali kare kare okunur,
+ * WCAG penceresi büyüklüğünde (yüksekliği tuvali aşarsa tuvalin tamamı: daha sıkı) parlaklık ortalamaları
+ * sayılır. Güvenli modda saniyede ≤ 1 parlama ve patlama hiç başlamaz; varsayılan modda drop patlaması
+ * görülmeli (ölçüm çalışıyor) ve sınır yoktur.
+ */
+const STRIP_FLASH_SECONDS = { safe: 3, normal: 2 };
+async function checkStripFlashes(browser, style, safe) {
+  const label = `Şerit taslağı ${style.toUpperCase()}${safe ? " (güvenli mod)" : ""}`;
+  const seconds = safe ? STRIP_FLASH_SECONDS.safe : STRIP_FLASH_SECONDS.normal;
+  const step = 1000 / 60;
+  const page = await openPage(browser, {
+    stepMs: step,
+    viewport: { width: 1280, height: 720 },
+    scale: 1,
+  });
+  const problems = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(`${label}: konsol: ${consoleText(m)}`);
+  });
+  page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
+  await page.addInitScript(PRESERVE_DRAWING_BUFFER);
+  await page.addInitScript(initScript("vu", { safe }));
+  await page.addInitScript(`
+    try { localStorage.setItem("lyraska.dev.serit", "${style}"); } catch {}
+    (() => {
+      const base = window.__TAURI_INTERNALS__.invoke;
+      const pos = () => 62.5 + (window.__sceneTime?.now ?? 0) / 1000;
+      const sections = [
+        { start: 0, end: 63, energy: 0.4, label: 0 },
+        { start: 63, end: 120, energy: 0.9, label: 1 },
+        { start: 120, end: 240, energy: 0.5, label: 2 },
+      ];
+      const energy = Array.from({ length: 240 }, (_, t) => (t < 63 ? 0.35 + 0.05 * (t % 3) : 0.9));
+      window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+        if (cmd === "song_map") {
+          return { meter: 4, downbeatPhase: 0, grouping: [], meterConfidence: 1,
+            downbeats: Array.from({ length: 128 }, (_, i) => i * 1.875), sections,
+            drops: [63.4, 64.4, 100], dropConfidence: [0.95, 0.7, 0.2], energy,
+            gridFit: { bpmExact: 128, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] } };
+        }
+        const r = await base(cmd, args);
+        if (cmd === "visual_frame" && r) {
+          const t = (window.__sceneTime?.now ?? 0) / 1000;
+          const on = Math.floor(t * 16) % 2 === 0;
+          return { ...r, positionSecs: pos(), director: { ...r.director, rhythm: { ...r.director.rhythm,
+            pulse: on ? 1 : 0, anticipation: on ? 1 : 0, release: on ? 1 : 0 } } };
+        }
+        if (r && typeof r === "object" && "state" in r && "track" in r) return { ...r, positionSecs: pos() };
+        return r;
+      };
+    })();
+  `);
+  const started = Date.now();
+  await startPlaying(page, 300, step);
+  await page.waitForFunction(
+    () =>
+      !!document.querySelector(
+        ".strip-gl__canvas[data-webgl='on'], .strip-gl__canvas[data-webgl-error]",
+      ),
+  );
+  const webgl = await page.evaluate(
+    () => document.querySelector(".strip-gl__canvas")?.dataset.webgl,
+  );
+  if (webgl !== "on") {
+    await page.close();
+    return [`${label}: şerit WebGL2 ile çizilmiyor`];
+  }
+  await page.evaluate(`
+    (() => {
+      const lin = new Float64Array(256).map((_, i) => {
+        const v = i / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      const out = { means: [], burst: 0, glow: [] };
+      window.__stripFrames = out;
+      window.__frameProbe = () => {
+        const c = document.querySelector(".strip-gl__canvas");
+        const gl = c?.getContext("webgl2");
+        if (!gl) return;
+        const W = c.width;
+        const H = c.height;
+        const px = new Uint8Array(W * H * 4);
+        gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const scale = W / c.clientWidth;
+        const ww = Math.min(W, Math.round(((341 * innerWidth) / 1024) * scale));
+        const wh = Math.min(H, Math.round(((256 * innerWidth) / 1024) * scale));
+        const col = new Float64Array(W);
+        const means = [];
+        // Satırlar 0..H: pencere yüksekliği tuvali aşarsa tuvalin tamamı (en sıkı).
+        for (let y0 = 0; y0 + wh <= H; y0 += 16) {
+          col.fill(0);
+          for (let y = y0; y < y0 + wh; y++) {
+            for (let x = 0; x < W; x++) {
+              const i = (y * W + x) * 4;
+              col[x] += 0.2126 * lin[px[i]] + 0.7152 * lin[px[i + 1]] + 0.0722 * lin[px[i + 2]];
+            }
+          }
+          for (let x0 = 0; x0 + ww <= W; x0 += 16) {
+            let sum = 0;
+            for (let x = x0; x < x0 + ww; x++) sum += col[x];
+            means.push(sum / (ww * wh));
+          }
+        }
+        out.means.push(means);
+        out.burst = Math.max(out.burst, Number(c.dataset.burst ?? 0));
+        out.glow.push(Number(c.dataset.glow ?? 0));
+      };
+    })();
+  `);
+  await advance(page, seconds * 1000, step);
+  const result = await page.evaluate(() => {
+    window.__frameProbe = null;
+    return { ...window.__stripFrames, error: window.__probeError ?? null };
+  });
+  await page.close();
+  if (result.error) problems.push(`${label}: ölçüm hatası: ${result.error}`);
+  const count = result.means.length;
+  const flashes = worstWindowFlashCount(result.means, FLASH_DELTA) / seconds;
+  let motion = 0;
+  for (let w = 0; w < (result.means[0]?.length ?? 0); w++) {
+    const series = result.means.map((f) => f[w]);
+    motion = Math.max(motion, Math.max(...series) - Math.min(...series));
+  }
+  console.log(
+    `${label}: saniyede ${flashes.toFixed(2)} parlama · en büyük patlama ${result.burst.toFixed(2)} · ` +
+      `değişim ${motion.toFixed(3)} · ${count} kare · ${((Date.now() - started) / 1000).toFixed(1)} sn`,
+  );
+  if (count < seconds * 60 * 0.9) problems.push(`${label}: yalnızca ${count} kare ölçüldü`);
+  if (safe) {
+    if (flashes > 1) problems.push(`${label}: saniyede ${flashes.toFixed(2)} parlama > 1`);
+    if (result.burst > 0) problems.push(`${label}: güvenli modda drop patlaması başladı`);
+  } else if (result.burst < 0.3) {
+    problems.push(`${label}: drop patlaması görülmedi (${result.burst}): ölçüm drop'u kaçırdı`);
+  }
+  if (motion < 0.0005) problems.push(`${label}: şerit değişmiyor (${motion.toFixed(4)})`);
+  return problems;
+}
+
 const add = (run) => tasks.push(run);
 let bundle;
 const guardBundle = () => (bundle ??= flashGuardBundle());
@@ -2567,6 +2708,11 @@ if (EXPECT_FALLBACK) {
     add(async () => checkMilkdropFlashes(browser, await guardBundle(), true, "golge"));
     add(async () => checkMilkdropFlashes(browser, await guardBundle(), true, "kirmizi"));
     add(() => checkMilkdropLoop(browser));
+  }
+  if (!ONLY || ONLY.includes("serit")) {
+    for (const style of ["d", "e", "f", "g"]) {
+      for (const safe of [true, false]) add(() => checkStripFlashes(browser, style, safe));
+    }
   }
   if (!ONLY || ONLY.includes("photo")) {
     for (const safe of [false, true]) add(() => checkPhotoMotion(browser, safe));

@@ -14,11 +14,10 @@ import {
   stringPath,
   stringRing,
   type StripDetail,
-  type StripStyle,
 } from "../lib/stripDraft";
 
 export interface DraftTrackProps {
-  style: Exclude<StripStyle, "klasik">;
+  style: "a" | "b" | "c";
   detail: StripDetail;
   /** Çalınan oran (0..1; sürüklerken gidilecek yer). */
   ratio: number;

@@ -2,8 +2,15 @@ import { useRef, useState, type PointerEvent } from "react";
 import { formatTime, progress } from "../lib/format";
 import { dropLabels } from "../lib/songMap";
 import type { TimelineLayout } from "../lib/timeline";
-import { tipDetail, type StripDetail, type StripStyle } from "../lib/stripDraft";
+import {
+  isGlStyle,
+  tipDetail,
+  type DropEffect,
+  type StripDetail,
+  type StripStyle,
+} from "../lib/stripDraft";
 import { DraftTrack } from "./SeekBarDrafts";
+import { SeekBarGl } from "./SeekBarGl";
 
 export interface SeekBarProps {
   positionSecs: number;
@@ -16,9 +23,13 @@ export interface SeekBarProps {
    * Şeridin geçici taslağı (geliştirme bayrağı, `lib/stripDraft.ts`); verilmezse ya da "klasik"se
    * ürünün bugünkü şeridi çizilir.
    */
-  draft?: { style: StripStyle; detail: StripDetail } | null;
+  draft?: { style: StripStyle; detail: StripDetail; drop?: DropEffect } | null;
   /** Epilepsi güvenli modu ya da "animasyonları azalt": taslaklar kendiliğinden hareket etmez. */
   calm?: boolean;
+  /** WebGL2 taslakları için: Epilepsi güvenli modu, durgunluk ("animasyonları azalt" ya da duraklatılmış). */
+  safe?: boolean;
+  still?: boolean;
+  playing?: boolean;
 }
 
 /** "DROP" yazıları arasında en az bu kadar (çubuk genişliğine oranla) boşluk kalır. */
@@ -45,6 +56,9 @@ export function SeekBar({
   layout = null,
   draft = null,
   calm = false,
+  safe = false,
+  still = false,
+  playing = false,
 }: SeekBarProps) {
   const [dragRatio, setDragRatio] = useState<number | null>(null);
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
@@ -72,7 +86,7 @@ export function SeekBar({
 
   return (
     <div
-      className={`seekbar${layout ? " seekbar--map" : ""}${drafted ? ` seekbar--draft seekbar--draft-${drafted.style}` : ""}${seekable ? " is-seekable" : ""}${dragRatio !== null ? " is-dragging" : ""}`}
+      className={`seekbar${layout ? " seekbar--map" : ""}${drafted ? ` seekbar--draft seekbar--draft-${drafted.style}${isGlStyle(drafted.style) ? " seekbar--gl" : ""}` : ""}${seekable ? " is-seekable" : ""}${dragRatio !== null ? " is-dragging" : ""}`}
       role="slider"
       tabIndex={seekable ? 0 : -1}
       aria-label="Şarkıda konum"
@@ -105,7 +119,18 @@ export function SeekBar({
       onLostPointerCapture={endDrag}
     >
       <div className="seekbar__track">
-        {drafted && drafted.style !== "klasik" ? (
+        {drafted && layout && isGlStyle(drafted.style) ? (
+          <SeekBarGl
+            style={drafted.style}
+            detail={drafted.detail}
+            ratio={ratio}
+            playing={playing}
+            safe={safe}
+            still={still}
+            drop={drafted.drop ?? "isik"}
+            fallback={<SongMapTrack layout={layout} ratio={ratio} />}
+          />
+        ) : drafted && !isGlStyle(drafted.style) && drafted.style !== "klasik" ? (
           <DraftTrack
             style={drafted.style}
             detail={drafted.detail}

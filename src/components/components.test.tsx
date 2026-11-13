@@ -4157,6 +4157,29 @@ describe("gece göğünün manzarası", () => {
   });
 });
 
+describe("şarkı haritası şeridinin görünümü", () => {
+  afterEach(() => window.localStorage.clear());
+
+  it("ayarlardan seçilir ve hatırlanır; drop efekti yalnızca WebGL2 görünümlerinde", async () => {
+    render(<App />);
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Ayarlar" })));
+    const group = screen.getByRole("group", { name: "Şarkı haritası şeridinin görünümü" });
+    const classic = within(group).getByRole("button", { name: "Klasik" });
+    expect(classic).toHaveAttribute("aria-pressed", "true");
+    expect(within(group).getAllByRole("button")).toHaveLength(8);
+    expect(screen.queryByRole("group", { name: "Drop efekti" })).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Aurora" })));
+    expect(window.localStorage.getItem("lyraska.serit")).toBe("g");
+    const drop = screen.getByRole("group", { name: "Drop efekti" });
+    await act(async () =>
+      fireEvent.click(within(drop).getByRole("button", { name: "Drop efekti: Süpernova" })),
+    );
+    expect(window.localStorage.getItem("lyraska.seritDrop")).toBe("supernova");
+    await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Lir teli" })));
+    expect(screen.queryByRole("group", { name: "Drop efekti" })).not.toBeInTheDocument();
+  });
+});
+
 describe("hata günlüğü", () => {
   afterEach(() => {
     backend.desktop = false;

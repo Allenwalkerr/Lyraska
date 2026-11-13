@@ -41,7 +41,8 @@ import { CLASSIC_SCENES } from "../lib/scene";
 import { fileStem, sceneCredits, trackTitle } from "../lib/format";
 import { confidentDrops, themeAt } from "../lib/songMap";
 import { timelineLayout, type TimelineLayout } from "../lib/timeline";
-import { readStripStyle, stripDetail, type StripDetail, type StripStyle } from "../lib/stripDraft";
+import { stripDetail, type DropEffect, type StripDetail, type StripStyle } from "../lib/stripDraft";
+import { useStripLook } from "../hooks/useStripLook";
 import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion";
 import { useDrawer, type Panel } from "../hooks/useDrawer";
 import { useDropToLibrary } from "../hooks/useDropToLibrary";
@@ -267,13 +268,15 @@ export function PlayerScreen() {
         : null,
     [songMap, durationSecs],
   );
-  // Şeridin geçici taslağı (geliştirme bayrağı `lyraska.dev.serit`; yoksa ürünün bugünkü şeridi).
-  const [stripStyle] = useState(readStripStyle);
+  // Şeridin görünümü ve drop efekti (Ayarlar; varsayılan "Klasik": bugünkü şerit).
+  const stripLook = useStripLook();
+  const stripStyle = stripLook.style;
+  const stripDrop = stripLook.drop;
   const stripDraft = useMemo(() => {
     if (stripStyle === "klasik" || !songMap || !durationSecs) return null;
     const detail = stripDetail(songMap, durationSecs);
-    return detail ? { style: stripStyle, detail } : null;
-  }, [stripStyle, songMap, durationSecs]);
+    return detail ? { style: stripStyle, detail, drop: stripDrop } : null;
+  }, [stripStyle, stripDrop, songMap, durationSecs]);
   const reducedMotion = usePrefersReducedMotion();
   // Büyük kütüphanede aramayı her çizimde yapmamak için. Aramadan bağımsız listeden: arama süzgeci çalan ya da
   // sıradaki şarkıyı dışarıda bıraksa da etiketleri ve kapağın albümü bilinsin.
@@ -731,6 +734,7 @@ export function PlayerScreen() {
               visualSafe={visualSafe}
               playback={playbackOptions}
               skyLook={skyLook}
+              stripLook={stripLook}
               lyrics={lyrics}
               lyricEffect={lyricEffect}
             />
@@ -785,7 +789,7 @@ interface LiveChromeProps {
   next: UpNext | null;
   layout: TimelineLayout | null;
   /** Şeridin geçici taslağı (geliştirme bayrağı); `null` ürünün bugünkü şeridi. */
-  stripDraft: { style: StripStyle; detail: StripDetail } | null;
+  stripDraft: { style: StripStyle; detail: StripDetail; drop: DropEffect } | null;
   /** "Animasyonları azalt" (şerit taslakları durgun). */
   reducedMotion: boolean;
   canNext: boolean;
@@ -894,7 +898,8 @@ function LiveChrome({
           position={position}
           layout={layout}
           draft={stripDraft}
-          calm={safe || reducedMotion}
+          safe={safe}
+          reducedMotion={reducedMotion}
           canNext={canNext}
           onPrevious={onPrevious}
           onNext={onNext}
