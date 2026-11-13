@@ -84,3 +84,6 @@ __pycache__/
 
 # Zaman germe ölçüm paketi (workspace dışı)
 docs/arastirma/akilli-gecis/germe-olcum/target/
+
+# Kulaklık paketi (AutoEq profilleri) yerel pakettir: depoya girmez (docs/LISANSLAR.md).
+kulaklik-paketi.json

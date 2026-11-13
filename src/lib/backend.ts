@@ -35,6 +35,9 @@ import type { DropOutcome } from "./bindings/DropOutcome";
 import type { EqSettings } from "./bindings/EqSettings";
 import type { EqState } from "./bindings/EqState";
 import type { HeadphoneFilter } from "./bindings/HeadphoneFilter";
+import type { HeadphonePackageInfo } from "./bindings/HeadphonePackageInfo";
+import type { HeadphonePreset } from "./bindings/HeadphonePreset";
+import type { HeadphoneSearchResult } from "./bindings/HeadphoneSearchResult";
 import type { HeadphoneProfile } from "./bindings/HeadphoneProfile";
 import type { HeadphoneState } from "./bindings/HeadphoneState";
 import type { ImportedMapStatus } from "./bindings/ImportedMapStatus";
@@ -124,6 +127,9 @@ export type {
   EqSettings,
   EqState,
   HeadphoneFilter,
+  HeadphonePackageInfo,
+  HeadphonePreset,
+  HeadphoneSearchResult,
   HeadphoneProfile,
   HeadphoneState,
   ImportedMapStatus,
@@ -1048,6 +1054,67 @@ export async function pickHeadphoneProfile(): Promise<string | null> {
     directory: false,
     filters: [{ name: "AutoEq parametrik profil", extensions: ["txt"] }],
   });
+  return typeof selected === "string" ? selected : null;
+}
+
+export const NO_HEADPHONE_PACKAGE: HeadphonePackageInfo = {
+  installed: false,
+  profiles: 0,
+  sourceCommit: null,
+  skipped: 0,
+  problem: null,
+};
+
+/** Kulaklık paketi (AutoEq'in hazır profilleri) kurulu mu? Tarayıcı önizlemesinde kurulu değil. */
+export async function getHeadphonePackage(): Promise<HeadphonePackageInfo> {
+  if (!isTauri()) return NO_HEADPHONE_PACKAGE;
+  return invoke<HeadphonePackageInfo>("headphone_package_info");
+}
+
+/**
+ * Kullanıcının seçtiği AutoEq klasörünü ya da paket dosyasını kulaklık paketi olarak kurar (denetlenir,
+ * Lyraska'nın klasörüne yazılır; seçilene dokunulmaz, program internete bağlanmaz).
+ */
+export function installHeadphonePackage(path: string): Promise<HeadphonePackageInfo> {
+  return invoke<HeadphonePackageInfo>("headphone_package_install", { path });
+}
+
+/**
+ * Kulaklık paketini kaldırır. Uygulanmış kulaklık düzeltmesi kalır (profil ayarlarda kendi başına durur);
+ * yalnızca arama kapanır.
+ */
+export function uninstallHeadphonePackage(): Promise<HeadphonePackageInfo> {
+  return invoke<HeadphonePackageInfo>("headphone_package_uninstall");
+}
+
+/**
+ * Kulaklık paketinde ada göre arar (Türkçe harf, büyük-küçük harf, boşluk fark etmez). Sonuç sınırlıdır;
+ * `truncated` daha fazlası olduğunu söyler.
+ */
+export function searchHeadphonePackage(query: string): Promise<HeadphoneSearchResult> {
+  return invoke<HeadphoneSearchResult>("headphone_package_search", { query });
+}
+
+/**
+ * Aramadan seçilen profili uygular (elle yüklemeyle aynı yol) ve düzeltmeyi açar. Çekirdek sıra numarası,
+ * ad, kaynak ve düzeneği karşılaştırır: arada paket değiştiyse başka ölçüm uygulanmaz.
+ */
+export function applyHeadphonePreset(preset: HeadphonePreset): Promise<HeadphoneState> {
+  return invoke<HeadphoneState>("headphone_package_apply", { preset });
+}
+
+/** Kulaklık paketi kaynağı seçme penceresi: AutoEq klasörü ya da paket dosyası. */
+export async function pickHeadphonePackage(kind: "folder" | "file"): Promise<string | null> {
+  const selected = await open(
+    kind === "folder"
+      ? { title: "AutoEq klasörünü seçin", multiple: false, directory: true }
+      : {
+          title: "Lyraska kulaklık paketini seçin",
+          multiple: false,
+          directory: false,
+          filters: [{ name: "Lyraska kulaklık paketi", extensions: ["json"] }],
+        },
+  );
   return typeof selected === "string" ? selected : null;
 }
 

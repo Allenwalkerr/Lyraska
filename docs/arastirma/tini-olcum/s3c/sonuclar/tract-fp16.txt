@@ -1,0 +1,18 @@
+# S3c tract (0.23.9, examples/gomme_tract.rs) ölçümleri, 13 Kasım 2026, Intel Xeon 2,1 GHz
+# ONNX: clap_onnx.py; fp32 SHA-256 ac692de2da9d4badff33cb9fb020403ea53267f3da843c910dd48b75e1e3de90 (S3b ile aynı)
+# fp16 (bütün ağırlıklar fp16 → f32): dad79f2c40f1f00648c876173b8c21c07395e0772de59168d0b7fffd2542696d
+sentetik tract32↔torch32 fark 1.86e-07 kos 1.0000000 | tract16↔tract32 fark 2.55e-04 kos 0.9999983 | tract16↔torch16 kos 1.0000000
+j2034072 tract32↔torch32 fark 2.76e-07 kos 1.0000000 | tract16↔tract32 fark 4.00e-02 kos 0.9486294 | tract16↔torch16 kos 1.0000000
+j2034073 tract32↔torch32 fark 2.25e-07 kos 1.0000001 | tract16↔tract32 fark 4.22e-04 kos 0.9999964 | tract16↔torch16 kos 1.0000000
+j2034118 tract32↔torch32 fark 2.68e-07 kos 1.0000001 | tract16↔tract32 fark 4.54e-04 kos 0.9999939 | tract16↔torch16 kos 0.9999999
+# ön kayıtsız: karma (STFT conv_real/conv_imag ve melW fp32, geri kalan fp16 → f32)
+sentetik tract karma↔tract fp32 fark 2.68e-04 kos 0.9999983
+j2034072 tract karma↔tract fp32 fark 2.02e-04 kos 0.9999989
+j2034073 tract karma↔tract fp32 fark 4.12e-04 kos 0.9999969
+j2034118 tract karma↔tract fp32 fark 2.62e-04 kos 0.9999986
+# hız: taskset -c 0, fp32, j2034072 girdisi
+yükleme + iyileştirme 1.39 sn; çalıştırma ortancası 0.513 sn (10 tekrar); çıkış 512 değer
+# PyTorch (pencere_clap.py w0-orta30, 560 parça) fp16↔fp32: kosinüs en düşük 0.6968706 ortanca 0.9999812; en büyük mutlak fark 1.04e-01; <0.999: 184
+# PyTorch karma↔fp32 (ön kayıtsız): kosinüs en düşük 0.9999953 ortanca 0.9999992; <0.9999: 0
+# teşhis (3 en kötü parça, ortadaki 10 sn): hepsi [0.734 0.685 0.740], yalnız ön uç [0.734 0.685 0.740], yalnız bn0 ≥ 0.9999985, ön uç ve bn0 dışı ses kolu ≥ 0.9999996
+# ses kolu safetensors: fp32 295175724 bayt, fp16 147899326 bayt, 73711832 sayı

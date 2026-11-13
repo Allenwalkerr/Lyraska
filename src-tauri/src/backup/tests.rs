@@ -105,6 +105,10 @@ pub(super) fn populated(name: &str) -> DataDirs {
     );
     // Yeniden üretilen şeyler yedeğe girmez.
     write(&d.big.join("soz-paketi/model.onnx"), b"buyuk");
+    write(
+        &d.big.join("kulaklik-paketi/kulaklik-paketi.json"),
+        b"{\"format\":\"lyraska-kulaklik-paketi\"}",
+    );
     write(&d.big.join("logs/lyraska.log"), b"gunluk");
     d
 }
@@ -255,11 +259,12 @@ fn yedek_alinir_geri_yuklenir_ve_her_sey_ayni_olur() {
     assert!(dst.big.join("kapaklar/arkaplan.png").is_file());
     // Yeniden üretilenler yedeğe girmemiş.
     assert!(!dst.big.join("soz-paketi").exists());
+    assert!(!dst.big.join("kulaklik-paketi").exists());
     assert!(!dst.big.join("logs").exists());
     let all = names(&file);
     assert!(
         all.iter()
-            .all(|n| !n.contains("model") && !n.contains("log")),
+            .all(|n| !n.contains("model") && !n.contains("log") && !n.contains("kulaklik")),
         "{all:?}"
     );
     // Bekleyen yedek ve çalışıyor işareti kalmaz; sonuç bir kez okunur.

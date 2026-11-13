@@ -1,0 +1,16 @@
+dosya j-mert-katman-07-alt.jsonl: 216 parça, 152 sanatçı, 12 etiket; atlanan 0
+aynı etiketli en yakın komşu (sanatçı dışarıda) 0.3935 (%95 GA, sanatçı kümeli 0.3305–0.4605); şans 0.0792
+        hardrock 0.611 (18 parça)
+          techno 0.222 (18 parça)
+     darkambient 0.389 (18 parça)
+      futurebass 0.389 (18 parça)
+    neoclassical 0.556 (18 parça)
+       symphonic 0.556 (18 parça)
+      jazzfusion 0.500 (18 parça)
+            trap 0.278 (18 parça)
+            lofi 0.389 (18 parça)
+       synthwave 0.167 (18 parça)
+           house 0.500 (18 parça)
+         dubstep 0.167 (18 parça)
+
+OZET {"dosya":"j-mert-katman-07-alt.jsonl","etiket":{"darkambient":{"oran":0.3888888888888889,"parca":18},"dubstep":{"oran":0.16666666666666666,"parca":18},"futurebass":{"oran":0.3888888888888889,"parca":18},"hardrock":{"oran":0.6111111111111112,"parca":18},"house":{"oran":0.5,"parca":18},"jazzfusion":{"oran":0.5,"parca":18},"lofi":{"oran":0.3888888888888889,"parca":18},"neoclassical":{"oran":0.5555555555555556,"parca":18},"symphonic":{"oran":0.5555555555555556,"parca":18},"synthwave":{"oran":0.16666666666666666,"parca":18},"techno":{"oran":0.2222222222222222,"parca":18},"trap":{"oran":0.2777777777777778,"parca":18}},"ga":[0.33047210300429186,0.4604651162790698],"oran":0.39351851851851855,"sans":0.07919254355002332}

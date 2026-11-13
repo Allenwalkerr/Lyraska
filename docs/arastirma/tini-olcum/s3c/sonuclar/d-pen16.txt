@@ -1,0 +1,29 @@
+dosya j-pen16-w0-orta30-ana.jsonl: 560 parça, 512 boyut, 8 tür; atlanan 0: []
+
+[oklid] A fault-filtered: eğitim 241 / doğrulama 139 / test 180; doğrulamada k isabetleri ["1:0.604", "3:0.633", "5:0.647", "7:0.662", "9:0.647", "11:0.640", "15:0.655", "21:0.662"] → k = 7
+[oklid] A test isabeti 0.6833 (%95 GA 0.6167–0.7500)
+karışıklık (satır gerçek, sütun tahmin): funk rock electronic ambient classical hiphop jazz world
+      funk [12, 0, 3, 0, 0, 2, 2, 2] isabet 0.571
+      rock [0, 19, 1, 0, 0, 0, 1, 0] isabet 0.905
+electronic [3, 0, 16, 0, 1, 2, 0, 0] isabet 0.727
+   ambient [0, 0, 3, 16, 1, 2, 0, 1] isabet 0.696
+ classical [0, 0, 1, 0, 19, 0, 0, 0] isabet 0.950
+    hiphop [2, 0, 3, 1, 0, 17, 0, 0] isabet 0.739
+      jazz [2, 1, 2, 1, 3, 3, 12, 1] isabet 0.480
+     world [3, 1, 1, 1, 3, 3, 1, 12] isabet 0.480
+[oklid] B rastgele 10 kat: isabet 0.7054 (%95 GA 0.6679–0.7429); katlarda k [11, 21, 9, 5, 11, 7, 7, 21, 7, 5]
+
+[kosinus] A fault-filtered: eğitim 241 / doğrulama 139 / test 180; doğrulamada k isabetleri ["1:0.619", "3:0.612", "5:0.655", "7:0.647", "9:0.640", "11:0.640", "15:0.647", "21:0.626"] → k = 5
+[kosinus] A test isabeti 0.7278 (%95 GA 0.6611–0.7889)
+karışıklık (satır gerçek, sütun tahmin): funk rock electronic ambient classical hiphop jazz world
+      funk [15, 0, 1, 0, 0, 2, 3, 0] isabet 0.714
+      rock [0, 19, 1, 0, 0, 0, 0, 1] isabet 0.905
+electronic [3, 0, 16, 0, 1, 2, 0, 0] isabet 0.727
+   ambient [1, 1, 2, 17, 1, 1, 0, 0] isabet 0.739
+ classical [0, 0, 1, 2, 17, 0, 0, 0] isabet 0.850
+    hiphop [2, 0, 2, 1, 0, 18, 0, 0] isabet 0.783
+      jazz [1, 1, 1, 0, 5, 0, 15, 2] isabet 0.600
+     world [0, 2, 2, 1, 2, 1, 3, 14] isabet 0.560
+[kosinus] B rastgele 10 kat: isabet 0.7143 (%95 GA 0.6768–0.7500); katlarda k [11, 11, 7, 7, 9, 7, 15, 7, 11, 5]
+
+OZET {"atlanan":[],"boyut":512,"dosya":"j-pen16-w0-orta30-ana.jsonl","kosinus":{"A":{"dogrulama":[0.6187050359712231,0.6115107913669064,0.6546762589928058,0.6474820143884892,0.6402877697841727,0.6402877697841727,0.6474820143884892,0.6258992805755396],"ga":[0.6611111111111111,0.7888888888888889],"isabet":0.7277777777777777,"k":5,"karisiklik":[[15,0,1,0,0,2,3,0],[0,19,1,0,0,0,0,1],[3,0,16,0,1,2,0,0],[1,1,2,17,1,1,0,0],[0,0,1,2,17,0,0,0],[2,0,2,1,0,18,0,0],[1,1,1,0,5,0,15,2],[0,2,2,1,2,1,3,14]],"tur":{"ambient":{"isabet":0.7391304347826086,"parca":23},"classical":{"isabet":0.85,"parca":20},"electronic":{"isabet":0.7272727272727273,"parca":22},"funk":{"isabet":0.7142857142857143,"parca":21},"hiphop":{"isabet":0.782608695652174,"parca":23},"jazz":{"isabet":0.6,"parca":25},"rock":{"isabet":0.9047619047619048,"parca":21},"world":{"isabet":0.56,"parca":25}},"turler":["funk","rock","electronic","ambient","classical","hiphop","jazz","world"],"yanlislar":["j2035670→rock","j2037303→hiphop","j2038580→classical","j2038624→classical","j2040667→electronic","j2042486→classical","j2043619→ambient","j2056118→ambient","j2057377→funk","j2058055→jazz","j2059502→funk","j2062315→electronic","j2062316→jazz","j2062856→jazz","j2063288→hiphop","j2063546→rock","j2063549→world","j2064339→rock","j2064653→classical","j2065194→hiphop","j2065617→electronic","j2065710→hiphop","j2066563→ambient","j2066817→jazz","j2067336→funk","j2067558→electronic","j2068804→electronic","j2069432→funk","j2076250→electronic","j2082203→electronic","j2090953→jazz","j2115317→classical","j2124390→hiphop","j2124847→world","j2126278→world","j2127866→ambient","j2128474→jazz","j2129439→classical","j2130887→classical","j2130940→electronic","j2130941→electronic","j2131275→classical","j2131534→funk","j2131773→rock","j2134012→funk","j2135172→hiphop","j2138216→classical","j2140022→funk","j2141652→electronic"]},"B":{"ga":[0.6767857142857143,0.75],"isabet":0.7142857142857143,"k":[11,11,7,7,9,7,15,7,11,5]}},"oklid":{"A":{"dogrulama":[0.60431654676259,0.6330935251798561,0.6474820143884892,0.6618705035971223,0.6474820143884892,0.6402877697841727,0.6546762589928058,0.6618705035971223],"ga":[0.6166666666666667,0.75],"isabet":0.6833333333333333,"k":7,"karisiklik":[[12,0,3,0,0,2,2,2],[0,19,1,0,0,0,1,0],[3,0,16,0,1,2,0,0],[0,0,3,16,1,2,0,1],[0,0,1,0,19,0,0,0],[2,0,3,1,0,17,0,0],[2,1,2,1,3,3,12,1],[3,1,1,1,3,3,1,12]],"tur":{"ambient":{"isabet":0.6956521739130435,"parca":23},"classical":{"isabet":0.95,"parca":20},"electronic":{"isabet":0.7272727272727273,"parca":22},"funk":{"isabet":0.5714285714285714,"parca":21},"hiphop":{"isabet":0.7391304347826086,"parca":23},"jazz":{"isabet":0.48,"parca":25},"rock":{"isabet":0.9047619047619048,"parca":21},"world":{"isabet":0.48,"parca":25}},"turler":["funk","rock","electronic","ambient","classical","hiphop","jazz","world"],"yanlislar":["j2035670→hiphop","j2037303→hiphop","j2038580→hiphop","j2038585→classical","j2038624→classical","j2040667→hiphop","j2042486→electronic","j2056118→ambient","j2056328→ambient","j2057377→funk","j2057397→funk","j2058055→world","j2059502→funk","j2060790→jazz","j2061325→electronic","j2062315→electronic","j2062316→jazz","j2062856→funk","j2063169→electronic","j2063546→rock","j2064207→electronic","j2064339→world","j2064653→classical","j2065194→hiphop","j2065617→electronic","j2065710→hiphop","j2066563→ambient","j2066817→world","j2067336→funk","j2067558→funk","j2068804→electronic","j2069432→hiphop","j2076250→electronic","j2082203→electronic","j2090953→jazz","j2115317→classical","j2124390→hiphop","j2124847→jazz","j2126278→world","j2126510→electronic","j2128474→hiphop","j2128475→hiphop","j2129439→classical","j2130887→classical","j2130940→electronic","j2130941→electronic","j2131275→classical","j2131534→funk","j2131773→rock","j2134012→funk","j2135172→funk","j2137720→hiphop","j2137748→hiphop","j2138216→classical","j2140022→funk","j2141652→electronic","j2144167→electronic"]},"B":{"ga":[0.6678571428571428,0.7428571428571429],"isabet":0.7053571428571429,"k":[11,21,9,5,11,7,7,21,7,5]}},"parca":560}
