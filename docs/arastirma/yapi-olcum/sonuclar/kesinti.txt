@@ -1,0 +1,2 @@
+işçi yeniden başlatması: 10:25'te süreçler yoktu; SF 08:04–10:25 (2 sa 21 dk) sayıldı, kalan 34740 sn; A1-0 08:12–10:25 (2 sa 13 dk), kalan 35220 sn; yeniden başlatma 10:25
+ikinci kesinti: SF 13:57'de durdu (makine yeniden başlatması, 15:22'de açık); SF kullanılan 08:04–10:25 + 10:25–13:57 = 5 sa 53 dk, kalan 22020 sn; yeniden başlatma 15:23
