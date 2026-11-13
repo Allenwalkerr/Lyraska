@@ -170,19 +170,10 @@ impl BgateAnalyzer {
     /// tepe yoksa (sessizlik) `None` (Essentia boş seste hata verir, tepesiz seste "La minör,
     /// güven 0" der).
     pub fn finish(mut self) -> Option<BgateKey> {
-        // `framecutter.cpp` 284–300, 357–360: başı sesin sonundan önceki son çerçeve sıfırla
-        // tamamlanır (başı sondaysa çerçeve yoktur).
-        if self.real_in_frame > 0 {
-            self.frame.resize(FRAME_SIZE, 0.0);
-            self.process_frame();
-        }
-        if self.total == 0 || self.frames == 0 {
-            return None;
-        }
+        self.flush_tail();
         // `key.cpp` 660–669: çerçevelerin ortalaması (`meanFrames`), en büyüğe bölme
         // (`normalize`) ve eşik (`pcpGate`, 704–707).
-        let mut pcp = self.hpcp_sum.map(|v| v / self.frames as f64);
-        normalize_max(&mut pcp);
+        let mut pcp = self.mean_hpcp()?;
         for v in &mut pcp {
             if *v < PCP_THRESHOLD {
                 *v = 0.0;
@@ -194,6 +185,27 @@ impl BgateAnalyzer {
         let mut key = key_from_pcp(&pcp)?;
         key.frames = self.frames;
         Some(key)
+    }
+
+    /// `framecutter.cpp` 284–300, 357–360: başı sesin sonundan önceki son çerçeve sıfırla
+    /// tamamlanır (başı sondaysa çerçeve yoktur).
+    fn flush_tail(&mut self) {
+        if self.real_in_frame > 0 {
+            self.frame.resize(FRAME_SIZE, 0.0);
+            self.process_frame();
+            self.frame.clear();
+            self.real_in_frame = 0;
+        }
+    }
+
+    /// Çerçevelerin ortalama HPCP'si, en büyüğü 1 (eşikten önce); ses ya da çerçeve yoksa `None`.
+    fn mean_hpcp(&self) -> Option<[f64; PITCH_CLASSES]> {
+        if self.total == 0 || self.frames == 0 {
+            return None;
+        }
+        let mut pcp = self.hpcp_sum.map(|v| v / self.frames as f64);
+        normalize_max(&mut pcp);
+        Some(pcp)
     }
 
     fn process_frame(&mut self) {
@@ -641,12 +653,78 @@ mod tests {
         out
     }
 
+    /// Başvuru betiğindeki tohumlu gürültü (LCG, `lcg_noise`).
+    fn lcg_noise(n: usize, seed: u64, level: f64) -> Vec<f64> {
+        let mut x = seed;
+        (0..n)
+            .map(|_| {
+                x = x
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                ((x >> 11) as f64 / 2f64.powi(53) * 2.0 - 1.0) * level
+            })
+            .collect()
+    }
+
+    /// Başvuru betiğindeki zor karışım (`hard_signal`): 14 notalı iki akor, 8 harmonik (3490 Hz'e
+    /// kadar), her kısmi sesin %3 kaymış 0,02 katı eşi ve gürültü. Çerçevede 60 tepe sınırına
+    /// ulaşır; 25–40 Hz ve 3–3,5 kHz'te bileşen, zarfın 30–40 dB altında zayıf tepeler, eşik
+    /// civarında gürültü tepeleri vardır.
+    const HARD_NOTES: [[i32; 14]; 2] = [
+        [21, 26, 33, 45, 52, 57, 64, 69, 76, 81, 88, 93, 100, 104],
+        [23, 30, 38, 50, 54, 62, 66, 74, 78, 86, 90, 98, 102, 103],
+    ];
+
+    fn hard_signal(seconds_each: f64) -> Vec<f64> {
+        let each = (seconds_each * f64::from(SAMPLE_RATE)) as usize;
+        let rate = f64::from(SAMPLE_RATE);
+        let tau = 2.0 * std::f64::consts::PI;
+        let mut out = vec![0.0; each * HARD_NOTES.len()];
+        for (ci, notes) in HARD_NOTES.iter().enumerate() {
+            for (k, &midi) in notes.iter().enumerate() {
+                let f = 440.0 * 2f64.powf(f64::from(midi - 69) / 12.0);
+                for h in 1..=8 {
+                    let h = f64::from(h);
+                    if f * h > 3490.0 {
+                        break;
+                    }
+                    let a = 0.05 / h;
+                    for local in 0..each {
+                        let n = (ci * each + local) as f64;
+                        out[ci * each + local] += a
+                            * (tau * f * h * n / rate + 0.37 * k as f64 + 0.11 * h).sin()
+                            + 0.02 * a * (tau * f * h * 1.03 * n / rate + 0.5 * h).sin();
+                    }
+                }
+            }
+        }
+        let noise = lcg_noise(out.len(), 20_261_113, 0.01);
+        for (x, e) in out.iter_mut().zip(noise) {
+            *x += e;
+        }
+        out
+    }
+
+    /// Başvuru sinyali: akor dizisi ya da zor karışım.
+    enum Signal {
+        Chords(&'static [&'static [i32]], f64),
+        Hard(f64),
+    }
+
+    impl Signal {
+        fn samples(&self) -> Vec<f64> {
+            match *self {
+                Signal::Chords(chords, seconds) => chord_signal(chords, seconds),
+                Signal::Hard(seconds) => hard_signal(seconds),
+            }
+        }
+    }
+
     /// Resmî Essentia'nın (2.1b6.dev1389) aynı sinyallerde verdiği: `KeyExtractor()` tonu ve
     /// güveni, standart zincirin çerçeve sayısı ve en büyüğe bölünmüş ortalama HPCP'si (eşiksiz;
     /// kutu 0 La). Sinyal Essentia'ya `float32` verildi.
     struct Reference {
-        chords: &'static [&'static [i32]],
-        seconds: f64,
+        signal: Signal,
         tonic: u8,
         minor: bool,
         strength: f64,
@@ -654,10 +732,9 @@ mod tests {
         pcp: [f64; PITCH_CLASSES],
     }
 
-    const REFERENCES: [Reference; 3] = [
+    const REFERENCES: [Reference; 4] = [
         Reference {
-            chords: &[&[60, 64, 67, 72]],
-            seconds: 3.0,
+            signal: Signal::Chords(&[&[60, 64, 67, 72]], 3.0),
             tonic: 0,
             minor: false,
             strength: 0.847_893_893_718_719_5,
@@ -678,8 +755,10 @@ mod tests {
             ],
         },
         Reference {
-            chords: &[&[57, 60, 64], &[62, 65, 69], &[64, 68, 71], &[57, 60, 64]],
-            seconds: 1.25,
+            signal: Signal::Chords(
+                &[&[57, 60, 64], &[62, 65, 69], &[64, 68, 71], &[57, 60, 64]],
+                1.25,
+            ),
             tonic: 9,
             minor: true,
             strength: 0.923_557_460_308_075,
@@ -700,8 +779,7 @@ mod tests {
             ],
         },
         Reference {
-            chords: &[&[66, 70, 73]],
-            seconds: 0.07,
+            signal: Signal::Chords(&[&[66, 70, 73]], 0.07),
             tonic: 6,
             minor: false,
             strength: 0.829_568_982_124_328_6,
@@ -721,13 +799,47 @@ mod tests {
                 0.147_650_465_369_224_55,
             ],
         },
+        Reference {
+            signal: Signal::Hard(2.0),
+            tonic: 2,
+            minor: false,
+            strength: 0.8441745638847351,
+            frames: 44,
+            pcp: [
+                1.0,
+                0.06747927516698837,
+                0.10737103223800659,
+                0.3228130638599396,
+                0.06499092280864716,
+                0.8659154176712036,
+                0.10615432262420654,
+                0.5995381474494934,
+                0.1145784854888916,
+                0.6251369714736938,
+                0.13076481223106384,
+                0.13287533819675446,
+            ],
+        },
     ];
 
     #[test]
     fn essentia_ile_ayni_ton_guven_ve_hpcp() {
         for (i, r) in REFERENCES.iter().enumerate() {
-            let key = estimate(&chord_signal(r.chords, r.seconds));
-            let Some(key) = key else {
+            let samples = r.signal.samples();
+            // Eşikten önceki ortalama HPCP: küçük kutular da (eşiğin altı) Essentia'nınkiyle aynı.
+            let mut analyzer = BgateAnalyzer::new();
+            analyzer.push(&samples);
+            analyzer.flush_tail();
+            let Some(mean) = analyzer.mean_hpcp() else {
+                unreachable!("{i}: HPCP yok");
+            };
+            for (bin, (&got, &want)) in mean.iter().zip(&r.pcp).enumerate() {
+                assert!(
+                    (got - want).abs() < HPCP_TOLERANCE,
+                    "{i}, kutu {bin}: {got} ≠ {want}"
+                );
+            }
+            let Some(key) = estimate(&samples) else {
                 unreachable!("{i}: ton yok");
             };
             assert_eq!((key.tonic, key.minor), (r.tonic, r.minor), "{i}");
@@ -745,9 +857,12 @@ mod tests {
         }
     }
 
+    /// Eşik öncesi HPCP'de Essentia (`float`) ile fark sınırı.
+    const HPCP_TOLERANCE: f64 = 1e-5;
+
     #[test]
     fn parca_parca_vermek_sonucu_degistirmez() {
-        let x = chord_signal(REFERENCES[1].chords, REFERENCES[1].seconds);
+        let x = REFERENCES[3].signal.samples();
         let whole = estimate(&x);
         let mut analyzer = BgateAnalyzer::new();
         for chunk in x.chunks(1234) {
@@ -844,7 +959,7 @@ mod tests {
 
     #[test]
     fn programin_ton_turune_cevrilir() {
-        let x = chord_signal(REFERENCES[1].chords, REFERENCES[1].seconds);
+        let x = REFERENCES[1].signal.samples();
         let Some(key) = estimate(&x) else {
             unreachable!("ton yok");
         };
