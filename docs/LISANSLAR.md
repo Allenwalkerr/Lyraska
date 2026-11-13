@@ -166,6 +166,24 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **Lisans:** yayımlanmış ölçüm sonuçları (bilimsel olgu); bir kod, veri seti ya da model dosyası alınmadı. Lisans
   gerektirmez; kaynak burada ve kodda belirtilir.
 
+## Essentia ton tespiti (KeyExtractor, bgate profili)
+
+- **Ne için:** `src-tauri/src/analysis/key_bgate.rs`: Essentia'nın `KeyExtractor` zincirinin (`FrameCutter`,
+  `Windowing`, `Spectrum`, `SpectralPeaks`/`PeakDetection`, `SpectralWhitening`, `HPCP`, `Key`) saf Rust aktarımı ve
+  `bgate` profilinin 24 sayısı.
+- **Kaynak:** Essentia, Music Technology Group (Universitat Pompeu Fabra), https://github.com/MTG/essentia, commit
+  `36ec3d929402d491cbbb1120c54631e8c205b0ff` (24 Temmuz 2025; PyPI `essentia 2.1b6.dev1389` bu commit'ten). Dosyalar:
+  `src/algorithms/extractor/keyextractor.{cpp,h}`, `src/algorithms/tonal/key.{cpp,h}`,
+  `src/algorithms/spectral/{hpcp,spectralwhitening,spectralpeaks}.{cpp,h}`,
+  `src/algorithms/standard/{peakdetection,spectrum,windowing,framecutter}.{cpp,h}`, `src/essentia/essentiamath.h`,
+  `src/essentia/utils/bpfutil.h`. Profil: Á. Faraldo, S. Jordà, P. Herrera, "A multi-profile method for key estimation
+  in EDM", AES Semantic Audio 2017.
+- **Lisans:** **AGPL-3.0** (Essentia). C++ kodu kopyalanmadı ve bağlanmadı; mantığı Rust'a aktarıldı, yorumlarda
+  dosya ve satır yazılı. AGPL-3.0 ile GPL-3.0 birleştirilebilir (GPL-3.0 §13; CLAUDE.md "AGPL serbest", 7 Kasım 2026).
+  Masaüstü programda AGPL'in ağ üzerinden sunma maddesi (AGPL-3.0 §13) ek yük getirmez.
+- Ölçümde kullanılan Python tekeri (`essentia 2.1b6.dev1389`) yalnızca bulut makinesinde kuruldu; depoya ve programa
+  girmez.
+
 ## Söz modeli çalıştırıcısı ve deneme modeli
 
 - **tract** (`tract-onnx` 0.23.9 ve bağımlılıkları, Sonos): MIT OR Apache-2.0 (crate üst verisi; `cargo deny`

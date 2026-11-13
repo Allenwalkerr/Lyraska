@@ -388,6 +388,13 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   (< 1,6 sn, > 20 dk) ton kroma yoluyla bulunur. Ağın geçici bir hatası (iş parçacığı açılamadı, tract hatası) da
   bilerek kalıcı saklanır (`KeySource::NetSkipped`, paketli sürüm): sonsuz yeniden analiz olmasın diye; şarkı paket
   kaldırılıp yeniden kurulunca ya da `key_net` sürümü artınca yeniden denenir (aynı paketi yeniden kurmak sürümü değiştirmez).
+- Ton, Essentia yolu (`analysis/key_bgate.rs`): Essentia `KeyExtractor`'ın varsayılanının (HPCP + `bgate` profili,
+  Faraldo 2017) saf Rust aktarımı; AGPL-3.0 kaynağından (commit `36ec3d929402`) satır satır, her adımın yorumunda dosya
+  ve satır. 44,1 kHz tek kanal, 4096'lık örtüşmesiz çerçeveler (ilki −2048'de), Hann, 25–3500 Hz'te en güçlü 60 tayf
+  tepesi, spektrum zarfına göre beyazlatma, 4 harmonikli 12 kutulu HPCP; çerçevelerin ortalaması en büyüğe bölünüp
+  0,2'nin altı sıfırlanır, 24 tonun profiliyle ilinti, güven ilintinin kendisi. Akan sese uygun (`BgateAnalyzer::push`),
+  durum çerçeve başına 12 sayı. Ürünün ton yoluna henüz bağlı değil; bağlanınca önbellekte yalnız ton parçasının
+  sürümü artar. Resmî Essentia ile aynılığı `ton_olcum bgate` ölçer (`docs/arastirma/ton-olcum/v2/BGATE-RUST.md`).
 - Açık şarkı haritası (`analysis/map_file.rs`, biçim belgesi `SARKI-HARITASI.md`): harita JSON olarak dışa ve içe
   aktarılır; ses içermez. Eşleşme ses parmak iziyle (`analysis/fingerprint.rs`): analiz karelerinden Haitsma–Kalker
   bant bitleri (15 kare/sn, 24 bit) ve kromadan armoni bitleri (saniyede 12 bit); şarkı yeniden çözülmez. İçe
