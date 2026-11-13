@@ -21,7 +21,7 @@ for line in sounds.read_text().splitlines():
     assert sr == 44100 and abs(len(x) / sr - mix.duration) < 0.05, (name, len(x) / sr, mix.duration)
     start = START if mix.duration >= START + LENGTH else max(0.0, mix.duration - LENGTH)
     a = int(round(start * sr))
-    wav = out / "kesit" / f"{name}.wav"
+    wav = (out / "kesit" / f"{name}.wav").resolve()
     sf.write(str(wav), x[a : a + int(LENGTH * sr)].mean(axis=1), sr, subtype="FLOAT")
     lines.append(f"{name}\t{wav}\n")
 (out / "sesler.tsv").write_text("".join(lines))

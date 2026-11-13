@@ -80,7 +80,7 @@ def prepare(tracks, out: Path, kits, reduced, limit=None):
         assert sr == 44100, (track, sr)
         a = int(round(start * sr))
         clip = x[a : a + int(LENGTH * sr)].mean(axis=1)
-        wav = out / "kesit" / f"{track.name}.wav"
+        wav = (out / "kesit" / f"{track.name}.wav").resolve()
         sf.write(str(wav), clip, sr, subtype="FLOAT")
         ref, last = [], {}
         for t, c in sorted((t - start, c) for t, c in events if start + EDGE <= t < start + LENGTH - EDGE):
