@@ -169,3 +169,11 @@ eşli farkın anlamsız olduğunu göstermez; doğrusu bu:
 - Ölçülmeyenler: planın ikinci ölçütü (sahibinin 100 etiketli şarkısında "aynı alt tür" komşu ≥ %70), farklı k-NN
   ağırlıklandırmaları ya da öğrenilmiş uzaklık (yöntemde yoktu; eşik tutmadığı için sonradan denenip "kabul"e
   çevrilmez).
+
+## S3b (13 Kasım 2026): önceden eğitilmiş gömmeler — kabul
+
+S3'ün reddinden sonra dört gömme modeli aynı protokolle, ön kayıtla ölçüldü (araştırma
+[`S3B-ARASTIRMA.md`](S3B-ARASTIRMA.md), ön kayıt [`S3B-ON-KAYIT.md`](S3B-ON-KAYIT.md) commit `a5364c2`, sonuç
+[`S3B-SONUC.md`](S3B-SONUC.md)). Fault-filtered A, Öklid: **LAION-CLAP music_audioset %86,6** (GA 82,4–90,3; CC0,
+programa girebilir), Discogs-EffNet %82,1, MERT-v1-95M katman 7 %80,3, PANNs CNN14 %77,9; dördü de eşiği Holm
+düzeltmesiyle geçti. Öneri: CLAP (tract'ta Python'la fark ≤ 2,8·10⁻⁷); 2. parça (önbellek + seçici) ayrı PR.
