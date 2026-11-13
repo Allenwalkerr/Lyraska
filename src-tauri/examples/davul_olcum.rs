@@ -679,10 +679,7 @@ fn write_estimates(dir: &Path, estimates: &Estimates) -> Result<(), String> {
             }
         }
         lines.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let text: String = lines
-            .iter()
-            .map(|(t, c)| format!("{t}\t{c}\n"))
-            .collect();
+        let text: String = lines.iter().map(|(t, c)| format!("{t}\t{c}\n")).collect();
         let path = dir.join(format!("{track}.txt"));
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
