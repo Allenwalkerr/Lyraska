@@ -16,15 +16,19 @@ sayımlar `*/sonuc.json`, tablolar `*/tablo.md`, ayarlar `slakh_ayar/fuzyon-ayar
 - **Önceki karnenin hükmü (kick için B2, snare ve hi-hat için C1 = F1) geçersizleşti:** sızıntısız sette F1, C2'nin
   her sınıfta gerisinde (kick −0,007, snare −0,012, hi-hat −0,028). LarsNet tek başına (B2) kick'te C2'yi geçmiyor.
 - **Etiketler sağlam:** ADTOF, resmî Slakh davul kökünde (ayrıştırmasız) kick 0,959, snare 0,820, hi-hat 0,832; ön kayıtlı
-  0,80 sınırının üstünde. Değerlendirme mir_eval 0.8.2'yle 5 724 ölçümde birebir aynı (0 uyuşmazlık).
+  0,80 sınırının üstünde. Değerlendirme mir_eval 0.8.2'yle 5 724 ölçümde birebir aynı (0 uyuşmazlık): Slakh testinin
+  4 896'sı (12 aday × 3 sınıf × 136 parça) ve MDB 23'ün 828'i (12 × 3 × 23); etiket denetimi ve ayar seti bu sayıya dahil
+  değil.
 - **Önerim (karar sahibinin):** "Davul paketi" ADTOF (C1, şarkı başına ~5 sn) ile başlar; "yüksek kalite" seçeneği C2
-  (HTDemucs + ADTOF, ~100 sn). LarsNet şimdilik eklenmez (§5).
+  (HTDemucs + ADTOF, ~100 sn; şimdilik ürüne bağlanamıyor: HTDemucs'un ONNX dışa aktarımı başarısız, §6). Süreler
+  buluttaki TensorFlow / PyTorch süreleridir (tract ve sahibinin işlemcisinde ölçülmedi). LarsNet şimdilik eklenmez (§5).
 
 ## 2. Düzenek (özet; ayrıntı ön kayıtta)
 
 - **Slakh2100-redux test** (birincil): 136 parça × 60 sn kesit (15 parça "seq" notası yüzünden dışlandı,
   [`sonuclar/fuzyon/slakh_test/dislanan.tsv`](sonuclar/fuzyon/slakh_test/dislanan.tsv)); kick 9 480, snare 8 659, hi-hat
-  21 375 etiket. 4 parçanın kesitinde hiç davul yok (yalnızca yanlış alarm sayılır). Değerlendirme penceresi [0,5; 59,5) sn.
+  21 375 etiket. 5 parçada (Track01896, 01948, 01980, 02002, 02061) kesitte kick / snare / hi-hat etiketi yok (yalnızca
+  yanlış alarm sayılır). Değerlendirme penceresi [0,5; 59,5) sn.
 - **Ayar seti:** Slakh validation'ın ilk 60 uygun parçası. Bütün ayarlar yalnızca burada yapıldı, test ve MDB'ye
   değiştirilmeden taşındı.
 - **Kopyaların doğrulaması:** resmî arşiv (104 322 767 708 bayt) baştan sona akıtıldı: MD5 Zenodo'nunkiyle aynı
@@ -57,8 +61,8 @@ sayımlar `*/sonuc.json`, tablolar `*/tablo.md`, ayarlar `slakh_ayar/fuzyon-ayar
 | ADTOF davul kökü¹ | 0,959 (0,934–0,979)     | 0,820 (0,759–0,879) | 0,832 (0,787–0,872) | 0,959 / 0,819 / 0,832     |
 
 ¹ Etiket denetimi: resmî arşivin davul kökü (`stems/Sxx.flac`), aynı kesit, yayımlanan eşikler; eşleşen çiftlerde ortanca
-fark −2,9 / −3,6 / −2,2 ms. Kök kesitlerinin karışım kesitiyle hizası ilintiyle sınandı: davullu 132 parçanın hepsinde
-gecikme 0 (öbür 4 parçanın kesitinde davul yok).
+fark −2,9 / −3,6 / −2,2 ms. Kök kesitlerinin karışım kesitiyle hizası ilintiyle sınandı: etiketli 131 parçanın hepsinde
+gecikme 0; etiketsiz 5 parçanın 4'ünde ilintinin en büyüğü aralığın ucunda (kesitte davul yok denecek kadar az, anlamsız).
 
 **Eşli karşılaştırma, C2'ye karşı (birincil aile, Holm, α = 0,05):**
 
@@ -133,7 +137,7 @@ Ham kayıt [`hiz-sure.jsonl`](sonuclar/fuzyon/hiz-sure.jsonl) (parça başına),
 | C1   | ADTOF                                     | 4,7 sn             | ✔            |
 | C2   | Demucs + ADTOF                            | 102,8 sn           | ✔            |
 | B2   | Demucs + LarsNet × 3                      | 117,1 sn           | ✔            |
-| F1   | B2 + ADTOF                                | 121,8 sn           | ✘            |
+| F1   | Demucs + LarsNet kick + ADTOF             | 109,1 sn           | ✔            |
 | F2   | Demucs + LarsNet kick + ADTOF + füzyon    | 110,4 sn           | ✔            |
 | F3   | Demucs + LarsNet kick + ADTOF × 2         | 113,8 sn           | ✔            |
 | F4   | Demucs + ADTOF + LarsNet kick + füzyon    | 110,4 sn           | ✔            |
@@ -146,7 +150,7 @@ Katsayı 1,0 (ön kayıt §8) bir varsayımdır; Ryzen 7 7435HS'de ve tract'la �
 | Aday | 1a: kick ΔF ≥ +0,02 ve Holm | 1b: snare / hi-hat ≥ −0,005 | 1c: kontrolü ≥ +0,01 geçer | 1d: hız | Sonuç    |
 | ---- | --------------------------- | --------------------------- | -------------------------- | ------- | -------- |
 | B2   | ✘ (−0,007)                  | ✘ (−0,104 / −0,017)         | (kontrolü tanımlı değil)   | ✔       | seçilmez |
-| F1   | ✘ (−0,007)                  | ✘ (−0,012 / −0,028)         | –                          | ✘       | seçilmez |
+| F1   | ✘ (−0,007)                  | ✘ (−0,012 / −0,028)         | –                          | ✔       | seçilmez |
 | F2   | ✘ (−0,002)                  | ✘                           | ✔ (+0,028)                 | ✔       | seçilmez |
 | F3   | ✘ (−0,081)                  | ✘                           | ✘                          | ✔       | seçilmez |
 | F4   | ✘ (+0,013, Holm ✔)          | ✔ (0 / 0)                   | ✘ (+0,0099)                | ✔       | seçilmez |
@@ -158,15 +162,23 @@ Katsayı 1,0 (ön kayıt §8) bir varsayımdır; Ryzen 7 7435HS'de ve tract'la �
 
 ## 5. Önerim (karar sahibinin; kural hükmünden ayrı)
 
-1. **"Davul paketi" = ADTOF (C1)**, varsayılan. 4 dakikalık şarkı ~5 sn, ağırlık 5,4 MB. Sızıntısız sette kick 0,91,
-   snare 0,76, hi-hat 0,75. Ürüne bağlanması ayrı oturumda sürüyor.
+1. **"Davul paketi" = ADTOF (C1)**, varsayılan. 4 dakikalık şarkı ~5 sn (bulutta, TensorFlow; tract ve sahibinin
+   işlemcisinde ölçülmedi), ağırlık 5,4 MB. Sızıntısız sette kick 0,91, snare 0,76, hi-hat 0,75. Ürüne bağlandı
+   (`analysis/drum_net.rs`, `a9c0a0b`). **Varsayılanın C1 olmasının nedeni hız ve uygulanabilirlik, lisans değil:** C1,
+   C2 ve F4'ün üçü de yerel pakettir; lisans eleme ölçütü olarak kullanılmadı (CLAUDE.md "Lisans yüzünden kalite kısılmaz").
+   C2 kick'te daha iyi ama ~20 kat yavaş ve HTDemucs bugün Rust'ta çalıştırılamıyor.
 2. **"Yüksek kalite" seçeneği = C2** (HTDemucs davul kökü → ADTOF): kick'te anlamlı +0,04, gerçek kayıtta (MDB 11) her
-   sınıfta C1'den iyi; şarkı başına ~100 sn (bulutta), arka planda bir kez. Kaynak ayrıştırma (ROADMAP Faz 5) zaten Demucs'u
+   sınıfta C1'den iyi; şarkı başına ~100 sn (bulutta, PyTorch + TensorFlow; tract ve sahibinin işlemcisinde ölçülmedi),
+   arka planda bir kez. **Şimdilik ürüne bağlanamıyor:** HTDemucs'un ONNX dışa aktarımı başarısız (§6). Kaynak ayrıştırma (ROADMAP Faz 5) zaten Demucs'u
    getirecekse davul kökü ortak olur, ek maliyet yalnızca ADTOF'un 5 sn'si.
 3. **LarsNet şimdi eklenmez.** F4'ün kick kazancı üç sette de aynı yönde (+0,013 / +0,016 / +0,027) ve maliyeti küçük
-   (~+8 sn), ama ön kayıtlı çıtanın altında ve kazancın yaklaşık dörtte biri eşik ayarıyla da geliyor (C2k − C2 = +0,003). Kick
-   zaten 0,95'te: Görsel Yönetmen için asıl açık snare (0,77) ve hi-hat (0,78). Sahibi isterse F4 ayrı bir ön kayıtla,
-   sahibinin kendi kütüphanesinden işaretlenmiş parçalarda doğrulanabilir.
+   (~+8 sn), ama ön kayıtlı çıtanın altında. Slakh'ta kazancın %21,5'i eşik ayarıyla da geliyor (C2k − C2 = +0,0027;
+   F4 − C2 = +0,0126). Kick zaten 0,95'te: Görsel Yönetmen için asıl açık snare (0,77) ve hi-hat (0,78).
+   **İkincil bulgu (kuralı değiştirmez):** gerçek kayıtta tersine dönüyor: eşik ayarı MDB'de kick'i kötüleştiriyor
+   (C2k − C2: MDB 23'te −0,0031, 11'de −0,0041), F4 kontrolünü açıkça geçiyor (F4 − C2k: MDB 23'te +0,019, 11'de +0,031).
+   F4'ün kazancı eşikten değil, LarsNet'in kick gücünden geliyor görünüyor. Bu yüzden F4, ileride **ayrı bir ön kayıtla**
+   (yeni, sızıntısız, gerçek kayıtlı ikinci set; gerekirse sahibinin kütüphanesinden işaretlenmiş parçalar) denenecek
+   güçlü aday olarak kalır.
 4. **Ayarlı eşik kullanılmaz:** Slakh'ta ayarlanan eşikler MDB'de hi-hat'i bozuyor (§3.3); yayımlanan eşikler kalır.
 
 ## 6. Ürüne bağlama planı (yapılmadı)
@@ -210,8 +222,14 @@ Katsayı 1,0 (ön kayıt §8) bir varsayımdır; Ryzen 7 7435HS'de ve tract'la �
 - Slakh sentetiktir: Kontakt'ın sekiz davul kiti, otomatik miks, çoğunlukla nicemlenmiş MIDI. Gerçek kayıtta (MDB)
   sayılar daha düşük; Türk müziği ve sahibinin kütüphanesi ölçülmedi.
 - Kesit 60 sn; parçanın tamamı ölçülmedi (hız geçişi tam parçayla).
+- "Seq" dışlaması yalnızca kesitin **içinde başlayan** seq notalarına bakıyor (`fuzyon/slakh_hazirla.py`, `seq_in`);
+  kesitten önce başlayıp içine taşan kalıp dışlanmıyor (o vuruşlar etiketsiz kalır, yanlış alarm gibi sayılır). Etkisi
+  küçük: temiz davul kökünde ADTOF'un kesinliği kick 0,993, hi-hat 0,935.
 - Kalan sızıntı riskleri: HTDemucs'un iç 800 şarkısı bilinmiyor; ADTOF'un `adtofAll` senaryosu kodda yok (Slakh'ı görmediği
-  kuvvetle olası, kesin değil); beste düzeyinde (aynı pop şarkılarının ADTOF-RGW / YT'de gerçek kaydı) ölçülmedi. MDB'de
+  kuvvetle olası, kesin değil: kanıtın zayıf noktası, yayımlanan ağırlıkla kapalı Slakh yükleyicisinin aynı commit'te,
+  `079d8f1`'de girmesi; yani ağırlığın eğitildiği andaki kodun yükleyiciyi kapatıp kapatmadığı bilinmiyor. `egmd` ve
+  `tmidt-acc` senaryoları Slakh'ı doğrulamada kullanıyor, `all` ve `adtof-all` kullanmıyor; hüküm "yüksek olasılıkla
+  temiz, kesin değil"); beste düzeyinde (aynı pop şarkılarının ADTOF-RGW / YT'de gerçek kaydı) ölçülmedi. MDB'de
   ADTOF'un MDB'yi görmüş olabileceği sürüyor.
 - Katsayı 1,0 ile sahibinin Ryzen'ine taşınan hız bir varsayımdır; tract'ta yalnızca LarsNet'in maske ağı ölçüldü.
 
