@@ -26,7 +26,8 @@ eşikler değişmedi, sapmalar §6'da. Ürün koduna dokunulmadı. Ses, kökler 
 - Ölçü: `mir_eval.onset` kuralı, ±50 ms (ikincil ±30 ms), parçalar toplanarak; %95 GA parçalar üzerinden 10 000 bootstrap;
   A1'e karşı eşli bootstrap, birincil aile {A0, B1, B2, C1} × 3 sınıf = 12 test, Holm.
 - **Değerlendirmenin birebirliği:** Rust (`examples/davul_olcum.rs`) ile mir_eval 0.8.2 üç sette 2 694 parça × sınıf ×
-  aday ölçümünde **0 uyuşmazlık** (TP tam eşit, F farkı ≤ 1e-12; [`mireval_denetim.py`](mireval_denetim.py)).
+  aday ölçümünde **0 uyuşmazlık** (TP tam eşit, F farkı ≤ 1e-12; [`mireval_denetim.py`](mireval_denetim.py), çıktısı
+  `sonuclar/mireval-denetim.txt`).
 - Makine: bulut, Intel Xeon 2,30 GHz, 4 çekirdek, 15 GB; GPU yok.
 
 | Kod      | Aday                                                | Dağıtım yolu                 |
@@ -105,8 +106,9 @@ LarsNet asıl girdisinde (yalnız davul) hi-hat'te HPSS'ten iyi değil (+0,012, 
 
 - Sıralama MDB'yle aynı: A1 en altta, C2 en üstte. Bir fark: kick'te B2'nin MDB'deki üstünlüğü (0,90 ↔ 0,85) ENST'de
   yok (0,81 ↔ 0,82).
-- Ortak seçicinin adaylarında eşleşen çiftlerin ortanca farkı ENST'de +10…+23 ms (MDB'de ~0…+13): ENST'nin işaretleri
-  MDB'ninkinden daha erken konmuş; ayar MDB'den taşındığı için ±30 ms'de düşüş daha büyük. ADTOF'un farkı ENST'de ~0.
+- Ortak seçicinin adaylarında eşleşen çiftlerin ortanca farkı ENST'de +0,4…+22,8 ms, çoğu +10 ms'nin üstünde (MDB'de
+  −6,6…+13,4): ENST'nin işaretleri MDB'ninkine göre genelde daha erken konmuş; ayar MDB'den taşındığı için ±30 ms'de
+  düşüş daha büyük. ADTOF'un farkı MDB'de −10 ms, ENST'de ~0.
 - ENST sayıları yayımlanmış ENST sonuçlarıyla birebir karşılaştırılmaz (eşlik düzeyi literatürde değişiyor, ön kayıt §2.2).
 
 ### 3.4 Izgaranın ucu: duyarlılık denetimi (ön kayıt dışı, bilgi)
@@ -121,17 +123,21 @@ olup olmadığına, aynı seçici ve aynı iki katla δ 0,05…6,00 ve τ −40�
 | A0   | 0,606 → 0,606                 | 0,474 → 0,470           | 0,598 → 0,598            |
 | B2   | 0,901 → 0,879                 | 0,668 → 0,659           | 0,703 → 0,703            |
 
-HPSS geniş ızgarada da üç sınıfta 0,70'in çok altında: hüküm ızgaraya bağlı değil. B2'nin küçük düşüşü kat dışı ayarın
+HPSS geniş ızgarada da üç sınıfta 0,70'in çok altında: HPSS'in hükmü ızgaraya bağlı değil. B1 ve S1'in ayarları da
+çoğunlukla ızgaranın ucunda (δ = 2,00, τ = +20 ms), ama onlar geniş ızgarayla denenmedi: "B1 / S1 hiçbir sınıfta 0,70'e
+ulaşmıyor" yalnızca ön kayıtlı ızgara için geçerli (kuralın seçimini etkilemez, ikisi de seçilmiyor). B2'nin küçük düşüşü kat dışı ayarın
 oynamasıdır (daha geniş ızgara ayar katında daha iyi, ölçüm katında daha kötü seçebilir).
 
 ### 3.5 Hesap süresi (bu bulut makinesinde; sahibinin Ryzen'i değil)
 
 Sesin saniyesi başına (gerçek zaman oranı; < 1 gerçek zamandan hızlı). İşlem süresi bütün iş parçacıklarının toplamı.
+Ham kayıtlar: modeller `sonuclar/sure.jsonl`, Lyraska'nın aşamaları `sonuclar/sure-lyraska.jsonl` (`zarf` komutunun
+zarf dosyalarına yazdığı süreler; MDB + ENST, 87 parça, 4 961,7 sn; yalnızca duvar saati ölçüldü).
 
 | Aşama                                           | Ölçülen ses | Duvar saati | İşlem süresi | 4 dk şarkı (duvar) |
 | ----------------------------------------------- | ----------- | ----------- | ------------ | ------------------ |
-| Lyraska çözme + STFT (tek iş parçacığı)         | 4 962 sn    | 0,0017      | ≈ aynı       | 0,4 sn             |
-| Lyraska HPSS (`hpss.rs`, tek iş parçacığı)      | 4 962 sn    | 0,0094      | ≈ aynı       | 2,3 sn             |
+| Lyraska çözme + STFT (tek iş parçacığı)         | 4 962 sn    | 0,0017      | ölçülmedi    | 0,4 sn             |
+| Lyraska HPSS (`hpss.rs`, tek iş parçacığı)      | 4 962 sn    | 0,0094      | ölçülmedi    | 2,3 sn             |
 | HTDemucs `--two-stems drums` (torch, 4 iş p.)   | 4 962 sn    | 0,376       | 1,352        | 90 sn              |
 | LarsNet, 5 U-Net (torch, 4 iş p.)               | 6 270 sn    | 0,106       | 0,387        | 25 sn              |
 | Spleeter 4stems (TF 2.12)                       | 4 962 sn    | 0,116       | 0,189        | 28 sn              |
@@ -156,7 +162,8 @@ toplamı ≈ 0,48 (Demucs + LarsNet), C1 0,021, C2 ≈ 0,40.
   - B2 (Demucs + LarsNet): kick'te en iyisi (0,90), snare ve hi-hat'te ADTOF'un gerisinde; hi-hat'te kesinlik düşük (0,59).
   - C1 (ADTOF): snare ve hi-hat'te en iyisi, kick'te ikinci; tek model, en hızlı model.
   - C2 (Demucs + ADTOF, bilgi): her sınıfta en yüksek, iki sette de. Aileye girmediği için kuralda seçilemez.
-  - S1 (Spleeter + HPSS, bilgi): programın içine girebilen tek model yolu; HPSS'ten iyi ama hiçbir sınıfta 0,70 değil.
+  - S1 (Spleeter + HPSS, bilgi): programın içine girebilen tek model yolu; kick ve hi-hat'te HPSS'ten iyi, snare'de fark
+    yok (+0,022, p 0,35); hiçbir sınıfta 0,70 değil.
 
 ## 5. Öneri ve Görsel Yönetmen'e bağlama planı
 
@@ -212,7 +219,8 @@ Yönetmen bugünkü gibi (tam spektrumun başlangıç gücü) çalışır. HPSS'
 4. **LarsNet** beş kökü de hesapladı; disk için yalnızca ölçülen üçü (kick, snare, hihat) yazıldı.
 5. **Ön kayıt dışı eklenenler (yalnızca bilgi, kurala girmez):** B1b ve S1b (Demucs / Spleeter kökünde HPSS'siz bant
    enerjisi; `zarf` komutu iki zarfı birlikte yazdığı için ücretsiz geldi) ve §3.4'teki geniş ızgara denetimi
-   ([`genis_izgara.py`](genis_izgara.py); seçicinin numpy kopyası Rust'la 207 parça × sınıfta birebir aynı).
+   ([`genis_izgara.py`](genis_izgara.py); seçicinin numpy kopyası Rust'la 207 parça × sınıf × aday karşılaştırmasında birebir aynı: [`secici_denetim.py`](secici_denetim.py),
+   çıktısı `sonuclar/secici-denetim.txt`).
 6. **Eşitlik bozma ayrıntısı:** ön kayıt "eşitlikte küçük |τ|" dedi; uygulamada τ sırası 0, −10, +10, −20, +20 ve önce
    gelen kazanır (aynı |τ|'da eksi önce). Hiçbir seçimde eşitlik bu sıraya kalmadı mı, denetlenmedi.
 7. Demucs'un tohumu: her parçadan önce `torch.manual_seed(0)` (ön kayıttaki gibi); aynı parçanın yeniden ayrılmasıyla
@@ -241,3 +249,12 @@ Yönetmen bugünkü gibi (tam spektrumun başlangıç gücü) çalışır. HPSS'
   IDMT-SMT-Drums: Zenodo 7544164; StemGMD: Zenodo 7860223 (CC BY 4.0).
 - madmom modelleri: <https://github.com/CPJKU/madmom_models> (CC BY-NC-SA 4.0; davul modeli yok).
 - Spleeter: PyPI `spleeter` 2.4.2 (`requires_python <3.12`).
+
+## 9. Bağımsız denetim (13 Kasım 2026)
+
+Ayrı bir ajan (Sonnet, salt okunur) belgeyi ham verilere karşı denetledi: bütün tabloları `sonuclar/`'dan,
+Holm'u ham p'lerden, süreleri `sure.jsonl`'den yeniden hesapladı ve `davul_olcum.rs`'te eşleşme, bootstrap, p, Holm ve kat
+sızıntısını okudu: **kritik bulgu yok, hüküm değişmiyor.** Düzeltilenler: Lyraska aşamalarının ve iki birebirlik
+denetiminin ham kaydı depoya eklendi (`sure-lyraska.jsonl`, `mireval-denetim.txt`, `secici-denetim.txt`); ENST zaman
+farkı aralığı düzeltildi; S1'in snare'de HPSS'ten iyi olmadığı yazıldı; geniş ızgaranın yalnızca A0, A1, B2'de
+denendiği yazıldı.
