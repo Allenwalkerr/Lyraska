@@ -209,8 +209,8 @@ lyraska/
 │   │   │   ├── rhythm_model.rs # ritim modelinin (Beat This, MIT) girişi ve çıkışı: log-mel (22 050 Hz, 50 kare/sn, 128 Slaney mel), 30 sn parçalar, logitten vuruş ve ölçü başı; Python koduyla birebir
 │   │   │   ├── rhythm_net.rs #   ritim modelini tract ile çalıştırma: SHA-256 denetimli dosya, 30 sn parçalar kısa ömürlü iş parçacıklarında, vuruş ve ölçü başı zamanları
 │   │   │   ├── net_rhythm.rs #   modelin sonucundan vuruş ızgarası (tempo, değişken tempo) ve ölçü (modelin ölçü başlarıyla en çok uyuşan düzenli ölçü, güven)
-│   │   │   ├── key.rs        #   ton tespiti: kroma, akort, Krumhansl–Kessler, Camelot, bölüm bölüm; tonu bulan yol (kroma / ton paketi)
-│   │   │   ├── key_bgate.rs  #   Essentia KeyExtractor'ın (HPCP, bgate profili; AGPL-3.0) saf Rust aktarımı: 4096'lık çerçeveler, tayf tepeleri, beyazlatma, 12 kutulu HPCP, profil ilintisi; ürüne henüz bağlı değil (ölçüm `ton_olcum bgate`)
+│   │   │   ├── key.rs        #   ton tespiti: kroma (hep saklanır: parmak izi, bölüm tonları), akort, Krumhansl–Kessler, Camelot; şarkının tonunu bulan yol (paketsiz = bgate, paket = ton paketi, kroma = yedek)
+│   │   │   ├── key_bgate.rs  #   paketsiz yolun şarkı tonu: Essentia KeyExtractor'ın (HPCP, bgate profili; AGPL-3.0) saf Rust aktarımı: 4096'lık çerçeveler, tayf tepeleri, beyazlatma, 12 kutulu HPCP, profil ilintisi; güven ürün ölçeğine eşlenir (strength 0,85 ↔ 0,35); ölçüm `ton_olcum bgate`
 │   │   │   ├── key_features.rs # "Ton paketi"nin girişi, madmom 0.16.1'le birebir (saf hesap): 44,1 kHz mono int16, 8192 Hann, 5 kare/sn, 105 bantlık log üçgen süzgeç (24/oktav, 65–2100 Hz), log10(1 + x); akan
 │   │   │   ├── key_net.rs    #   ton paketinin ağı (madmom ton CNN'i, ONNX + tract, SHA-256 denetimli): 24 olasılık → ton, güven ölçeği (p 0,30 ↔ 0,35); paket klasörü, çalışırken yeniden açma
 │   │   │   ├── key_package.rs #  "Ton paketi"nin kurulumu ve kaldırılması (Söz paketi kalıbı; boyut + SHA-256, veri klasöründe `ton-paketi/`; ağırlıklar CC BY-NC-SA, yalnızca kullanıcının bilgisayarında)

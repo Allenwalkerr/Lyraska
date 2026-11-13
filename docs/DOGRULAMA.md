@@ -999,6 +999,19 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 - Bildirin: hangi şarkılarda tonun değiştiği ve hangisinin doğru olduğu (şarkı adı, eski ton, yeni ton);
   kütüphanenin yeniden ton bulması yaklaşık ne kadar sürdü.
 
+**I5. Paketsiz ton bgate'e geçti (13 Kasım 2026)**
+
+- Ne değişti: "Ton paketi" **kurulu değilken** şarkının tonu artık `key.rs`'in eski kroma yolundan değil, Essentia
+  bgate yönteminden gelir (ölçümde GiantSteps 46,5 → 68,0; `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`). Ton paketi
+  kuruluysa önceki gibi madmom'un ağından gelir; bir şey değişmez.
+- Neye bakılır: (1) Bu sürüme geçince kütüphane arka planda tonları **bir kez yeniden bulur** (yalnızca ton; BPM,
+  görseller, ses yüksekliği, bas değişmez). Bitene kadar o şarkıların Camelot kodu kütüphane listesinde **boş
+  görünebilir**, yeni ton gelince dolar. (2) Tonunu bildiğiniz 5–10 Türkçe/yabancı şarkının tonu (Camelot kodu ya da
+  çalan şarkı bilgisi) öncekinden daha doğru mu. (3) Önceden bazı şarkılarda görünen "bölüm tonu" (ton değişimi)
+  etiketleri artık görünmez: bgate şarkıya tek ton verir (ölçülmüş karar).
+- Bildirin: hangi şarkılarda ton değişti, hangisi doğru (şarkı adı, eski ton, yeni ton); yeniden ton bulma yaklaşık
+  ne kadar sürdü (bgate kromadan ≈ 1,5 kat yavaş: şarkı başına birkaç yüz ms fark).
+
 ---
 
 ## Bildirdikleriniz

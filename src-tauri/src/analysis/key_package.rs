@@ -320,8 +320,8 @@ mod tests {
         let with = analyze(&path, Some(&net));
         let plain_key = plain.key.clone().unwrap();
         let net_key = with.key.clone().unwrap();
-        // Paketsiz: kroma yolu (bugünkü davranış).
-        assert_eq!(plain_key.source, KeySource::Chroma);
+        // Paketsiz: şarkının tonu bgate'ten; kroma yine saklanır (parmak izi, bölümler).
+        assert_eq!(plain_key.source, KeySource::Bgate);
         // Paketle: ton ağdan (la minör), kroma ve akort aynı (parmak izi ve bölümler için saklanır).
         assert_eq!(net_key.source, KeySource::Net);
         let k = net_key.key.unwrap();
@@ -337,14 +337,15 @@ mod tests {
 
     #[test]
     fn ag_icin_cok_kisa_sarki_kroma_yolunda_kalir_ama_paketli_sayilir() {
-        // 1 sn: 5 kare (< 8).
+        // 1 sn: 5 kare (< 8). Ağ atlar: ton kroma yolunun yedeğinden (bgate paketli yolda çalışmaz, maliyet için),
+        // ama önbellekte paketli sürümle saklanır (her taramada yeniden denenmez).
         let path = song(1.0);
         let net = KeyNet::open(&test_path(), &Toy::new().sha256).unwrap();
-        let plain = analyze(&path, None).key.unwrap();
         let with = analyze(&path, Some(&net)).key.unwrap();
         assert_eq!(with.source, KeySource::NetSkipped);
-        assert_eq!(with.key, plain.key);
+        assert!(with.key.is_some());
         assert_eq!(key_version(with.source), key_version(KeySource::Net));
+        assert_ne!(key_version(with.source), key_version(KeySource::Bgate));
     }
 
     /// Önbellek: paket kurulunca yalnızca ton parçası eskir; yenileme tonu ağla hesaplar, kareler ve ritim

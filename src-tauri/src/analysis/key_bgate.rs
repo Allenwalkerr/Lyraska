@@ -31,7 +31,7 @@ use std::sync::Arc;
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
 
-use super::key::{MusicalKey, PITCH_CLASSES};
+use super::key::{MusicalKey, KEY_CONFIDENCE_MIN, PITCH_CLASSES};
 use crate::audio::Sample;
 
 /// Yöntemin çalıştığı örnekleme hızı (Essentia `MonoLoader(sampleRate=44100)`, `KeyExtractor`
@@ -72,6 +72,24 @@ const BGATE_MINOR: [f64; PITCH_CLASSES] = [
     1.00, 0.00, 0.36, 0.39, 0.00, 0.38, 0.00, 0.74, 0.27, 0.00, 0.42, 0.23,
 ];
 
+/// Bgate'in güveni (`strength`) ürünün gösterme eşiğine ([`KEY_CONFIDENCE_MIN`] = 0,35) bu `strength`'te taşınır.
+/// Ton v2'nin kalibrasyon kuralı GiantSteps'te bu eşiği seçti (hedef MIREX 74,6, kapsama ≥ %20, 5 katlı dış örnek
+/// "eşik önerilir"; `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`). `key_net`'in `PROBABILITY_GATE`'inin karşılığı.
+pub const STRENGTH_GATE: f64 = 0.85;
+
+/// Bgate'in `strength`'inden ürünün güven ölçeğine ([`key_from_pcp`]'nin `strength`'i → [`MusicalKey::confidence`]).
+/// `strength ≤ gate` doğrusal 0..0,35; üstü doğrusal 0,35..1 ([`super::key_net::confidence`] ile aynı biçim, farklı
+/// eşik). Böylece bir bgate tonu ürünün eşiğini (`is_confident`) ancak `strength ≥ 0,85` iken geçer.
+pub fn confidence(strength: f64) -> f64 {
+    let s = strength.clamp(0.0, 1.0);
+    let gate = f64::from(KEY_CONFIDENCE_MIN);
+    if s <= STRENGTH_GATE {
+        s * gate / STRENGTH_GATE
+    } else {
+        gate + (s - STRENGTH_GATE) * (1.0 - gate) / (1.0 - STRENGTH_GATE)
+    }
+}
+
 /// Bulunan ton ve Essentia'nın verdiği ara değerler.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BgateKey {
@@ -90,9 +108,13 @@ pub struct BgateKey {
 }
 
 impl BgateKey {
-    /// Programın ton türüne çevirir; güven `strength`'in kendisidir (0..1'e kırpılır).
+    /// Programın ton türüne çevirir; güven `strength`'ten ürünün ölçeğine eşlenir ([`confidence`]).
     pub fn musical_key(&self) -> MusicalKey {
-        MusicalKey::new(usize::from(self.tonic), self.minor, self.strength)
+        MusicalKey::new(
+            usize::from(self.tonic),
+            self.minor,
+            confidence(self.strength),
+        )
     }
 }
 
@@ -1452,6 +1474,27 @@ mod tests {
         // La minör: Camelot 8A.
         assert_eq!((musical.tonic, musical.minor), (9, true));
         assert_eq!(musical.camelot_code(), "8A");
-        assert!((f64::from(musical.confidence) - key.strength).abs() < 1e-6);
+        // Güven ham `strength` değil, ürünün ölçeğine eşlenmiş değerdir.
+        assert!((f64::from(musical.confidence) - confidence(key.strength)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn guven_eslemesi_esikte_gosterme_sinirina_oturur() {
+        let min = f64::from(KEY_CONFIDENCE_MIN);
+        // Uç noktalar: 0 ↔ 0, eşik ↔ 0,35, 1 ↔ 1.
+        assert!((confidence(0.0)).abs() < 1e-12);
+        assert!((confidence(STRENGTH_GATE) - min).abs() < 1e-12);
+        assert!((confidence(1.0) - 1.0).abs() < 1e-12);
+        // Eşiğin yarısı güvenin yarısı (doğrusal alt parça).
+        assert!((confidence(STRENGTH_GATE / 2.0) - min / 2.0).abs() < 1e-12);
+        // Eşiğin hemen altı 0,35'in altında, hemen üstü üstünde: `is_confident` sınırı tam burada.
+        assert!(!MusicalKey::new(0, false, confidence(STRENGTH_GATE - 0.001)).is_confident());
+        assert!(MusicalKey::new(0, false, confidence(STRENGTH_GATE + 0.001)).is_confident());
+        // Sıra korunur (monoton).
+        assert!(confidence(0.5) < confidence(0.85));
+        assert!(confidence(0.85) < confidence(0.95));
+        // Kırpma: aralık dışı girdi 0..1'e oturur.
+        assert!((confidence(-1.0)).abs() < 1e-12);
+        assert!((confidence(2.0) - 1.0).abs() < 1e-12);
     }
 }

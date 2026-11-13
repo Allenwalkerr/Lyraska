@@ -15,6 +15,7 @@ use super::beats::{self, BeatGrid, OnsetDetector};
 use super::cache::CachedAnalysis;
 use super::grid_fit;
 use super::key::{ChromaAnalyzer, KeyAnalysis, KeySource, MusicalKey};
+use super::key_bgate::{self, BgateAnalyzer};
 use super::key_features::{self, KeyFeatures};
 use super::key_net::{self, KeyNet};
 use super::levels::{self, ChannelLevels, LevelAccumulator, VALUES_PER_FRAME};
@@ -867,17 +868,89 @@ impl KeyNetAudio {
     }
 }
 
-/// Kroma yolunun ton analizine ton paketinin sonucunu koyar: ağ cevap verirse şarkının tonu ağınkidir
-/// ([`KeySource::Net`]); paket yoksa analiz olduğu gibi kalır. Paket varken ağ cevap veremezse (şarkı çok kısa ya
-/// da çok uzun, hata) ton kroma yolundandır ama [`KeySource::NetSkipped`] işaretlenir (önbellek yeniden denemez).
+/// "Ton paketi"nin girişi gibi, bgate'in girişi: şarkının 44,1 kHz mono kopyası çözerken parça parça
+/// [`BgateAnalyzer`]'a akar (bellekte yalnızca 12 HPCP toplamı ve bir çerçevelik tampon durur; şarkı tutulmaz).
+struct BgateAudio {
+    converter: Converter,
+    analyzer: BgateAnalyzer,
+    mono: Vec<Sample>,
+    broken: bool,
+}
+
+impl BgateAudio {
+    const BLOCK: usize = 8192;
+
+    fn new(sample_rate: u32) -> Option<Self> {
+        Some(Self {
+            converter: Converter::new(sample_rate, 1, key_bgate::SAMPLE_RATE, 1).ok()?,
+            analyzer: BgateAnalyzer::new(),
+            mono: Vec::with_capacity(Self::BLOCK),
+            broken: false,
+        })
+    }
+
+    fn add(&mut self, sample: Sample) {
+        if self.broken {
+            return;
+        }
+        self.mono.push(sample);
+        if self.mono.len() >= Self::BLOCK {
+            self.flush();
+        }
+    }
+
+    fn flush(&mut self) {
+        match self.converter.process(&self.mono) {
+            Ok(samples) => self.analyzer.push(samples),
+            Err(_) => self.broken = true,
+        }
+        self.mono.clear();
+    }
+
+    /// Bulunan ton (ürünün ton türüne çevrilmiş; güven [`key_bgate::confidence`] ile eşlenmiş). Dönüştürme bozulduysa
+    /// ya da ses sessiz/boşsa `None`.
+    fn finish(mut self) -> Option<MusicalKey> {
+        self.flush();
+        match self.converter.finish() {
+            Ok(samples) => self.analyzer.push(samples),
+            Err(_) => self.broken = true,
+        }
+        if self.broken {
+            return None;
+        }
+        self.analyzer.finish().map(|k| k.musical_key())
+    }
+}
+
+/// Şarkının tonunu koyar. Ton paketi kuruluysa ağ önceliklidir ([`finish_key_net`]); değilse paketsiz yolun şarkı
+/// tonu bgate'tendir ([`KeySource::Bgate`]). Bgate cevap veremezse (ses sessiz/boş ya da dönüştürme bozuk) ton kroma
+/// yolundan kalır ([`KeySource::Chroma`]); kroma ([`KeyAnalysis::chroma`]) her iki yolda da bu modülden gelir (parmak
+/// izi ve bölüm tonları için).
 fn finish_key(
     analysis: KeyAnalysis,
     net: Option<&KeyNet>,
-    audio: Option<KeyNetAudio>,
+    net_audio: Option<KeyNetAudio>,
+    bgate_audio: Option<BgateAudio>,
 ) -> KeyAnalysis {
-    let Some(net) = net else {
-        return analysis;
-    };
+    if let Some(net) = net {
+        return finish_key_net(analysis, net, net_audio);
+    }
+    match bgate_audio.and_then(BgateAudio::finish) {
+        Some(key) => KeyAnalysis {
+            key: Some(key),
+            source: KeySource::Bgate,
+            ..analysis
+        },
+        // Bgate ton veremedi (sessiz ya da boş ses): kroma yolunun tonu olduğu gibi kalır (`Chroma`). Paketsiz sürüm
+        // slotunda saklanır, her taramada yeniden denenmez.
+        None => analysis,
+    }
+}
+
+/// Ton paketinin ağının sonucunu koyar: ağ cevap verirse şarkının tonu ağınkidir ([`KeySource::Net`]). Ağ cevap
+/// veremezse (şarkı çok kısa ya da çok uzun, hata) ton kroma yolundandır ama [`KeySource::NetSkipped`] işaretlenir
+/// (önbellek yeniden denemez).
+fn finish_key_net(analysis: KeyAnalysis, net: &KeyNet, audio: Option<KeyNetAudio>) -> KeyAnalysis {
     let skipped = KeyAnalysis {
         source: KeySource::NetSkipped,
         ..analysis.clone()
@@ -952,6 +1025,11 @@ pub fn analyze_source_with_key(
     let mut net_audio = net.and_then(|_| NetAudio::new(info.sample_rate, info.duration_secs));
     // Ton paketinin girişi (paket varsa).
     let mut key_audio = key_net.and_then(|_| KeyNetAudio::new(info.sample_rate));
+    // Bgate'in girişi (paketsiz yol: paket yokken şarkının tonu bgate'ten). Paket varsa çalışmaz (çift örnekleme yok).
+    let mut bgate_audio = key_net
+        .is_none()
+        .then(|| BgateAudio::new(info.sample_rate))
+        .flatten();
 
     loop {
         if target.cancelled.load(Ordering::Acquire) {
@@ -976,6 +1054,9 @@ pub fn analyze_source_with_key(
                 audio.add(mono);
             }
             if let Some(audio) = key_audio.as_mut() {
+                audio.add(mono);
+            }
+            if let Some(audio) = bgate_audio.as_mut() {
                 audio.add(mono);
             }
             window[head] = mono;
@@ -1010,9 +1091,11 @@ pub fn analyze_source_with_key(
     // ritmi yeniler.
     target.net_pending.store(net.is_some(), Ordering::Release);
     // Ton paketinin ağı kısa sürer (120 sn'lik şarkıda ≈ 0,1 sn); iptal ya da yarıda kalan analizde çalışmaz
-    // (sonuç saklanmaz).
-    let key_net = key_net.filter(|_| !(target.is_cancelled() || target.is_truncated()));
-    let key = finish_key(chroma.finish(), key_net, key_audio);
+    // (sonuç saklanmaz). Bgate de aynı: yarıda kalan sesten ton çıkarılmaz, kroma yolunun tonu kalır.
+    let unbroken = !(target.is_cancelled() || target.is_truncated());
+    let key_net = key_net.filter(|_| unbroken);
+    let bgate_audio = bgate_audio.filter(|_| unbroken);
+    let key = finish_key(chroma.finish(), key_net, key_audio, bgate_audio);
     target.finish(
         info.sample_rate,
         loudness.finish(),
@@ -1241,6 +1324,10 @@ pub fn refresh_paced_with_key(
         let mut key_audio = key_net
             .filter(|_| stale.key)
             .and_then(|_| KeyNetAudio::new(info.sample_rate));
+        // Ton eskidiyse ve paket yoksa bgate'ten yeniden bulunur (paket varsa ağ önceliklidir, bgate çalışmaz).
+        let mut bgate_audio = (stale.key && key_net.is_none())
+            .then(|| BgateAudio::new(info.sample_rate))
+            .flatten();
         net_audio = net.and_then(|_| NetAudio::new(info.sample_rate, info.duration_secs));
         loop {
             if target.is_cancelled() {
@@ -1274,6 +1361,9 @@ pub fn refresh_paced_with_key(
                     if let Some(audio) = key_audio.as_mut() {
                         audio.add(mono);
                     }
+                    if let Some(audio) = bgate_audio.as_mut() {
+                        audio.add(mono);
+                    }
                 }
             }
         }
@@ -1284,8 +1374,10 @@ pub fn refresh_paced_with_key(
             bass_peaks = meter.finish();
         }
         if let Some(chroma) = chroma {
-            let key_net = key_net.filter(|_| !(target.is_cancelled() || target.is_truncated()));
-            key = Some(finish_key(chroma.finish(), key_net, key_audio));
+            let unbroken = !(target.is_cancelled() || target.is_truncated());
+            let key_net = key_net.filter(|_| unbroken);
+            let bgate_audio = bgate_audio.filter(|_| unbroken);
+            key = Some(finish_key(chroma.finish(), key_net, key_audio, bgate_audio));
         }
     }
 
