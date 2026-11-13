@@ -226,6 +226,28 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   bas rafı, kulak üstünde 6 dB), kulak içinde "AutoEq in-ear"; B&K 5128 ölçümlerinde "LMG 5128 0.6" ve "JM-1 + Harman
   tiz süzgeci". Biçim: Equalizer APO `ParametricEQ.txt` (Preamp + en çok 10 süzgeç; LSC, PK, HSC).
 
+## Ton paketi (madmom ton ağı; yerel paket)
+
+- **Ne için:** şarkının tonu (`src-tauri/src/analysis/key_features.rs`, `key_net.rs`, `key_package.rs`); ölçüm
+  `docs/arastirma/ton-olcum/v2/` (GiantSteps Key 73,0, programın kendi yolu 46,5).
+- **Kaynak:** F. Korzeniowski, G. Widmer, "Genre-Agnostic Key Classification with Convolutional Neural Networks", ISMIR
+  2018; madmom 0.16.1 (PyPI `madmom-0.16.1.tar.gz`, SHA-256 `64a86a29…d68cb2`), ağırlık dosyası
+  `madmom/models/key/2018/key_cnn.pkl` (SHA-256 `c58ba553…bfc7a6`).
+- **Lisans:** madmom'un kaynak kodu BSD (PKG-INFO "License: BSD", README "all source code files are published under the
+  BSD license"; BSD metni kaynak paketinde yok, GitHub'daki LICENSE bu ortamdan açılamadı: doğrulanacak). Model ve veri
+  dosyaları **CC BY-NC-SA 4.0** (kaynak paketindeki `madmom/models/LICENSE`; ticari olmayan, aynı lisansla paylaşım).
+  Lyraska madmom'un kodunu içermez: ön işlemcilerin hesabı Rust'ta yeniden yazıldı, kaynağı modül belgesinde.
+- **Yerel paket** (CLAUDE.md "Yerel model paketleri"; proje sahibinin kararı, 13 Kasım 2026: "madmom çok iyi, onu
+  yapalım; zaten satış yapmayacağız"): ağırlıklar ve onlardan üretilen `ton-modeli.onnx` depoya, kurulum dosyasına ve
+  herkese açık sürüme **girmez**. Kullanıcı `src-tauri/ton-modeli/hazirla.py` (Windows'ta `hazirla.ps1`) ile kendi
+  bilgisayarında üretir; betik madmom'u PyPI'dan indirir, iki özeti denetler ve ağı ONNX'e çevirir (değişiklik notu ve
+  lisans metni `src-tauri/ton-modeli/LICENSE`, `LICENSE-modeller.txt`; paketin yanına da yazılır). Lyraska dosyayı
+  Ayarlar → Ton paketi'nden boyut ve SHA-256 denetleyerek kurar (`6fa73095…3b6bde`).
+- **Deneme modeli** (`src-tauri/tests/data/ton-modeli/`): projenin `uret.py` ile ürettiği 10 KB'lık özgün ONNX dosyası
+  (üç havuz, ortalama, bant → ton çarpımı, softmax); madmom'dan hiçbir şey içermez, proje lisansıyla.
+- **Paket hazırlama betiğinin bağımlılıkları** (`ton-modeli/gereksinim.txt`, karmalı): numpy (BSD-3-Clause), onnx
+  (Apache-2.0), protobuf (BSD-3-Clause), ml-dtypes (Apache-2.0), typing-extensions (PSF-2.0); programa girmez.
+
 ## Programa girmeyen araştırma dosyaları
 
 ### LAME 3.100 ölçüm yaması

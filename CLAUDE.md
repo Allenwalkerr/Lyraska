@@ -78,7 +78,7 @@ lyraska/
 │   │                         # ayarlar; her panel ve sahne bir ErrorBoundary içinde: hata yalnızca o bölümü kapatır).
 │   │                         # Klasik sahneler SkyScene, HighwayScene, DriveScene, VuScene (VuMeter), SpectrumView
 │   │                         # (DotMatrix, SpectrumDemo karşılama gösterisi); paneller LibraryPanel (AlbumGrid albüm ızgarası, AlbumPage albüm sayfası: kapak, Çal, albüm sırasıyla şarkılar, ArtistGrid sanatçı levhaları, ArtistPage sanatçı sayfası: levha, albümler, şarkılar, TrackTable sayfaların şarkı listesi, SkyView gökyüzü: ton ve tempoya göre yıldızlar, PlaylistGrid ve PlaylistPage çalma listeleri, PlaylistCover kapak ya da kolaj, AddToPlaylist "Listeye ekle" menüsü, RevealButton şarkı satırında "dosya konumunu aç", QueueAdd şarkı satırında ve albüm, sanatçı, liste sayfalarında "Sıradakine ekle" / "Sıranın sonuna ekle" (queueContext: işlemleri; kısayol Q, Shift+Q), SongCoverMenu şarkı satırında kapak seçme, songCoverContext onun işlemleri), EqualizerPanel
-│   │                         # (CrossfeedStrip, ParametricEq, HeadphoneSearch kulaklık paketinde ad araması), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AutoDjPanel (Otomatik DJ v1: seçenekler, eğri önizlemesi, önerilen sıra, "Neden?", kilit, değiştir, "Seti çal"), AbxPanel (sekmeler: ABX ve Geçiş; CrossfadeAbxPanel kör geçiş testi: tür, önerilen çift, "1"/"2", tercih; sonuç 20 çiftte ve yalnızca test bitince), SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme; BackupSettings: yedekle ve yedekten geri yükle; RestoreNotice: geri yüklemenin sonucu ana ekranda);
+│   │                         # (CrossfeedStrip, ParametricEq, HeadphoneSearch kulaklık paketinde ad araması), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AutoDjPanel (Otomatik DJ v1: seçenekler, eğri önizlemesi, önerilen sıra, "Neden?", kilit, değiştir, "Seti çal"), AbxPanel (sekmeler: ABX ve Geçiş; CrossfadeAbxPanel kör geçiş testi: tür, önerilen çift, "1"/"2", tercih; sonuç 20 çiftte ve yalnızca test bitince), SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme; KeyPackageSettings: "Ton paketi"ni kurma ve kaldırma; BackupSettings: yedekle ve yedekten geri yükle; RestoreNotice: geri yüklemenin sonucu ana ekranda);
 │   │                         # Dock alttaki cam (şerit, süre, çalma düğmeleri), DropOverlay sürükle-bırak, FlashWarning ilk açılışta ışığa duyarlılık uyarısı, Marquee kayan
 │   │                         # yazı, icons simgeler
 │   ├── hooks/                # usePlayer (oynatıcı: aç, çal, sar), usePlayback (oynatıcı + çalma sırası), useLibrary,
@@ -209,8 +209,11 @@ lyraska/
 │   │   │   ├── rhythm_model.rs # ritim modelinin (Beat This, MIT) girişi ve çıkışı: log-mel (22 050 Hz, 50 kare/sn, 128 Slaney mel), 30 sn parçalar, logitten vuruş ve ölçü başı; Python koduyla birebir
 │   │   │   ├── rhythm_net.rs #   ritim modelini tract ile çalıştırma: SHA-256 denetimli dosya, 30 sn parçalar kısa ömürlü iş parçacıklarında, vuruş ve ölçü başı zamanları
 │   │   │   ├── net_rhythm.rs #   modelin sonucundan vuruş ızgarası (tempo, değişken tempo) ve ölçü (modelin ölçü başlarıyla en çok uyuşan düzenli ölçü, güven)
-│   │   │   ├── key.rs        #   ton tespiti: kroma, akort, Krumhansl–Kessler, Camelot, bölüm bölüm
-│   │   │   ├── cache.rs      #   analiz önbelleği (SQLite; yol + boyut + değişme zamanı; parça sürümleri)
+│   │   │   ├── key.rs        #   ton tespiti: kroma, akort, Krumhansl–Kessler, Camelot, bölüm bölüm; tonu bulan yol (kroma / ton paketi)
+│   │   │   ├── key_features.rs # "Ton paketi"nin girişi, madmom 0.16.1'le birebir (saf hesap): 44,1 kHz mono int16, 8192 Hann, 5 kare/sn, 105 bantlık log üçgen süzgeç (24/oktav, 65–2100 Hz), log10(1 + x); akan
+│   │   │   ├── key_net.rs    #   ton paketinin ağı (madmom ton CNN'i, ONNX + tract, SHA-256 denetimli): 24 olasılık → ton, güven ölçeği (p 0,30 ↔ 0,35); paket klasörü, çalışırken yeniden açma
+│   │   │   ├── key_package.rs #  "Ton paketi"nin kurulumu ve kaldırılması (Söz paketi kalıbı; boyut + SHA-256, veri klasöründe `ton-paketi/`; ağırlıklar CC BY-NC-SA, yalnızca kullanıcının bilgisayarında)
+│   │   │   ├── cache.rs      #   analiz önbelleği (SQLite; yol + boyut + değişme zamanı; parça sürümleri; ton sürümü ton paketine göre)
 │   │   │   └── background.rs #   kütüphanenin arka plan analizi (düşük öncelik; çalan → sıradaki → geri kalan)
 │   │   ├── director/         # Görsel Yönetmen: şarkı haritasından koreografi (atmosfer, ritim, doku),
 │   │   │                     # drop beklentisi/açılımı; nabız: varsayılan modda her vuruş, güvenli modda ≤ 1/sn
@@ -223,18 +226,21 @@ lyraska/
 │   │                         # ritim_olcum.rs: ritim analizinin standart setlerde ölçümü (vuruş, ölçü başı, tempo)
 │   │                         # kulaklik_paketi.rs: AutoEq klasöründen tek JSON kulaklık paketi üretme (geliştirici aracı; paket depoya ve herkese açık yere girmez)
 │   │                         # gecis_olcum.rs: akıllı geçişin ölçümü (M2: vuruş farkı, bas, LUFS, dBTP, tık, zaman tabanı)
-│   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu)
+│   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu; ton paketinin girişi ve ürün yolu)
 │   │                         # tini_olcum.rs: tını vektörünün GTZAN karnesi (k-NN tür isabeti, fault-filtered bölme, bootstrap)
 │   │                         # gomme_tract.rs: ses gömme modelinin (ONNX) tract'la çalıştırılması (S3b: Python ile eşitlik, hız)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
 │   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli
-│   │                         # çalıştırıcısının küçük, özgün deneme modelleri)
+│   │                         # çalıştırıcısının küçük, özgün deneme modelleri; data/ton-modeli/ ton ağının deneme modeli)
 │   ├── hlsl/                 # MilkDrop gölgelendirici çeviricisi: shim.cpp köprüsü, build.sh (wasi-sdk 30.0;
 │   │                         # CI baytı baytına aynı derlendiğini denetler), hlslparser.wasm, lisanslar/
 │   ├── kulaklik-paketi/      # hazirla.ps1: kulaklık paketini sahibinin bilgisayarında hazırlar (AutoEq'in sabit commit'inden
 │   │                         # yalnızca ParametricEQ.txt, git özetiyle; programa girmez, paket herkese açık yere konmaz)
 │   ├── ritim-modeli/         # ritim modelinin (Beat This small0, MIT) ONNX'e çevrilmesi: onnx_cevir.py, karmalı
 │   │                         # gereksinim.txt, LICENSE; model dosyası depoya girmez (CI scripts/ritim-modeli.sh ile üretir)
+│   ├── ton-modeli/           # ton paketinin hazırlanması: onnx_cevir.py (madmom key_cnn.pkl → ONNX, kısıtlı pickle okuyucu,
+│   │                         # iki SHA-256), hazirla.py / hazirla.ps1 (madmom 0.16.1'i PyPI'dan indirip çevirir; kullanıcının
+│   │                         # bilgisayarında), karmalı gereksinim.txt, LICENSE; model dosyası depoya ve kuruluma asla girmez
 │   ├── soz-modeli/           # söz modelinin harf listesi (tokens.txt, programa gömülür; bayt bayt aynı kalır) ve
 │   │                         # LICENSE (Omnilingual ASR, Apache-2.0); model dosyasının kendisi depoya girmez
 │   ├── vendor/hlslparser/    # projectM'in hlslparser'ı (MIT, 349b7cc2db31; LYRASKA işaretli iki küçük yama)

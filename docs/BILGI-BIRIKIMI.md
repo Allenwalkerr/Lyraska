@@ -159,6 +159,13 @@ kısaltılır.
 
 ## 5. Teknik dersler
 
+- **SQLite numaralı parametreler** (13 Kasım 2026, ton paketi; bağımsız inceleme yakaladı): sorgunun parametre
+  sayısı kullandığı **en büyük** `?N`'dir. Bir koşulu bağlamasız SQL'e çevirince (`?5` → `IN (1, 1001)`) ara
+  numaralar boşta kalır, rusqlite `InvalidParameterCount` verir; `albums()` hatayı yutup analizsiz sorguya
+  düştüğü için BPM ve ton sessizce kayboldu. SQL değişince tam `cargo test` (yalnızca süzülmüş testler değil).
+- **Paketli ton sürümü** (aynı gün): beklenen sürüm paketin varlığına bağlı olunca "ağ bu şarkıya cevap veremedi"
+  durumu da paketli sürümle saklanmalı (`KeySource::NetSkipped`); yoksa kısa ya da uzun şarkı her taramada
+  yeniden analiz edilir.
 - **Saf modülün bozma sınaması küçük kopya projede** (6 Kasım 2026): `mut.py` her bozmada bütün `lyraska_lib`'i
   (tract, Tauri) yeniden derliyordu; 16 bozma ~1 saat. Yalnızca `rustfft`'e bağlı `rhythm_model.rs` aynı sürümlü
   bağımlılıkla tek dosyalık bir projeye kopyalanınca 45 sn. Kopyanın SHA'sı asılla aynı olmalı; test eklenince

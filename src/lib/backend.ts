@@ -236,6 +236,26 @@ export function installLyricsPackage(path: string): Promise<void> {
   return invoke<void>("lyrics_package_install", { path });
 }
 
+/** Ton paketi (tonu madmom'un ağıyla bulan yerel model) kurulu ve çalışıyor mu? */
+export async function isKeyPackageInstalled(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("key_package_installed");
+}
+
+/**
+ * Kullanıcının seçtiği dosyayı ton paketi olarak kurar (boyutu ve özeti denetlenir; seçilen dosyaya
+ * dokunulmaz). Dosya paket değilse hata metniyle reddedilir. Kütüphanenin tonları arka planda yeniden
+ * hesaplanır.
+ */
+export function installKeyPackage(path: string): Promise<void> {
+  return invoke<void>("key_package_install", { path });
+}
+
+/** Ton paketini kaldırır; ton yeniden programın kendi yoluyla bulunur. */
+export function uninstallKeyPackage(): Promise<void> {
+  return invoke<void>("key_package_uninstall");
+}
+
 /** Çalan şarkının yapısı; analiz bitmediyse `null`. */
 export async function getSongMap(): Promise<SongMap | null> {
   if (!isTauri()) return null;
@@ -1185,6 +1205,17 @@ export async function pickLyricsPackageFile(): Promise<string | null> {
     multiple: false,
     directory: false,
     filters: [{ name: "Lyraska söz paketi", extensions: ["onnx"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Ton paketi dosyası seçme penceresi. */
+export async function pickKeyPackageFile(): Promise<string | null> {
+  const selected = await open({
+    title: "Lyraska ton paketini seçin",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Lyraska ton paketi", extensions: ["onnx"] }],
   });
   return typeof selected === "string" ? selected : null;
 }

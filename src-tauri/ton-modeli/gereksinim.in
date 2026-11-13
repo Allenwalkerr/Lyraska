@@ -1,0 +1,3 @@
+# Ton paketinin (madmom ton ağı) ONNX'e çevrilmesi (onnx_cevir.py, hazirla.py). Yalnızca numpy ve onnx.
+numpy==2.5.4
+onnx==1.23.2

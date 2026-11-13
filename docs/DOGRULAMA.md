@@ -961,6 +961,21 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 - Bildirin: her tür için sonuç ekranındaki sayıları (çift, tercih, olasılık, düzey ipucu, tekrar); sonuç dosyası
   `%APPDATA%\io.github.gozlemesevdalisi.lyraska\gecis-testi.json` (yalnızca sayılar depoya girer).
 
+**I4. Ton paketi (13 Kasım 2026)**
+
+- Önce paketi hazırlayın (bir kez; Python 3.12 gerekir): depodaki `src-tauri\ton-modeli\hazirla.ps1` dosyasına sağ
+  tıklayın → **PowerShell ile çalıştır**. Betik `D:\Lyraska-calisma\ton-paketi\` altına `ton-modeli.onnx` (2,7 MB)
+  yazar ve yolunu gösterir. İsterseniz bilgisayarınızdaki Claude oturumuna "ton paketini hazırla" demeniz yeter.
+- Nasıl: Lyraska → **Ayarlar** → **Ton paketi** → **Ton paketini ekle…** → o dosyayı seçin. "Durum: kurulu" yazmalı.
+  Başka bir dosya seçerseniz "ton paketi değil" demeli ve hiçbir şey değişmemeli.
+- Neye bakılır: (1) Kurulumdan sonra kütüphane arka planda tonları yeniden bulur (yalnızca ton; BPM, görseller,
+  ses yüksekliği değişmez); bitene kadar eski tonlar görünür. (2) Tonunu bildiğiniz 5–10 şarkının tonu (Kütüphane
+  listesindeki Camelot kodu ya da çalan şarkının bilgisi) öncekinden daha doğru mu. (3) **Otomatik DJ**: önerilen
+  setteki ardışık şarkıların tonları uyumlu mu ("Neden?"de ton satırı). (4) **Ton paketini kaldır** → tonlar
+  yeniden eski yolla bulunur.
+- Bildirin: hangi şarkılarda tonun değiştiği ve hangisinin doğru olduğu (şarkı adı, eski ton, yeni ton);
+  kütüphanenin yeniden ton bulması yaklaşık ne kadar sürdü.
+
 ---
 
 ## Bildirdikleriniz
