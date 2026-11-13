@@ -66,3 +66,65 @@ nedeni bulmakta incelenen parçalar (kimlikleriyle) sonuçta yazılır. Aktarım
 Parça başına süre, tek iş parçacığı, aynı makine: (a) çözme + bgate, (b) yalnızca bgate (çözülmüş örnekler
 üzerinde), (c) aynı örnekler üzerinde bugünkü `key.rs` kroması (`ChromaAnalyzer`) + tonu. Resmî Essentia'nın süresi de
 (C++ tekeri, çözme dahil) yazılır.
+
+## Sonuç (13 Kasım 2026)
+
+Ölçüm ön kayıt commit'inden (`5d70e78`, ölçümden önce push edildi) sonra yapıldı; ölçütler, başvuru ve setler
+değiştirilmedi. Aktarımın hiçbir sabiti ölçümden sonra değiştirilmedi: ilk ölçüm kabulü verdi, düzeltme gerekmedi
+(ayarlamada hiçbir parça kullanılmadı). Sesler: GS 604/604 MD5 tuttu, GTZAN arşivi SHA-256 `b28cc067…af057531`.
+
+- **Resmî Essentia yeniden çalıştırıldı:** 1441 parçanın hepsinde ton ve güven ton v2'nin kayıtlı sonuçlarıyla
+  (`../sonuclar/*-essentia-bgate.jsonl`) **birebir aynı** (güven farkı 0). Sessiz çerçeve gürültüsü sonucu etkilemiyor.
+- Sonuç dosyaları: [`bgate/sonuclar/`](bgate/sonuclar/) (programın yolu: `*-bgate-rust.jsonl` ve `degerlendir`
+  çıktıları; tanı: `*-bgate-rust-essentia-sesi.jsonl`). Karşılaştırma: [`bgate/karsilastir_bgate.py`](bgate/karsilastir_bgate.py).
+  Rust sonuçlarının puanı `mireval_denetim.py` ile mir_eval 0.8.2'ye karşı yeniden hesaplandı: iki dosyada fark 0.
+
+### Kabul (programın çözme yolu, ön kayıttaki üç ölçüt)
+
+| Set (parça) |    Aynı ton (≥ %99)     | MIREX: Essentia → Rust (fark ≤ 0,5) | Güven Pearson r (≥ 0,99) | Güven farkı en büyük / ortanca | Karar     |
+| ----------- | :---------------------: | :---------------------------------: | :----------------------: | :----------------------------: | --------- |
+| GS (604)    | **604 / 604 (%100,00)** |      68,00 → 68,00 (**+0,00**)      |       **0,99977**        |       0,0247 / 8,9·10⁻⁵        | **KABUL** |
+| GTZAN (837) | **836 / 837 (%99,88)**  |      69,21 → 69,33 (**+0,12**)      |       **1,00000**        |       0,0010 / 6,0·10⁻⁶        | **KABUL** |
+
+`degerlendir` (programın yolu): GS ağırlıklı 68,0 (GA 64,6–71,3), tam doğru %61,3, Camelot komşuluğu %78,3; GTZAN 69,3
+(66,5–72,1), %63,1, %76,8. Ton v2'deki Essentia satırıyla aynı (bugünkü `key.rs`: 46,5 / 50,8).
+
+### Tanı: aktarımın kendisi (Essentia'nın çözdüğü örneklerde)
+
+| Set   | Aynı ton             | MIREX fark | Güven farkı en büyük / ortanca |
+| ----- | -------------------- | :--------: | :----------------------------: |
+| GS    | **604 / 604 (%100)** |    0,00    |      3,8·10⁻⁵ / 1,7·10⁻⁷       |
+| GTZAN | **837 / 837 (%100)** |    0,00    |      4,6·10⁻⁶ / 1,3·10⁻⁷       |
+
+Aynı örneklerde 1441 parçanın hepsi aynı ton; güven farkı `float`–`f64` yuvarlaması düzeyinde. Programın yolundaki
+farkların hepsi **çözme ve hız çevirmeden** geliyor, algoritmadan değil.
+
+### Uyuşmayan parça ve farkların nedeni
+
+| Parça        | Etiket  | Essentia (güven)  | Rust, programın yolu (güven) | Rust en iyi majör / minör | Neden                                                                                                                                                                                                                                                                    |
+| ------------ | ------- | ----------------- | ---------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| hiphop.00044 | G majör | C majör (0,83807) | G majör (0,83798)            | 0,83798 / 0,73297         | GTZAN 22 050 Hz; hız çevirici farkı. C majör ile G majörün ilintisi programın yolunda 0,837942 / 0,837975 (fark 3·10⁻⁵), Essentia'nın sesinde 0,838073 / 0,837979: neredeyse eşit iki ton yer değiştirdi. Essentia'nın sesinde Rust da C majör der (güven farkı 4·10⁻⁷). |
+
+- **GTZAN:** Essentia sesi libsamplerate ("kalite 1") ile 44,1 kHz'e çeviriyor, program rubato ile (`Converter`);
+  çıkışlar bir örnek farklı uzunlukta (837'sinde de +1) ve süzgeçleri farklı. Güvene etkisi en çok 0,001.
+- **GS:** 34 mp3'te programın çözücüsü (symphonia) FFmpeg'den 1105–1695 örnek **uzun** ses veriyor (kalan 570'inde
+  uzunluk aynı). Fark büyük olasılıkla mp3'ün kodlayıcı gecikmesi ve dolgusu (1105 = 576 + 529, LAME'in bilinen
+  gecikmesi): FFmpeg atıyor, symphonia bu dosyalarda atmıyor (doğrulanmadı; ayrı iş). Çerçeve ızgarası kaydığı için
+  güven değişiyor (en çok 0,025, ortanca 0,0034); 34'ünde de ton aynı. Uzunluğu aynı 570 parçada güven farkı en çok
+  0,0064, ortanca 8·10⁻⁵ (mp3 çözücülerinin sayısal farkı).
+
+### Hız (parça başına, tek çekirdek, aynı bulut makinesi; Intel Xeon 2,1 GHz)
+
+| Set (süre)        | Çözme | 44,1 kHz'e çevirme | **bgate** | Bugünkü `key.rs` (kroma + ton, dosyanın kendi hızında) | Resmî Essentia (çözme dahil) |
+| ----------------- | :---: | :----------------: | :-------: | :----------------------------------------------------: | :--------------------------: |
+| GS (119,6 sn mp3) | 0,167 |   0,026 (kopya)    | **0,120** |                         0,081                          |            0,298             |
+| GTZAN (30 sn wav) | 0,004 |       0,013        | **0,026** |               0,011 (22 050 Hz örnekler)               |            0,288             |
+
+bgate, `key.rs`'in kromasından ~1,5 kat yavaş (GS), şarkının bir dakikası için ~0,06 sn. `key.rs`'in süresi yalnızca
+`ChromaAnalyzer` + ton (tam analizden ayrı); aynı koşuda verdiği tonlar ton karnesindekilerle 1441/1441 aynı.
+
+### Kalan (sonraki PR)
+
+- Ürüne bağlama: tam analiz geçişinde `BgateAnalyzer::push` (durum 12 sayı; 44,1 kHz değilse dönüştürücüyle),
+  önbellekte yalnız ton parçasının sürümü; seçicinin ton ağırlığı ve güven eşiği yeni güvene göre (ton v2: eşik 0,85).
+- symphonia'nın bazı mp3'lerde kodlayıcı gecikmesini atmaması (tonu değiştirmedi; başka analizler için ayrıca bakılmalı).
