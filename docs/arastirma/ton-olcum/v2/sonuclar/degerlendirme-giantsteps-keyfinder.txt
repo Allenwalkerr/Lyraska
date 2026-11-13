@@ -1,0 +1,119 @@
+# giantsteps: 604 parça ölçüldü, 0 açılamadı; parça başına analiz 0.56 sn
+
+## Özet (yüzde; parantez içi bootstrap %95 GA)
+
+| Cevap | Parça | Ağırlıklı puan | Tam doğru | Camelot komşuluğu | Kapsama |
+| --- | --- | --- | --- | --- | --- |
+| Ham (ana ölçü) | 604 | 67,4 (64,0–70,7) | 60,4 (56,6–64,2) | 78,0 (74,7–81,3) | 100,0 |
+| Gösterilen (güven ≥ 0,35) | 604 | 0,0 (0,0–0,0) | 0,0 (0,0–0,0) | 0,0 (0,0–0,0) | 0,0 |
+
+Önceden yazılı kabul (ham ağırlıklı puan ≥ 59.30): 67.38 → **KABUL**
+
+## Hata dağılımı (ham)
+
+| Sınıf | Parça | Pay |
+| --- | --- | --- |
+| doğru | 365 | 60,4 |
+| beşli (yukarı) | 47 | 7,8 |
+| göreli | 39 | 6,5 |
+| paralel | 34 | 5,6 |
+| başka | 119 | 19,7 |
+
+"Başka"nın içinde aşağı beşli: 20; tahmin yok: 0.
+
+## Kip karışıklığı (satır etiket, sütun tahmin)
+
+| Etiket | Majör | Minör | Yok |
+| --- | --- | --- | --- |
+| majör (93) | 45 | 48 | 0 |
+| minör (511) | 64 | 447 | 0 |
+
+## Türe göre (ham)
+
+| Tür | Parça | Ağırlıklı puan | Tam doğru |
+| --- | --- | --- | --- |
+| breaks | 14 | 72,9 | 64,3 |
+| chill-out | 11 | 61,8 | 54,5 |
+| deep-house | 77 | 74,5 | 70,1 |
+| dj-tools | 3 | 50,0 | 33,3 |
+| drum-and-bass | 38 | 56,1 | 50,0 |
+| dubstep | 22 | 61,4 | 50,0 |
+| electro-house | 51 | 77,3 | 72,5 |
+| electronica | 20 | 68,5 | 65,0 |
+| funk r&b | 3 | 100,0 | 100,0 |
+| glitch-hop | 6 | 66,7 | 66,7 |
+| hard-dance | 4 | 100,0 | 100,0 |
+| hardcore hard-techno | 3 | 83,3 | 66,7 |
+| hip-hop | 4 | 100,0 | 100,0 |
+| house | 47 | 64,5 | 55,3 |
+| indie-dance nu-disco | 14 | 85,7 | 85,7 |
+| minimal | 11 | 45,5 | 45,5 |
+| pop rock | 7 | 88,6 | 85,7 |
+| progressive-house | 88 | 67,4 | 56,8 |
+| psy-trance | 5 | 100,0 | 100,0 |
+| reggae dub | 3 | 100,0 | 100,0 |
+| tech-house | 81 | 62,1 | 56,8 |
+| techno | 34 | 62,1 | 52,9 |
+| trance | 58 | 57,8 | 46,6 |
+
+## Güven dilimleri (ham cevap)
+
+| Güven | Parça | Tam doğru | Ağırlıklı puan | Camelot komşuluğu |
+| --- | --- | --- | --- | --- |
+| 0.0–0.1 | 604 | 60,4 | 67,4 | 78,0 |
+| 0.1–0.2 | 0 | – | – | – |
+| 0.2–0.3 | 0 | – | – | – |
+| 0.3–0.4 | 0 | – | – | – |
+| 0.4–0.5 | 0 | – | – | – |
+| 0.5–0.6 | 0 | – | – | – |
+| 0.6–0.7 | 0 | – | – | – |
+| 0.7–0.8 | 0 | – | – | – |
+| 0.8–0.9 | 0 | – | – | – |
+| 0.9–1.0 | 0 | – | – | – |
+
+## Bugünkü eşik (0,35) üstü ve altı
+
+| Küme | Parça | Ağırlıklı puan | Tam doğru | Camelot komşuluğu | Pay |
+| --- | --- | --- | --- | --- | --- |
+| güven ≥ 0,35 | 0 | NaN (NaN–NaN) | NaN (NaN–NaN) | NaN (NaN–NaN) | 0,0 |
+| güven < 0,35 | 604 | 67,4 (64,0–70,7) | 60,4 (56,6–64,2) | 78,0 (74,7–81,3) | 100,0 |
+(Son sütun burada o kümede tahmin olan parçaların payıdır; kümenin bütüne payı: üst 0,0, alt 100,0.)
+
+## Eşik kuralı (≥ t'de puan ≥ 74.6 ve kapsama ≥ %20 olan en küçük t)
+
+| t | Kapsama | Ağırlıklı puan (≥ t) |
+| --- | --- | --- |
+| 0.00 | 100,0 | 67,4 |
+| 0.05 | 0,0 | – |
+| 0.10 | 0,0 | – |
+| 0.15 | 0,0 | – |
+| 0.20 | 0,0 | – |
+| 0.25 | 0,0 | – |
+| 0.30 | 0,0 | – |
+| 0.35 | 0,0 | – |
+| 0.40 | 0,0 | – |
+| 0.45 | 0,0 | – |
+| 0.50 | 0,0 | – |
+| 0.55 | 0,0 | – |
+| 0.60 | 0,0 | – |
+| 0.65 | 0,0 | – |
+| 0.70 | 0,0 | – |
+| 0.75 | 0,0 | – |
+| 0.80 | 0,0 | – |
+| 0.85 | 0,0 | – |
+| 0.90 | 0,0 | – |
+| 0.95 | 0,0 | – |
+
+Bütün sette kuralın eşiği: yok (kuralı sağlayan t yok)
+
+## Dış örnek doğrulaması (5 kat)
+
+| Kat | Eğitimde t | Sınanan parça | Seçilen | Ağırlıklı puan (seçilen) |
+| --- | --- | --- | --- | --- |
+| 1 | yok | 121 | 0 | – |
+| 2 | yok | 121 | 0 | – |
+| 3 | yok | 121 | 0 | – |
+| 4 | yok | 121 | 0 | – |
+| 5 | yok | 120 | 0 | – |
+
+Dış örnekte seçilen parça yok.
