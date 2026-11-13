@@ -400,11 +400,13 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   bağlı değil (önbellekte parçası yok, seçicinin tını terimi 0): GTZAN fault-filtered k-NN karnesi %48,6, önceden yazılı
   eşik %60 tutmadı (`docs/arastirma/tini-olcum/`, `examples/tini_olcum.rs`); sıradaki S3b (yerel paket gömmesi).
 - Ton (`analysis/key.rs`): tam analizle aynı geçişte uzun pencereli (~0,37 sn) FFT'den kroma; akort kayması
-  dairesel ortalamayla bulunur; Krumhansl–Kessler profilleriyle ilinti. Şarkının tonu 15 sn'lik pencerelerin
-  oylamasıyla seçilir (ton değiştiren şarkıda iki tonun ortasındaki komşu ton çıkmasın), bölümlerin tonu ayrıca
-  hesaplanır. Güveni düşük ton gösterilmez. Arayüz `song_key` ile alır; kütüphane listesi Camelot kodunu
-  önbellekteki `camelot` sütunundan okur. Ton herkesin dilinde gösterilir ("La minör"); Otomatik DJ paneli DJ
-  görünümü sayılır: orada ad yanında Camelot kodu parantezde durur ("La minör (8A)", `autoDj.stepKeyText`).
+  dairesel ortalamayla bulunur; Krumhansl–Kessler profilleriyle ilinti. Kroma (saniye başına 12 perde) her zaman
+  hesaplanır ve saklanır (parmak izi ve bölüm tonları için). Şarkının tonu için bu yol yalnızca yedektir: paketsiz
+  yolun şarkı tonu artık Essentia bgate'ten gelir (aşağıda); kroma yolu yalnızca bgate cevap veremediğinde (sessiz/boş
+  ses) şarkının tonunu bulur (`KeySource::Chroma`). Güveni düşük ton gösterilmez. Arayüz `song_key` ile alır;
+  kütüphane listesi Camelot kodunu önbellekteki `camelot` sütunundan okur. Ton herkesin dilinde gösterilir
+  ("La minör"); Otomatik DJ paneli DJ görünümü sayılır: orada ad yanında Camelot kodu parantezde durur
+  ("La minör (8A)", `autoDj.stepKeyText`).
 - Ton paketi (yerel; `analysis/key_features.rs`, `key_net.rs`, `key_package.rs`; ölçüm `docs/arastirma/ton-olcum/v2/`):
   kullanıcı Ayarlar → Ton paketi'nden madmom'un ton ağının ONNX'ini kurarsa (ağırlıklar CC BY-NC-SA 4.0: programla
   gelmez, `ton-modeli/hazirla.py` kullanıcının bilgisayarında üretir; boyut + SHA-256 denetimli, veri klasöründe
@@ -412,10 +414,11 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   yuvarlanır ve madmom'un ön işlemcileriyle birebir log-filtreli spektrograma akar (5 kare/sn, 105 bant; bellekte
   yalnızca kareler); şarkı bitince ağ kısa ömürlü bir iş parçacığında çalışır (120 sn'de ≈ 0,1 sn). Kroma ve akort
   yine hesaplanır (parmak izi); bölüm bölüm ton ağla verilmez (`KeySource::Net`). Ağın olasılığı p ürünün güven
-  ölçeğine taşınır (0,30 ↔ 0,35; seçici ve kütüphane aynı eşiği kullanır). Paket yoksa ya da ağ cevap veremezse
-  (< 1,6 sn, > 20 dk) ton kroma yoluyla bulunur. Ağın geçici bir hatası (iş parçacığı açılamadı, tract hatası) da
-  bilerek kalıcı saklanır (`KeySource::NetSkipped`, paketli sürüm): sonsuz yeniden analiz olmasın diye; şarkı paket
-  kaldırılıp yeniden kurulunca ya da `key_net` sürümü artınca yeniden denenir (aynı paketi yeniden kurmak sürümü değiştirmez).
+  ölçeğine taşınır (0,30 ↔ 0,35; seçici ve kütüphane aynı eşiği kullanır). Paket yoksa ton paketsiz yoldan (bgate,
+  aşağıda) gelir. Paket varken ağ cevap veremezse (< 1,6 sn, > 20 dk) ton kroma yolunun yedeğinden alınır (bgate paketli
+  yolda çalışmaz, maliyet için). Ağın geçici bir hatası (iş parçacığı açılamadı, tract hatası) da bilerek kalıcı
+  saklanır (`KeySource::NetSkipped`, paketli sürüm): sonsuz yeniden analiz olmasın diye; şarkı paket kaldırılıp yeniden
+  kurulunca ya da `key_net` sürümü artınca yeniden denenir (aynı paketi yeniden kurmak sürümü değiştirmez).
 - Davul paketi (yerel; `analysis/drum_features.rs`, `drum_net.rs`, `drum_peaks.rs`, `drums.rs`, `drum_package.rs`;
   seçim `docs/arastirma/davul-olcum/SONUC.md`, eşdeğerlik `PAKET-SONUC.md`): kullanıcı Ayarlar → Davul paketi'nden
   ADTOF'un davul ağının ONNX'ini kurarsa (ağırlıklar CC BY-NC-SA 4.0: programla gelmez, `davul-modeli/hazirla.py`
@@ -428,13 +431,19 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   `VERSIONS.drums`): yalnızca vuruşun karesi ve gücü. Analiz kaydına dokunulmaz; paket kurulunca yalnızca bu parça
   hesaplanır, kaldırılınca saklanan vuruşlar silinir. Davul ağında kapanan dosya kendi çökme iziyle (`davul-…`)
   atlanır. Görsel Yönetmen'e henüz bağlı değil (2. parça).
-- Ton, Essentia yolu (`analysis/key_bgate.rs`): Essentia `KeyExtractor`'ın varsayılanının (HPCP + `bgate` profili,
-  Faraldo 2017) saf Rust aktarımı; AGPL-3.0 kaynağından (commit `36ec3d929402`) satır satır, her adımın yorumunda dosya
-  ve satır. 44,1 kHz tek kanal, 4096'lık örtüşmesiz çerçeveler (ilki −2048'de), Hann, 25–3500 Hz'te en güçlü 60 tayf
-  tepesi, spektrum zarfına göre beyazlatma, 4 harmonikli 12 kutulu HPCP; çerçevelerin ortalaması en büyüğe bölünüp
-  0,2'nin altı sıfırlanır, 24 tonun profiliyle ilinti, güven ilintinin kendisi. Akan sese uygun (`BgateAnalyzer::push`),
-  durum çerçeve başına 12 sayı. Ürünün ton yoluna henüz bağlı değil; bağlanınca önbellekte yalnız ton parçasının
-  sürümü artar. Resmî Essentia ile aynılığı `ton_olcum bgate` ölçer (`docs/arastirma/ton-olcum/v2/BGATE-RUST.md`).
+- Ton, paketsiz yolun şarkı tonu (`analysis/key_bgate.rs`): Essentia `KeyExtractor`'ın varsayılanının (HPCP + `bgate`
+  profili, Faraldo 2017) saf Rust aktarımı; AGPL-3.0 kaynağından (commit `36ec3d929402`) satır satır, her adımın
+  yorumunda dosya ve satır. 44,1 kHz tek kanal, 4096'lık örtüşmesiz çerçeveler (ilki −2048'de), Hann, 25–3500 Hz'te en
+  güçlü 60 tayf tepesi, spektrum zarfına göre beyazlatma, 4 harmonikli 12 kutulu HPCP; çerçevelerin ortalaması en büyüğe
+  bölünüp 0,2'nin altı sıfırlanır, 24 tonun profiliyle ilinti, güven ilintinin kendisi (`strength`). Akan sese uygun
+  (`BgateAnalyzer::push`), durum çerçeve başına 12 sayı; aynı çözme geçişinde kanal ortalaması 44,1 kHz'e çevrilip
+  (`BgateAudio`) ağa benzer biçimde akar (Ton paketi kuruluysa çalışmaz: çift örnekleme yok). Güven, ürünün
+  gösterme ölçeğine taşınır (`key_bgate::confidence`: 0 ↔ 0, `strength` 0,85 ↔ 0,35, 1 ↔ 1; eşik ton v2'nin
+  kalibrasyonundan, `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`), yani bir bgate tonu ancak `strength ≥ 0,85` iken
+  gösterilir; seçici ve kütüphane aynı 0,35 eşiğini kullanır. Şarkıya tek ton verdiği için bölüm tonları verilmez
+  (`KeySource::Bgate`, ağ gibi). Önbellekte paketsiz ton parçasının sürümü (`cache::VERSIONS.key`, 2); eski `key.rs` tonu (sürüm 1) yenilenene
+  kadar gösterilir (`cache::LEGACY_SHOWN_KEY_VERSIONS`), Camelot boşalmaz. Paketsiz GiantSteps
+  46,5 → 68,0, GTZAN 50,8 → 69,3. Resmî Essentia ile aynılığı `ton_olcum bgate` ölçer (`BGATE-RUST.md`).
 - Açık şarkı haritası (`analysis/map_file.rs`, biçim belgesi `SARKI-HARITASI.md`): harita JSON olarak dışa ve içe
   aktarılır; ses içermez. Eşleşme ses parmak iziyle (`analysis/fingerprint.rs`): analiz karelerinden Haitsma–Kalker
   bant bitleri (15 kare/sn, 24 bit) ve kromadan armoni bitleri (saniyede 12 bit); şarkı yeniden çözülmez. İçe

@@ -172,9 +172,14 @@ fn camelot_number(tonic: usize, minor: bool) -> u8 {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum KeySource {
-    /// Bu modülün kroma ve profil yolu (paket yok).
+    /// Bu modülün kroma ve profil yolu (Krumhansl–Kessler). Eski kayıtların (sürüm alanı olmayan) ve bgate'in
+    /// cevap veremediği şarkıların yolu; paketsiz yolun şarkı tonu artık [`Bgate`](KeySource::Bgate).
     #[default]
     Chroma,
+    /// Paketsiz yolun şarkı tonu: Essentia `KeyExtractor` bgate profilinin aktarımı ([`super::key_bgate`]). Kroma
+    /// ([`KeyAnalysis::chroma`]) yine bu modülden gelir (parmak izi ve bölüm tonları için); yalnızca şarkının tonu
+    /// bgate'ten. Ton paketi kuruluyken bunun yerine ağ ([`Net`](KeySource::Net)) kullanılır.
+    Bgate,
     /// "Ton paketi"nin ağı ([`super::key_net`]).
     Net,
     /// Paket kuruluydu ama ağ bu şarkıya cevap veremedi (çok kısa, çok uzun ya da hata): ton kroma yolundan.
@@ -225,16 +230,16 @@ pub struct KeyMap {
 }
 
 impl KeyAnalysis {
-    /// Şarkının ve bölümlerinin tonu. Şarkının tonunu ton paketinin ağı bulduysa bölüm tonu verilmez: ağ şarkının
-    /// bütününe tek ton verir, kroma yolunun bölüm tonları onunla karşılaştırılınca (iki ayrı yöntem) ton değişimi
-    /// olmayan şarkıda da "değişim" gösterirdi. Bölüm bölüm ton ağla ölçülmedi.
+    /// Şarkının ve bölümlerinin tonu. Şarkının tonunu ton paketinin ağı ya da bgate bulduysa bölüm tonu verilmez:
+    /// ikisi de şarkının bütününe tek ton verir, kroma yolunun bölüm tonları onunla karşılaştırılınca (iki ayrı
+    /// yöntem) ton değişimi olmayan şarkıda da "değişim" gösterirdi. Bölüm bölüm ton bu yöntemlerle ölçülmedi.
     pub fn key_map(&self, sections: &[Section]) -> KeyMap {
         let key = self.key.filter(MusicalKey::is_confident);
-        let by_net = self.source == KeySource::Net;
+        let whole_song_only = matches!(self.source, KeySource::Net | KeySource::Bgate);
         let sections = sections
             .iter()
             .map(|s| {
-                if by_net {
+                if whole_song_only {
                     return None;
                 }
                 self.key_between(s.start, s.end)
@@ -891,6 +896,14 @@ mod tests {
             ..analysis.clone()
         };
         let map = by_net.key_map(&[section(0.0, 30.0), section(30.0, 42.0)]);
+        assert_eq!(map.key.map(|k| k.camelot_code()), Some("8B".to_owned()));
+        assert_eq!(map.sections, vec![None, None]);
+        // Bgate de şarkıya tek ton verir: bölüm tonları (kroma yolunun) karşılaştırılmaz, verilmez.
+        let by_bgate = KeyAnalysis {
+            source: KeySource::Bgate,
+            ..analysis.clone()
+        };
+        let map = by_bgate.key_map(&[section(0.0, 30.0), section(30.0, 42.0)]);
         assert_eq!(map.key.map(|k| k.camelot_code()), Some("8B".to_owned()));
         assert_eq!(map.sections, vec![None, None]);
         let skipped = KeyAnalysis {

@@ -1015,6 +1015,19 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   kaldır** → onay sorar; "Evet, kaldır" sonrası "kurulu değil" yazmalı.
 - Bildirin: kütüphanenin şarkı sayısı ve davul analizinin yaklaşık süresi; takılma ya da hata iletisi olduysa ne zaman.
 
+**I6. Paketsiz ton bgate'e geçti (13 Kasım 2026)**
+
+- Ne değişti: "Ton paketi" **kurulu değilken** şarkının tonu artık `key.rs`'in eski kroma yolundan değil, Essentia
+  bgate yönteminden gelir (ölçümde GiantSteps 46,5 → 68,0; `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`). Ton paketi
+  kuruluysa önceki gibi madmom'un ağından gelir; bir şey değişmez.
+- Neye bakılır: (1) Bu sürüme geçince kütüphane arka planda tonları **bir kez yeniden bulur** (yalnızca ton; BPM,
+  görseller, ses yüksekliği, bas değişmez). Bitene kadar eski tonlar görünmeye devam eder, yeni ton gelince yerini
+  alır; Camelot kodları boşalmamalı. (2) Tonunu bildiğiniz 5–10 Türkçe/yabancı şarkının tonu (Camelot kodu ya da
+  çalan şarkı bilgisi) öncekinden daha doğru mu. (3) Önceden bazı şarkılarda görünen "bölüm tonu" (ton değişimi)
+  etiketleri artık görünmez: bgate şarkıya tek ton verir.
+- Bildirin: hangi şarkılarda ton değişti, hangisi doğru (şarkı adı, eski ton, yeni ton); yeniden ton bulma yaklaşık
+  ne kadar sürdü (bulutta ölçülen: şarkı başına ≈ 0,15–0,27 sn ek).
+
 ---
 
 ## Bildirdikleriniz
