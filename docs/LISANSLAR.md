@@ -305,3 +305,15 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **madmom** (GitHub `CPJKU/madmom`, 0.17.dev0) ve **mir_eval** 0.8.2 (PyPI): ölçüm araçları; madmom kodu BSD, modelleri
   CC BY-NC-SA 4.0 (bu işte madmom'un modeli kullanılmadı). mir_eval MIT.
 - **MUSDB18-HQ** (Zenodo 3338373): yalnızca arşivin içerik listesi okundu (sızıntı denetimi), ses indirilmedi.
+
+### Davul füzyonu (13 Kasım 2026)
+
+- **Ne için:** LarsNet ile ADTOF'un füzyonunun sızıntısız ölçümü ([arastirma/davul-olcum/](arastirma/davul-olcum/FUZYON-ON-KAYIT.md)).
+  Yukarıdaki modellerin aynısı (ADTOF, LarsNet, HTDemucs); yeni veriler aşağıda. Hiçbiri programa girmez, dağıtılmaz,
+  depoya konmaz; yalnızca bulut makinesinin diskinde ölçüm için kullanıldı, ölçümden sonra silindi.
+- **Slakh2100-redux** (Zenodo 4599666, Manilow ve ark. 2019): **CC BY 4.0** (kayıt sayfası). Test ve validation
+  bölümlerinin karışımları Hugging Face kopyası `DreamyWanderer/Slakh2100-FLAC-Redux-Reduced`'dan (kartı "cc-by-nc-sa-4.0"
+  diyor; geçerli olan resmî kaydın lisansı), metadata ve MIDI `aashishbishow/slakh2100_midi_only_redux`'tan; ikisi resmî
+  arşivle (HF `projectlosangeles/Slakh2100`, MD5 Zenodo'yla denetlenerek) bayt bayt karşılaştırıldı. Etiket eşlemesi
+  ADTOF'un `instrumentsMapping.py`'si (CC BY-NC-SA 4.0, yalnızca okundu).
+- **STAR Drums** (Zenodo 15690078, BSD-3-Clause): yalnızca zip'in içerik listesi okundu (sızıntı denetimi; kullanılmadı).
