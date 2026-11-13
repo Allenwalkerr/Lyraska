@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Yapı karnesi: All-In-One'ı `sira.txt`'in k. diliminde (konum mod n = k) çalıştırır, sonucu düzenli push eder.
 # Kullanım (depo kökünden, a1_kur.sh'tan sonra): docs/arastirma/yapi-olcum/a1_calistir.sh <iş klasörü> <k> <n> <dal>
-# Bütçe: 12 saat duvar saati (ön kayıt §9); süre dolunca bitmiş şarkılar kalır.
+# Bütçe: 12 saat duvar saati (ön kayıt §9; kesintiden sonra kalan saniye BUTCE ile); bitmiş şarkılar kalır.
 set -euo pipefail
 W=${1:?}; K=${2:?}; N=${3:?}; BRANCH=${4:?}
 D=$(cd "$(dirname "$0")" && pwd)
@@ -34,7 +34,7 @@ for line in open(f"{w}/SongFormBench.jsonl"):
 print("ses tamam", len(want))
 PY
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTHONPATH="$D"
-timeout 12h "$W/a1/bin/python" -W ignore "$D/allinone_olc.py" "$W/SongFormBench.jsonl" "$W/ses" "$W/dilim.txt" \
+timeout "${BUTCE:-43200}" "$W/a1/bin/python" -W ignore "$D/allinone_olc.py" "$W/SongFormBench.jsonl" "$W/ses" "$W/dilim.txt" \
   "$W/metadata.csv" "$W/is" "$OUT" > "$W/allinone.log" 2>&1 &
 RUN=$!
 push() {
