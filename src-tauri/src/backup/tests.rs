@@ -1000,6 +1000,8 @@ fn eski_program_gecis_testli_yedegi_acik_hatayla_reddeder() {
         1,
     );
     assert!(open_verified(&path).unwrap().summary.crossfade_test);
+}
+
 /// Sapma 9 (Otomatik DJ bağlamı) uyumluluğu: dinleme kaydının `start_reason`'ı bu programın
 /// bilmediği bir kodsa (6 = Otomatik DJ daha eski bir sürüme göre; 99 = gelecek bir sürüm)
 /// yedek alınır, doğrulanır, geri yüklenir ve kod olduğu gibi korunur; şarkı başına özet ve
