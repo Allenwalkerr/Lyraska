@@ -326,9 +326,19 @@ const V19: &str = "
 UPDATE tracks SET tags_version = 0 WHERE lower(path) LIKE '%.mp3';
 ";
 
+/// 20: analiz kaydının çözülen sesinin zaman çizgisi ([`crate::audio::decode::TIMELINE`]). MP3'te symphonia'nın
+/// CRC'si tutmayan LAME etiketini atladığı dosyalar baştan kaymış sesten analiz edilmişti; bu kayıtlar artık eski
+/// zaman çizgisinde (0) sayılır ve dosya gerçekten etkileniyorsa yeniden analiz edilir (kütüphanede göç 19'un
+/// yeniden okuması, dışında [`crate::audio::player`] çalınca). Yeni analiz güncel sürümü (`TIMELINE`) yazar; bu
+/// sütun olmadan ileride bir etiket göçü bu dosyaları her seferinde yeniden sildirirdi (yalnızca `timeline`
+/// eskiyse eskitiliyor). Var olan kayıtlar 0 alır.
+const V20: &str = "
+ALTER TABLE analyses ADD COLUMN timeline INTEGER NOT NULL DEFAULT 0;
+";
+
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
 const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20,
 ];
 
 /// Bu sürümün bildiği en yeni şema.

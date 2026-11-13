@@ -408,11 +408,15 @@ impl Library {
                     info.year,
                 ])?;
             }
-            // Çözücünün bu dosyada sesi değişti (MP3'ün LAME dolgusu, `TrackInfo::own_mp3_trim`): eski
-            // analiz ve söz zamanlaması kaymış sesten hesaplanmıştı, yeniden yapılır. Dosya değiştiyse kayıt
-            // zaten eskidir; burada yalnızca damgası aynı kalanlar etkilenir (göç 19'un yeniden okuması).
+            // Çözücünün bu dosyada sesi değişti (MP3'ün LAME dolgusu, `TrackInfo::own_mp3_trim`): eski analiz
+            // ve söz zamanlaması kaymış sesten hesaplanmıştı, bir kez yeniden yapılır. Yalnızca eski zaman
+            // çizgisindeki (`analyses.timeline < TIMELINE`) kayıt eskitilir ve aynı adımda güncel çizgiye yazılır:
+            // böylece ileride bir etiket göçü aynı dosyaları yeniden sildirmez (idempotent). `own_mp3_trim`
+            // kalıcı bir özelliktir ("değişti" bilgisi değil); eskitme kararı bu sütunla verilir.
+            let timeline = i64::from(crate::audio::decode::TIMELINE);
             let mut stale_analysis = tx.prepare_cached(
-                "UPDATE analyses SET spectrum_version = 0 WHERE path = ?1 AND spectrum_version != 0",
+                "UPDATE analyses SET spectrum_version = 0, timeline = ?2
+                 WHERE path = ?1 AND timeline < ?2",
             )?;
             let mut stale_emissions =
                 tx.prepare_cached("DELETE FROM lyrics_emissions WHERE path = ?1")?;
@@ -420,9 +424,11 @@ impl Library {
                 tx.prepare_cached("DELETE FROM lyrics_alignments WHERE path = ?1")?;
             for (info, _) in upserts.iter().filter(|(info, _)| info.own_mp3_trim) {
                 let path = info.path.to_string_lossy();
-                stale_analysis.execute([&path])?;
-                stale_emissions.execute([&path])?;
-                stale_alignment.execute([&path])?;
+                // Yalnızca gerçekten eskiyen kayıt için sözleri de sil (yoksa her taramada boşa silinirdi).
+                if stale_analysis.execute(params![&path, timeline])? > 0 {
+                    stale_emissions.execute([&path])?;
+                    stale_alignment.execute([&path])?;
+                }
             }
             let mut delete = tx.prepare_cached("DELETE FROM tracks WHERE path = ?1")?;
             for path in removed {
@@ -909,9 +915,15 @@ mod tests {
         let mut changed = track(songs[0], None, None, None, None);
         changed.own_mp3_trim = true;
         let same = track(songs[1], None, None, None, None);
-        lib.apply_changes(folder.id, &[(changed, STAMP), (same, STAMP)], &[])
+        let rescan = |lib: &mut Library| {
+            lib.apply_changes(
+                folder.id,
+                &[(changed.clone(), STAMP), (same.clone(), STAMP)],
+                &[],
+            )
             .unwrap();
-        let state = |path: &str| -> (i64, i64, i64) {
+        };
+        fn state(lib: &Library, path: &str) -> (i64, i64, i64) {
             lib.conn
                 .query_row(
                     "SELECT (SELECT spectrum_version FROM analyses WHERE path = ?1),
@@ -921,9 +933,27 @@ mod tests {
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .unwrap()
-        };
-        assert_eq!(state(songs[0]), (0, 0, 0));
-        assert_eq!(state(songs[1]), (2, 1, 1));
+        }
+        rescan(&mut lib);
+        assert_eq!(state(&lib, songs[0]), (0, 0, 0));
+        assert_eq!(state(&lib, songs[1]), (2, 1, 1));
+
+        // Idempotentlik (item 2): eskitilen kayıt güncel zaman çizgisine yazıldı; sözler yeniden
+        // eklendiyse ikinci bir yeniden okuma (ör. ileride bir etiket göçü) onları silmemeli.
+        lib.conn
+            .execute(
+                "INSERT INTO lyrics_emissions (path, file_size, modified, model_sha256, version,
+                     frames, frame_secs, columns, model_letters, data)
+                 VALUES (?1, 1000, 1, 'x', 1, 0, 0.02, '', '', x'')",
+                [songs[0]],
+            )
+            .unwrap();
+        rescan(&mut lib);
+        assert_eq!(
+            state(&lib, songs[0]).1,
+            1,
+            "güncel çizgili kayıtta sözler bir daha silinmez"
+        );
     }
 
     #[test]

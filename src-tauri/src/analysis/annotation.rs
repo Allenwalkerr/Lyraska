@@ -214,6 +214,8 @@ impl AnnotationStore {
     /// Şarkı açılamıyorsa karar verilemez: kayıt olduğu gibi döner, sonra yeniden denenir. Yedekten dönen eski
     /// dosya alanı taşımadığı için yine kaydırılır.
     pub fn load(&self, track: &AnnotatedTrack) -> Option<Annotation> {
+        // Yazma sırası başka iş parçacığında tutuluyorsa beklenir; yalnızca kilit zehirliyse (yazan iş
+        // parçacığı panikledi) sıra atlanıp kaydırmasız `find` ile okunur (gösterilen doğru, dosya eski kalır).
         match self.writes.lock() {
             Ok(_turn) => self.load_locked(track),
             Err(_) => self.find(track),
@@ -235,7 +237,16 @@ impl AnnotationStore {
                 }
                 Some(current)
             }
-            Ok(None) | Err(_) => Some(found),
+            // Dosya bu düzeltmeden etkilenmiyor: zamanlar doğru, yalnızca güncel çizgiyle damgalanır ki sonraki
+            // her okumada dosya yeniden açılmasın.
+            Ok(None) => {
+                let mut current = found;
+                current.timeline = TIMELINE;
+                let _ = self.write(&current);
+                Some(current)
+            }
+            // Açılamadı (disk takılı değil, silinmiş): karar verilemez, olduğu gibi döner, sonra yeniden denenir.
+            Err(_) => Some(found),
         }
     }
 
@@ -391,22 +402,71 @@ mod tests {
     }
 
     #[test]
+    fn yazma_kilidi_zehirlenmisse_yukleme_kaydirmadan_okur() {
+        // Yazma sırasını tutan bir iş parçacığı panikleyip kilidi zehirlerse `load`, kaydırma yapmadan `find`
+        // ile okur: panik ya da sonsuz bekleme olmadan geçerli bir işaret döner. (Kilit yalnızca başka bir iş
+        // parçacığında tutuluyorsa `load` onu bekler; `std::Mutex` yeniden girişli değildir, aynı iş
+        // parçacığında ikinci kilit kilitlenmeye yol açardı.)
+        let dir = temp_path("isaretler-kilit").with_extension("");
+        let store = std::sync::Arc::new(AnnotationStore::new(dir.clone()));
+        let mut song = track("x");
+        song.path = fixture("lame-gecikme-crc-bozuk.mp3");
+        write_legacy(&store, song.clone(), &[0.2, 0.4], &[]);
+        let poison = std::sync::Arc::clone(&store);
+        let _ = std::thread::spawn(move || {
+            let _held = poison.writes.lock().unwrap();
+            panic!("kilidi zehirle");
+        })
+        .join();
+        let loaded = store.load(&song).unwrap();
+        assert_eq!(
+            loaded.beats,
+            [0.2, 0.4],
+            "zehirli kilitte kaydırmadan okundu"
+        );
+        assert_eq!(
+            loaded.timeline, 0,
+            "kilitsiz yol diske yazmaz, çizgi eski kalır"
+        );
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
     fn etkilenmeyen_ya_da_acilamayan_sarkinin_eski_isaretlerine_dokunulmaz() {
         let dir = temp_path("isaretler-zaman-yok").with_extension("");
         let store = AnnotationStore::new(dir.clone());
-        // Sağlam LAME etiketi (symphonia zaten kırpıyordu), etiketsiz MP3 ve bulunamayan dosya.
-        for name in ["lame-gecikme.mp3", "lame-gecikme-etiketsiz.mp3", "yok.mp3"] {
+        // Etkilenmeyen ama açılabilen dosyalar: sağlam LAME etiketi (symphonia zaten kırpıyordu), etiketsiz MP3,
+        // ve hiç MP3 olmayan biçimler (M4A, Opus). Zamanlar değişmez; yalnızca güncel çizgiyle damgalanır ki
+        // sonraki her okumada dosya yeniden açılmasın. (M4A/Opus: `legacy_timeline_delay_secs` bayrağa bakmadan
+        // bütün dosyalara uygulansaydı M4A'nın MP4 gecikmesi zamanları kaydırırdı; bu test onu yakalar.)
+        for name in [
+            "lame-gecikme.mp3",
+            "lame-gecikme-etiketsiz.mp3",
+            "uc-uc-ton.m4a",
+            "uc-uc-ton.opus",
+        ] {
             let mut song = track("x");
             song.path = fixture(name);
             write_legacy(&store, song.clone(), &[0.01, 0.2], &[0.3]);
             let loaded = store.load(&song).unwrap();
             assert_eq!(loaded.beats, [0.01, 0.2], "{name}");
             assert_eq!(loaded.drops, [0.3], "{name}");
-            assert!(
-                on_disk(&store, &song).get("timeline").is_none(),
-                "{name}: dosyaya yazılmadı"
-            );
+            assert_eq!(loaded.timeline, crate::audio::decode::TIMELINE, "{name}");
+            assert_eq!(on_disk(&store, &song)["timeline"], 1, "{name}: damgalandı");
         }
+        // Açılamayan dosya: karar verilemez, olduğu gibi kalır (dosyaya yazılmaz, sonra yeniden denenir).
+        let mut gone = track("x");
+        gone.path = fixture("yok.mp3");
+        write_legacy(&store, gone.clone(), &[0.01, 0.2], &[0.3]);
+        let loaded = store.load(&gone).unwrap();
+        assert_eq!(
+            (loaded.beats.as_slice(), loaded.timeline),
+            ([0.01, 0.2].as_slice(), 0)
+        );
+        assert!(
+            on_disk(&store, &gone).get("timeline").is_none(),
+            "yazılmadı"
+        );
         // Bugünkü sürümün kaydı etkilenen dosyada da olduğu gibi kalır.
         let mut song = track("x");
         song.path = fixture("lame-gecikme-crc-bozuk.mp3");

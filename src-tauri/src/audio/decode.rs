@@ -559,7 +559,7 @@ impl Decoder {
         // Yalnızca MPEG ses kabında (MP4'ün ya da Matroska'nın içindeki MP3'te dosyanın başı MPEG değil).
         let mpeg_audio = format.format_info().short_name == "mp3";
         let own_mp3_trim = (mpeg_audio && params.codec == CODEC_ID_MP3 && !delay_known)
-            .then(|| gapless::mp3_lame_trim(path, num_frames))
+            .then(|| gapless::mp3_lame_trim(path))
             .flatten();
         let trim = if own_mp3_trim.is_some() {
             own_mp3_trim
@@ -731,7 +731,7 @@ impl Decoder {
     /// Bozuk tek bir paket şarkıyı durdurmaz: atlanır ve sonrakine geçilir.
     pub fn next_chunk(&mut self) -> Result<Option<&[Sample]>, AudioError> {
         loop {
-            let packet = match self.format.next_packet() {
+            let mut packet = match self.format.next_packet() {
                 Ok(Some(packet)) => packet,
                 Ok(None) => return Ok(None),
                 // Bazı biçimlerde dosya sonu G/Ç hatası olarak bildirilir.
@@ -744,6 +744,11 @@ impl Decoder {
             };
             if packet.track_id != self.track_id {
                 continue;
+            }
+            // MP3'te kırpmayı biz yapıyorsak (`gapless::mp3_lame_trim`) symphonia'nın sondan kırpması yok sayılır:
+            // Info çerçevesini tanımadığında süreyi bit hızından tahmin edip son paketi o tahmine göre kesiyor.
+            if self.info.own_mp3_trim {
+                packet.trim_end = Default::default();
             }
             // Çözücünün verdiği tampon paketin `pts` anından değil, kodlayıcı gecikmesi
             // kırpıldıktan sonraki (`pts + trim_start`) andan başlar: symphonia MP3'te ilk

@@ -398,6 +398,12 @@ kısaltılır.
   Çözülen ses kayınca kullanıcının o sese göre kaydettiği zamanlar da kayar (orkestratörün kararı: bırakılmaz,
   düzeltilir): "kaydırıldı" işareti verinin **kendi dosyasında** durur (`timeline`), ayrı bir kayıtta değil; böylece
   yedekten dönen eski dosya da bir kez kaydırılır. Kaynağı belirsiz zaman (sözler) kaydırılmaz.
+- **Kod yolu çözülen sesi değiştirince önbellek "eski" olmalı, ama bütün kütüphane değil** (13 Kasım 2026, mp3-gecikme
+  incelemesi): spektrum sürümünü artırmak tüm kütüphaneyi yeniden analiz ettirir. Yalnızca etkilenen dosyalar için
+  `analyses` tablosuna `timeline` sütunu konuldu: kütüphane içi dosya göç + yeniden okumayla (`apply_changes` yalnızca
+  `timeline < TIMELINE` olanı eskitir, idempotent — `own_mp3_trim` kalıcı özellik, tek başına "sil" demek değil),
+  kütüphane dışı dosya çalınınca (`track_analysis` önbelleği atlar) yenilenir; etkilenmeyen dosya bir kez damgalanır.
+  Eski analize göre eşleşen harita `timeline: 1` yazıp kalıcı bozulmasın diye önce analiz güncellenir.
 - **HPSS davulun vuruş anını vermez, kick'i bozar** (13 Kasım 2026, davul karnesi): `hpss.rs` MDB-Drums'ta kick 0,31,
   HPSS'siz düz bant enerjisi 0,61; Demucs davul kökünde de aynı (HPSS 0,54, bant 0,75). Kısa, dar bantlı bas davul 30–150
   Hz'te frekans ortancasına "ezgisel" görünüyor. Davul öğesi için hazır ADT modeli (ADTOF) ayrıştırma + seçiciden iyi.

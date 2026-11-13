@@ -494,6 +494,20 @@ fn lame_etiketi_crc_tutmasa_da_mp3_gecikmesi_ve_dolgusu_ffmpeg_gibi_atilir() {
 }
 
 #[test]
+fn info_cercevesinin_yan_bilgisi_bos_degilse_de_ffmpeg_gibi_kirpilir() {
+    // symphonia yan bilgisi sıfır olmayan Info çerçevesini etiket saymaz, ses paketi diye çözer (paket zamanları
+    // onu da sayar); FFmpeg yan bilgiye bakmaz, çerçeveyi atar ve LAME gecikmesini uygular.
+    let mut decoder = Decoder::open(&lame_fixture("lame-gecikme-yan-bilgi")).unwrap();
+    let duration = decoder.info().duration_secs.unwrap();
+    assert!((duration - 0.5).abs() < 1e-9, "süre {duration}");
+    let samples = decode_all(&mut decoder);
+    assert_eq!(samples.len(), LAME_FFMPEG_FRAMES);
+    assert_eq!(first_loud(&samples), Some(LAME_FFMPEG_FIRST));
+    let at = decoder.seek(0.3).unwrap() as usize;
+    assert_eq!(decode_all(&mut decoder).len(), LAME_FFMPEG_FRAMES - at);
+}
+
+#[test]
 fn etiketsiz_mp3_dolgusu_bilinmez_ve_degismez() {
     let mut decoder = Decoder::open(&lame_fixture("lame-gecikme-etiketsiz")).unwrap();
     let samples = decode_all(&mut decoder);

@@ -110,6 +110,16 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     söz kaydırması (arayüzde, 50 ms adımlı; kullanıcı neyi telafi ettiğini bilinmez), kör geçiş testinin sonuçları
     (geçmişin kaydı, yeniden çalınmaz), oturum kaydındaki konum (≤ 25 ms, kapanışta yeniden yazılır). Dinleme
     günlüğü zaman çizgisi taşımaz (süreler).
+  - **Analiz önbelleği** (`analyses.timeline`, göç 20): kaydın kareleri hangi çözülen sese göre hesaplandı. Eski
+    zaman çizgisindeki (0) kayıt, dosya gerçekten etkileniyorsa (`own_mp3_trim`) eski sayılır: kütüphane içi dosya
+    göç 19'un yeniden okumasıyla (`apply_changes`, yalnızca `timeline < TIMELINE` olanı, idempotent), kütüphane
+    dışı dosya çalınınca (`track_analysis::start_analysis`, önbellek atlanır) yeniden analiz edilir. Etkilenmeyen
+    dosya bir kez güncel çizgiyle damgalanır (`cache::touch_timeline`), bir daha açılmaz. Harita içe aktarma bitmiş
+    (bu yüzden güncel) analize göre eşleştiği için doğru kayma ile yazılır.
+  - **Sınır — eski sürüme dönüş:** `timeline` alanları `serde(default)` olduğu için eski program sürümü işaret ve
+    harita dosyalarını alanı olmadan yeniden yazar; sonra yeni sürüme dönülürse kayıt bir kez daha kaydırılır (çift
+    kayma). Test sürümü hep ileri gittiği için (sürüm = commit sayısı) bu gerçekte olmaz; yine de kullanıcı elle eski
+    bir kuruluma dönerse olabilir. Düşük risk, bilerek kabul edildi.
 - **Oturum geçişi** (`player/transition.rs`: yeni şarkı, sarma, durdurma, aygıt değişimi): kilit altında başlar,
   hazırlık (dosya, ön dolum, aygıt) kilit dışında, takma kilit altında. Üst üste gelen geçişler (ör. "Önceki"ye
   iki hızlı basış) tek sırada hazırlanır: ses aygıtında aynı anda tek akış vardır, eskimiş hazırlık aygıtı

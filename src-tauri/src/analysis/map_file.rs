@@ -679,16 +679,30 @@ impl MapStore {
         if imported.timeline >= TIMELINE {
             return Some(imported);
         }
-        if let Ok(Some(shift)) = decode::legacy_timeline_shift(track_path) {
-            let duration = shift
-                .duration_secs
-                .unwrap_or(imported.map.track.duration_secs);
-            imported.map = imported.map.shifted(shift.secs, duration);
-            imported.offset_secs += shift.secs;
-            imported.timeline = TIMELINE;
-            if let Err(e) = self.write(&imported) {
-                crate::diagnostics::error(&format!("Şarkı haritası yeni zamana yazılamadı: {e}"));
+        match decode::legacy_timeline_shift(track_path) {
+            Ok(Some(shift)) => {
+                let duration = shift
+                    .duration_secs
+                    .unwrap_or(imported.map.track.duration_secs);
+                imported.map = imported.map.shifted(shift.secs, duration);
+                imported.offset_secs += shift.secs;
+                imported.timeline = TIMELINE;
+                if let Err(e) = self.write(&imported) {
+                    crate::diagnostics::error(&format!(
+                        "Şarkı haritası yeni zamana yazılamadı: {e}"
+                    ));
+                }
             }
+            // Etkilenmiyor: zamanlar doğru, yalnızca güncel çizgiyle damgalanır (sonraki okumalar dosyayı
+            // yeniden açmasın; `song_maps` oynatıcı kilidi altında okur).
+            Ok(None) => {
+                imported.timeline = TIMELINE;
+                if let Err(e) = self.write(&imported) {
+                    crate::diagnostics::error(&format!("Şarkı haritası damgalanamadı: {e}"));
+                }
+            }
+            // Açılamadı: karar verilemez, olduğu gibi döner.
+            Err(_) => {}
         }
         Some(imported)
     }
@@ -1173,7 +1187,7 @@ mod tests {
         assert_eq!(store.load(&track), Some(loaded.clone()));
         assert_eq!(store.load(&track), Some(loaded));
 
-        // Etkilenmeyen dosyada (sağlam LAME etiketi) eski harita olduğu gibi kalır, dosyaya yazılmaz.
+        // Etkilenmeyen dosyada (sağlam LAME etiketi) harita kaymaz; yalnızca güncel çizgiyle damgalanır.
         let sound = temp_path("saglam.mp3");
         std::fs::copy(
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/lame-gecikme.mp3"),
@@ -1194,9 +1208,10 @@ mod tests {
         let loaded = store.load(&sound).unwrap();
         assert_eq!(
             (loaded.timeline, &loaded.map, loaded.offset_secs),
-            (0, &map, 0.2)
+            (crate::audio::decode::TIMELINE, &map, 0.2)
         );
-        assert!(!std::fs::read_to_string(&file).unwrap().contains("timeline"));
+        // Damgalandı: ikinci okuma dosyayı yeniden açmaz, aynı sonucu verir.
+        assert_eq!(store.load(&sound), Some(loaded));
         std::fs::remove_dir_all(dir).ok();
     }
 
