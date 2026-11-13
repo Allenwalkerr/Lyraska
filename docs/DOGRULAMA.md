@@ -999,6 +999,35 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 - Bildirin: hangi şarkılarda tonun değiştiği ve hangisinin doğru olduğu (şarkı adı, eski ton, yeni ton);
   kütüphanenin yeniden ton bulması yaklaşık ne kadar sürdü.
 
+**I5. Davul paketi (13 Kasım 2026)**
+
+- Önce paketi hazırlayın (bir kez; Python 3.12 gerekir, TensorFlow gerekmez): depodaki
+  `src-tauri\davul-modeli\hazirla.ps1` dosyasına sağ tıklayın → **PowerShell ile çalıştır**. Betik ADTOF'un ağırlıklarını
+  GitHub'dan indirir (5,4 MB) ve `D:\Lyraska-calisma\davul-paketi\` altına `davul-modeli.onnx` (1,8 MB) yazar, yolunu
+  gösterir; en sonda "Bitti" yazmalı. İsterseniz bilgisayarınızdaki Claude oturumuna "davul paketini hazırla" demeniz yeter.
+- Nasıl: Lyraska → **Ayarlar** → **Davul paketi** → **Davul paketini ekle…** → o dosyayı seçin. "Durum: kurulu" yazmalı.
+  Ton paketinin dosyasını ya da başka bir dosyayı seçerseniz "davul paketi değil" demeli ve hiçbir şey değişmemeli.
+- Neye bakılır: (1) Kurulumdan sonra program açık dururken kütüphane arka planda davul vuruşlarını bulur; bu sırada
+  çalan şarkıda takılma olmamalı, BPM, ton ve görseller değişmemeli (bu sürümde vuruşlar henüz görsellere bağlı değil,
+  yalnızca hesaplanıp saklanıyor). (2) Hız: Görev Yöneticisi'nde Lyraska'nın işlemci kullanımı ve kütüphanenin bitmesi
+  ne kadar sürdü (bulutta şarkı başına birkaç saniye ölçüldü; sizin Ryzen'inizde ölçülmedi). Bitince günlüğe
+  (Ayarlar → **Hata günlüğü**) "Davul paketi: kütüphanenin davul vuruşları güncel" satırı yazılır. (3) **Davul paketini
+  kaldır** → onay sorar; "Evet, kaldır" sonrası "kurulu değil" yazmalı.
+- Bildirin: kütüphanenin şarkı sayısı ve davul analizinin yaklaşık süresi; takılma ya da hata iletisi olduysa ne zaman.
+
+**I6. Paketsiz ton bgate'e geçti (13 Kasım 2026)**
+
+- Ne değişti: "Ton paketi" **kurulu değilken** şarkının tonu artık `key.rs`'in eski kroma yolundan değil, Essentia
+  bgate yönteminden gelir (ölçümde GiantSteps 46,5 → 68,0; `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`). Ton paketi
+  kuruluysa önceki gibi madmom'un ağından gelir; bir şey değişmez.
+- Neye bakılır: (1) Bu sürüme geçince kütüphane arka planda tonları **bir kez yeniden bulur** (yalnızca ton; BPM,
+  görseller, ses yüksekliği, bas değişmez). Bitene kadar eski tonlar görünmeye devam eder, yeni ton gelince yerini
+  alır; Camelot kodları boşalmamalı. (2) Tonunu bildiğiniz 5–10 Türkçe/yabancı şarkının tonu (Camelot kodu ya da
+  çalan şarkı bilgisi) öncekinden daha doğru mu. (3) Önceden bazı şarkılarda görünen "bölüm tonu" (ton değişimi)
+  etiketleri artık görünmez: bgate şarkıya tek ton verir.
+- Bildirin: hangi şarkılarda ton değişti, hangisi doğru (şarkı adı, eski ton, yeni ton); yeniden ton bulma yaklaşık
+  ne kadar sürdü (bulutta ölçülen: şarkı başına ≈ 0,15–0,27 sn ek).
+
 ---
 
 ## Bildirdikleriniz

@@ -1258,7 +1258,7 @@ export function LibraryPanel({
             </div>
           )}
           <div
-            className="library__table"
+            className={`library__table${camelot ? " is-dj" : ""}`}
             role="grid"
             aria-rowcount={tracks.length}
             hidden={view !== "songs"}

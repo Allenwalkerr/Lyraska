@@ -1,0 +1,301 @@
+{
+  "parca": 23,
+  "ozellik": {
+    "MusicDelta_80sRock": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Beatles": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_BebopJazz": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Britpop": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_CoolJazz": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "MusicDelta_Country1": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Disco": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_FreeJazz": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_FunkJazz": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_FusionJazz": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Gospel": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "MusicDelta_Grunge": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Hendrix": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_LatinJazz": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_ModalJazz": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Punk": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Reggae": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Rock": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Rockabilly": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Shadows": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_SpeedMetal": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_SwingJazz": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "MusicDelta_Zeppelin": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    }
+  },
+  "etkinlik": {
+    "MusicDelta_80sRock": 7.748603820800781e-7,
+    "MusicDelta_Beatles": 2.4139881134033203e-6,
+    "MusicDelta_BebopJazz": 0.06914722919464111,
+    "MusicDelta_Britpop": 6.556510925292969e-7,
+    "MusicDelta_CoolJazz": 0.16882386803627014,
+    "MusicDelta_Country1": 1.0728836059570312e-6,
+    "MusicDelta_Disco": 0.05825023353099823,
+    "MusicDelta_FreeJazz": 0.08878150582313538,
+    "MusicDelta_FunkJazz": 0.0171891450881958,
+    "MusicDelta_FusionJazz": 0.044792771339416504,
+    "MusicDelta_Gospel": 0.02153635025024414,
+    "MusicDelta_Grunge": 0.032057881355285645,
+    "MusicDelta_Hendrix": 1.2516975402832031e-6,
+    "MusicDelta_LatinJazz": 0.034161269664764404,
+    "MusicDelta_ModalJazz": 0.032495737075805664,
+    "MusicDelta_Punk": 8.344650268554688e-7,
+    "MusicDelta_Reggae": 7.748603820800781e-7,
+    "MusicDelta_Rock": 7.450580596923828e-7,
+    "MusicDelta_Rockabilly": 1.430511474609375e-6,
+    "MusicDelta_Shadows": 8.642673492431641e-7,
+    "MusicDelta_SpeedMetal": 1.3113021850585938e-6,
+    "MusicDelta_SwingJazz": 0.07745012640953064,
+    "MusicDelta_Zeppelin": 2.9802322387695312e-6
+  },
+  "pencere": {
+    "MusicDelta_80sRock": 0.0,
+    "MusicDelta_Beatles": 0.0,
+    "MusicDelta_BebopJazz": 0.0691477358341217,
+    "MusicDelta_Britpop": 0.0,
+    "MusicDelta_CoolJazz": 0.16882342100143433,
+    "MusicDelta_Country1": 0.0,
+    "MusicDelta_Disco": 0.05825039744377136,
+    "MusicDelta_FreeJazz": 0.0887814462184906,
+    "MusicDelta_FunkJazz": 0.017189234495162964,
+    "MusicDelta_FusionJazz": 0.04479283094406128,
+    "MusicDelta_Gospel": 0.021536290645599365,
+    "MusicDelta_Grunge": 0.03205764293670654,
+    "MusicDelta_Hendrix": 0.0,
+    "MusicDelta_LatinJazz": 0.03416156768798828,
+    "MusicDelta_ModalJazz": 0.032495737075805664,
+    "MusicDelta_Punk": 0.0,
+    "MusicDelta_Reggae": 0.0,
+    "MusicDelta_Rock": 0.0,
+    "MusicDelta_Rockabilly": 0.0,
+    "MusicDelta_Shadows": 0.0,
+    "MusicDelta_SpeedMetal": 0.0,
+    "MusicDelta_SwingJazz": 0.07744911313056946,
+    "MusicDelta_Zeppelin": 0.0
+  },
+  "ozet": {
+    "ozellik_kare_hep_ayni": true,
+    "ozellik_en_buyuk": 4.76837158203125e-7,
+    "etkinlik_en_buyuk": 0.16882386803627014,
+    "pencere_en_buyuk": 0.16882342100143433
+  },
+  "P1": {
+    "kick": {
+      "eslesme": 0.9971988795518207,
+      "eslesen": 1780,
+      "toplam": 1785,
+      "F_R": 0.846987951807229,
+      "F_P": 0.8486307553415589,
+      "F_farki": 0.0016428035343298841
+    },
+    "snare": {
+      "eslesme": 0.9994887525562373,
+      "eslesen": 1955,
+      "toplam": 1956,
+      "F_R": 0.7080260303687635,
+      "F_P": 0.7081796485137773,
+      "F_farki": 0.00015361814501380078
+    },
+    "hihat": {
+      "eslesme": 0.9979432332373509,
+      "eslesen": 2426,
+      "toplam": 2431,
+      "F_R": 0.8486283797118611,
+      "F_P": 0.8494772144407181,
+      "F_farki": 0.0008488347288569953
+    },
+    "uyusmayanlar": [
+      ["MusicDelta_BebopJazz", "snare", "yalnız R", 37.75],
+      ["MusicDelta_BebopJazz", "hihat", "yalnız R", 31.48],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 36.12],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 71.04],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 75.35],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 76.48],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız R", 23.59],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 37.77],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 38.86],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 61.79],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 66.11],
+      ["MusicDelta_ModalJazz", "kick", "yalnız R", 34.49]
+    ]
+  },
+  "P1t": {
+    "kick": {
+      "eslesme": 1.0,
+      "eslesen": 1781,
+      "toplam": 1781,
+      "F_R": 0.846987951807229,
+      "F_P": 0.846987951807229,
+      "F_farki": 0.0
+    },
+    "snare": {
+      "eslesme": 1.0,
+      "eslesen": 1956,
+      "toplam": 1956,
+      "F_R": 0.7080260303687635,
+      "F_P": 0.7080260303687635,
+      "F_farki": 0.0
+    },
+    "hihat": {
+      "eslesme": 1.0,
+      "eslesen": 2428,
+      "toplam": 2428,
+      "F_R": 0.8486283797118611,
+      "F_P": 0.8486283797118611,
+      "F_farki": 0.0
+    },
+    "uyusmayanlar": []
+  },
+  "P2": {
+    "kick": {
+      "eslesme": 0.9971988795518207,
+      "eslesen": 1780,
+      "toplam": 1785,
+      "F_R": 0.846987951807229,
+      "F_P": 0.8486307553415589,
+      "F_farki": 0.0016428035343298841
+    },
+    "snare": {
+      "eslesme": 0.9994887525562373,
+      "eslesen": 1955,
+      "toplam": 1956,
+      "F_R": 0.7080260303687635,
+      "F_P": 0.7081796485137773,
+      "F_farki": 0.00015361814501380078
+    },
+    "hihat": {
+      "eslesme": 0.9979432332373509,
+      "eslesen": 2426,
+      "toplam": 2431,
+      "F_R": 0.8486283797118611,
+      "F_P": 0.8494772144407181,
+      "F_farki": 0.0008488347288569953
+    },
+    "uyusmayanlar": [
+      ["MusicDelta_BebopJazz", "snare", "yalnız R", 37.75],
+      ["MusicDelta_BebopJazz", "hihat", "yalnız R", 31.48],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 36.12],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 71.04],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 75.35],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 76.48],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız R", 23.59],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 37.77],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 38.86],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 61.79],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 66.11],
+      ["MusicDelta_ModalJazz", "kick", "yalnız R", 34.49]
+    ]
+  },
+  "P3": {
+    "kick": {
+      "eslesme": 0.9966405375139977,
+      "eslesen": 1780,
+      "toplam": 1786,
+      "F_R": 0.846987951807229,
+      "F_P": 0.8483754512635379,
+      "F_farki": 0.0013874994563088938
+    },
+    "snare": {
+      "eslesme": 0.9994887525562373,
+      "eslesen": 1955,
+      "toplam": 1956,
+      "F_R": 0.7080260303687635,
+      "F_P": 0.7081796485137773,
+      "F_farki": 0.00015361814501380078
+    },
+    "hihat": {
+      "eslesme": 0.9979432332373509,
+      "eslesen": 2426,
+      "toplam": 2431,
+      "F_R": 0.8486283797118611,
+      "F_P": 0.8494772144407181,
+      "F_farki": 0.0008488347288569953
+    },
+    "uyusmayanlar": [
+      ["MusicDelta_BebopJazz", "kick", "yalnız P", 49.75],
+      ["MusicDelta_BebopJazz", "snare", "yalnız R", 37.75],
+      ["MusicDelta_BebopJazz", "hihat", "yalnız R", 31.48],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 36.12],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 71.04],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 75.35],
+      ["MusicDelta_CoolJazz", "kick", "yalnız P", 76.48],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız R", 23.59],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 37.77],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 38.86],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 61.79],
+      ["MusicDelta_CoolJazz", "hihat", "yalnız P", 66.11],
+      ["MusicDelta_ModalJazz", "kick", "yalnız R", 34.49]
+    ]
+  }
+}

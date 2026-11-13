@@ -80,6 +80,9 @@ kısaltılır.
   akışı"); çakışmada `main`'in sürümü alınır. `Cargo.lock` cargo ile yeniden üretilir; `UCUNCU-TARAF.txt` `npm run notices` ile.
 - **Dışarıda yazılan yamalar eski `main`'e göre olabilir** (23 Ekim 2026): `git apply --reject`, reddedilenler elle;
   `files/` kopyasını üstüne yazmak yeni işleri siler; aynı adlı testler silinmez, yeniden adlandırılır.
+- **Göç numarası paralel dallarda çakışır** (13 Kasım 2026, davul paketi ↔ mp3 gecikmesi): iki dal da V19 kullandı.
+  Sonra birleşen kendi göçünü listenin **sonuna** alır (davul V21); 19'da bırakmak `drum_hits`'i hiç kurmaz,
+  `cache_complete` eksik tablo görür ve bütün analiz önbelleği boşaltılırdı.
 - Başka oturumun devir notu (`docs/devlog/` aynı gün) okunur: sahibinin yeni kararları orada olabilir (ör. depo adı
   `lahmacunveayran/Lyraska` oldu, "kod imzası olmayacak").
 
@@ -174,6 +177,19 @@ kısaltılır.
 - **Paketli ton sürümü** (aynı gün): beklenen sürüm paketin varlığına bağlı olunca "ağ bu şarkıya cevap veremedi"
   durumu da paketli sürümle saklanmalı (`KeySource::NetSkipped`); yoksa kısa ya da uzun şarkı her taramada
   yeniden analiz edilir.
+- **Yöntem değişince parça sürümü artar; iki kaynak aynı slotta** (13 Kasım 2026, paketsiz ton bgate'e geçti):
+  paketsiz yolun şarkı tonu `key.rs` kromasından bgate'e geçince aynı "paketsiz ton" slotunun hesabı değişti →
+  yalnız `VERSIONS.key` 1 → 2 (şarkı çözülerek yeniden ton; kareler/ritim/ses yüksekliği/bas eskimez). Paketli
+  sürüm ayrı tutulduğu için (`KEY_NET_BASE + key_net`) paketli kütüphanede yeniden hesap olmaz. Paketsiz yolun iki
+  kaynağı (bgate; bgate cevap veremezse kroma) **aynı** sürüm slotunda saklanır: biri saklanıp öbürü beklenince
+  gereksiz yeniden analiz olmaz (ton paketinin `NetSkipped` kalıbı gibi). Ölçülmüş eşik ürüne bağlanırken: güven
+  ölçeği `key_net::confidence` biçiminde eşlenir (bgate `strength` 0,85 ↔ ürünün 0,35 eşiği; ön kayıt
+  `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`), seçicinin ağırlığı ölçülmeden değişmez. bgate şarkıya tek ton verdiği
+  için bölüm tonları (kroma yolunun) verilmez (ağ gibi; iki yöntem karşılaştırılmaz). Çift örnekleme olmasın diye
+  paketliyken bgate çalışmaz (ağ önceliklidir; `NetSkipped` yedeği kroma kalır). İnceleme iki ders verdi: ön kayıtta söz verilen
+  eşlik testi (ürün yolu = ölçüm aracının yolu) yazılmadan kalmıştı ve gevşetilen bir test (`is_some()`) bozmayı
+  kaçırıyordu; ayrıca sürüm artınca eski değeri yenilenene kadar **göstermek** gerekir (yoksa binlerce şarkılık
+  kütüphanede Camelot saatlerce boş: `LEGACY_SHOWN_KEY_VERSIONS`).
 - **Aktarımı başvurunun kendi çözdüğü seste de sına** (13 Kasım 2026, Essentia bgate → Rust): programın yolunda
   1441 parçadan 1'i farklı ton, 34 mp3'te güven 0,025'e kadar farklıydı; Essentia'nın `MonoLoader` çıktısı f32
   dosyasına yazılıp aynı aktarıma verilince 1441/1441 aynı (güven farkı ≤ 4·10⁻⁵). Farkın hepsi çözücüdendi: symphonia
@@ -450,6 +466,20 @@ kısaltılır.
   `TF_USE_LEGACY_KERAS=True` ile resmî kod değiştirilmeden çözülür (ADTOF, TF 2.21). Python < 3.12 isteyen paket
   (Spleeter) için makinede `python3.11` var. Zenodo'dan büyük arşiv 8 paralel aralık isteğiyle ~10 kat hızlı iner.
 
+- **Keras ağırlığını ONNX'e TensorFlow'suz çevirmek** (13 Kasım 2026, davul paketi): `save_weights`'in `.index`'i
+  sıkıştırmasız bir LevelDB tablosu, değerleri `BundleEntryProto`; ~100 satırlık okuyucu (varint + blok önekleri) ve elle
+  kurulan ONNX (`davul-modeli/onnx_cevir.py`) yeter. Sahibinin bilgisayarına TensorFlow (~600 MB) gerekmez, katlama
+  olmadığı için çıktı onnx 1.22 ve 1.23'te bayt bayt aynı. Aynı Keras modelinden `tf2onnx` 1.17'nin ürettiği ONNX
+  onnxruntime'da elle yazılanla **bit bit aynı** çıktı verdi (MDB 23 parça, fark 0); ikisi de Keras'tan ≤ 2,7·10⁻⁶.
+  Keras GRU (`reset_after=True`) = ONNX GRU `linear_before_reset=1`, kapı sırası ikisinde de z, r, h.
+- **tract'ın GRU'su sabit dizi uzunluğu ister** (aynı gün): birleşik `GruSeq` yalnızca somut `seq_len`'le kurulur
+  (`tract-onnx` `rec/common.rs`); ONNX'te `T` sembolik bırakılır, Rust her pencere için somut şekille plan kurar. Uzun
+  şarkıyı tek seferde vermek ilk evrişimde 32 × T × 84 tutar: örtüşen pencereler (ADTOF'un kendi uzun şarkı kuralı:
+  ısınma 412) ve son pencere sona hizalı (dolgu yok).
+- **madmom'un `remix`'i int16'yı keser** (aynı gün): stereo int16 WAV'ın ortalaması `astype(int16)` ile sıfıra doğru;
+  float WAV'ı int16'ya çevirmeden okur ve pencereyi bölmez. Birebir karşılaştırmada madmom'un `SignalProcessor`
+  çıktısı dosyaya dökülüp Rust'a verilir (`paket_sinyal.py`); ürünün yolu ayrıca ölçülür.
+
 ## 6. Lisans dersleri
 
 - "Ticari kullanım yasak" (NC) lisanslar GPL-3.0 ile çelişir (GPL satma hakkı da verir): depoya ve herkese açık
@@ -464,6 +494,9 @@ kısaltılır.
 ## 7. Proje sahibinin kararları (özet; ayrıntı devir notlarında)
 
 - Lyraska **ücretsiz** kalacak, ticarileştirme yok (22 Ekim 2026).
+- **Aynı anda en çok 2 iş** (13 Kasım 2026, 15:40; sahibi: "aynı anda çok iş yapıyoruz, takip etmesi zor; 2 mi
+  yapsak"): bulutta aynı anda en çok iki oturum çalışır (bağımsız incelemeler de iş sayılır; CI bekleyen PR sayılmaz).
+  Öteki işler "ara kayıt" commit'iyle kendi dalına kaydedilip sıraya alınır, biri bitince sıradaki kaldığı yerden sürer.
 - **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
   değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
   araştırması bu kuralla başladı: aday sırası "en yüksek beklenen isabet".
@@ -471,6 +504,10 @@ kısaltılır.
   (GPL-2.0-or-later, GPL-3.0 ile uyumlu) gerektiğinde `deny.toml` izin listesine eklenir; P6'da Signalsmith ile eşit
   şartlarda, ön kayıtla ölçülür. `docs/arastirma/LISANS-GERIDE-KALANLAR.md`'nin SongFormer (şarkı yapısı), AutoEq (hazır
   kulaklık profilleri) ve LarsNet (davul ayrıştırma) işleri açıldı; ticari olmayan ağırlıklar yerel pakette.
+- **"ADTOF, sonra Demucs"** (13 Kasım 2026, davul karnesinin sorusuna): önce ADTOF (kick, snare, hi-hat; MDB 0,85 /
+  0,71 / 0,85, ~5 sn/şarkı) yerel **Davul paketi** olarak bağlanır (1. parça: üretim, paket, önbellek; 2. parça Görsel
+  Yönetmen). HTDemucs + ADTOF ayrı, ön kayıtlı, hiçbir modelin eğitimde görmediği bir sette sonra ölçülür. **LarsNet
+  yapılmayacak.**
 - **PR'ları Claude birleştirir** (6 Kasım 2026; önceden sahibi birleştiriyordu): CI tamamen yeşilse, büyük iş
   bağımsız incelemeden geçtiyse; her birleştirme sahibine bildirilir (kural CLAUDE.md "Git ve yayın akışı").
 - **Kod imzası olmayacak** (23 Ekim 2026).
@@ -531,8 +568,10 @@ kısaltılır.
 - **Albüm kapağını kullanıcı seçebilir** (23 Ekim 2026): seçilen resmin kopyası Lyraska'nın veri klasöründe
   (`kapaklar/`) tutulur; müzik dosyalarına ve klasörlerine dokunulmaz (sahibinin seçimi). Sıra: seçilen kapak →
   şarkıdaki kapak → yandaki resim → baskı kapağı.
-- **Kütüphane düzeni (23 Ekim 2026):** tam ekran beğenilmedi; ortada yüzen cam sayfa (en çok 1240 px, dört yanında
-  sahne, alt çubuk kullanılabilir; dışına tıklamak ya da Esc kapatır). Kısayollar araştırmaya dayalı: Ctrl+F/Ctrl+K
+- **Kütüphane düzeni (13 Kasım 2026; 23 Ekim'deki "ortada yüzen cam sayfa"nın yerine geçti):** kütüphane de
+  Ekolayzer ve öteki paneller gibi sağdaki çekmecede açılır (aynı genişlik, yer, Esc/✕). Dar çekmecede şarkı tablosu
+  sıra, başlık, sanatçı, süre; BPM ve ton yalnızca "DJ görünümü"nde; satır düğmeleri üstüne gelince açılır.
+  `check:scenes` (`SCENE_ONLY=library`) yatay taşmayı ölçer. Kısayollar araştırmaya dayalı: Ctrl+F/Ctrl+K
   arama, Ctrl+1/2/3 görünüm (tek başına rakamlar sahne değiştirir), ilk Esc aramayı temizler. Ekleme tek "Müzik
   ekle" menüsünde, yeniden tarama kaynak menüsünde. Şarkı adı Martian Mono, sanatçı/albüm orantılı ve soluk.
 - **Kutucuk yok:** her klasör ya da tek eklenen şarkı için ayrı "çip" sahibi tarafından reddedildi. Kaynaklar

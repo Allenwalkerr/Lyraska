@@ -108,15 +108,30 @@ const fakeCore = (level = null, theme = 1, safe = false, milk = "parlama", image
   const track = { path: "C:/Müzik/deneme.flac", fileName: "deneme", title: "Deneme", artist: "Lyraska",
     codec: "flac", sampleRate: 44100, channels: 2, durationSecs: 240 };
   const status = { state: "playing", track, positionSecs: 60, underruns: 0, error: null, bpm: 128, output: null };
-  window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (cmd) => {
+  window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (cmd, args) => {
     const t = (performance.now() - started) / 1000;
     const beats = t * 128 / 60;
     switch (cmd) {
       case "app_info": return { name: "Lyraska", version: "denetim", phase: "", audioEngine: "", analysis: "",
         visualBridge: "", supportedExtensions: ["flac"] };
-      case "library_status": return { folders: [], trackCount: 0, analyzed: 0,
-        scan: { scanning: false, found: 0, processed: 0, current: null }, problems: [] };
-      case "library_search": return [];
+      // Kütüphane: boş; yalnızca kütüphane denetiminde (\`window.__fakeLibrary\`) şarkılı.
+      case "library_status": return window.__fakeLibrary?.status ?? { folders: [], trackCount: 0,
+        analyzed: 0, scan: { scanning: false, found: 0, processed: 0, current: null }, problems: [] };
+      case "library_search": return window.__fakeLibrary?.tracks ?? [];
+      case "library_albums": return window.__fakeLibrary?.albums ?? [];
+      case "library_artists": return window.__fakeLibrary?.artists ?? [];
+      case "library_artist_tracks": return (window.__fakeLibrary?.tracks ?? [])
+        .filter((t) => (t.albumArtist ?? t.artist) === args?.artist).map((t) => t.path);
+      // Kütüphane denetimi: önceki oturumun ve geri yüklemenin bildirimleri görünümü kapatmasın.
+      case "session_load": case "backup_restore_report":
+        if (window.__quietNotices) return null;
+        return status;
+      case "library_album_tracks": return (window.__fakeLibrary?.tracks ?? [])
+        .filter((t) => t.album === args?.album).map((t) => t.path);
+      case "album_cover_get": case "playlist_cover_get": case "track_cover":
+        if (window.__fakeLibrary) return null;
+        return status;
+      case "playlist_tracks": return (window.__fakeLibrary?.tracks ?? []).slice(0, 12).map((t) => t.path);
       // EqState'in bütün alanları (src/lib/bindings/EqState.ts): eksik alan arayüzü çökertir.
       case "equalizer_get": return { enabled: true, gainsDb: Array(10).fill(0), bassDb: 0,
         smallSpeaker: false, bassDepth: 0, bassPunch: 0, maxBassDb: 18,
@@ -167,7 +182,7 @@ const fakeCore = (level = null, theme = 1, safe = false, milk = "parlama", image
       // Şarkıya seçilmiş kapak yok (çalan şarkının kapağı şarkının kendisinden).
       case "song_cover_get": return null;
       // Çalma listeleri: denetimde liste yok (kütüphane panelindeki "Listeye ekle" menüsü boş).
-      case "playlists_list": return [];
+      case "playlists_list": return window.__fakeLibrary?.playlists ?? [];
       // Dosya seçme penceresi: açıldığı kaydedilir (kullanıcı vazgeçmiş gibi boş döner).
       case "plugin:dialog|open": window.__dialogOpened = true; return null;
       // Ham dalga biçimi (karışım, sol, sağ; 128 = sessizlik): 441 Hz sinüs, LEVEL verilirse o genlikte.
@@ -2534,6 +2549,229 @@ async function checkMilkdropLoop(browser) {
   return problems;
 }
 
+/**
+ * Sahte kütüphane: 400 şarkı (sanal kaydırma devrede), uzun adlar, 40 albüm, 12 sanatçı, 3 liste.
+ * Adlar bilerek uzun: dar çekmecede taşan bir şey varsa görünür.
+ */
+function fakeLibrary() {
+  const artists = Array.from({ length: 12 }, (_, i) =>
+    i === 0
+      ? "Çok Uzun Adlı Bir Sanatçı ve Orkestrası (Canlı Kayıt Topluluğu)"
+      : `Sanatçı ${i + 1}`,
+  );
+  const keys = ["8A", "9B", "11A", "4B", "1A", "12B"];
+  const tracks = Array.from({ length: 400 }, (_, i) => {
+    const artist = artists[i % artists.length];
+    const album =
+      i % 10 === 0 ? "Gerçekten Uzun Bir Albüm Adı: Bütün Kayıtlar 1998–2026" : `Albüm ${i % 40}`;
+    return {
+      id: i + 1,
+      path: `C:/Müzik/${artist}/${album}/${i + 1}.flac`,
+      title:
+        i % 7 === 0
+          ? `Çok Uzun Bir Şarkı Adı Ki Dar Çekmeceye Sığmasın Diye Yazıldı ${i}`
+          : `Şarkı ${i + 1}`,
+      artist,
+      album,
+      albumArtist: artist,
+      trackNumber: (i % 12) + 1,
+      durationSecs: 180 + (i % 120),
+      codec: "flac",
+      bpm: 90 + (i % 60),
+      analyzed: true,
+      key: keys[i % keys.length],
+    };
+  });
+  const albums = Array.from({ length: 40 }, (_, i) => ({
+    name: tracks[i].album,
+    artist: tracks[i].artist,
+    trackCount: 10,
+    durationSecs: 2400,
+    coverPath: tracks[i].path,
+    bpm: tracks[i].bpm,
+    key: tracks[i].key,
+  }));
+  return {
+    status: {
+      folders: [{ id: 1, path: "C:/Müzik", trackCount: tracks.length, single: false }],
+      trackCount: tracks.length,
+      analyzed: tracks.length,
+      scan: { scanning: false, found: 0, processed: 0, current: null },
+      problems: [],
+    },
+    tracks,
+    albums,
+    artists: artists.map((name) => ({
+      name,
+      albumCount: 3,
+      trackCount: 33,
+      coverPath: tracks[0].path,
+    })),
+    playlists: [
+      "Akşam",
+      "Çok uzun adlı bir çalma listesi, yolculuk için seçilmiş şarkılar",
+      "Koşu",
+    ].map((name, i) => ({ id: i + 1, name, trackCount: 12, durationSecs: 2600, collagePaths: [] })),
+  };
+}
+
+/**
+ * Kütüphane de öteki paneller gibi sağdaki çekmecede açılır (proje sahibinin isteği, 13 Kasım 2026):
+ * çekmece Ekolayzer'dekiyle aynı yerde ve genişlikte; içinde hiçbir görünüm yatay taşmaz (kaydırılan
+ * kutunun scrollWidth'i clientWidth'ini aşmaz, hiçbir öğe çekmecenin dışına çıkmaz; başlıktaki açılır
+ * menüler açıkken de). Boş ve şarkılı kütüphanede, 1280×720 ve 1920×1080'de; uzun listede sanal
+ * kaydırma dar çekmecede de satır çizer. Esc çekmeceyi kapatır.
+ */
+async function checkLibraryDrawer(browser) {
+  const problems = [];
+  // Geliştirirken görünümlerin ekran görüntüsü: `SCENE_LIBRARY_SHOTS=klasör` (depoya girmez).
+  const shots = process.env.SCENE_LIBRARY_SHOTS;
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1920, height: 1080 },
+  ]) {
+    for (const filled of [false, true]) {
+      const label = `kütüphane çekmecesi ${viewport.width}×${viewport.height} ${filled ? "şarkılı" : "boş"}`;
+      const page = await openPage(browser, { viewport, scale: 1 });
+      page.setDefaultTimeout(30_000);
+      watchErrors(page, (p) => problems.push(`${label}: ${p}`));
+      await page.addInitScript(
+        initScript("sky") +
+          "window.__quietNotices = true;\n" +
+          (filled ? `window.__fakeLibrary = ${JSON.stringify(fakeLibrary())};` : ""),
+      );
+      await page.goto(APP_URL);
+      await advance(page, 500);
+      await page.waitForSelector("#drawer.is-open");
+      const shot = async (name) => {
+        const file = `${viewport.width}-${filled ? "dolu" : "bos"}-${name}`;
+        if (shots) await page.screenshot({ path: `${shots}/${file}.png` });
+      };
+      const rect = () =>
+        page.locator("#drawer").evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.x, r.y, r.width, r.height].map(Math.round).join(",");
+        });
+      const overflow = async (view) => {
+        const found = await page.evaluate(() => {
+          const box = document.getElementById("drawer").getBoundingClientRect();
+          const out = [];
+          const name = (el) =>
+            el.tagName.toLowerCase() +
+            (typeof el.className === "string" && el.className.trim()
+              ? "." + el.className.trim().split(/\s+/).join(".")
+              : "");
+          for (const el of document.querySelectorAll("#drawer *")) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0 || el.closest("[hidden]")) continue;
+            // Kapalı açılır menünün içi görünmez (yerleşimi yine de ölçülebilir).
+            const menu = el.closest("details");
+            if (menu && !menu.open && !el.closest("summary")) continue;
+            const style = getComputedStyle(el);
+            if (style.visibility === "hidden") continue;
+            // Dikey kaydırılan listenin görünmeyen satırları sayılmaz.
+            if (r.bottom < box.top || r.top > box.bottom) continue;
+            if (r.left < box.left - 1 || r.right > box.right + 1) {
+              const from = Math.round(r.left - box.left);
+              const to = Math.round(r.right - box.left);
+              out.push(
+                `${name(el)} çekmeceden taşıyor (${from}…${to} / ${Math.round(box.width)} px)`,
+              );
+            }
+            if (/(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1) {
+              out.push(`${name(el)} yatay kayıyor (${el.scrollWidth} > ${el.clientWidth})`);
+            }
+          }
+          return [...new Set(out)].slice(0, 6);
+        });
+        problems.push(...found.map((p) => `${label}: ${view}: ${p}`));
+      };
+      // Görünümü ve başlıktaki her açılır menüyü (açıkken) ölçer.
+      const measureView = async (view) => {
+        await overflow(view);
+        await shot(view);
+        const menus = page.locator("#drawer .library__header details > summary");
+        for (let i = 0; i < (await menus.count()); i++) {
+          await menus.nth(i).click();
+          await advance(page, 100);
+          await overflow(`${view}, ${i + 1}. menü açık`);
+          await menus.nth(i).click(); // kapatır (Esc çekmeceyi de kapatırdı)
+          await advance(page, 100);
+        }
+      };
+      const libraryRect = await rect();
+      if (!filled) await measureView("boş kütüphane");
+      for (const view of filled
+        ? ["Şarkılar", "Albümler", "Sanatçılar", "Gökyüzü", "Listeler"]
+        : []) {
+        await page
+          .locator(".library__views")
+          .getByRole("button", { name: view, exact: true })
+          .click();
+        await advance(page, 300);
+        await measureView(view);
+        if (view === "Şarkılar") {
+          const rows = await page.locator("#drawer .library__list .library__row").count();
+          if (rows < 5) problems.push(`${label}: uzun listede yalnızca ${rows} satır çizildi`);
+          // Sanal kaydırma: listenin sonuna inince görünen alan yine satırlarla dolu.
+          const list = page.locator("#drawer .library__list");
+          await list.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+            el.dispatchEvent(new Event("scroll"));
+          });
+          await advance(page, 200);
+          const shown = await list.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return [...el.querySelectorAll(".library__row")].filter((row) => {
+              const r = row.getBoundingClientRect();
+              return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+            }).length;
+          });
+          if (shown < 5) {
+            problems.push(`${label}: listenin sonunda yalnızca ${shown} satır görünüyor`);
+          }
+          await overflow("Şarkılar, listenin sonu");
+          const dj = page.getByRole("button", { name: "DJ görünümü" });
+          await dj.click();
+          await advance(page, 200);
+          await measureView("DJ görünümü");
+          await dj.click();
+        }
+        const pages = {
+          Albümler: ["Albüm 1", "Albümlere dön"],
+          Sanatçılar: ["Sanatçı 2", "Sanatçılara dön"],
+          Listeler: ["Akşam", "Listelere dön"],
+        };
+        if (pages[view]) {
+          const [open, back] = pages[view];
+          await page.locator("#drawer .library button").filter({ hasText: open }).first().click();
+          await advance(page, 300);
+          await measureView(`${view} sayfası`);
+          await page.getByRole("button", { name: back, exact: true }).click();
+          await advance(page, 200);
+        }
+      }
+      // Öteki paneller: aynı yer, aynı genişlik.
+      await page.getByRole("tab", { name: "Ekolayzer", exact: true }).click();
+      await advance(page, 300);
+      await shot("Ekolayzer");
+      const eqRect = await rect();
+      if (eqRect !== libraryRect) {
+        problems.push(`${label}: kütüphane çekmecesi ${libraryRect}, Ekolayzer ${eqRect}`);
+      }
+      // Esc kapatır (odak listede değilken; ilk Esc aramayı temizler, burada arama boş).
+      await page.getByRole("tab", { name: "Kütüphane", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await advance(page, 600);
+      if (await page.locator("#drawer.is-open").count()) {
+        problems.push(`${label}: Esc çekmeceyi kapatmadı`);
+      }
+      await page.close();
+    }
+  }
+  return problems;
+}
+
 const server = await preview({
   preview: { host: HOST, port: PORT, strictPort: true },
   logLevel: "warn",
@@ -2832,6 +3070,7 @@ if (EXPECT_FALLBACK) {
     add(() => checkPhotoLyrics(browser));
     add(() => checkLyricsOverlap(browser));
   }
+  if (!ONLY || ONLY.includes("library")) add(() => checkLibraryDrawer(browser));
   if (!ONLY || ONLY.includes("lyrics")) {
     for (const delayMs of [0, 100]) add(() => checkLyricsTiming(browser, { delayMs }));
     // Ağır sahne: kare bütçesine sığan (10 ms) ve sığmayan (22 ms; ana iş parçacığı dolu, yanıtlar

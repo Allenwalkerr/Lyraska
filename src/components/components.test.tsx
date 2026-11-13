@@ -2270,24 +2270,33 @@ describe("kütüphane", () => {
     }
   });
 
-  it("kütüphane ortada cam sayfa; dışındaki sahneye tıklayınca kapanır", async () => {
+  it("kütüphane de öteki paneller gibi sağdaki çekmecede açılır; Esc ve kapat düğmesi kapatır", async () => {
     backend.desktop = true;
     backend.library = library;
     backend.tracks = [song(1, "Mayın Tarlası")];
     render(<App />);
     await screen.findByText("Mayın Tarlası");
     const drawer = document.getElementById("drawer")!;
-    expect(drawer).toHaveClass("is-full");
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Kütüphaneyi kapat, sahneye dön" })),
-    );
-    expect(drawer).toHaveAttribute("aria-hidden", "true");
-    // Öteki paneller (ör. Ekolayzer) sağdaki çekmecede kalır; sahneye tıklama yakalanmaz.
+    const app = document.querySelector("main.app")!;
+    // Kütüphane açıkken çekmecenin sınıfı Ekolayzer'dekiyle aynıdır: tam ekran sayfa yok.
+    expect(drawer).toHaveClass("drawer", "is-open");
+    const libraryClass = drawer.className;
+    expect(libraryClass).not.toMatch(/is-full/);
+    expect(app.className).not.toMatch(/has-full-drawer/);
+    expect(document.querySelector(".library-backdrop")).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Ekolayzer" })));
-    expect(drawer).not.toHaveClass("is-full");
-    expect(
-      screen.queryByRole("button", { name: "Kütüphaneyi kapat, sahneye dön" }),
-    ).not.toBeInTheDocument();
+    expect(drawer.className).toBe(libraryClass);
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Kütüphane" })));
+    expect(drawer.className).toBe(libraryClass);
+    // Esc (arama boşken) kütüphaneyi kapatır.
+    await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
+    expect(drawer).toHaveAttribute("aria-hidden", "true");
+    expect(drawer).not.toHaveClass("is-open");
+    // Yeniden açılır; çekmecenin kapat düğmesi de kapatır.
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Kütüphane" })));
+    expect(drawer).toHaveClass("is-open");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Paneli kapat" })));
+    expect(drawer).toHaveAttribute("aria-hidden", "true");
   });
 
   it("kütüphane kısayolları: Ctrl+F arama, Ctrl+2 albümler; Esc önce aramayı temizler", async () => {
