@@ -6,6 +6,14 @@ metninde değiştirilip çalıştırılır; başka hiçbir satır, eşik ya da s
 işlem açık, varsayılan). Ağırlıklar: `ckpts/SongFormer.safetensors`, `ckpts/MusicFM/` (resmî
 `utils/fetch_pretrained.py` adresleri, `ckpts/md5sum.txt` ile denetlenir), MuQ `OpenMuQ/MuQ-large-msd-iter`.
 
+**Bellek (sayısal eşdeğer değiştirme):** MuQ ve MusicFM `transformers`'ın `Wav2Vec2ConformerSelfAttention`'ını
+kullanır; bu katman T × T puan ve olasılık matrislerini aynı anda tutar (287 sn'lik şarkıda katman başına ~6,6 GB; 15 GB
+makinede süreç kapanır). `--bellek-dostu` ile aynı hesap (`softmax(QKᵀ/√d)V`, döner konum gömmesi aynen) PyTorch'un
+`scaled_dot_product_attention`'ıyla yapılır; ağırlık, girdi ve son işlem değişmez. Eşdeğerlik ölçümle gösterilir:
+değiştirmesiz çalışmanın bitirdiği şarkılarda çıktı (`msa`) aynı olmalı (`SONUC.md`).
+
+Süreç bir şarkıda kapanırsa (bellek), o şarkı yeniden başlatmada kayda "hata" olarak yazılır (`<sonuç>.suruyor`).
+
 Şarkılar `sira.txt`'teki önceden yazılı sırayla işlenir; çıktı dosyasında olan şarkı atlanır. Her satır:
 {"set", "parca", "yontem": "songformer", "msa": [[başlangıç, etiket], …, [son, "end"]], "analiz_sn"}.
 
@@ -34,9 +42,40 @@ def load_official_inference():
     return namespace["inference"]
 
 
+def memory_friendly_attention():
+    """`Wav2Vec2ConformerSelfAttention.forward`'ın SDPA'lı eşdeğeri (göreli konum gömmesi yoksa)."""
+    import torch
+    import torch.nn.functional as F
+    from transformers.models.wav2vec2_conformer import modeling_wav2vec2_conformer as m
+
+    original = m.Wav2Vec2ConformerSelfAttention.forward
+
+    def forward(self, hidden_states, attention_mask=None, relative_position_embeddings=None, output_attentions=False):
+        if self.position_embeddings_type == "relative" or output_attentions or self.training:
+            return original(self, hidden_states, attention_mask, relative_position_embeddings, output_attentions)
+        batch_size, _, _ = hidden_states.size()
+        query_key_states, value_states = hidden_states, hidden_states
+        if self.position_embeddings_type == "rotary":
+            query_key_states = self._apply_rotary_embedding(query_key_states, relative_position_embeddings)
+        shape = (batch_size, -1, self.num_heads, self.head_size)
+        query = self.linear_q(query_key_states).view(shape).transpose(1, 2)
+        key = self.linear_k(query_key_states).view(shape).transpose(1, 2)
+        value = self.linear_v(value_states).view(shape).transpose(1, 2)
+        out = F.scaled_dot_product_attention(query, key, value, attn_mask=attention_mask)
+        out = out.transpose(1, 2).reshape(batch_size, -1, self.num_heads * self.head_size)
+        return self.linear_out(out), None
+
+    m.Wav2Vec2ConformerSelfAttention.forward = forward
+
+
 def main():
+    friendly = "--bellek-dostu" in sys.argv
+    sys.argv = [a for a in sys.argv if a != "--bellek-dostu"]
     bench, root, order_path, out_path, threads = sys.argv[1:6]
     import torch
+
+    if friendly:
+        memory_friendly_attention()
 
     torch.set_num_threads(int(threads))
     rows = {}
@@ -49,6 +88,17 @@ def main():
     if os.path.exists(out_path):
         with open(out_path) as f:
             done = {json.loads(l)["parca"] for l in f if l.strip()}
+    marker = Path(out_path + ".suruyor")
+    if marker.exists():
+        crashed = marker.read_text().strip()
+        if crashed and crashed not in done:
+            r = rows[crashed]
+            record = {"set": "BHX" if r["subset"] == "HarmonixSet" else "BC", "parca": crashed,
+                      "yontem": "songformer", "hata": "süreç bu şarkıda kapandı (bellek yetmedi)"}
+            with open(out_path, "a") as out:
+                out.write(json.dumps(record, ensure_ascii=False) + "\n")
+            done.add(crashed)
+        marker.unlink()
     todo = [i for i in order if i not in done]
     print(f"{len(order)} şarkı, {len(done)} tanesi dosyada", file=sys.stderr)
 
@@ -65,6 +115,7 @@ def main():
         for song_id in todo:
             r = rows[song_id]
             audio = os.path.join(root, r["audio_path"])
+            marker.write_text(song_id)
             started = time.time()
             q_in.put(audio)
             q_out.get()
@@ -83,6 +134,8 @@ def main():
             out.flush()
             print(f"{song_id} {seconds:.1f} sn", file=sys.stderr)
     q_in.put(None)
+    if marker.exists():
+        marker.unlink()
 
 
 if __name__ == "__main__":
