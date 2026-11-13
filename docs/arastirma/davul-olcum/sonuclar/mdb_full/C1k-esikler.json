@@ -1,0 +1,14 @@
+{
+  "kick": {
+    "A_icin": 0.3,
+    "B_icin": 0.32
+  },
+  "snare": {
+    "A_icin": 0.14,
+    "B_icin": 0.1
+  },
+  "hihat": {
+    "A_icin": 0.24,
+    "B_icin": 0.18
+  }
+}

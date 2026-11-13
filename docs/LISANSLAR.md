@@ -319,3 +319,19 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   ölçüm.
 - **Model**: Omnilingual ASR CTC 300M v2 artık "Söz paketi" olarak dağıtılıyor; bkz. yukarıda "Söz modeli
   çalıştırıcısı ve deneme modeli".
+
+### Davul karnesi (13 Kasım 2026)
+
+- **Ne için:** kick / snare / hi-hat vuruş anı ölçümü ([arastirma/davul-olcum/](arastirma/davul-olcum/SONUC.md)).
+  Aşağıdakilerin hiçbiri programa girmez, dağıtılmaz, depoya konmaz; yalnızca bulut makinesinin diskinde ölçüm için
+  kullanıldı. Depoda yalnızca araçlar, parça adları ve sayılar var.
+- **MDB-Drums** (GitHub `CarlSouthall/MDBDrums`): ses ve ek açıklama CC BY-NC-SA 4.0 (README); yerel ölçüm.
+- **ENST-Drums** (Zenodo 21506051): CC BY-NC-ND 4.0, yalnızca araştırma amaçlı (kayıt sayfası); yerel ölçüm.
+- **ADTOF** (GitHub `MZehren/ADTOF`, ağırlık `Frame_RNN_adtofAll_0`): depo içeriği CC BY-NC-SA 4.0 (README); öneri
+  hâlinde yalnızca yerel paket ("Davul paketi"), depoya ve kuruluma girmez.
+- **LarsNet** (GitHub `polimi-ispl/larsnet`): ağırlıklar CC BY-NC 4.0 (README); kodda lisans dosyası yok. Yalnızca yerel.
+- **HTDemucs** (PyPI `demucs`): kod MIT, `htdemucs` ağırlığının lisansı belirsiz (`BILGI-BIRIKIMI` §6); yalnızca yerel.
+- **Spleeter** (PyPI `spleeter` 2.4.2): kod ve ağırlık MIT (JOSS makalesi); bu işte yalnızca ölçüldü.
+- **madmom** (GitHub `CPJKU/madmom`, 0.17.dev0) ve **mir_eval** 0.8.2 (PyPI): ölçüm araçları; madmom kodu BSD, modelleri
+  CC BY-NC-SA 4.0 (bu işte madmom'un modeli kullanılmadı). mir_eval MIT.
+- **MUSDB18-HQ** (Zenodo 3338373): yalnızca arşivin içerik listesi okundu (sızıntı denetimi), ses indirilmedi.

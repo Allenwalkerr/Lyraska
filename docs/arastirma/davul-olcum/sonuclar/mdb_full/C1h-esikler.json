@@ -1,0 +1,11 @@
+{
+  "kick": {
+    "sabit": 0.22
+  },
+  "snare": {
+    "sabit": 0.24
+  },
+  "hihat": {
+    "sabit": 0.32
+  }
+}

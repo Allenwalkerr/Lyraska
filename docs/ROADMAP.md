@@ -299,6 +299,9 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       kararıyla bütün modeller (ticari olmayan, araştırma lisanslı ya da lisansı belirsiz) yalnızca sahibinin
       bilgisayarında yerel paket olarak kullanılabilir ve harmanlanabilir. Ölçü aleti (#226, BSS Eval v4) hazır;
       MUSDB18-HQ'da HTDemucs, SCNet, BS-RoFormer karşılaştırması sürüyor. Klasik yedek: HRPS (#222).
+      **Davul karnesi** (13 Kasım 2026, `docs/arastirma/davul-olcum/`): davul öğelerinin vuruş anında `hpss.rs` yetersiz
+      (MDB-Drums tam karışım ±50 ms F: kick 0,31, snare 0,51, hi-hat 0,61; eşik 0,70); ADTOF (yerel paket) 0,85 / 0,71 /
+      0,85, HTDemucs + LarsNet kick 0,90. Öneri: kuralın hükmü, kick LarsNet + snare/hi-hat ADTOF (karar sahibinin); bağlama ayrı iş.
       Sözlerin sese oturtulması buna bağlı değil (ölçüldü: ayrıştırma Türkçe setlerde fark getirmiyor)
 - [x] **Yedekle / geri yükle** (#298, 12 Kasım 2026): çalma listeleri, dinleme geçmişi, ayarlar, işaretler,
       şarkı haritaları, `sozler/` ve `kapaklar/` tek dosyaya; geri yüklemeden önce mevcut verinin otomatik yedeği
