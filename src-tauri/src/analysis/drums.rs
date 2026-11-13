@@ -1,0 +1,498 @@
+//! Analizin "davul" parçası: "Davul paketi" kuruluyken şarkının bas davul (kick), trampet (snare) ve hi-hat vuruş anları
+//! ve güçleri (proje sahibinin kararı, 13 Kasım 2026: "ADTOF, sonra Demucs"; davul karnesi
+//! `docs/arastirma/davul-olcum/SONUC.md`). Yol: şarkı çözülür, 44,1 kHz mono'ya çevrilir ([`drum_features`]), ağ
+//! çalışır ([`drum_net`]), etkinlikten ADTOF'un tepe seçicisiyle vuruşlar ([`drum_peaks`]).
+//!
+//! - **Ayrı parça, ayrı tablo** (`drum_hits`, göç 19): kendi sürümü [`super::cache::VERSIONS`]`.drums`. Paket kurulunca
+//!   kütüphanede yalnızca bu parça hesaplanır (şarkı bir kez daha çözülür); spektrum, ritim, ton ve öbür parçalar
+//!   değişmez ([`super::cache::AnalysisCache::store`] bu tabloya dokunmaz). Paket yoksa parça hiç beklenmez; kaldırılınca
+//!   saklanan vuruşlar silinir ([`clear`]).
+//! - **Saklanan yalnızca vuruş anı + güç:** kare numarası (100 kare/sn) ve o karenin etkinliği. Ayrılmış ses, spektrogram
+//!   ya da etkinlik eğrisi saklanmaz. Tom ve zil (ADTOF'un öbür iki sınıfı) davul karnesinde ölçülmedi: saklanmaz.
+//! - **Cevap veremeyen şarkı** (20 dakikadan uzun, ağ hatası) boş sonuçla ve [`Status::Skipped`] ile saklanır: her
+//!   taramada yeniden denenmez; dosya değişince ya da sürüm artınca yeniden denenir.
+//! - Görsel Yönetmen'e bağlanması 2. parça (plan `docs/arastirma/davul-olcum/PAKET-SONUC.md` §6); bu parça yalnızca
+//!   üretir ve saklar.
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::{params, OptionalExtension};
+
+use super::cache::{AnalysisCache, CacheError, FileStamp, VERSIONS};
+use super::drum_features::{self, DrumFeatures};
+use super::drum_net::{self, DrumNet};
+use super::drum_peaks::{peaks, THRESHOLDS};
+use super::spectrogram::ChunkSource;
+use crate::audio::resample::Converter;
+use crate::audio::Sample;
+
+/// Saklanan sınıflar ve ADTOF'un çıkışındaki yerleri (`LABELS_5`: 0 bas davul, 1 trampet, 3 hi-hat).
+pub const KICK: usize = 0;
+pub const SNARE: usize = 1;
+pub const HIHAT: usize = 3;
+
+/// Bir vuruş: ağın karesi (100 kare/sn) ve o karenin etkinliği (0..1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrumHit {
+    pub frame: u32,
+    pub strength: f32,
+}
+
+impl DrumHit {
+    /// Vuruşun şarkıdaki zamanı (sn).
+    pub fn time(self) -> f64 {
+        f64::from(self.frame) / drum_features::FPS as f64
+    }
+}
+
+/// Şarkının davul vuruşları (her biri zamana göre sıralı).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DrumHits {
+    pub kick: Vec<DrumHit>,
+    pub snare: Vec<DrumHit>,
+    pub hihat: Vec<DrumHit>,
+}
+
+/// Parçanın sonucu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// Ağ çalıştı.
+    Done,
+    /// Ağ bu şarkıya cevap veremedi (çok uzun, çözülemedi, hata); vuruş yok.
+    Skipped,
+}
+
+/// Ağın etkinliğinden vuruşlar.
+pub fn hits_from(activations: &[drum_net::Activation]) -> DrumHits {
+    let class = |c: usize| -> Vec<DrumHit> {
+        let curve: Vec<f32> = activations.iter().map(|a| a[c]).collect();
+        peaks(&curve, THRESHOLDS[c])
+            .into_iter()
+            .map(|i| DrumHit {
+                frame: i as u32,
+                strength: curve[i],
+            })
+            .collect()
+    };
+    DrumHits {
+        kick: class(KICK),
+        snare: class(SNARE),
+        hihat: class(HIHAT),
+    }
+}
+
+/// Şarkının ağ girişi: çözülen ses tek kanala indirilir, 44,1 kHz'e çevrilir, özellik çıkarımına akar. Şarkı ağ için çok
+/// uzunsa, çözme yarıda kesilirse ya da dönüştürme bozulursa `None`. `pace` her çözülen parçadan önce çağrılır;
+/// `false` dönerse (program kapanıyor) yine `None`.
+pub fn features(
+    source: &mut dyn ChunkSource,
+    pace: &mut dyn FnMut() -> bool,
+) -> Option<Vec<drum_features::DrumFrame>> {
+    let info = source.info().clone();
+    let channels = info.channels.max(1);
+    let mut converter = Converter::new(info.sample_rate, 1, drum_features::SAMPLE_RATE, 1).ok()?;
+    let mut features = DrumFeatures::new(drum_net::MAX_FRAMES);
+    let mut mono: Vec<Sample> = Vec::with_capacity(8192);
+    loop {
+        if !pace() {
+            return None;
+        }
+        let chunk = match source.next_chunk() {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => break,
+            // Yarıda kalan çözme saklanmaz (geçici hata kalıcı kısa sonuç bırakmasın).
+            Err(_) => return None,
+        };
+        mono.clear();
+        mono.extend(
+            chunk
+                .chunks_exact(channels)
+                .map(|frame| frame.iter().sum::<Sample>() / channels as Sample),
+        );
+        for &v in converter.process(&mono).ok()? {
+            features.add(v);
+        }
+        if features.is_full() {
+            return None;
+        }
+    }
+    for &v in converter.finish().ok()? {
+        features.add(v);
+    }
+    features.finish()
+}
+
+/// Bir şarkının davul parçası. Döner: `Some((durum, vuruşlar))`; iş bırakıldıysa (`pace` `false`) `None`.
+pub fn analyze(
+    source: &mut dyn ChunkSource,
+    net: &DrumNet,
+    pace: &mut (dyn FnMut() -> bool + Send),
+) -> Option<(Status, DrumHits)> {
+    let Some(frames) = features(source, pace) else {
+        return (pace()).then_some((Status::Skipped, DrumHits::default()));
+    };
+    match net.activations(&frames, pace) {
+        Ok(Some(activations)) => Some((Status::Done, hits_from(&activations))),
+        Ok(None) => None,
+        Err(e) => {
+            crate::diagnostics::error(&format!("Davul paketi bu şarkıda çalışmadı: {e}"));
+            Some((Status::Skipped, DrumHits::default()))
+        }
+    }
+}
+
+/// Dosyayı açıp analiz eder (arka plan analizi). Dosya açılamazsa `Skipped`.
+pub fn analyze_file(
+    path: &Path,
+    net: &DrumNet,
+    pace: &mut (dyn FnMut() -> bool + Send),
+) -> Option<(Status, DrumHits)> {
+    match crate::audio::decode::Decoder::open(path) {
+        Ok(mut decoder) => analyze(&mut decoder, net, pace),
+        Err(_) => Some((Status::Skipped, DrumHits::default())),
+    }
+}
+
+/// Saklama biçimi: her sınıf için (kick, snare, hi-hat sırasıyla) vuruş sayısı (u32), sonra her vuruşun karesi (u32)
+/// ve gücü (f32); hepsi küçük endian, deflate'li.
+fn encode(hits: &DrumHits) -> Vec<u8> {
+    let mut raw = Vec::new();
+    for class in [&hits.kick, &hits.snare, &hits.hihat] {
+        raw.extend_from_slice(&(class.len() as u32).to_le_bytes());
+        for hit in class {
+            raw.extend_from_slice(&hit.frame.to_le_bytes());
+            raw.extend_from_slice(&hit.strength.to_le_bytes());
+        }
+    }
+    miniz_oxide::deflate::compress_to_vec(&raw, 6)
+}
+
+/// [`encode`]'un tersi; bozuksa `None`.
+fn decode(data: &[u8]) -> Option<DrumHits> {
+    let raw = miniz_oxide::inflate::decompress_to_vec(data).ok()?;
+    let mut at = 0usize;
+    let mut word = || -> Option<[u8; 4]> {
+        let bytes = raw.get(at..at + 4)?;
+        at += 4;
+        bytes.try_into().ok()
+    };
+    let mut classes: [Vec<DrumHit>; 3] = Default::default();
+    for class in &mut classes {
+        let count = u32::from_le_bytes(word()?) as usize;
+        if count > drum_net::MAX_FRAMES {
+            return None;
+        }
+        for _ in 0..count {
+            let frame = u32::from_le_bytes(word()?);
+            let strength = f32::from_le_bytes(word()?);
+            class.push(DrumHit { frame, strength });
+        }
+    }
+    if at != raw.len() {
+        return None;
+    }
+    let [kick, snare, hihat] = classes;
+    Some(DrumHits { kick, snare, hihat })
+}
+
+/// Şarkının saklanan davul parçası (dosya değişmemiş ve sürüm güncelse). Bozuk kayıt `None` (yeniden hesaplanır).
+pub fn load(
+    cache: &AnalysisCache,
+    path: &Path,
+    stamp: FileStamp,
+) -> Result<Option<(Status, DrumHits)>, CacheError> {
+    let conn = cache.lock()?;
+    let row: Option<(i64, Vec<u8>)> = conn
+        .query_row(
+            "SELECT status, hits FROM drum_hits
+             WHERE path = ?1 AND file_size = ?2 AND modified = ?3 AND version = ?4",
+            params![
+                path.to_string_lossy(),
+                stamp.size as i64,
+                stamp.modified,
+                VERSIONS.drums
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    Ok(row.and_then(|(status, data)| {
+        let status = match status {
+            0 => Status::Done,
+            1 => Status::Skipped,
+            _ => return None,
+        };
+        Some((status, decode(&data)?))
+    }))
+}
+
+/// Davul parçasını saklar (aynı yolun eski kaydının yerini alır).
+pub fn store(
+    cache: &AnalysisCache,
+    path: &Path,
+    stamp: FileStamp,
+    status: Status,
+    hits: &DrumHits,
+) -> Result<(), CacheError> {
+    let status = match status {
+        Status::Done => 0i64,
+        Status::Skipped => 1,
+    };
+    cache.lock()?.execute(
+        "INSERT OR REPLACE INTO drum_hits (path, file_size, modified, version, status, hits)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            path.to_string_lossy(),
+            stamp.size as i64,
+            stamp.modified,
+            VERSIONS.drums,
+            status,
+            encode(hits)
+        ],
+    )?;
+    Ok(())
+}
+
+/// Saklanan bütün davul vuruşlarını siler (paket kaldırılınca: ticari olmayan modelin çıktısı paketsiz kalmasın ve
+/// yeniden kurulunca baştan hesaplansın).
+pub fn clear(cache: &AnalysisCache) -> Result<(), CacheError> {
+    cache.lock()?.execute("DELETE FROM drum_hits", [])?;
+    Ok(())
+}
+
+/// Davul parçası eksik ya da eski olan kütüphane şarkıları ve kütüphanedeki damgaları (en fazla `limit`). Yalnızca
+/// paket kuruluyken çağrılır. Kütüphane tablosu yoksa boş.
+pub fn pending_library_tracks(
+    cache: &AnalysisCache,
+    limit: usize,
+) -> Result<Vec<(PathBuf, FileStamp)>, CacheError> {
+    let conn = cache.lock()?;
+    let has_tracks: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'tracks'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)?;
+    if !has_tracks {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn.prepare(
+        "SELECT t.path, t.file_size, t.modified FROM tracks t
+         LEFT JOIN drum_hits d ON d.path = t.path AND d.file_size = t.file_size
+             AND d.modified = t.modified AND d.version = ?1
+         WHERE d.path IS NULL
+         ORDER BY t.sort_key
+         LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(params![VERSIONS.drums, limit as i64], |r| {
+        Ok((
+            PathBuf::from(r.get::<_, String>(0)?),
+            FileStamp {
+                size: r.get::<_, i64>(1)? as u64,
+                modified: r.get(2)?,
+            },
+        ))
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::drum_net::tests::test_model;
+    use crate::audio::decode::Decoder;
+    use crate::audio::test_util::{temp_path, write_wav};
+
+    fn sample_hits() -> DrumHits {
+        DrumHits {
+            kick: vec![
+                DrumHit {
+                    frame: 12,
+                    strength: 0.91,
+                },
+                DrumHit {
+                    frame: 62,
+                    strength: 0.5,
+                },
+            ],
+            snare: vec![],
+            hihat: vec![DrumHit {
+                frame: 119_999,
+                strength: 0.25,
+            }],
+        }
+    }
+
+    #[test]
+    fn saklama_bicimi_geri_okunur_bozugu_reddeder() {
+        let hits = sample_hits();
+        let data = encode(&hits);
+        assert_eq!(decode(&data), Some(hits.clone()));
+        assert_eq!(
+            decode(&encode(&DrumHits::default())),
+            Some(DrumHits::default())
+        );
+        assert_eq!(decode(b"bozuk"), None);
+        // Fazladan bayt ya da eksik vuruş.
+        let mut raw = miniz_oxide::inflate::decompress_to_vec(&data).unwrap();
+        raw.push(0);
+        assert_eq!(
+            decode(&miniz_oxide::deflate::compress_to_vec(&raw, 6)),
+            None
+        );
+        raw.truncate(raw.len() - 5);
+        assert_eq!(
+            decode(&miniz_oxide::deflate::compress_to_vec(&raw, 6)),
+            None
+        );
+        assert!((hits.kick[1].time() - 0.62).abs() < 1e-12);
+    }
+
+    #[test]
+    fn etkinlikten_siniflara_ayri_esiklerle() {
+        // 0,25 (kayan ortalama 0,25 / 12 ≈ 0,021): bas davul ve hi-hat (eşik 0,22) geçer, trampet (0,24) geçmez; tom ve
+        // zil saklanmaz.
+        let mut act = vec![[0.0f32; drum_net::CLASSES]; 50];
+        act[20] = [0.25; drum_net::CLASSES];
+        act[40][2] = 0.9;
+        act[40][4] = 0.9;
+        let hits = hits_from(&act);
+        assert_eq!(
+            hits.kick,
+            [DrumHit {
+                frame: 20,
+                strength: 0.25
+            }]
+        );
+        assert!(hits.snare.is_empty());
+        assert_eq!(hits.hihat.len(), 1);
+    }
+
+    #[test]
+    fn onbellek_damga_surum_ve_temizlik() {
+        let cache = AnalysisCache::open_in_memory().unwrap();
+        let path = Path::new("C:/Müzik/davul.flac");
+        let stamp = FileStamp {
+            size: 10,
+            modified: 20,
+        };
+        assert_eq!(load(&cache, path, stamp).unwrap(), None);
+        store(&cache, path, stamp, Status::Done, &sample_hits()).unwrap();
+        assert_eq!(
+            load(&cache, path, stamp).unwrap(),
+            Some((Status::Done, sample_hits()))
+        );
+        // Dosya değişti: kayıt geçersiz.
+        let newer = FileStamp {
+            modified: 21,
+            ..stamp
+        };
+        assert_eq!(load(&cache, path, newer).unwrap(), None);
+        // Sürüm eskidi: geçersiz.
+        cache
+            .lock_for_test()
+            .execute("UPDATE drum_hits SET version = version - 1", [])
+            .unwrap();
+        assert_eq!(load(&cache, path, stamp).unwrap(), None);
+        store(&cache, path, stamp, Status::Skipped, &DrumHits::default()).unwrap();
+        assert_eq!(
+            load(&cache, path, stamp).unwrap(),
+            Some((Status::Skipped, DrumHits::default()))
+        );
+        clear(&cache).unwrap();
+        assert_eq!(load(&cache, path, stamp).unwrap(), None);
+    }
+
+    /// Analizin öbür parçaları davul tablosundan bağımsız: `store` davul kaydına dokunmaz, davul kaydı da analiz
+    /// kaydını eskitmez.
+    #[test]
+    fn analiz_kaydi_ve_davul_kaydi_birbirine_dokunmaz() {
+        let cache = AnalysisCache::open_in_memory().unwrap();
+        let path = Path::new("/muzik/a.wav");
+        let stamp = FileStamp {
+            size: 1,
+            modified: 2,
+        };
+        store(&cache, path, stamp, Status::Done, &sample_hits()).unwrap();
+        let saved = crate::analysis::spectrogram::SavedAnalysis {
+            levels: vec![0; crate::analysis::spectrogram::BANDS],
+            meters: vec![0; crate::analysis::levels::VALUES_PER_FRAME],
+            onset: vec![0.0],
+            beats: None,
+            song_map: None,
+            loudness: None,
+            bass_peaks: None,
+            key: None,
+            sample_rate: Some(44_100),
+            net: None,
+        };
+        cache.store(path, stamp, &saved).unwrap();
+        assert_eq!(
+            load(&cache, path, stamp).unwrap(),
+            Some((Status::Done, sample_hits()))
+        );
+        clear(&cache).unwrap();
+        assert!(cache.load(path, stamp).unwrap().is_some());
+    }
+
+    /// Uçtan uca (deneme modeliyle): 48 kHz stereo şarkı, 100 Hz'lik kısa (30 ms) bas darbeleri ve geniş bantlı 20 ms'lik tıslamalar.
+    /// Deneme modeli düşük bandın enerjisini "bas davul", yüksek bandınkini "hi-hat" sayar (bkz. `uret.py`); vuruşlar
+    /// darbelerin başına (±3 kare: 2048 örneklik pencerenin ortası darbenin içine girince) düşer.
+    #[test]
+    fn sesten_vurus_anlarina_deneme_modeliyle() {
+        let path = temp_path("davul-sarki").with_extension("wav");
+        let rate = 48_000;
+        let kicks = [0.5, 1.0, 1.5, 2.0];
+        let hats = [0.75, 1.25, 1.75];
+        write_wav(&path, rate, 2, (2.6 * f64::from(rate)) as usize, |i, _| {
+            let t = i as f64 / f64::from(rate);
+            // Örnek numarasından karıştırılmış sayı: beyaz gürültü.
+            let h = (i as u64 ^ 0x9E37_79B9_7F4A_7C15)
+                .wrapping_mul(0xBF58_476D_1CE4_E5B9)
+                .rotate_left(31)
+                .wrapping_mul(0x94D0_49BB_1331_11EB);
+            let white = ((h >> 33) as f64 / f64::from(1u32 << 31)) - 0.5;
+            let mut x = 0.0;
+            for &k in &kicks {
+                if (k..k + 0.03).contains(&t) {
+                    x += 0.8 * (2.0 * std::f64::consts::PI * 100.0 * (t - k)).sin();
+                }
+            }
+            for &h in &hats {
+                if (h..h + 0.02).contains(&t) {
+                    x += 0.6 * white;
+                }
+            }
+            x
+        });
+        let net = test_model();
+        let mut decoder = Decoder::open(&path).unwrap();
+        let mut go = || true;
+        let (status, hits) = analyze(&mut decoder, &net, &mut go).unwrap();
+        assert_eq!(status, Status::Done);
+        let near = |hits: &[DrumHit], at: &[f64]| {
+            hits.len() == at.len()
+                && hits
+                    .iter()
+                    .zip(at)
+                    .all(|(h, &t)| (0.0..=0.03 + 1e-9).contains(&(h.time() - t)))
+        };
+        assert!(near(&hits.kick, &kicks), "bas davul {:?}", hits.kick);
+        assert!(near(&hits.hihat, &hats), "hi-hat {:?}", hits.hihat);
+        assert!(hits.kick.iter().all(|h| (0.0..=1.0).contains(&h.strength)));
+        // İş bırakılırsa sonuç yok (saklanmaz).
+        let mut decoder = Decoder::open(&path).unwrap();
+        let mut stop = || false;
+        assert_eq!(analyze(&mut decoder, &net, &mut stop), None);
+    }
+
+    #[test]
+    fn acilamayan_dosya_atlanir() {
+        let net = test_model();
+        let mut go = || true;
+        assert_eq!(
+            analyze_file(&temp_path("davul-yok").with_extension("wav"), &net, &mut go),
+            Some((Status::Skipped, DrumHits::default()))
+        );
+    }
+}

@@ -10,6 +10,9 @@
 //! - [`key`]: ton tespiti (kroma, Krumhansl–Kessler profilleri, Camelot kodu, bölüm bölüm).
 //! - [`key_features`], [`key_net`], [`key_package`]: "Ton paketi" (yerel, madmom'un ton ağı): madmom'la birebir
 //!   giriş, ağın `tract` ile çalıştırılması, paketin kurulumu.
+//! - [`drums`], [`drum_features`], [`drum_net`], [`drum_peaks`], [`drum_package`]: "Davul paketi" (yerel, ADTOF'un davul
+//!   ağı): bas davul, trampet ve hi-hat vuruşları; madmom'la birebir giriş, ağın `tract` ile pencereli çalıştırılması,
+//!   ADTOF'un tepe seçicisi, paketin kurulumu.
 //! - [`evaluate`]: analizin doğruluğunu insan işaretlerine göre ölçme (F-ölçüsü).
 //! - [`separation_eval`]: kaynak ayrıştırmanın ölçümü (SI-SDR, BSS Eval v4; SiSEC'in ölçütü).
 //! - [`cache`]: analiz sonuçlarının SQLite önbelleği (yol + boyut + değiştirilme
@@ -29,6 +32,11 @@ pub mod annotation;
 pub mod background;
 pub mod beats;
 pub mod cache;
+pub mod drum_features;
+pub mod drum_net;
+pub mod drum_package;
+pub mod drum_peaks;
+pub mod drums;
 pub mod evaluate;
 pub mod fingerprint;
 pub mod grid_fit;

@@ -13,7 +13,7 @@
 //!   sürüm 1 yazıyordu ama bu adımın hepsini kurmuyordu (analiz tablosu 0.0.20'de, silme
 //!   tetikleyicisi 0.0.22'de geldi). Sürümü 1 olan dosyada adım yeniden uygulanır; eksik olan
 //!   kurulur.
-//! - Önbellek (analizler, söz modelinin emisyonları ve hizalamaları; `CACHE_OBJECTS`) yeniden hesaplanabilir,
+//! - Önbellek (analizler, söz modelinin emisyonları ve hizalamaları, davul vuruşları; `CACHE_OBJECTS`) yeniden hesaplanabilir,
 //!   kütüphane verisi değildir: bir adım önbellek tablosunda takılırsa ya da bir önbellek tablosu bu
 //!   sürümün beklediği sütunlardan ya da silme tetikleyicisinden yoksunsa önbellek boşaltılıp
 //!   yeniden kurulur (şarkılar arka planda yeniden analiz edilir). Klasörlere ve
@@ -315,9 +315,26 @@ UPDATE analyses SET loudness_version = 0
                     OR lower(path) LIKE '%.mka'  OR lower(path) LIKE '%.mkv');
 ";
 
+/// 19: "Davul paketi"nin vuruşları ([`crate::analysis::drums`]): şarkı başına bas davul, trampet ve hi-hat vuruşlarının
+/// karesi ve gücü (deflate'li ikili), parçanın sürümü ve sonucu (0 tamam, 1 ağ cevap veremedi). Analiz kaydından ayrı
+/// tablo: analiz kaydının yeniden yazılması bunu silmez, paket kurulunca öbür parçalar eskimez. Şarkı kütüphaneden
+/// çıkınca kaydı da silinir.
+const V19: &str = "
+CREATE TABLE IF NOT EXISTS drum_hits (
+    path      TEXT PRIMARY KEY,
+    file_size INTEGER NOT NULL,
+    modified  INTEGER NOT NULL,
+    version   INTEGER NOT NULL,
+    status    INTEGER NOT NULL,
+    hits      BLOB NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS drum_hits_follow_tracks AFTER DELETE ON tracks
+BEGIN DELETE FROM drum_hits WHERE path = old.path; END;
+";
+
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
 const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19,
 ];
 
 /// Bu sürümün bildiği en yeni şema.
@@ -450,6 +467,7 @@ const CACHE_OBJECTS: &[(&str, &str)] = &[
     ("analyses", "analyses_follow_tracks"),
     ("lyrics_emissions", "lyrics_emissions_follow_tracks"),
     ("lyrics_alignments", "lyrics_alignments_follow_tracks"),
+    ("drum_hits", "drum_hits_follow_tracks"),
 ];
 
 /// Nesne (tablo ya da tetikleyici) var mı?
@@ -522,11 +540,12 @@ mod tests {
         migrate(&mut conn).unwrap();
         assert_eq!(version(&conn), SCHEMA_VERSION);
         // V8: çalma listeleri; `sqlite_sequence` listelerin AUTOINCREMENT sayacı (SQLite'ın kendi tablosu).
-        // V9: söz modelinin emisyonları. V10: otomatik zamanlanan sözler. V15: dinleme günlüğü.
+        // V9: söz modelinin emisyonları. V10: otomatik zamanlanan sözler. V15: dinleme günlüğü. V19: davul vuruşları.
         assert_eq!(
             tables(&conn),
             [
                 "analyses",
+                "drum_hits",
                 "folders",
                 "lyrics_alignments",
                 "lyrics_emissions",
