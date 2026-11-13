@@ -191,3 +191,17 @@ seçip bir drop'u izlemek yeter). Tutmazsa ilk önlem şeridin piksel oranını 
 | `*-serit-tipik.png`              | tipik şarkı (biri güçlü, biri normal, biri zayıf: gizli) |
 | `*-serit-ipucu.png`              | fare güçlü bir drop'un üstünde: ipucu                    |
 | `a-hareket-1…3`, `b-hareket-1…3` | çalarken art arda üç kare (A parıltı, B tel titreşimi)   |
+
+WebGL2 görünümleri (D–G) ve drop efektleri: `node docs/gorsel/serit-taslak/cek-gl.mjs` (sanal saatle kare kare; durgunlar
+ölçek 2, kayıtlar ölçek 1 ve 1280 px genişlikte animasyonlu WebP, 20 kare/sn, 5 sn; video kapsayıcısı yok) ve
+`cek-gl.mjs --efekt`. Ortak parça (şarkı haritası, sahte çekirdek, sanal saat) `ortak.mjs`.
+
+| Dosya                                                   | İçerik                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `d-*`, `e-*`, `f-*`, `g-*`                              | Neon, 3B dalga, Yıldız tozu, Aurora (drop efekti: ışık patlaması)        |
+| `*-pencere.png`, `*-serit.png`                          | güçlü drop'tan 0,3 sn sonra: tam pencere ve şerit (üstteki 190 px dahil) |
+| `*-kayit.webp`                                          | drop'tan 2 sn önce başlar: gerilim, fitil, drop anı, açılım (5 sn)       |
+| `efekt-simsek*.png`                                     | Şimşek, drop'tan 0,15 ve 0,45 sn sonra (Neon üstünde)                    |
+| `efekt-supernova-cokus.png`                             | Süpernova'nın çöküşü, drop'tan 0,08 sn önce                              |
+| `efekt-supernova*.png`                                  | Süpernova, drop'tan 0,3 ve 0,9 sn sonra; `-pencere` tam pencere          |
+| `efekt-simsek-kayit.webp`, `efekt-supernova-kayit.webp` | iki efektin kayıtları (5 sn)                                             |
