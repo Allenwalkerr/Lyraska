@@ -47,6 +47,9 @@ use crate::audio::loudness::Loudness;
 ///   [`KEY_NET_BASE`]` + key_net` sürümüyle saklanır; beklenen sürüm paketin varlığına göre değişir
 ///   ([`AnalysisCache::expected_key_version`]): paket kurulunca ya da kaldırılınca kütüphanede **yalnızca ton
 ///   parçası** yeniden hesaplanır (şarkı çözülür; kareler, ritim, ses yüksekliği ve bas eskimez).
+/// - `drums`: "Davul paketi" kuruluyken bas davul, trampet ve hi-hat vuruşları ([`super::drums`]). Kendi tablosunda
+///   (`drum_hits`) saklanır; paket kurulunca kütüphanede **yalnızca bu parça** hesaplanır (şarkı bir kez daha çözülür),
+///   öbür parçalar değişmez. Paket yoksa beklenmez.
 /// - `net`: ritim modelinin vuruş ve ölçü başları (yalnızca model kurulumdaysa beklenir). Şarkı
 ///   yeniden çözülür ve model çalışır; ritim de onunla yeniden hesaplanır. Ritmin kendi hesabı
 ///   değişince model yeniden çalışmaz (sonucu saklıdır).
@@ -63,6 +66,7 @@ pub struct PartVersions {
     pub key: i64,
     pub key_net: i64,
     pub net: i64,
+    pub drums: i64,
 }
 
 /// Parçaların şu anki sürümleri.
@@ -96,6 +100,10 @@ pub const VERSIONS: PartVersions = PartVersions {
     // da çalıştırılışı değişince artırılır. Yalnızca model kurulumdaysa hesaplanır; ritim parçası
     // bunu kullanır (model eskiyse ritim de yeniden hesaplanır).
     net: 1,
+    // "Davul paketi"nin vuruşları (ADTOF `Frame_RNN`, `drum_net::MODEL_SHA256`; giriş `drum_features`, tepe seçici
+    // `drum_peaks`). Ayrı tabloda (`drum_hits`, [`super::drums`]); yalnızca paket kuruluyken hesaplanır. Model,
+    // giriş, pencereleme ya da tepe seçici değişince artırılır; öbür parçalar etkilenmez.
+    drums: 1,
 };
 
 /// Paketli ton parçasının sürümlerinin başladığı yer: paketsiz yolun sürümleriyle (`key`, küçük sayılar)

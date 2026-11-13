@@ -408,9 +408,9 @@ impl Library {
                     info.year,
                 ])?;
             }
-            // Çözücünün bu dosyada sesi değişti (MP3'ün LAME dolgusu, `TrackInfo::own_mp3_trim`): eski analiz
-            // ve söz zamanlaması kaymış sesten hesaplanmıştı, bir kez yeniden yapılır. Yalnızca eski zaman
-            // çizgisindeki (`analyses.timeline < TIMELINE`) kayıt eskitilir ve aynı adımda güncel çizgiye yazılır:
+            // Çözücünün bu dosyada sesi değişti (MP3'ün LAME dolgusu, `TrackInfo::own_mp3_trim`): eski analiz,
+            // söz zamanlaması ve davul vuruşları kaymış sesten hesaplanmıştı, bir kez yeniden yapılır. Yalnızca
+            // eski zaman çizgisindeki (`analyses.timeline < TIMELINE`) kayıt eskitilir ve aynı adımda güncel çizgiye yazılır:
             // böylece ileride bir etiket göçü aynı dosyaları yeniden sildirmez (idempotent). `own_mp3_trim`
             // kalıcı bir özelliktir ("değişti" bilgisi değil); eskitme kararı bu sütunla verilir.
             let timeline = i64::from(crate::audio::decode::TIMELINE);
@@ -422,12 +422,16 @@ impl Library {
                 tx.prepare_cached("DELETE FROM lyrics_emissions WHERE path = ?1")?;
             let mut stale_alignment =
                 tx.prepare_cached("DELETE FROM lyrics_alignments WHERE path = ?1")?;
+            // Davul paketinin vuruşları da aynı sesten (`analysis::drums`, ayrı tablo): paket kuruluysa arka plan
+            // analizi yeniden bulur.
+            let mut stale_drums = tx.prepare_cached("DELETE FROM drum_hits WHERE path = ?1")?;
             for (info, _) in upserts.iter().filter(|(info, _)| info.own_mp3_trim) {
                 let path = info.path.to_string_lossy();
                 // Yalnızca gerçekten eskiyen kayıt için sözleri de sil (yoksa her taramada boşa silinirdi).
                 if stale_analysis.execute(params![&path, timeline])? > 0 {
                     stale_emissions.execute([&path])?;
                     stale_alignment.execute([&path])?;
+                    stale_drums.execute([&path])?;
                 }
             }
             let mut delete = tx.prepare_cached("DELETE FROM tracks WHERE path = ?1")?;
@@ -910,6 +914,14 @@ mod tests {
                     [path],
                 )
                 .unwrap();
+            // Davul paketinin vuruşları da kaymış sesten bulunmuştu (göç 21).
+            lib.conn
+                .execute(
+                    "INSERT INTO drum_hits (path, file_size, modified, version, status, hits)
+                     VALUES (?1, 1000, 1, 1, 0, x'')",
+                    [path],
+                )
+                .unwrap();
         }
         // Yeniden okuma: a.mp3'te çözücü LAME dolgusunu artık kendisi uyguluyor, b.mp3'te değişen yok.
         let mut changed = track(songs[0], None, None, None, None);
@@ -923,20 +935,21 @@ mod tests {
             )
             .unwrap();
         };
-        fn state(lib: &Library, path: &str) -> (i64, i64, i64) {
+        fn state(lib: &Library, path: &str) -> (i64, i64, i64, i64) {
             lib.conn
                 .query_row(
                     "SELECT (SELECT spectrum_version FROM analyses WHERE path = ?1),
                             (SELECT COUNT(*) FROM lyrics_emissions WHERE path = ?1),
-                            (SELECT COUNT(*) FROM lyrics_alignments WHERE path = ?1)",
+                            (SELECT COUNT(*) FROM lyrics_alignments WHERE path = ?1),
+                            (SELECT COUNT(*) FROM drum_hits WHERE path = ?1)",
                     [path],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .unwrap()
         }
         rescan(&mut lib);
-        assert_eq!(state(&lib, songs[0]), (0, 0, 0));
-        assert_eq!(state(&lib, songs[1]), (2, 1, 1));
+        assert_eq!(state(&lib, songs[0]), (0, 0, 0, 0));
+        assert_eq!(state(&lib, songs[1]), (2, 1, 1, 1));
 
         // Idempotentlik (item 2): eskitilen kayıt güncel zaman çizgisine yazıldı; sözler yeniden
         // eklendiyse ikinci bir yeniden okuma (ör. ileride bir etiket göçü) onları silmemeli.
