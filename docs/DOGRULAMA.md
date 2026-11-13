@@ -543,6 +543,8 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   şarkıyı açıyor, çekmece kapanıyor mu. Tını henüz karşılaştırılmıyor: set notunda yazar, eksiklik sayılmaz.
   Gerekçede "hizalanabilir tempo" (fark ≤ %2) ile "yakın tempo, geçiş vuruşa hizalanmaz" (%2–6) ayrımı duyduğunuzla
   uyuşuyor mu.
+  Kısa şarkılı bir klasörünüz varsa (ör. 1,5 dakikalık şarkılar) "Süre"yi 360 dk yapıp "Set öner"e basın: set 200
+  şarkıda durmalı, notta istenen dakika ve setin gerçek süresi yazmalı; o sette "Buradan değiştir" hata vermemeli.
 - Bildirin: hangi açıklama anlaşılmadı, hangi geçiş kötüydü, sanatçı tekrarı oldu mu, kaç saniye beklediniz.
 
 ## E. Senkron ve işaretleme
