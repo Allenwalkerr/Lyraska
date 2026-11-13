@@ -139,6 +139,22 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
 - **Kulaklık profili okuma** (`audio/peq.rs`): Equalizer APO biçimi, APO'nun kaynak kodundaki anlamlarla: LSC/HSC
   orta frekanslı, LS/HS köşe frekanslı raf; eğim ("6 dB" → S = 0,5) ya da Q'suz rafta S = 0,9; tepe süzgecinde
   "BW Oct"; LP/HP/BP'de Q yoksa 0,707, çentikte 30.
+- **Kulaklık paketi** (`headphone_package.rs`; arayüz `HeadphoneSearch.tsx`): AutoEq'in hazır profilleri, lisansı
+  belirsiz veri olduğu için yalnızca sahibinin bilgisayarında yerel paket (`docs/LISANSLAR.md`); program indirmez. Kurulum
+  AutoEq klasöründen (`results/<kaynak>/<düzenek biçim>/<ad>/<ad> ParametricEQ.txt`; okunamayan profil atlanır) ya da
+  `examples/kulaklik_paketi.rs`'nin ürettiği tek JSON dosyasından (sürümlü biçim; bir profil bile okunamazsa reddedilir,
+  sınırlar: 64 MB, 50 000 profil, profil 16 KB); veri klasörüne `kulaklik-paketi/` bölünmez yazılır, kurulu paket ancak
+  yenisi tamamen doğrulanınca değişir. Arama çekirdekte, bellekte: `library::search_key` (Türkçe harfler, aksan,
+  büyük-küçük harf) + yalnızca harf ve rakam ("hd650" = "HD-650"), her sözcük adda geçmeli, adda geçmeyen marka
+  kısaltmaları açılır ("b&o"); sıra tam eşleşme, baştan eşleşme, sonra AutoEq'in kaynak önceliği (önerilen önce). Seçilen
+  profil `HeadphoneProfile::parse` ile uygulanır: elle yüklemeyle aynı yol, yeni DSP yok; uygulanacak ölçüm sıra numarası,
+  ad, kaynak, düzenek ve biçimle doğrulanır. Kaldırma yalnızca paket dosyasını siler: uygulanmış düzeltme `settings.json`'da
+  kendi başına durur ve kalır. Kurulum ve kaldırma bellekteki paketi diskle aynı kilit altında değiştirir (yarışan
+  kurulumlarda bellek = disk). Paketin hazırlanması programın dışında: `src-tauri/kulaklik-paketi/hazirla.ps1` (sahibinin
+  bilgisayarında; AutoEq'in sabit commit'inden yalnızca ParametricEQ.txt, git özetiyle; liste bir kez GitHub'dan alınıp
+  `liste.json`'da saklanır, saatlik sınır önce sorulur). Yayına girmediğini `check:rules`
+  (`scripts/lib/localPackages.mjs`) denetler. Testler `headphone_package::tests` (bozma tablosu, yarış dahil),
+  `HeadphoneSearch.test.tsx`, `useHeadphone.test.ts`, `localPackages.test.mjs`.
 - **Ses yüksekliği eşitlemesi** (`audio/loudness.rs`, `audio/normalize.rs`):
   - Her şarkının EBU R128 yüksekliği (LUFS) ve gerçek tepesi (dBTP) analizde ölçülür, önbellekte saklanır.
     Önbellekte yoksa şarkı açılınca ayrı bir hızlı ölçüm yapılır.

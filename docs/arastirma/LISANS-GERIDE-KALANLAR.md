@@ -27,8 +27,8 @@ pakette.
    %82,1, PANNs (programa girebilir) %77,9, bugünkü v1 %48,6. Zaten yolda; kabul çıkarsa yerel paket.
 3. **L3 Şarkı yapısı (bölüm sınırı ve "nakarat / drop" etiketi): SongFormer.** MuQ ağırlıkları CC BY-NC 4.0 → yerel
    paket. Yayımlanmış HR.5F 0,696; All-In-One 0,596. Lyraska'nın kendi yapısı bu sette hiç ölçülmedi. Hiç başlanmadı.
-4. **L4 Hazır kulaklık profilleri (AutoEq).** ROADMAP'te "ölçüm kaynaklarının lisansı doğrulanınca" diye bekliyor. Yeni
-   kurala göre yerel pakette (sahibinin bilgisayarında) bugün yapılabilir. Küçük iş.
+4. **L4 Hazır kulaklık profilleri (AutoEq).** Yapıldı (13 Kasım 2026): yerel "Kulaklık paketi" (`headphone_package.rs`;
+   lisans bulguları `LISANSLAR.md`). Kod MIT doğrulandı; veri lisansı belirsiz kaldı → yerel paket.
 5. **L5 Davul ayrıştırma (LarsNet, CC BY-NC 4.0): kick / snare zarfı.** **Ölçüldü (13 Kasım 2026, `davul-olcum/SONUC.md`):**
    MDB-Drums tam karışımda HPSS kick 0,31, HTDemucs + LarsNet 0,90, ADTOF (CC BY-NC-SA, yerel) 0,85; snare ve hi-hat'te
    en iyisi ADTOF. `hpss.rs` henüz bağlı değil. LarsNet "NC, yasak"
