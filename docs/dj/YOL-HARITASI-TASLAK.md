@@ -506,6 +506,9 @@ gerilim, her özelliğe karne) bu planda yoktu. Yerleri (oturum yöneticisinin �
   araçlar 74,6–79,6 puan, I-030). Otomatik DJ ton uyumuna ancak bu sayıyla güvenir; ton sert kural değil yumuşak puan
   kalır (DJ'ler tonu parçaların yalnızca %2,5'inde kaydırıyor, I-042; Spotify ölçümünde ton çatışması kötü geçiş
   nedeni olarak işaretlenmedi, I-019).
+  **Ölçüldü (12 Kasım 2026, [`../arastirma/ton-olcum/README.md`](../arastirma/ton-olcum/README.md)):** GiantSteps
+  46,5 (GA 43,2–49,8), GTZAN 50,8; önceden yazılı kabul (≥ 59,30) red. Güven eşiği önerilmedi; öneri: seçicide ton
+  ağırlığı düşürülsün, ton tespiti ayrı işte iyileştirilip aynı protokolle ölçülsün.
 - **Makam** (F1–F3 ile birlikte, araştırma önce): Batı majör/minör kalıbı Hicaz, Uşşak gibi makamlarda yanlış ton
   verir; Türkçe şarkılarda ton uyumu puanı makam bilinmeden kullanılmaz ya da düşük güvenle kullanılır. CompMusic
   (MTG-UPF) Türk makam veri setleriyle ölçülür; yalnızca yerelde.
@@ -526,7 +529,7 @@ kendi karnesiyle gelir: sayı yoksa ürüne girmez.
 | Cümle yapısı (8/16/32 ölçü), giriş/çıkış pencereleri | Bölümler ve drop var; cümle fazı yok                            | Cümle fazı; şarkı başına aday giriş ve çıkış noktaları (B1: gelen intro/buildup'tan girer, giden drop/outro/cooldown'da çıkar) |
 | Katman enerjisi (bas, davul, vokal)                  | Bas tepeleri var; HPSS (`hpss.rs`) yazılı ama bağlı değil       | Bas takası ve vokal çakışmasını önlemek için katman zarfları; HPSS önce, gerekirse ayrıştırma modeli (yerel paket, ölçülerek)  |
 | Vokal var/yok zaman çizgisi                          | Söz zamanı olan şarkılarda dolaylı                              | Vokal etkinliği (ayrıştırmadan ya da söz zamanından); iki vokal üst üste binmez                                                |
-| Ton, makam, akor ve armonik gerilim                  | Ton (Batı kalıbı) var; karnesi yok                              | §10: ton karnesi, makam, akor/gerilim                                                                                          |
+| Ton, makam, akor ve armonik gerilim                  | Ton (Batı kalıbı) var; karne 46,5 (red)                         | §10: ton karnesi, makam, akor/gerilim                                                                                          |
 | Enerji eğrisi ve "ruh hâli"                          | Enerji eğrisi var                                               | Set kurgusu için şarkı başına enerji imzası (giriş, zirve, çıkış)                                                              |
 | Tını/stil benzerliği                                 | Yok                                                             | F2; ölçülerek (GTZAN k-NN); gerekirse açık bir ses gömme modeli (lisansına göre programda ya da yerel pakette)                 |
 | Tür                                                  | Kütüphanede yok                                                 | Etiketten okuma (F1) + tını sınıflaması                                                                                        |

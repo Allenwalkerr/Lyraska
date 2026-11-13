@@ -1,0 +1,116 @@
+# gtzan: 837 parça ölçüldü, 0 açılamadı; parça başına analiz 0.20 sn
+
+## Özet (yüzde; parantez içi bootstrap %95 GA)
+
+| Cevap | Parça | Ağırlıklı puan | Tam doğru | Camelot komşuluğu | Kapsama |
+| --- | --- | --- | --- | --- | --- |
+| Ham (ana ölçü) | 837 | 50,8 (48,0–53,6) | 37,2 (33,9–40,5) | 62,4 (59,1–65,7) | 100,0 |
+| Gösterilen (güven ≥ 0,35) | 837 | 40,3 (37,4–43,3) | 30,1 (27,0–33,2) | 47,1 (43,7–50,4) | 68,9 |
+
+Çözmesi yarıda kesilen (analizi kısmi) parça: 0
+
+## İki yönlü beşliyle (bilgi; Korzeniowski–Widmer 2018 §3.2 tanımı, kabul mir_eval kuralıyla)
+
+Ağırlıklı puan (ham): 51,9 (49,1–54,6)
+Eşik ızgarasında (kapsama ≥ %20) en yüksek: 65,6 (t = 0.85)
+Eşik ızgarasında (kapsama şartsız) en yüksek: 69,6 (t = 0.95)
+
+## Çift düzeyi ton uyumu (Camelot komşuluğu; seçicinin kullandığı biçim)
+
+- ham: komşu bulunan 66878 çiftte gerçekten komşu oranı %41,7; komşu bulunmayan 282988 çiftte %13,6; taban (bütün çiftler) %18,9; oran 3.08 kat
+- gösterilen (güven ≥ 0,35): komşu bulunan 32111 çiftte gerçekten komşu oranı %46,6; komşu bulunmayan 134065 çiftte %12,3; taban (bütün çiftler) %18,9; oran 3.80 kat
+
+## Hata dağılımı (ham)
+
+| Sınıf | Parça | Pay |
+| --- | --- | --- |
+| doğru | 311 | 37,2 |
+| beşli (yukarı) | 151 | 18,0 |
+| göreli | 42 | 5,0 |
+| paralel | 131 | 15,7 |
+| başka | 202 | 24,1 |
+
+"Başka"nın içinde aşağı beşli: 18; tahmin yok: 0.
+
+## Kip karışıklığı (satır etiket, sütun tahmin)
+
+| Etiket | Majör | Minör | Yok |
+| --- | --- | --- | --- |
+| majör (361) | 283 | 78 | 0 |
+| minör (476) | 219 | 257 | 0 |
+
+## Türe göre (ham)
+
+| Tür | Parça | Ağırlıklı puan | Tam doğru |
+| --- | --- | --- | --- |
+| blues | 98 | 21,1 | 7,1 |
+| country | 99 | 68,8 | 50,5 |
+| disco | 98 | 53,4 | 37,8 |
+| hiphop | 81 | 29,3 | 19,8 |
+| jazz | 79 | 41,5 | 27,8 |
+| metal | 93 | 39,8 | 29,0 |
+| pop | 94 | 67,2 | 54,3 |
+| reggae | 97 | 68,2 | 55,7 |
+| rock | 98 | 62,6 | 48,0 |
+
+## Güven dilimleri (ham cevap)
+
+| Güven | Parça | Tam doğru | Ağırlıklı puan | Camelot komşuluğu |
+| --- | --- | --- | --- | --- |
+| 0.0–0.1 | 87 | 18,4 | 25,1 | 37,9 |
+| 0.1–0.2 | 53 | 18,9 | 26,8 | 39,6 |
+| 0.2–0.3 | 74 | 29,7 | 45,4 | 64,9 |
+| 0.3–0.4 | 77 | 27,3 | 41,7 | 54,5 |
+| 0.4–0.5 | 83 | 41,0 | 54,3 | 66,3 |
+| 0.5–0.6 | 106 | 45,3 | 59,7 | 73,6 |
+| 0.6–0.7 | 60 | 45,0 | 59,5 | 66,7 |
+| 0.7–0.8 | 75 | 34,7 | 53,9 | 65,3 |
+| 0.8–0.9 | 69 | 36,2 | 52,9 | 60,9 |
+| 0.9–1.0 | 153 | 53,6 | 67,1 | 74,5 |
+
+## Bugünkü eşik (0,35) üstü ve altı
+
+| Küme | Parça | Ağırlıklı puan | Tam doğru | Camelot komşuluğu | Pay |
+| --- | --- | --- | --- | --- | --- |
+| güven ≥ 0,35 | 577 | 58,4 (55,2–61,6) | 43,7 (39,7–47,7) | 68,3 (64,6–72,1) | 100,0 |
+| güven < 0,35 | 260 | 33,9 (29,1–38,7) | 22,7 (17,7–27,7) | 49,2 (43,1–55,4) | 100,0 |
+(Son sütun burada o kümede tahmin olan parçaların payıdır; kümenin bütüne payı: üst 68,9, alt 31,1.)
+
+## Eşik kuralı (≥ t'de puan ≥ 74.6 ve kapsama ≥ %20 olan en küçük t)
+
+| t | Kapsama | Ağırlıklı puan (≥ t) |
+| --- | --- | --- |
+| 0.00 | 100,0 | 50,8 |
+| 0.05 | 91,6 | 53,7 |
+| 0.10 | 89,6 | 53,8 |
+| 0.15 | 87,1 | 54,5 |
+| 0.20 | 83,3 | 55,9 |
+| 0.25 | 79,9 | 56,4 |
+| 0.30 | 74,4 | 57,1 |
+| 0.35 | 68,9 | 58,4 |
+| 0.40 | 65,2 | 59,3 |
+| 0.45 | 61,1 | 60,0 |
+| 0.50 | 55,3 | 60,2 |
+| 0.55 | 46,6 | 60,7 |
+| 0.60 | 42,7 | 60,3 |
+| 0.65 | 39,8 | 61,0 |
+| 0.70 | 35,5 | 60,4 |
+| 0.75 | 30,7 | 61,6 |
+| 0.80 | 26,5 | 62,7 |
+| 0.85 | 22,7 | 65,6 |
+| 0.90 | 18,3 | 67,1 |
+| 0.95 | 12,7 | 69,6 |
+
+Bütün sette kuralın eşiği: yok (kuralı sağlayan t yok)
+
+## Dış örnek doğrulaması (5 kat)
+
+| Kat | Eğitimde t | Sınanan parça | Seçilen | Ağırlıklı puan (seçilen) |
+| --- | --- | --- | --- | --- |
+| 1 | yok | 168 | 0 | – |
+| 2 | yok | 168 | 0 | – |
+| 3 | yok | 167 | 0 | – |
+| 4 | yok | 167 | 0 | – |
+| 5 | yok | 167 | 0 | – |
+
+Dış örnekte seçilen parça yok.
