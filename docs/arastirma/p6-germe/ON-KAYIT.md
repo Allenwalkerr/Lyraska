@@ -176,7 +176,7 @@ Bulutta kulak yok; nesnel ölçüler yalnızca adayları daraltır. Sahibinin bi
    T = 0,96 ve 1,04'te finalistlerle ve `vs` (varispeed) ile germe; dosya adları gizli ("cift-01-1.wav",
    "cift-01-2.wav"), anahtar ayrı dosyada.
 2. **ABX (ayırt etme)**: Lyraska Kör test paneli (`abx.rs`; ses yükseklikleri eşitlenir, örnek düzeyinde hizalanır)
-   ile finalist 1 ↔ finalist 2, 16 deneme. G1 benzerliği 0,5'in altındaysa ABX hizalayamaz; o zaman yalnızca 2. adım.
+   ile finalist 1 ↔ finalist 2, 16 deneme. G1 benzerliği 0,5'in altındaysa ABX hizalayamaz; o zaman yalnızca 3. adım.
 3. **Kör tercih**: her çiftte "1" ya da "2" (20 çift: 10 şarkı × 2 oran, sıra ve yer tohumlu rastgele); tek yönlü binom.
    15/20 ve üstü (p ≈ 0,021) "yeğleniyor", altı "fark yok" sayılır; fark yoksa §6'nın nesnel seçimi kalır.
 4. Ayrıca `vs` ile en iyi germe (±%4'te) kör tercih: germe varispeed'den açıkça kötüyse (varispeed ≥ 15/20 yeğlenirse)
