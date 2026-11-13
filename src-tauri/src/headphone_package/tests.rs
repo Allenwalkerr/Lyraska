@@ -248,7 +248,10 @@ fn okuma_siniri_tam_sinirdaki_dosyayi_alir_bir_bayt_fazlasini_reddeder() {
     let path = temp_path("sinir.bin");
     std::fs::write(&path, vec![7u8; 100]).unwrap();
     assert_eq!(read_limited(&path, 100).unwrap().len(), 100);
-    assert!(matches!(read_limited(&path, 99), Err(PackageError::TooLarge)));
+    assert!(matches!(
+        read_limited(&path, 99),
+        Err(PackageError::TooLarge)
+    ));
     // Sınırın kendisi okunanı kısaltmaz: dosyanın tamamı gelir.
     assert_eq!(read_limited(&path, 1000).unwrap(), vec![7u8; 100]);
 }
@@ -342,7 +345,10 @@ fn kisaltmanin_acilimi_harf_eslesmesinden_once_gelir() {
     let bos = package.search("bos", 50);
     assert_eq!(
         names(&bos),
-        [("Boss Deneme X", "oratory1990"), ("Bose Deneme 35", "oratory1990")]
+        [
+            ("Boss Deneme X", "oratory1990"),
+            ("Bose Deneme 35", "oratory1990")
+        ]
     );
 }
 
@@ -437,18 +443,27 @@ fn arada_paket_degistiyse_baska_profil_uygulanmaz() {
         name: "Başka Kulaklık".into(),
         ..hit.clone()
     };
-    assert!(matches!(package.profile_of(&renamed), Err(PackageError::Changed)));
+    assert!(matches!(
+        package.profile_of(&renamed),
+        Err(PackageError::Changed)
+    ));
     let missing = HeadphonePreset {
         id: u32::MAX,
         ..hit.clone()
     };
-    assert!(matches!(package.profile_of(&missing), Err(PackageError::Changed)));
+    assert!(matches!(
+        package.profile_of(&missing),
+        Err(PackageError::Changed)
+    ));
     // Aynı ad, başka ölçüm (kaynak ya da düzenek farklı): uygulanmaz.
     let other = HeadphonePreset {
         source: "oratory1990".into(),
         ..hit.clone()
     };
-    assert!(matches!(package.profile_of(&other), Err(PackageError::Changed)));
+    assert!(matches!(
+        package.profile_of(&other),
+        Err(PackageError::Changed)
+    ));
     let other_rig = HeadphonePreset {
         rig: "Başka Düzenek".into(),
         ..hit.clone()
@@ -582,6 +597,16 @@ fn gercek_autoeq_klasoru_kurulur_ve_aranir() {
     );
     assert!(first.recommended);
     assert!(loaded.profile_of(first).is_ok());
+    // Kısaltma: "b&o" Bose'u değil Bang & Olufsen'i getirir (incelemede Bose önce geliyordu).
+    for query in ["b&o", "b&o h9"] {
+        let hit = &loaded.search(query, 5)[0];
+        eprintln!("  {query}: {}", hit.name);
+        assert!(
+            hit.name.starts_with("Bang & Olufsen"),
+            "{query}: {}",
+            hit.name
+        );
+    }
 }
 
 #[test]
@@ -623,7 +648,12 @@ fn paket_kaldirilinca_arama_kapanir_uygulanmis_profil_ve_baska_dosyalar_kalir() 
         HeadphoneProfile::parse(&text, "Şimşek İğne IE 5 (crinacle)").unwrap()
     );
     // Yeni açılan önbellek de kurulu değil der; kurulu değilken kaldırmak hata değil.
-    assert!(!PackageCache::new(Ok(data.clone())).info().unwrap().installed);
+    assert!(
+        !PackageCache::new(Ok(data.clone()))
+            .info()
+            .unwrap()
+            .installed
+    );
     assert!(cache.uninstall().is_ok());
     // Yeniden kurulabilir.
     assert!(cache.install(&toy_dir()).unwrap().installed);
