@@ -17,7 +17,7 @@ Kısaltmalar: **GS** = GiantSteps Key (604 parça, test), **GSMTG** = GiantSteps
 | **madmom AllConv** (Korzeniowski–Widmer 2018) | **74,6** | **67,9** | GSMTG'nin tek tonlu, yüksek güvenli 1077 parçasının %80'i + Billboard + 1504 klasik; GS yalnız test | BSD (madmom)            | **CC BY-NC-SA 4.0** (madmom_models)                               | arXiv 1808.05340, Tablo 2 ¹                     |
 | CK1 CNN (Korzeniowski–Widmer 2017)            |   74,3   |   67,9   | GSMTG ("distinct from the ones in the GS dataset")                                                  | –                       | –                                                                 | arXiv 1706.02921, Tablo I ¹                     |
 | Mixed In Key 7                                |   74,2   |   67,2   | ticari                                                                                              | –                       | –                                                                 | Faraldo vd. AES 2017, Tablo 2 ¹                 |
-| **Essentia bgate** (Faraldo 2017)             | **72,5** | **64,1** | kurum içi 1500'lük Beatport setinden 600 parça; GS'ye dokunmuyor                                    | **AGPL-3.0** (Essentia) | profil Essentia'nın içinde (AGPL)                                 | Faraldo vd. AES 2017, Tablo 1–2 ¹               |
+| **Essentia bgate** (Faraldo 2017)             | **72,5** | **64,1** | **GSMTG'nin** 600 parçası (tezdeki "BP" seti = GSMTG; düzeltme, SONUC.md); GS'ye dokunmuyor         | **AGPL-3.0** (Essentia) | profil Essentia'nın içinde (AGPL)                                 | Faraldo vd. AES 2017, Tablo 1–2 ¹               |
 | S-KEY (Deezer, 1 M şarkı, öz-denetimli)       |   72,1   |    –     | etiketsiz Deezer şarkıları; GS yok                                                                  | MIT                     | "yalnız ticari olmayan araştırma"                                 | arXiv 2501.12907, Tablo II                      |
 | Essentia edmm (+sw +dc) (Faraldo 2016)        |   72,0   |   64,2   | Sha'ath'ın 1000'lik setinden 925 EDM parçası; GS bağımsız                                           | AGPL-3.0                | AGPL                                                              | Faraldo vd. ECIR 2016, Tablo 2 ¹                |
 | MusicFM FM7 (ince ayarlı)                     |   71,5   |    –     | HookTheory; GS yalnız test                                                                          | MIT / Apache-2.0        | MIT (yayımlanan FMA/MSD sürümleri; FM7'nin kendisi yayımlanmamış) | arXiv 2311.03318, Tablo 1                       |
@@ -42,12 +42,15 @@ bir araştırma ajanının birincil kaynaktan okuduğudur (alıntılar ajan rapo
 
 Notlar:
 
+- Düzeltme (13 Kasım 2026): Korzeniowski–Widmer'in 74,6'sı iki yönlü beşli sayan (mir_eval'den gevşek) kuralla verilmiş;
+  madmom'un bu işteki sonucu aynı kuralla makalenin Tablo 2 satırını birebir veriyor (SONUC.md, "Düzeltmeler" 2). Tablodaki
+  öbür sayıların kuralı kaynaklarında yazmıyor; karşılaştırmalar bu yüzden ±1,5 puan belirsizlik taşır.
 - Faraldo 2016 Tablo 2'de kf'nin puanı hem Beatles hem GS sütununda 59,3: dizgi hatası olabilir. Korzeniowski 2017,
   edm* profillerini yeniden çalıştırınca daha düşük buldu (EDMM GS'de 70,1; "changes in the library … worsened the
   results"). Yani Essentia profillerinin bugünkü sürümdeki puanı makaledekinden farklı olabilir: **ölçülmeli**.
 - Faraldo 2017 Tablo 1'de bgate Beatport puanı .734, Tablo 2'de .741 (makalenin kendi içinde tutarsız).
 - KeyFinder'ın 2015'teki sürümü (59,30) ile 2017'deki "güncel" sürümü (69,9) arasında 10 puan var; bugünkü
-  libKeyFinder v2.2.6 hangisine yakın, **ölçülmeli**.
+  libKeyFinder 2.2.8-10 (`941e517`; ilk yazımda yanlışlıkla "v2.2.6") hangisine yakın, **ölçülmeli**.
 - S-KEY ve STONE'un Deezer ağırlıkları ticari olmayan araştırma lisanslı; STONE'un deposunda lisans dosyası yok.
 - MusicFM'in GS'deki 71,5'i HookTheory ile eğitilmiş, yayımlanmamış bir sürümün (FM7); yayımlanan ağırlıkların ton
   başlığı yok (ince ayar gerekir).
@@ -79,12 +82,13 @@ profilleri GS'de 47–49'da kalır, Lyraska'nın 46,5'i bununla uyumlu.
 | -------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | **A. madmom AllConv**                        | 74,6 (71,0 bağımsız ölçüm) | ağırlık CC BY-NC-SA → **yerel paket** (söz paketi gibi; depoya ve kuruluma girmez) | ağ küçük ve basit (9 evrişim, BN, ELU, havuz; 2,67 MB): tract + ONNX ya da saf Rust; giriş log-filtreli spektrogram (8192 çerçeve, 5 kare/sn, 105 bant) Rust'ta yazılır | 2,67 MB (666 561 parametre, ağırlık dosyasından sayıldı) |
 | **B. Essentia KeyExtractor, bgate**          | 72,5                       | AGPL-3.0 → **programın içine** (CLAUDE.md: AGPL serbest)                           | HPCP + profil: saf Rust aktarımı (Essentia C++'ı bağlamak `unsafe` FFI ister, kural dışı)                                                                               | –                                                        |
-| **C. libKeyFinder v2.2.6**                   | 69,9 (2017) / 59,30 (2015) | GPL-3.0 → **programın içine**                                                      | 1625 satır C++; saf Rust aktarımı kolay (FIR, FFT, 72 bant çekirdek, kosinüs)                                                                                           | –                                                        |
+| **C. libKeyFinder 2.2.8-10**                 | 69,9 (2017) / 59,30 (2015) | GPL-3.0 → **programın içine**                                                      | 1625 satır C++; saf Rust aktarımı kolay (FIR, FFT, 72 bant çekirdek, kosinüs)                                                                                           | –                                                        |
 | Keşif: Essentia edmm, edma                   | 72,0 / 67,3                | AGPL                                                                               | B ile aynı                                                                                                                                                              | –                                                        |
 | Elenen: S-KEY, STONE, MERT, Jukebox, MusicFM | 66–72                      | yerel paket                                                                        | büyük ağlar (MERT 95M, Jukebox 5B) ya da GS'de madmom'un gerisinde                                                                                                      | –                                                        |
 
 **Ortam kısıtı (dürüst not):** Bu bulut makinesinde dışarıdan alınmış kodu derlemek/çalıştırmak (libKeyFinder'ı
-`cmake` ile, madmom'u Python'da) ortamın güvenlik denetimince engellendi. Bu yüzden:
+`cmake` ile, madmom'u Python'da) ortamın güvenlik denetimince engellendi (yalnızca bu oturumda: bağımsız inceleme
+oturumunda üç resmî kod da çalıştı ve aktarımlarla aynı tonları verdi; sayılar SONUC.md "Düzeltmeler" 5). Bu yüzden:
 
 - **A** madmom'un kaynak kodundan satır satır aktarılan numpy karşılığıyla ölçülür (`madmom_cnn.py`; ağırlıklar
   `madmom_agirlik.py`'nin kısıtlı pickle okuyucusuyla, madmom kodu çalıştırılmadan açılır). Doğrulama: madmom'un kendi

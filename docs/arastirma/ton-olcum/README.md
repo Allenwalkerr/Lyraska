@@ -232,4 +232,6 @@ Bugünkü eşik 0,35 (ham cevap, %95 GA):
 
 Reddin ardından üç aday aynı araç ve aynı protokolle, ölçümden önce yazılmış ayrı bir ön kayıtla ölçüldü:
 [`v2/ON-KAYIT.md`](v2/ON-KAYIT.md), sonuç [`v2/SONUC.md`](v2/SONUC.md). GS'de madmom AllConv 73,0, Essentia bgate 68,0,
-libKeyFinder 67,4: üçü de 59,30'u geçti (bu bölümün kendi yöntemi ve eşiği değişmedi).
+libKeyFinder 67,4: üçü de 59,30'u geçti (bu bölümün kendi yöntemi ve eşiği değişmedi). Not (13 Kasım 2026): kalibrasyon
+hedefi 74,6, iki yönlü beşli sayan (mir_eval'den gevşek) kuralla yayımlanmış bir sayıdır; bu işin kuralıyla aynı düzey
+≈ 1,5 puan daha düşüktür, yani hedef biraz fazla zordur (ayrıntı `v2/SONUC.md`, "Düzeltmeler" 2). Kural değiştirilmedi.

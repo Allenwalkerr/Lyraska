@@ -1,5 +1,6 @@
-"""libKeyFinder v2.2.6'nın (mixxxdj/libkeyfinder, commit 941e517, GPL-3.0; Ibrahim Sha'ath) ton tespitinin satır
-satır numpy aktarımı. Resmî C++ bu ortamda derlenemedi (bkz. TON-V2-ARASTIRMA.md); aktarımın doğruluğu
+"""libKeyFinder 2.2.8-10'un (mixxxdj/libkeyfinder, commit 941e517, GPL-3.0; Ibrahim Sha'ath) ton tespitinin satır
+satır numpy aktarımı. Resmî C++ ölçüm oturumunda derlenemedi (bkz. TON-V2-ARASTIRMA.md); bağımsız inceleme resmî
+derlemeyle 34/34 parçada aynı tonu buldu (SONUC.md "Düzeltmeler" 5). Aktarımın doğruluğu ayrıca
 `kendini_sina()` ile libKeyFinder'ın kendi birim testlerindeki beklenen sayılara karşı denetlenir.
 
 Ardışık iş (keyfinder.cpp `keyOfAudio`, tek parça hâlinde verilen ses):
