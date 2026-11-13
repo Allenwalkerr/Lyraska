@@ -1,0 +1,16 @@
+dosya j-alt-w1-birlesik-alt.jsonl: 216 parça, 152 sanatçı, 12 etiket; atlanan 0
+aynı etiketli en yakın komşu (sanatçı dışarıda) 0.6204 (%95 GA, sanatçı kümeli 0.5578–0.6827); şans 0.0792
+        hardrock 0.889 (18 parça)
+          techno 0.444 (18 parça)
+     darkambient 0.611 (18 parça)
+      futurebass 0.667 (18 parça)
+    neoclassical 0.611 (18 parça)
+       symphonic 0.500 (18 parça)
+      jazzfusion 0.667 (18 parça)
+            trap 0.500 (18 parça)
+            lofi 0.611 (18 parça)
+       synthwave 0.778 (18 parça)
+           house 0.667 (18 parça)
+         dubstep 0.500 (18 parça)
+eşli: j-alt-w1-birlesik-alt.jsonl 0.6204 ↔ j-alt-w0-birlesik-alt.jsonl 0.5093; fark +0.1111 (sanatçı kümeli %95 GA +0.0452…+0.1767); yalnız a 41, yalnız b 17; McNemar kesin p = 2.23e-3
+
