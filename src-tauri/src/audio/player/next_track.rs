@@ -21,6 +21,15 @@ impl Player {
     /// Çalan şarkı bitince ses akışı kesilmeden bu şarkıyla devam eder; analizi de
     /// şimdiden başlar.
     pub fn set_next(&mut self, path: Option<PathBuf>) {
+        self.set_next_from(path, false);
+    }
+
+    /// [`Self::set_next`]; `auto_dj`: sıradaki şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı.
+    /// Dinleme günlüğü o şarkı duyulunca başlangıcını `AutoDj` yazar (bkz. `listening` modül başı).
+    pub fn set_next_from(&mut self, path: Option<PathBuf>, auto_dj: bool) {
+        // Önceki bildirimle akışa girmiş ve duyulmuş şarkı varsa bayrak değişmeden önce yazılır.
+        self.sync_listening();
+        self.listen.note_next(path.as_deref(), auto_dj);
         // Oturuma her zaman yazılır: boşluksuz geçişte çözme iş parçacığı sıradakini aldı
         // (`take_next`); aynı şarkı yeniden bildirilince yine sıraya girmeli (hata avı A4).
         // Ancak çözme onu aldıysa ve henüz duyulmadıysa (geçiş açıkken bu pencere N + 2 sn) şarkı

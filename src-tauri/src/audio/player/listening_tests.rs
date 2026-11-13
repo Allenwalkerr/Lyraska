@@ -366,3 +366,150 @@ fn geri_bildirim_calan_dinlemenin_kaydina_yazilir_sonrakine_gecmez() {
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }
+
+/// Sapma 9: Otomatik DJ setinin şarkıları boşluksuz geçişle duyulunca `AutoDj`, kullanıcının araya
+/// eklediği şarkı `Queue` yazılır; ilk şarkıyı kullanıcı seçti (`Picked`). Sıradaki her şarkı
+/// arayüzün yaptığı gibi bir öncekinin duyulmasından sonra bildirilir.
+#[test]
+fn otomatik_dj_seti_bosluksuz_geciste_dj_ve_araya_eklenen_ayri_yazilir() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = song("dinleme-dj-a.wav", 20);
+    let b = song("dinleme-dj-b.wav", 20);
+    let x = song("dinleme-dj-x.wav", 20);
+    let c = song("dinleme-dj-c.wav", 3);
+    let (mut player, rx) = logged_player();
+    player.note_open_context(OpenIntent::Pick, Some(ListenSource::Ordered), false);
+    player.load(&a, true).unwrap();
+    player.set_next_from(Some(b.clone()), true);
+    assert!(wait_until(|| player.status().gapless_count == 1));
+    // Kullanıcı "Sıradakine ekle" ile DJ setinin arasına kendi şarkısını koydu.
+    player.set_next_from(Some(x.clone()), false);
+    assert!(wait_until(|| player.status().gapless_count == 2));
+    player.set_next_from(Some(c.clone()), true);
+    assert!(wait_until(|| player.state() == PlaybackState::Ended));
+    player.status();
+    let records = drain(&rx);
+    let got: Vec<_> = records
+        .iter()
+        .map(|r| (r.path.clone(), r.start, r.end))
+        .collect();
+    let text = |p: &PathBuf| p.to_string_lossy().into_owned();
+    assert_eq!(
+        got,
+        vec![
+            (text(&a), StartReason::Picked, EndReason::Completed),
+            (text(&b), StartReason::AutoDj, EndReason::Completed),
+            (text(&x), StartReason::Queue, EndReason::Completed),
+            (text(&c), StartReason::AutoDj, EndReason::Completed),
+        ]
+    );
+    output::simulated::set_device_rate(None);
+    for path in [a, b, x, c] {
+        std::fs::remove_file(path).ok();
+    }
+}
+
+/// Çekirdek DJ şarkısını akışa almışken (duyulmadan) kullanıcı araya şarkı ekler: arayüz yeni
+/// sıradakini bildirir, alınmış DJ şarkısı yine `AutoDj` yazılır, eklenen `Queue`.
+#[test]
+fn otomatik_dj_sarkisi_alinmisken_araya_eklenen_isareti_bozmaz() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = song("dinleme-djal-a.wav", 20);
+    let b = song("dinleme-djal-b.wav", 20);
+    let x = song("dinleme-djal-x.wav", 3);
+    let (mut player, rx) = logged_player();
+    player.load(&a, true).unwrap();
+    player.set_next_from(Some(b.clone()), true);
+    assert!(wait_until(
+        || player.status().taken_next.as_deref() == Some(b.as_path())
+    ));
+    player.set_next_from(Some(x.clone()), false);
+    assert!(wait_until(|| player.state() == PlaybackState::Ended));
+    player.status();
+    let records = drain(&rx);
+    let got: Vec<_> = records.iter().map(|r| (r.path.clone(), r.start)).collect();
+    assert_eq!(
+        got,
+        vec![
+            (a.to_string_lossy().into_owned(), StartReason::Picked),
+            (b.to_string_lossy().into_owned(), StartReason::AutoDj),
+            (x.to_string_lossy().into_owned(), StartReason::Queue),
+        ]
+    );
+    output::simulated::set_device_rate(None);
+    for path in [a, b, x] {
+        std::fs::remove_file(path).ok();
+    }
+}
+
+/// Boşluksuz geçilemeyen DJ şarkısını çekirdek kendisi açar (arayüz uyurken): `AutoDj`. Aynı yol
+/// sonra işaretsiz bildirilirse (kullanıcının sırası) işaret kalkar.
+#[test]
+fn cekirdegin_kendiliginden_actigi_dj_sarkisi_otomatik_dj_yazilir() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = song("dinleme-djoto-a.wav", 2);
+    let b = temp_path("dinleme-djoto-b.wav");
+    // 3 kanal: stereo akışa eklenemez, boşluksuz geçilmez (oturum biter, çekirdek açar).
+    write_wav(&b, 8_000, 3, 16_000, |frame, _| frame as f64 / 16_000.0);
+    let (sender, rx) = channel();
+    let player = Mutex::new(Player::new());
+    {
+        let mut p = player.lock().unwrap();
+        p.set_listening_sink(Some(sender));
+        p.load(&a, true).unwrap();
+        p.set_next_from(Some(b.clone()), true);
+    }
+    assert!(wait_until(
+        || player.lock().unwrap().state() == PlaybackState::Ended
+    ));
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Started);
+    assert!(wait_until(
+        || player.lock().unwrap().state() == PlaybackState::Ended
+    ));
+    // Bitmiş B'den sonra yine B, bu kez kullanıcının sırasından (işaretsiz).
+    player.lock().unwrap().set_next_from(Some(b.clone()), false);
+    assert_eq!(advance_ended(&player, Duration::ZERO), Advance::Started);
+    assert!(wait_until(
+        || player.lock().unwrap().state() == PlaybackState::Ended
+    ));
+    player.lock().unwrap().status();
+    let records = drain(&rx);
+    let starts: Vec<_> = records.iter().map(|r| r.start).collect();
+    assert_eq!(
+        starts,
+        vec![StartReason::Picked, StartReason::AutoDj, StartReason::Queue],
+        "{records:?}"
+    );
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+/// Arayüzün açtığı DJ şarkısı: "Sonraki" ve sıranın ilerlemesi `AutoDj`; kullanıcının setten bir
+/// şarkıya tıklaması `Picked`, "Önceki" `Previous`; işaretsiz "Sonraki" `Next`.
+#[test]
+fn arayuzun_actigi_dj_sarkisi_niyete_gore_yazilir() {
+    output::simulated::set_device_rate(Some(48_000));
+    let a = song("dinleme-djac-a.wav", 300);
+    let (mut player, rx) = logged_player();
+    let cases = [
+        (OpenIntent::Next, true, StartReason::AutoDj),
+        (OpenIntent::Auto, true, StartReason::AutoDj),
+        (OpenIntent::Pick, true, StartReason::Picked),
+        (OpenIntent::Previous, true, StartReason::Previous),
+        (OpenIntent::Next, false, StartReason::Next),
+        (OpenIntent::Auto, false, StartReason::Queue),
+    ];
+    for (intent, auto_dj, _) in cases {
+        player.note_open_context(intent, Some(ListenSource::Ordered), auto_dj);
+        // Her açılış bir öncekini bitirir; aynı şarkı olsa da yeni dinleme başlar.
+        player.load(&a, true).unwrap();
+        assert!(wait_until(|| position(&mut player) > 0.6));
+    }
+    player.shutdown();
+    let starts: Vec<_> = drain(&rx).iter().map(|r| r.start).collect();
+    let expected: Vec<_> = cases.iter().map(|c| c.2).collect();
+    assert_eq!(starts, expected);
+    output::simulated::set_device_rate(None);
+    std::fs::remove_file(a).ok();
+}

@@ -421,20 +421,22 @@ pub fn launch_files_take(
 ///
 /// `intent` ve `source` dinleme günlüğü içindir (çekirdeğin bilemeyeceği şey: kullanıcı "Sonraki"ye
 /// mi bastı, başka şarkı mı seçti, sıra karışık mı); verilmezse çekirdek kendi bildiğiyle kaydeder.
+/// `auto_dj`: şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı; kullanıcının sete eklediği değil.
 #[tauri::command]
 pub async fn open_track(
     path: PathBuf,
     intent: Option<OpenIntent>,
     source: Option<ListenSource>,
+    auto_dj: Option<bool>,
     player: State<'_, PlayerState>,
 ) -> Result<TrackInfo, String> {
-    open_on_with(&player, path, intent, source).await
+    open_on_with(&player, path, intent, source, auto_dj.unwrap_or(false)).await
 }
 
 /// [`open_track`]'in niyetsiz gövdesi (testler `State` olmadan çağırır).
 #[cfg(test)]
 async fn open_on(player: &PlayerState, path: PathBuf) -> Result<TrackInfo, String> {
-    open_on_with(player, path, None, None).await
+    open_on_with(player, path, None, None, false).await
 }
 
 async fn open_on_with(
@@ -442,6 +444,7 @@ async fn open_on_with(
     path: PathBuf,
     intent: Option<OpenIntent>,
     source: Option<ListenSource>,
+    auto_dj: bool,
 ) -> Result<TrackInfo, String> {
     // Açılamayan dosya çalan şarkıyı susturmasın (N1, `Player::load` ile aynı kural): yeni dosya
     // kilit dışında yoklanır, eski oturum ancak yoklama başarılıysa kapanır.
@@ -452,7 +455,7 @@ async fn open_on_with(
     let transition = {
         let mut player = player.lock()?;
         if let Some(intent) = intent {
-            player.note_open_intent(intent, source);
+            player.note_open_context(intent, source, auto_dj);
         }
         player.begin_transition(&path, true, None)
     };
@@ -595,13 +598,15 @@ pub async fn track_lyrics_search_online(
     .await
 }
 
-/// Boşluksuz geçiş için sıradaki şarkıyı bildirir (`null`: sıra yok).
+/// Boşluksuz geçiş için sıradaki şarkıyı bildirir (`null`: sıra yok). `auto_dj`: sıradaki şarkı
+/// Otomatik DJ setinin (DJ'in koyduğu) şarkısı; dinleme günlüğü içindir.
 #[tauri::command]
 pub async fn set_next_track(
     path: Option<PathBuf>,
+    auto_dj: Option<bool>,
     player: State<'_, PlayerState>,
 ) -> Result<(), String> {
-    player.lock()?.set_next(path);
+    player.lock()?.set_next_from(path, auto_dj.unwrap_or(false));
     Ok(())
 }
 
@@ -2679,6 +2684,7 @@ mod tests {
             a.clone(),
             Some(OpenIntent::Pick),
             Some(ListenSource::Shuffled),
+            false,
         ))
         .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -2691,6 +2697,8 @@ mod tests {
             b.clone(),
             Some(OpenIntent::Next),
             None,
+            // DJ setinin şarkısına "Sonraki"yle geçildi: bayrak komuttan dinleme kaydına ulaşır.
+            true,
         ))
         .unwrap();
         while player.lock().unwrap().status().position_secs < 1.0 {
@@ -2706,7 +2714,7 @@ mod tests {
         assert_eq!(records[0].end, EndReason::Skipped);
         assert_eq!(records[0].start, StartReason::Picked);
         assert_eq!(records[0].source, Some(ListenSource::Shuffled));
-        assert_eq!(records[1].start, StartReason::Next);
+        assert_eq!(records[1].start, StartReason::AutoDj);
         assert_eq!(
             records[1].source,
             Some(ListenSource::Shuffled),
@@ -2985,9 +2993,15 @@ mod tests {
             .map(|_| ())
         }
         .unwrap_err();
-        let lock_free = receiver
-            .recv_timeout(std::time::Duration::from_secs(30))
-            .ok();
+        // Dosya silindiyse akış hiç açılmaz (kanca çalmaz): 30 sn boşuna beklenmez. Hata dönmüş
+        // olduğundan dönüş denemesi bitmiştir; kanca çalmışsa şimdi kuyrukta olur.
+        let lock_free = if resume_ok {
+            receiver
+                .recv_timeout(std::time::Duration::from_secs(30))
+                .ok()
+        } else {
+            receiver.try_recv().ok()
+        };
         (error, lock_free, player, dir)
     }
 
@@ -3030,7 +3044,8 @@ mod tests {
             } else {
                 "komut-kor-donulemez-gecis"
             };
-            let (error, _, player, dir) = kor_test_aygit_hatasi(name, abx, false);
+            let (error, lock_free, player, dir) = kor_test_aygit_hatasi(name, abx, false);
+            assert_eq!(lock_free, None, "{name}: silinen şarkının akışı açılmamalı");
             assert!(error.contains("sanal aygıt açılamadı"), "{error}");
             assert!(error.contains("Çalan şarkıya da dönülemedi"), "{error}");
             let mut player = player.lock().unwrap();
