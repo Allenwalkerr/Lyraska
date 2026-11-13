@@ -147,8 +147,13 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   yenisi tamamen doğrulanınca değişir. Arama çekirdekte, bellekte: `library::search_key` (Türkçe harfler, aksan,
   büyük-küçük harf) + yalnızca harf ve rakam ("hd650" = "HD-650"), her sözcük adda geçmeli, adda geçmeyen marka
   kısaltmaları açılır ("b&o"); sıra tam eşleşme, baştan eşleşme, sonra AutoEq'in kaynak önceliği (önerilen önce). Seçilen
-  profil `HeadphoneProfile::parse` ile uygulanır: elle yüklemeyle aynı yol, yeni DSP yok. Testler `headphone_package::tests`
-  (bozma tablosu dahil) ve `HeadphoneSearch.test.tsx`.
+  profil `HeadphoneProfile::parse` ile uygulanır: elle yüklemeyle aynı yol, yeni DSP yok; uygulanacak ölçüm sıra numarası,
+  ad, kaynak, düzenek ve biçimle doğrulanır. Kaldırma yalnızca paket dosyasını siler: uygulanmış düzeltme `settings.json`'da
+  kendi başına durur ve kalır. Kurulum ve kaldırma bellekteki paketi diskle aynı kilit altında değiştirir (yarışan
+  kurulumlarda bellek = disk). Paketin hazırlanması programın dışında: `src-tauri/kulaklik-paketi/hazirla.ps1` (sahibinin
+  bilgisayarında; AutoEq'in sabit commit'inden yalnızca ParametricEQ.txt, git özetiyle). Yayına girmediğini `check:rules`
+  (`scripts/lib/localPackages.mjs`) denetler. Testler `headphone_package::tests` (bozma tablosu, yarış dahil),
+  `HeadphoneSearch.test.tsx`, `useHeadphone.test.ts`, `localPackages.test.mjs`.
 - **Ses yüksekliği eşitlemesi** (`audio/loudness.rs`, `audio/normalize.rs`):
   - Her şarkının EBU R128 yüksekliği (LUFS) ve gerçek tepesi (dBTP) analizde ölçülür, önbellekte saklanır.
     Önbellekte yoksa şarkı açılınca ayrı bir hızlı ölçüm yapılır.

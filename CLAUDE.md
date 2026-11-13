@@ -221,7 +221,7 @@ lyraska/
 │   │                         # oturtmayı uçtan uca deneme ve model hız ölçümü; koy_isi.rs: kütüphanenin
 │   │                         # gözetimsiz ölçümü (analiz, ses yolu, sözler; şarkı başına ayrı süreç, kaldığı yerden);
 │   │                         # ritim_olcum.rs: ritim analizinin standart setlerde ölçümü (vuruş, ölçü başı, tempo)
-│   │                         # kulaklik_paketi.rs: AutoEq klasöründen kulaklık paketi dosyası üretme (sahibine verilir, depoya girmez)
+│   │                         # kulaklik_paketi.rs: AutoEq klasöründen tek JSON kulaklık paketi üretme (geliştirici aracı; paket depoya ve herkese açık yere girmez)
 │   │                         # gecis_olcum.rs: akıllı geçişin ölçümü (M2: vuruş farkı, bas, LUFS, dBTP, tık, zaman tabanı)
 │   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu)
 │   │                         # tini_olcum.rs: tını vektörünün GTZAN karnesi (k-NN tür isabeti, fault-filtered bölme, bootstrap)
@@ -231,6 +231,8 @@ lyraska/
 │   │                         # çalıştırıcısının küçük, özgün deneme modelleri)
 │   ├── hlsl/                 # MilkDrop gölgelendirici çeviricisi: shim.cpp köprüsü, build.sh (wasi-sdk 30.0;
 │   │                         # CI baytı baytına aynı derlendiğini denetler), hlslparser.wasm, lisanslar/
+│   ├── kulaklik-paketi/      # hazirla.ps1: kulaklık paketini sahibinin bilgisayarında hazırlar (AutoEq'in sabit commit'inden
+│   │                         # yalnızca ParametricEQ.txt, git özetiyle; programa girmez, paket herkese açık yere konmaz)
 │   ├── ritim-modeli/         # ritim modelinin (Beat This small0, MIT) ONNX'e çevrilmesi: onnx_cevir.py, karmalı
 │   │                         # gereksinim.txt, LICENSE; model dosyası depoya girmez (CI scripts/ritim-modeli.sh ile üretir)
 │   ├── soz-modeli/           # söz modelinin harf listesi (tokens.txt, programa gömülür; bayt bayt aynı kalır) ve

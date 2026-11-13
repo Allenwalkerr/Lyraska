@@ -1,7 +1,9 @@
 //! Kulaklık paketi dosyasını üretir: AutoEq klasöründeki (ya da onun `results/` klasöründeki) hazır
-//! profillerden tek bir `kulaklik-paketi.json`. Program aynı işi "AutoEq klasörünü seç" ile kendisi de
-//! yapar; bu araç paketi bir kez üretip sahibine tek dosya olarak vermek içindir (dosya depoya,
-//! kurulum dosyasına ve herkese açık sürüme girmez; bkz. `src/headphone_package.rs`, `docs/LISANSLAR.md`).
+//! profillerden tek bir `kulaklik-paketi.json` (geliştirici aracı: paket biçimini sınamak, ölçmek). Sahibi
+//! paketi kendi bilgisayarında `kulaklik-paketi/hazirla.ps1` ile hazırlar ve klasörü Lyraska'da seçer;
+//! program aynı paketi kendisi üretir. Dosya depoya, kurulum dosyasına, test-surumu Release'ine ve
+//! herkese açık hiçbir yere girmez (`.gitignore`, `check:rules`; bkz. `src/headphone_package.rs`,
+//! `docs/LISANSLAR.md`).
 //!
 //! Kullanım: `cargo run --release --example kulaklik_paketi -- <AutoEq klasörü> <çıkış.json> [AutoEq commit]`
 //!

@@ -211,9 +211,14 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   yazmış, AutoEq ile ilgisi olmadığını, soruların AutoEq'e sorulmasını söylemiş (resmî izin ya da yasak değil);
   crinacle ve Rtings için yazılı izin bulunamadı.
 - **Sonuç:** lisansı belirsiz veri → **yerel paket** (CLAUDE.md "Yerel model paketleri", 6 Kasım 2026). Profiller
-  depoya, kurulum dosyasına ve herkese açık sürüme **girmez**; program onları indirmez. Sahibi AutoEq klasörünü ya da
-  ondan üretilen `kulaklik-paketi.json`'u kendisi seçer; Lyraska veri klasörüne (`kulaklik-paketi/`) kopyalar. Depodaki
-  test ağacı (`src-tauri/tests/data/kulaklik-paketi/`) özgündür: uydurma adlar ve değerler, ölçüm değil.
+  depoya, kurulum dosyasına ve herkese açık sürüme **girmez**; test-surumu Release'ine ya da herkese açık hiçbir yere
+  **asla konmaz** (`check:rules`: iş akışlarında ve `tauri*.conf.json`'da paketin adı, AutoEq ve ParametricEQ geçemez;
+  depoda `kulaklik-paketi.json` ve deneme ağacı dışında ParametricEQ dosyası olamaz; `.gitignore`). Program onları
+  indirmez. Sahibi kendi bilgisayarında `src-tauri/kulaklik-paketi/hazirla.ps1`'i çalıştırır (yalnızca 8 850
+  ParametricEQ.txt, 4,25 MB, sabit commit, her dosyanın git özeti denetlenir; deponun tamamı o commit'te 550 MB
+  sıkıştırılmış, 1,15 GB açık, ikisi de 13 Kasım 2026'da ölçüldü) ve klasörü Lyraska'da seçer; Lyraska veri klasörüne
+  (`kulaklik-paketi/`) tek dosya olarak yazar. Paket yedeğe girmez (`backup/mod.rs`). Depodaki test ağacı
+  (`src-tauri/tests/data/kulaklik-paketi/`) özgündür: uydurma adlar ve değerler, ölçüm değil.
 - **Öncelik** (AutoEq'in kendi sırası; aynı kulaklığın birden çok ölçümü varsa "önerilen" bu): kulak üstünde
   oratory1990, crinacle (GRAS 43AG-7), Kuulokenurkka, Super Review…, en sonda Headphone.com ve crinacle EARS; kulak
   içinde oratory1990, HypetheSonics (GRAS RA0045), crinacle (711)…

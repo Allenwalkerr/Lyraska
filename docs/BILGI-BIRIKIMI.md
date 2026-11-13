@@ -79,6 +79,12 @@ kısaltılır.
 
 ## 4. Ortam tuzakları
 
+- **AutoEq'ten dosya indirmek** (13 Kasım 2026, kulaklık paketi): `results/INDEX.md` dosya listesi olarak güvenilmez
+  (en az bir adın büyük-küçük harfi klasörle tutmuyor; raw adresi büyük-küçük harfe duyarlı, 404). Kesin liste git
+  ağacıdır (`git/trees/<sha>`); `recursive=1` büyük ağaçta kesilebilir, kaynak klasörü başına istenir. Windows
+  PowerShell 5.1'in JSON okuyucusu büyük yanıtta sınıra takılır: `JavaScriptSerializer` + `MaxJsonLength`. Bulut
+  ortamında `codeload.github.com` (ZIP) ve `api.github.com` vekil sunucuda kapalı; raw.githubusercontent açık.
+
 - **Disk küçük** (~250 GB görünür ama izin verilen alan dolar). Dolunca denetimler sessizce yarıda kalır.
   Kurtarma: `src-tauri/target/debug/incremental` ve `examples` silinir; geçici klasördeki indirmeler ve bitmiş ajan
   çalışma kopyaları (`git worktree remove --force`) temizlenir. Uzun işten önce `df -h /` bakılır.

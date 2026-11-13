@@ -413,15 +413,24 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 
 **C4b. Hazır kulaklık listesi (kulaklık paketi, 13 Kasım 2026)**
 
-- Bir kez kurulur. En kolayı: Claude'dan "kulaklık paketini gönder" isteyin; gelen `kulaklik-paketi.json` dosyasını
-  indirin. Ya da kendiniz: github.com/jaakkopasanen/AutoEq sayfasında yeşil **Code → Download ZIP** (büyük bir dosya),
-  ZIP'i bir klasöre açın.
-- Nasıl: **Ekolayzer → Kulaklık düzeltmesi**'nde **Paket dosyasından kur** (json dosyasını seçin) ya da **AutoEq
-  klasöründen kur** (ZIP'ten çıkan klasörü seçin). "Kulaklık paketi kuruldu: … profil" yazar. Sonra **Kulaklığını ara**
-  kutusuna modelinizi yazın (ör. "hd650", "Sennheiser HD 650", "beyer dt 770"), listeden seçin (fare ya da ↓ ve Enter).
+- Önce paketi hazırlayın (bir kez; başka program gerekmez): tarayıcıda
+  <https://github.com/lahmacunveayran/Lyraska/raw/main/src-tauri/kulaklik-paketi/hazirla.ps1> adresini açın,
+  **Ctrl+S** ile kaydedin. Kaydettiğiniz `hazirla.ps1`'e sağ tıklayın → **PowerShell ile çalıştır**. Betik AutoEq'in
+  yalnızca hazır profillerini indirir (8 850 dosya, ~4,3 MB; Claude'un makinesinde 16 paralel indirmeyle 51 sn, sizin
+  bağlantınızda farklı olabilir), her dosyayı denetler ve sonunda yeşil **Bitti** ile `D:\Lyraska-kulaklik\AutoEq`
+  klasörünü gösterir (D: yoksa İndirilenler\Lyraska-kulaklik). Kırmızı **HATA** çıkarsa hiçbir şey kurulmamıştır,
+  yeniden çalıştırın; inen dosyalar yeniden inmez. İsterseniz bilgisayarınızdaki Claude oturumuna "kulaklık paketini
+  hazırla" demeniz yeter. (AutoEq'in tamamını ZIP olarak indirmek gerekmez: o sürümde depo açılınca 1,15 GB.)
+- Nasıl: Lyraska → **Ekolayzer → Kulaklık düzeltmesi** → **AutoEq klasöründen kur** → betiğin gösterdiği `AutoEq`
+  klasörünü seçin. "Kulaklık paketi kuruldu: 8.850 profil" yazar. **Kulaklığını ara** kutusuna modelinizi yazın (ör.
+  "hd650", "Sennheiser HD 650", "beyer dt 770", "b&o"), listeden seçin (fare ya da ↓ ve Enter).
 - Neye bakılır: aynı kulaklığın birden çok ölçümü kaynağıyla ayrı satırda ("oratory1990 / Harman kulak üstü 2018 ·
-  önerilen"); seçince profil adı görünür, düzeltme açılır ve ses C4'te elle yüklediğinizle aynıdır. Paket kurulu
-  değilken elle yükleme eskisi gibi çalışır. Paket yalnızca bu bilgisayarda durur; program internete bağlanmaz.
+  önerilen"); seçince profil adı görünür, düzeltme açılır ve ses C4'te elle yüklediğinizle aynıdır. **Paketi yenile**
+  aynı kurulumu yeniden yapar; **Paketi kaldır** onay ister, aramayı kapatır, uygulanmış düzeltme kalır. Paket kurulu
+  değilken elle yükleme eskisi gibi çalışır. Program internete bağlanmaz (indirmeyi betik yapar).
+- **Bu paket test-surumu Release'ine ya da herhangi bir herkese açık yere asla konmaz** (ölçüm verisinin lisansı
+  belirsiz; yalnızca bu bilgisayarda kullanılır). `npm run check:rules` iş akışlarında ve kurulum ayarlarında paketin
+  adı geçerse durdurur.
 
 **C5. Parametrik ekolayzer (0.0.53)**
 
