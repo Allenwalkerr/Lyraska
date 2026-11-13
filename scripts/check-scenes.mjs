@@ -2547,16 +2547,16 @@ console.log(`Tarayıcı: ${browser.version()} ${args.length ? `(${args.join(" ")
 // iş). Sıra eskisiyle aynı; tek parçada (yerelde) hepsi koşar.
 const tasks = [];
 /**
- * Şarkı haritası şeridinin WebGL2 taslakları (D neon, E 3B dalga, F yıldız tozu, G aurora; geçici, bayrak
- * `lyraska.dev.serit`): şerit iki drop'un (güçlü, normal) üstünden geçerken Görsel Yönetmen'in notu bilerek
+ * Şarkı haritası şeridinin WebGL2 görünümleri (D neon, E 3B dalga, F yıldız tozu, G aurora; Ayarlar'dan,
+ * `lyraska.serit`; drop efekti `lyraska.seritDrop`): şerit iki drop'un (güçlü, normal) üstünden geçerken Görsel Yönetmen'in notu bilerek
  * en kötü desende (saniyede 8 nabız, açılım ve beklenti açık-kapalı). Şeridin tuvali kare kare okunur,
  * WCAG penceresi büyüklüğünde (yüksekliği tuvali aşarsa tuvalin tamamı: daha sıkı) parlaklık ortalamaları
  * sayılır. Güvenli modda saniyede ≤ 1 parlama ve patlama hiç başlamaz; varsayılan modda drop patlaması
  * görülmeli (ölçüm çalışıyor) ve sınır yoktur.
  */
 const STRIP_FLASH_SECONDS = { safe: 3, normal: 2 };
-async function checkStripFlashes(browser, style, safe) {
-  const label = `Şerit taslağı ${style.toUpperCase()}${safe ? " (güvenli mod)" : ""}`;
+async function checkStripFlashes(browser, style, safe, drop = "isik") {
+  const label = `Şerit taslağı ${style.toUpperCase()}${drop === "isik" ? "" : ` · ${drop}`}${safe ? " (güvenli mod)" : ""}`;
   const seconds = safe ? STRIP_FLASH_SECONDS.safe : STRIP_FLASH_SECONDS.normal;
   const step = 1000 / 60;
   const page = await openPage(browser, {
@@ -2572,7 +2572,10 @@ async function checkStripFlashes(browser, style, safe) {
   await page.addInitScript(PRESERVE_DRAWING_BUFFER);
   await page.addInitScript(initScript("vu", { safe }));
   await page.addInitScript(`
-    try { localStorage.setItem("lyraska.dev.serit", "${style}"); } catch {}
+    try {
+      localStorage.setItem("lyraska.serit", "${style}");
+      localStorage.setItem("lyraska.seritDrop", "${drop}");
+    } catch {}
     (() => {
       const base = window.__TAURI_INTERNALS__.invoke;
       const pos = () => 62.5 + (window.__sceneTime?.now ?? 0) / 1000;
@@ -2713,6 +2716,9 @@ if (EXPECT_FALLBACK) {
     for (const style of ["d", "e", "f", "g"]) {
       for (const safe of [true, false]) add(() => checkStripFlashes(browser, style, safe));
     }
+    // Öbür drop efektleri: güvenli modda da patlama, çakma, çöküş yok.
+    for (const drop of ["simsek", "supernova"])
+      add(() => checkStripFlashes(browser, "d", true, drop));
   }
   if (!ONLY || ONLY.includes("photo")) {
     for (const safe of [false, true]) add(() => checkPhotoMotion(browser, safe));
