@@ -63,7 +63,7 @@ async function open(style, positionSecs, { dsf = 2, safe = false, drop = "isik" 
 /** Şeridin ve üstündeki taşmanın kırpma alanı (CSS pikseli). */
 async function stripClip(page) {
   const box = await page.locator(".dock .seekbar").boundingBox();
-  return { x: box.x - 24, y: box.y - 70, width: box.width + 48, height: box.height + 80 };
+  return { x: box.x - 24, y: box.y - 190, width: box.width + 48, height: box.height + 200 };
 }
 
 /** Kayıt: drop yaklaşırken gerilim (fitil), drop anında açılım; 5 sn, ölçek 1, animasyonlu WebP. */
