@@ -1,0 +1,11 @@
+ortak 999, atılan (gerçek tempo yok ya da farklı) 10, kalan 989
+ACC1 yeniden hesap ↔ dosya uyuşmazlığı: 0
+R0: vuruş F 0.750, ACC1 0.673
+R1: vuruş F 0.883, ACC1 0.827
+small0: vuruş F 0.883, ACC1 0.812
+final0: vuruş F 0.888, ACC1 0.822
+R0-R1: kâhin F 0.904; F≥0,9: 496/42/226/225 Q 0.843; ACC1 ikisi de yanlış 120 (12.1%), Q 0.754
+small0-final0: kâhin F 0.902; F≥0,9: 690/29/36/234 Q 0.987; ACC1 ikisi de yanlış 140 (14.2%), Q 0.970
+R1-final0: kâhin F 0.903; F≥0,9: 690/32/36/231 Q 0.986; ACC1 ikisi de yanlış 130 (13.1%), Q 0.963
+T1 ortanca(R0, R1, final0): ACC1 0.838, ACC2 0.947; R1'e karşı kazanan 21 / kaybeden 10, McNemar p 0.0708
+T2 R1, yoksa R0: ACC1 0.827, ACC2 0.944; R1'e karşı kazanan 0 / kaybeden 0, McNemar p 1
