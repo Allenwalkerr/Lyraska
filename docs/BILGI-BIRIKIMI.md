@@ -79,6 +79,14 @@ kısaltılır.
 
 ## 4. Ortam tuzakları
 
+- **AutoEq'ten dosya indirmek** (13 Kasım 2026, kulaklık paketi): `results/INDEX.md` dosya listesi olarak güvenilmez
+  (en az bir adın büyük-küçük harfi klasörle tutmuyor; raw adresi büyük-küçük harfe duyarlı, 404). Kesin liste git
+  ağacıdır (`git/trees/<sha>`); `recursive=1` büyük ağaçta kesilebilir, kaynak klasörü başına istenir. Windows
+  PowerShell 5.1'in JSON okuyucusu büyük yanıtta sınıra takılır: `JavaScriptSerializer` + `MaxJsonLength`. Bulut
+  ortamında `codeload.github.com` (ZIP) ve `api.github.com` vekil sunucuda kapalı; raw.githubusercontent açık.
+  Kimliksiz GitHub API saatte 60 istek: liste bir kez alınıp yerelde saklanır, 403/429 yeniden denenmez (sınırı
+  harcar). .NET Framework'te `ServicePointManager.DefaultConnectionLimit` varsayılan 2: paralel indirme için yükseltilir.
+
 - **Disk küçük** (~250 GB görünür ama izin verilen alan dolar). Dolunca denetimler sessizce yarıda kalır.
   Kurtarma: `src-tauri/target/debug/incremental` ve `examples` silinir; geçici klasördeki indirmeler ve bitmiş ajan
   çalışma kopyaları (`git worktree remove --force`) temizlenir. Uzun işten önce `df -h /` bakılır.
@@ -394,6 +402,17 @@ kısaltılır.
   Ayrıca: isabet aynı kalsa da gömme bozulabilir (CLAP'te STFT/mel çekirdeği fp16'ya yuvarlanınca kosinüs 0,70'e
   kadar düştü, isabet değişmedi); ağırlık sıkıştırmada isabetle birlikte kosinüs dağılımı denetlenir. Kısaltılmış
   pencere (ortadaki 30 sn) tam kapsamadan 9 puan kötü (`docs/arastirma/tini-olcum/S3C-SONUC.md`).
+- **HPSS davulun vuruş anını vermez, kick'i bozar** (13 Kasım 2026, davul karnesi): `hpss.rs` MDB-Drums'ta kick 0,31,
+  HPSS'siz düz bant enerjisi 0,61; Demucs davul kökünde de aynı (HPSS 0,54, bant 0,75). Kısa, dar bantlı bas davul 30–150
+  Hz'te frekans ortancasına "ezgisel" görünüyor. Davul öğesi için hazır ADT modeli (ADTOF) ayrıştırma + seçiciden iyi.
+  Ölçümde ızgaranın ucuna dayanan ayar varsa ön kayıt dışı geniş ızgarayla "hüküm ızgaraya bağlı mı" bakılır.
+- **Hazır modelle ölçümde eğitim verisi sızıntısı aranır** (13 Kasım 2026, davul karnesinin ikinci incelemesi): HTDemucs'un
+  eğitimindeki MUSDB18'de MDB-Drums'ın 12 parçası vardı; ADTOF'un ağırlığı ENST'yi görmüş olabilir (senaryo adı kodda yok).
+  Ön kayda "her modelin eğitim seti × ölçüm seti kesişimi" adımı yazılır; resmî arşivin içerik listesi uzak okunabilir
+  (`kaynak-ayristirma/musdb/uzak_zip.py`). Görülen / görülmeyen alt küme türle çakışabilir: Demucs'suz bir aday da ölçülür.
+- **Eski Keras kodu yeni TensorFlow'da** (13 Kasım 2026): `tf.keras.optimizers.legacy` hatası `pip install tf_keras` +
+  `TF_USE_LEGACY_KERAS=True` ile resmî kod değiştirilmeden çözülür (ADTOF, TF 2.21). Python < 3.12 isteyen paket
+  (Spleeter) için makinede `python3.11` var. Zenodo'dan büyük arşiv 8 paralel aralık isteğiyle ~10 kat hızlı iner.
 
 ## 6. Lisans dersleri
 

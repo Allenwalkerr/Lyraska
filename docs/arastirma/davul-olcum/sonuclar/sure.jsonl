@@ -1,0 +1,481 @@
+{"asama": "demucs", "parca": "MusicDelta_80sRock", "ses": 36.91972789115646, "duvar": 14.64598990200011, "islem": 52.306616897999994}
+{"asama": "demucs", "parca": "MusicDelta_BebopJazz", "ses": 102.95909297052154, "duvar": 36.75461970200013, "islem": 132.538789144}
+{"asama": "demucs", "parca": "MusicDelta_Britpop", "ses": 36.78886621315193, "duvar": 13.348921423999855, "islem": 47.59959725099998}
+{"asama": "demucs", "parca": "MusicDelta_CoolJazz", "ses": 101.56249433106576, "duvar": 38.2208767799998, "islem": 138.23169481899998}
+{"asama": "demucs", "parca": "MusicDelta_Disco", "ses": 124.77995464852607, "duvar": 51.24167870300016, "islem": 177.98415629000004}
+{"asama": "demucs", "parca": "MusicDelta_FunkJazz", "ses": 49.386326530612244, "duvar": 19.358015327999965, "islem": 68.99276266499999}
+{"asama": "demucs", "parca": "MusicDelta_FusionJazz", "ses": 110.98560090702948, "duvar": 62.96174283400023, "islem": 208.20238092800003}
+{"asama": "demucs", "parca": "MusicDelta_Reggae", "ses": 17.46267573696145, "duvar": 7.952101736000259, "islem": 28.13766143299995}
+{"asama": "demucs", "parca": "MusicDelta_Rock", "ses": 13.091156462585033, "duvar": 5.818393349999951, "islem": 19.65660797700002}
+{"asama": "demucs", "parca": "MusicDelta_Rockabilly", "ses": 25.949160997732427, "duvar": 10.34553249999999, "islem": 35.986143185999936}
+{"asama": "demucs", "parca": "MusicDelta_Shadows", "ses": 33.4909977324263, "duvar": 12.373729730999912, "islem": 44.638200256000005}
+{"asama": "demucs", "parca": "MusicDelta_Zeppelin", "ses": 17.47503401360544, "duvar": 8.047123397000178, "islem": 28.33076099499999}
+{"asama": "demucs", "parca": "MusicDelta_Beatles", "ses": 36.37351473922902, "duvar": 14.12703215900001, "islem": 50.34014724700012}
+{"asama": "demucs", "parca": "MusicDelta_Country1", "ses": 34.74285714285714, "duvar": 11.910446995999791, "islem": 42.23075661600001}
+{"asama": "demucs", "parca": "MusicDelta_FreeJazz", "ses": 104.32210884353742, "duvar": 37.436759488999996, "islem": 136.54638245299998}
+{"asama": "demucs", "parca": "MusicDelta_Gospel", "ses": 75.73730158730159, "duvar": 27.36168078599985, "islem": 97.94128079099983}
+{"asama": "demucs", "parca": "MusicDelta_Grunge", "ses": 41.85414965986394, "duvar": 16.70889720299965, "islem": 59.550400184999944}
+{"asama": "demucs", "parca": "MusicDelta_Hendrix", "ses": 19.843945578231292, "duvar": 8.943965698000284, "islem": 31.021440719999873}
+{"asama": "demucs", "parca": "MusicDelta_LatinJazz", "ses": 66.96580498866213, "duvar": 23.63468309799964, "islem": 86.02775340499988}
+{"asama": "demucs", "parca": "MusicDelta_ModalJazz", "ses": 103.77866213151927, "duvar": 37.41223328600017, "islem": 135.78346028800001}
+{"asama": "demucs", "parca": "MusicDelta_Punk", "ses": 28.762539682539682, "duvar": 10.65974988400012, "islem": 37.12542557400002}
+{"asama": "demucs", "parca": "MusicDelta_SpeedMetal", "ses": 36.00834467120181, "duvar": 14.660732340000322, "islem": 52.69701031800014}
+{"asama": "demucs", "parca": "MusicDelta_SwingJazz", "ses": 89.51292517006803, "duvar": 32.35805947300014, "islem": 118.87135786900012}
+{"asama": "demucs", "parca": "drummer_1_107_minus-one_salsa_sticks", "ses": 71.96, "duvar": 26.285128108000208, "islem": 95.400923108}
+{"asama": "demucs", "parca": "drummer_1_108_minus-one_rock-60s_sticks", "ses": 72.08, "duvar": 26.027474088000417, "islem": 94.44588573399999}
+{"asama": "demucs", "parca": "drummer_1_109_minus-one_metal_sticks", "ses": 69.0, "duvar": 24.48203161499987, "islem": 89.13787101400004}
+{"asama": "demucs", "parca": "drummer_1_110_minus-one_musette_brushes", "ses": 75.16, "duvar": 25.985670652000408, "islem": 94.10005974199998}
+{"asama": "demucs", "parca": "drummer_1_111_minus-one_funky_rods", "ses": 67.08, "duvar": 24.971797283999877, "islem": 89.24483330600003}
+{"asama": "demucs", "parca": "drummer_1_112_minus-one_funk_rods", "ses": 71.92, "duvar": 26.643426309000006, "islem": 96.87291045100005}
+{"asama": "demucs", "parca": "drummer_1_113_minus-one_charleston_sticks", "ses": 75.4, "duvar": 25.97416369800021, "islem": 94.98836134200008}
+{"asama": "demucs", "parca": "drummer_1_114_minus-one_celtic-rock_brushes", "ses": 75.72, "duvar": 28.662709852999797, "islem": 104.02410733500005}
+{"asama": "demucs", "parca": "drummer_1_115_minus-one_bossa_brushes", "ses": 70.92, "duvar": 29.52372957300031, "islem": 105.103711965}
+{"asama": "demucs", "parca": "drummer_1_121_MIDI-minus-one_bigband_brushes", "ses": 71.16, "duvar": 27.0111378659999, "islem": 97.08498655900007}
+{"asama": "demucs", "parca": "drummer_1_123_MIDI-minus-one_blues-102_sticks", "ses": 70.16, "duvar": 26.351554064000084, "islem": 94.81428162999998}
+{"asama": "demucs", "parca": "drummer_1_125_MIDI-minus-one_country-120_brushes", "ses": 37.2, "duvar": 14.459892326000045, "islem": 51.721011352000005}
+{"asama": "demucs", "parca": "drummer_1_127_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 16.292423572999724, "islem": 58.427896003000114}
+{"asama": "demucs", "parca": "drummer_1_129_MIDI-minus-one_funk-101_sticks", "ses": 44.68, "duvar": 16.08897161699997, "islem": 57.88998616699996}
+{"asama": "demucs", "parca": "drummer_1_131_MIDI-minus-one_grunge_sticks", "ses": 40.0, "duvar": 14.303709761999926, "islem": 51.06837147700003}
+{"asama": "demucs", "parca": "drummer_1_133_MIDI-minus-one_nu-soul_sticks", "ses": 48.72, "duvar": 18.764639181999883, "islem": 66.83760654799994}
+{"asama": "demucs", "parca": "drummer_1_135_MIDI-minus-one_rock-113_sticks", "ses": 33.72, "duvar": 11.994074226000066, "islem": 43.10494576300016}
+{"asama": "demucs", "parca": "drummer_1_137_MIDI-minus-one_rocknroll-188_sticks", "ses": 34.08, "duvar": 12.150888999000017, "islem": 43.51824450699996}
+{"asama": "demucs", "parca": "drummer_1_139_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 30.36, "duvar": 12.1480338020001, "islem": 43.142082300999846}
+{"asama": "demucs", "parca": "drummer_1_141_MIDI-minus-one_soul-98_sticks", "ses": 39.44, "duvar": 14.889521837999837, "islem": 52.766356375999976}
+{"asama": "demucs", "parca": "drummer_1_143_MIDI-minus-one_fusion-125_sticks", "ses": 58.48, "duvar": 22.14428099900033, "islem": 79.53796470299994}
+{"asama": "demucs", "parca": "drummer_2_115_minus-one_salsa_sticks", "ses": 72.44, "duvar": 26.314748170999792, "islem": 96.70849957899986}
+{"asama": "demucs", "parca": "drummer_2_116_minus-one_rock-60s_sticks", "ses": 76.56, "duvar": 28.59980533399994, "islem": 103.86520156400002}
+{"asama": "demucs", "parca": "drummer_2_117_minus-one_metal_sticks", "ses": 73.04, "duvar": 26.008592125000177, "islem": 95.13182877200006}
+{"asama": "demucs", "parca": "drummer_2_118_minus-one_musette_brushes", "ses": 75.28, "duvar": 26.25307137300024, "islem": 95.760351808}
+{"asama": "demucs", "parca": "drummer_2_119_minus-one_funky_sticks", "ses": 69.08, "duvar": 23.789947454999947, "islem": 86.52078667700016}
+{"asama": "demucs", "parca": "drummer_2_120_minus-one_funk_sticks", "ses": 74.48, "duvar": 26.11300850599946, "islem": 95.61125469099989}
+{"asama": "demucs", "parca": "drummer_2_121_minus-one_charleston_sticks", "ses": 73.32, "duvar": 25.753134720000162, "islem": 93.99916769699985}
+{"asama": "demucs", "parca": "drummer_2_122_minus-one_celtic-rock_sticks", "ses": 58.48, "duvar": 22.62726860299972, "islem": 82.29877583500001}
+{"asama": "demucs", "parca": "drummer_2_123_minus-one_celtic-rock-better-take_sticks", "ses": 75.6, "duvar": 26.479436063999856, "islem": 96.27891220899983}
+{"asama": "demucs", "parca": "drummer_2_124_minus-one_bossa_sticks", "ses": 71.28, "duvar": 26.95457033999992, "islem": 97.48435221599993}
+{"asama": "demucs", "parca": "drummer_2_130_MIDI-minus-one_bigband_sticks", "ses": 40.24, "duvar": 14.457763911999791, "islem": 51.67385335000017}
+{"asama": "demucs", "parca": "drummer_2_132_MIDI-minus-one_blues-102_sticks", "ses": 39.8, "duvar": 14.416398793000553, "islem": 51.68506217500044}
+{"asama": "demucs", "parca": "drummer_2_134_MIDI-minus-one_country-120_sticks", "ses": 40.2, "duvar": 14.588272404000236, "islem": 52.26430606299982}
+{"asama": "demucs", "parca": "drummer_2_136_MIDI-minus-one_disco-108_sticks", "ses": 37.44, "duvar": 14.462599628000135, "islem": 51.954704343999765}
+{"asama": "demucs", "parca": "drummer_2_138_MIDI-minus-one_funk-101_sticks", "ses": 48.84, "duvar": 18.65192567699978, "islem": 67.41476110799977}
+{"asama": "demucs", "parca": "drummer_2_140_MIDI-minus-one_grunge_sticks", "ses": 43.76, "duvar": 16.57794057800038, "islem": 59.27714726000022}
+{"asama": "demucs", "parca": "drummer_2_142_MIDI-minus-one_nu-soul_sticks", "ses": 48.6, "duvar": 18.97321082200051, "islem": 67.64369559900024}
+{"asama": "demucs", "parca": "drummer_2_144_MIDI-minus-one_rock-113_sticks", "ses": 45.12, "duvar": 16.380529101999855, "islem": 58.75614019700015}
+{"asama": "demucs", "parca": "drummer_2_146_MIDI-minus-one_rocknroll-188_sticks", "ses": 35.76, "duvar": 14.262912748999952, "islem": 51.009073353000076}
+{"asama": "demucs", "parca": "drummer_2_148_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 47.72, "duvar": 18.73626281199995, "islem": 67.11687071200004}
+{"asama": "demucs", "parca": "drummer_2_150_MIDI-minus-one_soul-98_sticks", "ses": 51.6, "duvar": 18.420510677000493, "islem": 66.66242172800003}
+{"asama": "demucs", "parca": "drummer_2_152_MIDI-minus-one_fusion-125_sticks", "ses": 64.52, "duvar": 24.21683873300026, "islem": 87.98949009900025}
+{"asama": "demucs", "parca": "drummer_3_126_minus-one_salsa_sticks", "ses": 73.24, "duvar": 25.996761432000312, "islem": 95.20007417899978}
+{"asama": "demucs", "parca": "drummer_3_127_minus-one_rock-60s_sticks", "ses": 71.8, "duvar": 26.67644814399955, "islem": 96.22921499899985}
+{"asama": "demucs", "parca": "drummer_3_128_minus-one_metal_sticks", "ses": 72.8, "duvar": 26.709593009000855, "islem": 97.19687189899969}
+{"asama": "demucs", "parca": "drummer_3_129_minus-one_musette_sticks", "ses": 77.48, "duvar": 28.35826347799957, "islem": 102.6608887880002}
+{"asama": "demucs", "parca": "drummer_3_130_minus-one_funky_sticks", "ses": 71.92, "duvar": 26.047611039000003, "islem": 94.50712530800001}
+{"asama": "demucs", "parca": "drummer_3_131_minus-one_funk_sticks", "ses": 76.68, "duvar": 28.001413523999872, "islem": 102.55040449599983}
+{"asama": "demucs", "parca": "drummer_3_132_minus-one_charleston_sticks", "ses": 74.92, "duvar": 26.61289844700059, "islem": 96.63055799699987}
+{"asama": "demucs", "parca": "drummer_3_133_minus-one_celtic-rock_sticks", "ses": 76.4, "duvar": 27.774415904000307, "islem": 101.29957556900035}
+{"asama": "demucs", "parca": "drummer_3_134_minus-one_bossa_sticks", "ses": 76.2, "duvar": 28.75700218700058, "islem": 104.07473779599968}
+{"asama": "demucs", "parca": "drummer_3_140_MIDI-minus-one_bigband_sticks", "ses": 43.12, "duvar": 16.636467483999695, "islem": 59.25626531399939}
+{"asama": "demucs", "parca": "drummer_3_142_MIDI-minus-one_blues-102_sticks", "ses": 34.88, "duvar": 14.43855215900021, "islem": 51.484382765999726}
+{"asama": "demucs", "parca": "drummer_3_144_MIDI-minus-one_country-120_sticks", "ses": 30.92, "duvar": 12.084369568000511, "islem": 42.345272247999674}
+{"asama": "demucs", "parca": "drummer_3_146_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 16.267300573000284, "islem": 58.81939440699989}
+{"asama": "demucs", "parca": "drummer_3_148_MIDI-minus-one_funk-101_sticks", "ses": 39.08, "duvar": 13.86818883900014, "islem": 49.70430968100027}
+{"asama": "demucs", "parca": "drummer_3_150_MIDI-minus-one_grunge_sticks", "ses": 35.72, "duvar": 14.421120166000037, "islem": 51.072987331999684}
+{"asama": "demucs", "parca": "drummer_3_152_MIDI-minus-one_nu-soul_sticks", "ses": 50.84, "duvar": 18.783182295999723, "islem": 67.20578575800027}
+{"asama": "demucs", "parca": "drummer_3_154_MIDI-minus-one_rock-113_sticks", "ses": 44.64, "duvar": 16.197487533999265, "islem": 58.083068809}
+{"asama": "demucs", "parca": "drummer_3_156_MIDI-minus-one_rocknroll-188_sticks", "ses": 38.84, "duvar": 14.588070544999937, "islem": 51.79718040700027}
+{"asama": "demucs", "parca": "drummer_3_158_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 44.52, "duvar": 17.06669120800052, "islem": 60.74244234100024}
+{"asama": "demucs", "parca": "drummer_3_160_MIDI-minus-one_soul-98_sticks", "ses": 40.96, "duvar": 16.376280756000597, "islem": 58.477273548000085}
+{"asama": "demucs", "parca": "drummer_3_162_MIDI-minus-one_fusion-125_sticks", "ses": 72.4, "duvar": 26.88772956699995, "islem": 97.0529419179993}
+{"asama": "larsnet", "parca": "MusicDelta_80sRock", "ses": 36.91972789115646, "duvar": 4.439735858999484, "islem": 16.256244925}
+{"asama": "larsnet", "parca": "MusicDelta_Beatles", "ses": 36.37351473922902, "duvar": 4.566054357000212, "islem": 16.814823058}
+{"asama": "larsnet", "parca": "MusicDelta_BebopJazz", "ses": 102.95909297052154, "duvar": 11.498809574999541, "islem": 40.611834351999995}
+{"asama": "larsnet", "parca": "MusicDelta_Britpop", "ses": 36.78886621315193, "duvar": 4.791353010999956, "islem": 17.540306295000008}
+{"asama": "larsnet", "parca": "MusicDelta_CoolJazz", "ses": 101.56249433106576, "duvar": 11.132120131000192, "islem": 39.68463724499999}
+{"asama": "larsnet", "parca": "MusicDelta_Country1", "ses": 34.74285714285714, "duvar": 2.900821784999607, "islem": 11.05017959899999}
+{"asama": "larsnet", "parca": "MusicDelta_Disco", "ses": 124.77995464852607, "duvar": 13.678262785000697, "islem": 48.591249360999996}
+{"asama": "larsnet", "parca": "MusicDelta_FreeJazz", "ses": 104.32210884353742, "duvar": 11.83556700600002, "islem": 41.718973774000006}
+{"asama": "larsnet", "parca": "MusicDelta_FunkJazz", "ses": 49.386326530612244, "duvar": 6.676760332000413, "islem": 24.039236560000006}
+{"asama": "larsnet", "parca": "MusicDelta_FusionJazz", "ses": 110.98560090702948, "duvar": 12.514153150000311, "islem": 44.55420540900002}
+{"asama": "larsnet", "parca": "MusicDelta_Gospel", "ses": 75.73730158730159, "duvar": 8.950087787000484, "islem": 31.790342565999993}
+{"asama": "larsnet", "parca": "MusicDelta_Grunge", "ses": 41.85414965986394, "duvar": 3.9387775710001733, "islem": 14.296581783000022}
+{"asama": "larsnet", "parca": "MusicDelta_Hendrix", "ses": 19.843945578231292, "duvar": 1.6298216639997918, "islem": 6.20634540399999}
+{"asama": "larsnet", "parca": "MusicDelta_LatinJazz", "ses": 66.96580498866213, "duvar": 6.664306912000029, "islem": 24.212267380000014}
+{"asama": "larsnet", "parca": "MusicDelta_ModalJazz", "ses": 103.77866213151927, "duvar": 11.387326842999755, "islem": 40.526927623999995}
+{"asama": "larsnet", "parca": "MusicDelta_Punk", "ses": 28.762539682539682, "duvar": 2.3005208569993556, "islem": 8.844219012999986}
+{"asama": "larsnet", "parca": "MusicDelta_Reggae", "ses": 17.46267573696145, "duvar": 1.4643318340004043, "islem": 5.617837126999973}
+{"asama": "larsnet", "parca": "MusicDelta_Rock", "ses": 13.091156462585033, "duvar": 1.2684254699997837, "islem": 4.927329806000046}
+{"asama": "larsnet", "parca": "MusicDelta_Rockabilly", "ses": 25.949160997732427, "duvar": 2.1106312360006996, "islem": 8.136283600000013}
+{"asama": "larsnet", "parca": "MusicDelta_Shadows", "ses": 33.4909977324263, "duvar": 2.3468667890001598, "islem": 8.996908961000031}
+{"asama": "larsnet", "parca": "MusicDelta_SpeedMetal", "ses": 36.00834467120181, "duvar": 3.7844778609996865, "islem": 14.026074431999973}
+{"asama": "larsnet", "parca": "MusicDelta_SwingJazz", "ses": 89.51292517006803, "duvar": 9.476329104000797, "islem": 34.42001827199999}
+{"asama": "larsnet", "parca": "MusicDelta_Zeppelin", "ses": 17.47503401360544, "duvar": 1.4898977230004675, "islem": 5.8145061619999865}
+{"asama": "larsnet", "parca": "drummer_1_107_minus-one_salsa_sticks", "ses": 71.96, "duvar": 8.57636968999941, "islem": 30.820341445999997}
+{"asama": "larsnet", "parca": "drummer_1_108_minus-one_rock-60s_sticks", "ses": 72.08, "duvar": 8.615204235999954, "islem": 31.050046022999993}
+{"asama": "larsnet", "parca": "drummer_1_109_minus-one_metal_sticks", "ses": 69.0, "duvar": 7.081206500999542, "islem": 25.501297166}
+{"asama": "larsnet", "parca": "drummer_1_110_minus-one_musette_brushes", "ses": 75.16, "duvar": 8.134517797000626, "islem": 29.544042360000006}
+{"asama": "larsnet", "parca": "drummer_1_111_minus-one_funky_rods", "ses": 67.08, "duvar": 6.955719913999928, "islem": 25.13443291600001}
+{"asama": "larsnet", "parca": "drummer_1_112_minus-one_funk_rods", "ses": 71.92, "duvar": 7.616157784000279, "islem": 27.816667326000015}
+{"asama": "larsnet", "parca": "drummer_1_113_minus-one_charleston_sticks", "ses": 75.4, "duvar": 7.876380826000059, "islem": 28.880151108999996}
+{"asama": "larsnet", "parca": "drummer_1_114_minus-one_celtic-rock_brushes", "ses": 75.72, "duvar": 8.222842074000255, "islem": 30.174048704}
+{"asama": "larsnet", "parca": "drummer_1_115_minus-one_bossa_brushes", "ses": 70.92, "duvar": 6.9072450230005416, "islem": 25.221835880999976}
+{"asama": "larsnet", "parca": "drummer_1_121_MIDI-minus-one_bigband_brushes", "ses": 71.16, "duvar": 7.126844510999945, "islem": 25.950085328}
+{"asama": "larsnet", "parca": "drummer_1_123_MIDI-minus-one_blues-102_sticks", "ses": 70.16, "duvar": 7.073624225000458, "islem": 25.58461441999998}
+{"asama": "larsnet", "parca": "drummer_1_125_MIDI-minus-one_country-120_brushes", "ses": 37.2, "duvar": 3.831468827000208, "islem": 14.380955273999973}
+{"asama": "larsnet", "parca": "drummer_1_127_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 3.749992646999999, "islem": 14.226471620999973}
+{"asama": "larsnet", "parca": "drummer_1_129_MIDI-minus-one_funk-101_sticks", "ses": 44.68, "duvar": 4.087024223999833, "islem": 15.261607143999981}
+{"asama": "larsnet", "parca": "drummer_1_131_MIDI-minus-one_grunge_sticks", "ses": 40.0, "duvar": 3.91279266499987, "islem": 14.318077723999977}
+{"asama": "larsnet", "parca": "drummer_1_133_MIDI-minus-one_nu-soul_sticks", "ses": 48.72, "duvar": 5.473649206000118, "islem": 20.131536839999967}
+{"asama": "larsnet", "parca": "drummer_1_135_MIDI-minus-one_rock-113_sticks", "ses": 33.72, "duvar": 2.6938582729999325, "islem": 10.303708959999994}
+{"asama": "larsnet", "parca": "drummer_1_137_MIDI-minus-one_rocknroll-188_sticks", "ses": 34.08, "duvar": 2.635166480999942, "islem": 10.01601795099998}
+{"asama": "larsnet", "parca": "drummer_1_139_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 30.36, "duvar": 2.4703951109995614, "islem": 9.32657311500003}
+{"asama": "larsnet", "parca": "drummer_1_141_MIDI-minus-one_soul-98_sticks", "ses": 39.44, "duvar": 3.958607423000103, "islem": 14.532589936999955}
+{"asama": "larsnet", "parca": "drummer_1_143_MIDI-minus-one_fusion-125_sticks", "ses": 58.48, "duvar": 5.822033479999845, "islem": 21.399760199000013}
+{"asama": "larsnet", "parca": "drummer_2_115_minus-one_salsa_sticks", "ses": 72.44, "duvar": 8.22384732699993, "islem": 29.523424669000008}
+{"asama": "larsnet", "parca": "drummer_2_116_minus-one_rock-60s_sticks", "ses": 76.56, "duvar": 8.191068993999579, "islem": 29.11154830299995}
+{"asama": "larsnet", "parca": "drummer_2_117_minus-one_metal_sticks", "ses": 73.04, "duvar": 8.344625131000612, "islem": 29.85200171100007}
+{"asama": "larsnet", "parca": "drummer_2_118_minus-one_musette_brushes", "ses": 75.28, "duvar": 7.603242684999714, "islem": 27.631590691000042}
+{"asama": "larsnet", "parca": "drummer_2_119_minus-one_funky_sticks", "ses": 69.08, "duvar": 6.387817091000215, "islem": 23.50958206400003}
+{"asama": "larsnet", "parca": "drummer_2_120_minus-one_funk_sticks", "ses": 74.48, "duvar": 7.955028196999592, "islem": 28.82961952300002}
+{"asama": "larsnet", "parca": "drummer_2_121_minus-one_charleston_sticks", "ses": 73.32, "duvar": 8.406084090999684, "islem": 30.01010007499997}
+{"asama": "larsnet", "parca": "drummer_2_122_minus-one_celtic-rock_sticks", "ses": 58.48, "duvar": 5.734688286999699, "islem": 21.23704521500008}
+{"asama": "larsnet", "parca": "drummer_2_123_minus-one_celtic-rock-better-take_sticks", "ses": 75.6, "duvar": 8.544375824000781, "islem": 30.78733236000005}
+{"asama": "larsnet", "parca": "drummer_2_124_minus-one_bossa_sticks", "ses": 71.28, "duvar": 7.782246450000457, "islem": 27.805385347000083}
+{"asama": "larsnet", "parca": "drummer_2_130_MIDI-minus-one_bigband_sticks", "ses": 40.24, "duvar": 4.386601735000113, "islem": 16.037414893999994}
+{"asama": "larsnet", "parca": "drummer_2_132_MIDI-minus-one_blues-102_sticks", "ses": 39.8, "duvar": 4.281572048999806, "islem": 15.68801609000002}
+{"asama": "larsnet", "parca": "drummer_2_134_MIDI-minus-one_country-120_sticks", "ses": 40.2, "duvar": 4.140936958000566, "islem": 15.41976441899999}
+{"asama": "larsnet", "parca": "drummer_2_136_MIDI-minus-one_disco-108_sticks", "ses": 37.44, "duvar": 4.123059282999748, "islem": 15.425584035999918}
+{"asama": "larsnet", "parca": "drummer_2_138_MIDI-minus-one_funk-101_sticks", "ses": 48.84, "duvar": 6.121527877000517, "islem": 22.29273342600004}
+{"asama": "larsnet", "parca": "drummer_2_140_MIDI-minus-one_grunge_sticks", "ses": 43.76, "duvar": 4.083304863999729, "islem": 15.354827709999995}
+{"asama": "larsnet", "parca": "drummer_2_142_MIDI-minus-one_nu-soul_sticks", "ses": 48.6, "duvar": 5.58866763900005, "islem": 20.521184683}
+{"asama": "larsnet", "parca": "drummer_2_144_MIDI-minus-one_rock-113_sticks", "ses": 45.12, "duvar": 4.60153891400023, "islem": 16.87580445699996}
+{"asama": "larsnet", "parca": "drummer_2_146_MIDI-minus-one_rocknroll-188_sticks", "ses": 35.76, "duvar": 4.1076703740000085, "islem": 15.284268601000008}
+{"asama": "larsnet", "parca": "drummer_2_148_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 47.72, "duvar": 5.646596865999527, "islem": 20.492607192000037}
+{"asama": "larsnet", "parca": "drummer_2_150_MIDI-minus-one_soul-98_sticks", "ses": 51.6, "duvar": 6.110510151000199, "islem": 22.41431900300006}
+{"asama": "larsnet", "parca": "drummer_2_152_MIDI-minus-one_fusion-125_sticks", "ses": 64.52, "duvar": 7.285161413000424, "islem": 26.49450556499994}
+{"asama": "larsnet", "parca": "drummer_3_126_minus-one_salsa_sticks", "ses": 73.24, "duvar": 8.89966661499966, "islem": 31.91455091299997}
+{"asama": "larsnet", "parca": "drummer_3_127_minus-one_rock-60s_sticks", "ses": 71.8, "duvar": 8.035832247999679, "islem": 29.577280229000053}
+{"asama": "larsnet", "parca": "drummer_3_128_minus-one_metal_sticks", "ses": 72.8, "duvar": 8.10560443599934, "islem": 29.68760846500004}
+{"asama": "larsnet", "parca": "drummer_3_129_minus-one_musette_sticks", "ses": 77.48, "duvar": 7.677264523999838, "islem": 28.080880705000027}
+{"asama": "larsnet", "parca": "drummer_3_130_minus-one_funky_sticks", "ses": 71.92, "duvar": 7.542904608999379, "islem": 27.67883586800008}
+{"asama": "larsnet", "parca": "drummer_3_131_minus-one_funk_sticks", "ses": 76.68, "duvar": 8.283621264999965, "islem": 29.874126815999944}
+{"asama": "larsnet", "parca": "drummer_3_132_minus-one_charleston_sticks", "ses": 74.92, "duvar": 8.48956402300064, "islem": 30.715481761000092}
+{"asama": "larsnet", "parca": "drummer_3_133_minus-one_celtic-rock_sticks", "ses": 76.4, "duvar": 8.01839247099997, "islem": 29.035095059000014}
+{"asama": "larsnet", "parca": "drummer_3_134_minus-one_bossa_sticks", "ses": 76.2, "duvar": 8.274910203000218, "islem": 29.908164100000022}
+{"asama": "larsnet", "parca": "drummer_3_140_MIDI-minus-one_bigband_sticks", "ses": 43.12, "duvar": 4.080884519999927, "islem": 15.310876706000045}
+{"asama": "larsnet", "parca": "drummer_3_142_MIDI-minus-one_blues-102_sticks", "ses": 34.88, "duvar": 2.616916723000031, "islem": 10.044381428999941}
+{"asama": "larsnet", "parca": "drummer_3_144_MIDI-minus-one_country-120_sticks", "ses": 30.92, "duvar": 2.5250408849997257, "islem": 9.579095449000079}
+{"asama": "larsnet", "parca": "drummer_3_146_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 4.1091168550001385, "islem": 15.109609050000017}
+{"asama": "larsnet", "parca": "drummer_3_148_MIDI-minus-one_funk-101_sticks", "ses": 39.08, "duvar": 3.768587409999782, "islem": 14.127643309000177}
+{"asama": "larsnet", "parca": "drummer_3_150_MIDI-minus-one_grunge_sticks", "ses": 35.72, "duvar": 3.89835100900018, "islem": 14.716409934000012}
+{"asama": "larsnet", "parca": "drummer_3_152_MIDI-minus-one_nu-soul_sticks", "ses": 50.84, "duvar": 5.846138115000031, "islem": 21.41466599599994}
+{"asama": "larsnet", "parca": "drummer_3_154_MIDI-minus-one_rock-113_sticks", "ses": 44.64, "duvar": 4.431366692000665, "islem": 16.549435757000083}
+{"asama": "larsnet", "parca": "drummer_3_156_MIDI-minus-one_rocknroll-188_sticks", "ses": 38.84, "duvar": 4.163917101999687, "islem": 15.493513288000031}
+{"asama": "larsnet", "parca": "drummer_3_158_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 44.52, "duvar": 4.646217835000243, "islem": 17.310174541999913}
+{"asama": "larsnet", "parca": "drummer_3_160_MIDI-minus-one_soul-98_sticks", "ses": 40.96, "duvar": 4.232696302000477, "islem": 15.688919136000095}
+{"asama": "larsnet", "parca": "drummer_3_162_MIDI-minus-one_fusion-125_sticks", "ses": 72.4, "duvar": 8.225792784999612, "islem": 29.97532402700017}
+{"asama": "larsnet", "parca": "MusicDelta_80sRock", "ses": 36.91972789115646, "duvar": 4.677170536999256, "islem": 17.400872072}
+{"asama": "larsnet", "parca": "MusicDelta_BebopJazz", "ses": 102.95909297052154, "duvar": 11.323345838000023, "islem": 40.318297955}
+{"asama": "larsnet", "parca": "MusicDelta_Britpop", "ses": 36.78886621315193, "duvar": 4.501318636000178, "islem": 16.673546946000002}
+{"asama": "larsnet", "parca": "MusicDelta_CoolJazz", "ses": 101.56249433106576, "duvar": 11.293691566999769, "islem": 40.251154575}
+{"asama": "larsnet", "parca": "MusicDelta_Disco", "ses": 124.77995464852607, "duvar": 13.60958701799973, "islem": 49.014722534000015}
+{"asama": "larsnet", "parca": "MusicDelta_FunkJazz", "ses": 49.386326530612244, "duvar": 5.968491114000244, "islem": 21.959827701000023}
+{"asama": "larsnet", "parca": "MusicDelta_FusionJazz", "ses": 110.98560090702948, "duvar": 12.22627361099967, "islem": 43.996548491}
+{"asama": "larsnet", "parca": "MusicDelta_Reggae", "ses": 17.46267573696145, "duvar": 1.524812710000333, "islem": 5.8973913340000195}
+{"asama": "larsnet", "parca": "MusicDelta_Rock", "ses": 13.091156462585033, "duvar": 1.370926356000382, "islem": 5.347897721999999}
+{"asama": "larsnet", "parca": "MusicDelta_Rockabilly", "ses": 25.949160997732427, "duvar": 2.769053449999774, "islem": 10.269541664000002}
+{"asama": "larsnet", "parca": "MusicDelta_Shadows", "ses": 33.4909977324263, "duvar": 2.8608606789994155, "islem": 10.924484679999978}
+{"asama": "larsnet", "parca": "MusicDelta_Zeppelin", "ses": 17.47503401360544, "duvar": 1.4352972719998434, "islem": 5.63991230900001}
+{"asama": "larsnet", "parca": "MusicDelta_Beatles", "ses": 36.37351473922902, "duvar": 3.610820509000405, "islem": 13.773884352999971}
+{"asama": "larsnet", "parca": "MusicDelta_Country1", "ses": 34.74285714285714, "duvar": 2.6456033710001066, "islem": 9.998960899999986}
+{"asama": "larsnet", "parca": "MusicDelta_FreeJazz", "ses": 104.32210884353742, "duvar": 10.950216234000436, "islem": 39.61017503599999}
+{"asama": "larsnet", "parca": "MusicDelta_Gospel", "ses": 75.73730158730159, "duvar": 8.224768557000061, "islem": 30.188069016999975}
+{"asama": "larsnet", "parca": "MusicDelta_Grunge", "ses": 41.85414965986394, "duvar": 4.368654447999688, "islem": 16.262237086000027}
+{"asama": "larsnet", "parca": "MusicDelta_Hendrix", "ses": 19.843945578231292, "duvar": 1.5936662599997362, "islem": 6.199228710999989}
+{"asama": "larsnet", "parca": "MusicDelta_LatinJazz", "ses": 66.96580498866213, "duvar": 6.810469279000245, "islem": 25.07846624499996}
+{"asama": "larsnet", "parca": "MusicDelta_ModalJazz", "ses": 103.77866213151927, "duvar": 10.80035147200033, "islem": 39.128833282000016}
+{"asama": "larsnet", "parca": "MusicDelta_Punk", "ses": 28.762539682539682, "duvar": 2.650159459999486, "islem": 10.168783314999985}
+{"asama": "larsnet", "parca": "MusicDelta_SpeedMetal", "ses": 36.00834467120181, "duvar": 3.7848287719998552, "islem": 14.227472953000017}
+{"asama": "larsnet", "parca": "MusicDelta_SwingJazz", "ses": 89.51292517006803, "duvar": 9.307838505999825, "islem": 34.239726958999995}
+{"asama": "spleeter", "parca": "MusicDelta_80sRock", "ses": 36.91972789115646, "duvar": 27.244084089000353, "islem": 11.531795239000001}
+{"asama": "spleeter", "parca": "MusicDelta_BebopJazz", "ses": 102.95909297052154, "duvar": 9.759640277000472, "islem": 20.067477605}
+{"asama": "spleeter", "parca": "MusicDelta_Britpop", "ses": 36.78886621315193, "duvar": 6.886151152999446, "islem": 8.702914673999999}
+{"asama": "spleeter", "parca": "MusicDelta_CoolJazz", "ses": 101.56249433106576, "duvar": 8.577728108999509, "islem": 16.21802092}
+{"asama": "spleeter", "parca": "MusicDelta_Disco", "ses": 124.77995464852607, "duvar": 10.304634183999951, "islem": 20.542120018000006}
+{"asama": "spleeter", "parca": "MusicDelta_FunkJazz", "ses": 49.386326530612244, "duvar": 6.010482867000064, "islem": 9.92721302999999}
+{"asama": "spleeter", "parca": "MusicDelta_FusionJazz", "ses": 110.98560090702948, "duvar": 9.153170393999972, "islem": 17.448324194999998}
+{"asama": "spleeter", "parca": "MusicDelta_Reggae", "ses": 17.46267573696145, "duvar": 4.242781914999796, "islem": 5.743075908000009}
+{"asama": "spleeter", "parca": "MusicDelta_Rock", "ses": 13.091156462585033, "duvar": 4.5686686090002695, "islem": 5.935853883000007}
+{"asama": "spleeter", "parca": "MusicDelta_Rockabilly", "ses": 25.949160997732427, "duvar": 4.77896109699941, "islem": 7.020075743000007}
+{"asama": "spleeter", "parca": "MusicDelta_Shadows", "ses": 33.4909977324263, "duvar": 4.9498088199998165, "islem": 7.412429104999987}
+{"asama": "spleeter", "parca": "MusicDelta_Zeppelin", "ses": 17.47503401360544, "duvar": 4.491242179999972, "islem": 6.016309770999982}
+{"asama": "spleeter", "parca": "MusicDelta_Beatles", "ses": 36.37351473922902, "duvar": 6.923832215999937, "islem": 8.77715621500002}
+{"asama": "spleeter", "parca": "MusicDelta_Country1", "ses": 34.74285714285714, "duvar": 5.210841803000221, "islem": 7.753590033999984}
+{"asama": "spleeter", "parca": "MusicDelta_FreeJazz", "ses": 104.32210884353742, "duvar": 8.244102101999488, "islem": 15.76256355800001}
+{"asama": "spleeter", "parca": "MusicDelta_Gospel", "ses": 75.73730158730159, "duvar": 6.981858163000652, "islem": 12.464793243000003}
+{"asama": "spleeter", "parca": "MusicDelta_Grunge", "ses": 41.85414965986394, "duvar": 5.368887294999695, "islem": 8.451415680999986}
+{"asama": "spleeter", "parca": "MusicDelta_Hendrix", "ses": 19.843945578231292, "duvar": 5.042545854000309, "islem": 5.919726397000005}
+{"asama": "spleeter", "parca": "MusicDelta_LatinJazz", "ses": 66.96580498866213, "duvar": 6.543077701999209, "islem": 11.408006330999996}
+{"asama": "spleeter", "parca": "MusicDelta_ModalJazz", "ses": 103.77866213151927, "duvar": 8.281494845999987, "islem": 15.93342492399998}
+{"asama": "spleeter", "parca": "MusicDelta_Punk", "ses": 28.762539682539682, "duvar": 5.332148155000141, "islem": 7.665173866999993}
+{"asama": "spleeter", "parca": "MusicDelta_SpeedMetal", "ses": 36.00834467120181, "duvar": 5.242029756999727, "islem": 8.160738106999986}
+{"asama": "spleeter", "parca": "MusicDelta_SwingJazz", "ses": 89.51292517006803, "duvar": 9.819945604999702, "islem": 14.192109720000019}
+{"asama": "spleeter", "parca": "drummer_1_107_minus-one_salsa_sticks", "ses": 71.96, "duvar": 8.363218122000035, "islem": 14.527425121999999}
+{"asama": "spleeter", "parca": "drummer_1_108_minus-one_rock-60s_sticks", "ses": 72.08, "duvar": 6.953112662999956, "islem": 12.774078052}
+{"asama": "spleeter", "parca": "drummer_1_109_minus-one_metal_sticks", "ses": 69.0, "duvar": 6.765355008999904, "islem": 11.766131017000003}
+{"asama": "spleeter", "parca": "drummer_1_110_minus-one_musette_brushes", "ses": 75.16, "duvar": 6.695555594000325, "islem": 12.553257963999997}
+{"asama": "spleeter", "parca": "drummer_1_111_minus-one_funky_rods", "ses": 67.08, "duvar": 7.2855695759999435, "islem": 12.091217069999992}
+{"asama": "spleeter", "parca": "drummer_1_112_minus-one_funk_rods", "ses": 71.92, "duvar": 6.874552403000052, "islem": 12.615618833999989}
+{"asama": "spleeter", "parca": "drummer_1_113_minus-one_charleston_sticks", "ses": 75.4, "duvar": 6.890095334999387, "islem": 12.664419140999996}
+{"asama": "spleeter", "parca": "drummer_1_114_minus-one_celtic-rock_brushes", "ses": 75.72, "duvar": 6.58340078800029, "islem": 12.631963047}
+{"asama": "spleeter", "parca": "drummer_1_115_minus-one_bossa_brushes", "ses": 70.92, "duvar": 6.762353490000351, "islem": 12.016823571000003}
+{"asama": "spleeter", "parca": "drummer_1_121_MIDI-minus-one_bigband_brushes", "ses": 71.16, "duvar": 6.753749348000383, "islem": 11.884432385999986}
+{"asama": "spleeter", "parca": "drummer_1_123_MIDI-minus-one_blues-102_sticks", "ses": 70.16, "duvar": 6.5762110530004065, "islem": 11.664156341999984}
+{"asama": "spleeter", "parca": "drummer_1_125_MIDI-minus-one_country-120_brushes", "ses": 37.2, "duvar": 5.445068363000246, "islem": 8.534343987}
+{"asama": "spleeter", "parca": "drummer_1_127_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 5.5009700939999675, "islem": 8.711815971999982}
+{"asama": "spleeter", "parca": "drummer_1_129_MIDI-minus-one_funk-101_sticks", "ses": 44.68, "duvar": 5.665365226999711, "islem": 9.08881433800002}
+{"asama": "spleeter", "parca": "drummer_1_131_MIDI-minus-one_grunge_sticks", "ses": 40.0, "duvar": 5.162159231999794, "islem": 8.407553543000006}
+{"asama": "spleeter", "parca": "drummer_1_133_MIDI-minus-one_nu-soul_sticks", "ses": 48.72, "duvar": 6.830473717999666, "islem": 10.106489330000016}
+{"asama": "spleeter", "parca": "drummer_1_135_MIDI-minus-one_rock-113_sticks", "ses": 33.72, "duvar": 5.191922582000188, "islem": 7.495943506000003}
+{"asama": "spleeter", "parca": "drummer_1_137_MIDI-minus-one_rocknroll-188_sticks", "ses": 34.08, "duvar": 4.9168341959993995, "islem": 7.5202571110000065}
+{"asama": "spleeter", "parca": "drummer_1_139_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 30.36, "duvar": 5.488791284000399, "islem": 7.638815176999998}
+{"asama": "spleeter", "parca": "drummer_1_141_MIDI-minus-one_soul-98_sticks", "ses": 39.44, "duvar": 5.325144868999814, "islem": 8.507240139000004}
+{"asama": "spleeter", "parca": "drummer_1_143_MIDI-minus-one_fusion-125_sticks", "ses": 58.48, "duvar": 6.744517501999326, "islem": 10.036716936000005}
+{"asama": "spleeter", "parca": "drummer_2_115_minus-one_salsa_sticks", "ses": 72.44, "duvar": 6.542354609999165, "islem": 11.97821055}
+{"asama": "spleeter", "parca": "drummer_2_116_minus-one_rock-60s_sticks", "ses": 76.56, "duvar": 6.8552396049999516, "islem": 12.742992074}
+{"asama": "spleeter", "parca": "drummer_2_117_minus-one_metal_sticks", "ses": 73.04, "duvar": 7.005678228999386, "islem": 12.709232888999992}
+{"asama": "spleeter", "parca": "drummer_2_118_minus-one_musette_brushes", "ses": 75.28, "duvar": 6.931199273000857, "islem": 13.210908694000011}
+{"asama": "spleeter", "parca": "drummer_2_119_minus-one_funky_sticks", "ses": 69.08, "duvar": 6.925830161000704, "islem": 12.058046167999976}
+{"asama": "spleeter", "parca": "drummer_2_120_minus-one_funk_sticks", "ses": 74.48, "duvar": 7.350817890999679, "islem": 13.137392424999973}
+{"asama": "spleeter", "parca": "drummer_2_121_minus-one_charleston_sticks", "ses": 73.32, "duvar": 6.84229791800044, "islem": 12.80767898299996}
+{"asama": "spleeter", "parca": "drummer_2_122_minus-one_celtic-rock_sticks", "ses": 58.48, "duvar": 6.621732270999928, "islem": 10.928594342999986}
+{"asama": "spleeter", "parca": "drummer_2_123_minus-one_celtic-rock-better-take_sticks", "ses": 75.6, "duvar": 7.151730742999462, "islem": 12.991675978999979}
+{"asama": "spleeter", "parca": "drummer_2_124_minus-one_bossa_sticks", "ses": 71.28, "duvar": 6.895067704999747, "islem": 12.618921993000015}
+{"asama": "spleeter", "parca": "drummer_2_130_MIDI-minus-one_bigband_sticks", "ses": 40.24, "duvar": 6.445460572999764, "islem": 8.314019141000017}
+{"asama": "spleeter", "parca": "drummer_2_132_MIDI-minus-one_blues-102_sticks", "ses": 39.8, "duvar": 5.63517365000007, "islem": 8.673055561000012}
+{"asama": "spleeter", "parca": "drummer_2_134_MIDI-minus-one_country-120_sticks", "ses": 40.2, "duvar": 5.1092616550004095, "islem": 8.393252535999977}
+{"asama": "spleeter", "parca": "drummer_2_136_MIDI-minus-one_disco-108_sticks", "ses": 37.44, "duvar": 5.460432023999601, "islem": 8.582218269999998}
+{"asama": "spleeter", "parca": "drummer_2_138_MIDI-minus-one_funk-101_sticks", "ses": 48.84, "duvar": 5.572511821999797, "islem": 9.512135883999974}
+{"asama": "spleeter", "parca": "drummer_2_140_MIDI-minus-one_grunge_sticks", "ses": 43.76, "duvar": 5.506705261999741, "islem": 8.778863446000003}
+{"asama": "spleeter", "parca": "drummer_2_142_MIDI-minus-one_nu-soul_sticks", "ses": 48.6, "duvar": 5.879560653999761, "islem": 9.77667672299998}
+{"asama": "spleeter", "parca": "drummer_2_144_MIDI-minus-one_rock-113_sticks", "ses": 45.12, "duvar": 5.687137961999724, "islem": 9.069033203999993}
+{"asama": "spleeter", "parca": "drummer_2_146_MIDI-minus-one_rocknroll-188_sticks", "ses": 35.76, "duvar": 4.9420903400005045, "islem": 7.8611023610000075}
+{"asama": "spleeter", "parca": "drummer_2_148_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 47.72, "duvar": 5.91453545100012, "islem": 9.92863262100002}
+{"asama": "spleeter", "parca": "drummer_2_150_MIDI-minus-one_soul-98_sticks", "ses": 51.6, "duvar": 5.793419589000223, "islem": 9.798137180000026}
+{"asama": "spleeter", "parca": "drummer_2_152_MIDI-minus-one_fusion-125_sticks", "ses": 64.52, "duvar": 6.518623530000696, "islem": 11.681867329999989}
+{"asama": "spleeter", "parca": "drummer_3_126_minus-one_salsa_sticks", "ses": 73.24, "duvar": 7.009628646999772, "islem": 12.521202332999962}
+{"asama": "spleeter", "parca": "drummer_3_127_minus-one_rock-60s_sticks", "ses": 71.8, "duvar": 6.790511225000046, "islem": 12.420626400000003}
+{"asama": "spleeter", "parca": "drummer_3_128_minus-one_metal_sticks", "ses": 72.8, "duvar": 6.3438203200003045, "islem": 11.836950206999973}
+{"asama": "spleeter", "parca": "drummer_3_129_minus-one_musette_sticks", "ses": 77.48, "duvar": 6.879894214999695, "islem": 13.260536553000009}
+{"asama": "spleeter", "parca": "drummer_3_130_minus-one_funky_sticks", "ses": 71.92, "duvar": 7.175911704999635, "islem": 12.952041663000045}
+{"asama": "spleeter", "parca": "drummer_3_131_minus-one_funk_sticks", "ses": 76.68, "duvar": 7.282599500000288, "islem": 13.386758572999952}
+{"asama": "spleeter", "parca": "drummer_3_132_minus-one_charleston_sticks", "ses": 74.92, "duvar": 6.6223959700000705, "islem": 12.618904027999974}
+{"asama": "spleeter", "parca": "drummer_3_133_minus-one_celtic-rock_sticks", "ses": 76.4, "duvar": 7.009591310999895, "islem": 12.85628524699996}
+{"asama": "spleeter", "parca": "drummer_3_134_minus-one_bossa_sticks", "ses": 76.2, "duvar": 6.934522840000682, "islem": 12.668613044999915}
+{"asama": "spleeter", "parca": "drummer_3_140_MIDI-minus-one_bigband_sticks", "ses": 43.12, "duvar": 5.528373967000334, "islem": 8.826029746000017}
+{"asama": "spleeter", "parca": "drummer_3_142_MIDI-minus-one_blues-102_sticks", "ses": 34.88, "duvar": 5.402829094000481, "islem": 7.963749351000047}
+{"asama": "spleeter", "parca": "drummer_3_144_MIDI-minus-one_country-120_sticks", "ses": 30.92, "duvar": 5.346346649999759, "islem": 7.766759251999929}
+{"asama": "spleeter", "parca": "drummer_3_146_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 5.580978085999959, "islem": 8.85882892699999}
+{"asama": "spleeter", "parca": "drummer_3_148_MIDI-minus-one_funk-101_sticks", "ses": 39.08, "duvar": 5.3076638050006295, "islem": 8.577934163999998}
+{"asama": "spleeter", "parca": "drummer_3_150_MIDI-minus-one_grunge_sticks", "ses": 35.72, "duvar": 5.504924451999614, "islem": 8.639281911000012}
+{"asama": "spleeter", "parca": "drummer_3_152_MIDI-minus-one_nu-soul_sticks", "ses": 50.84, "duvar": 5.904804699999659, "islem": 10.001708979}
+{"asama": "spleeter", "parca": "drummer_3_154_MIDI-minus-one_rock-113_sticks", "ses": 44.64, "duvar": 5.557447227999546, "islem": 8.935789799999952}
+{"asama": "spleeter", "parca": "drummer_3_156_MIDI-minus-one_rocknroll-188_sticks", "ses": 38.84, "duvar": 5.277727583000342, "islem": 8.439433033}
+{"asama": "spleeter", "parca": "drummer_3_158_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 44.52, "duvar": 5.686891870999716, "islem": 9.100720551999984}
+{"asama": "spleeter", "parca": "drummer_3_160_MIDI-minus-one_soul-98_sticks", "ses": 40.96, "duvar": 5.6200792299996465, "islem": 8.812916260999941}
+{"asama": "spleeter", "parca": "drummer_3_162_MIDI-minus-one_fusion-125_sticks", "ses": 72.4, "duvar": 6.811624680000023, "islem": 12.908056822999924}
+{"asama": "adtof", "parca": "MusicDelta_80sRock", "ses": 36.91972789115646, "duvar": 2.544962281000153, "islem": 3.8286354419999995, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_BebopJazz", "ses": 102.95909297052154, "duvar": 2.9936115480004446, "islem": 6.726098822999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Britpop", "ses": 36.78886621315193, "duvar": 0.7528107130001445, "islem": 2.064426106000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_CoolJazz", "ses": 101.56249433106576, "duvar": 1.8578659690001587, "islem": 4.984838839999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Disco", "ses": 124.77995464852607, "duvar": 2.447555507999823, "islem": 6.529516000000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_FunkJazz", "ses": 49.386326530612244, "duvar": 1.4066232850000233, "islem": 2.561535940999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_FusionJazz", "ses": 110.98560090702948, "duvar": 3.1649354420005693, "islem": 5.462455810000002, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Reggae", "ses": 17.46267573696145, "duvar": 0.363394363000225, "islem": 1.0207262339999943, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Rock", "ses": 13.091156462585033, "duvar": 0.26394213599996874, "islem": 0.8130238419999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Rockabilly", "ses": 25.949160997732427, "duvar": 0.7000998220000838, "islem": 1.4583401610000024, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Shadows", "ses": 33.4909977324263, "duvar": 0.5494601390000753, "islem": 1.715077817000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Zeppelin", "ses": 17.47503401360544, "duvar": 0.38034386599974823, "islem": 1.0351617520000005, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Beatles", "ses": 36.37351473922902, "duvar": 0.7359633969999777, "islem": 1.885286164, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Country1", "ses": 34.74285714285714, "duvar": 0.7142256830002225, "islem": 1.8077877670000007, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_FreeJazz", "ses": 104.32210884353742, "duvar": 3.1180227419999937, "islem": 5.2111930790000045, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Gospel", "ses": 75.73730158730159, "duvar": 1.3918441759997222, "islem": 3.794278329000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Grunge", "ses": 41.85414965986394, "duvar": 0.7524617149992991, "islem": 2.2021514710000005, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Hendrix", "ses": 19.843945578231292, "duvar": 0.40034337300039624, "islem": 1.2719777420000042, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_LatinJazz", "ses": 66.96580498866213, "duvar": 1.351557042999957, "islem": 3.532101591, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_ModalJazz", "ses": 103.77866213151927, "duvar": 2.982448836999538, "islem": 5.061524349999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Punk", "ses": 28.762539682539682, "duvar": 0.5108148199997231, "islem": 1.5946090110000029, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_SpeedMetal", "ses": 36.00834467120181, "duvar": 0.726689678999719, "islem": 1.894643459000008, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_SwingJazz", "ses": 89.51292517006803, "duvar": 1.7781843669999944, "islem": 4.729070445000005, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_107_minus-one_salsa_sticks", "ses": 71.96, "duvar": 2.760424432999571, "islem": 5.638423826, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_108_minus-one_rock-60s_sticks", "ses": 72.08, "duvar": 2.2414231259999724, "islem": 4.897868150999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_109_minus-one_metal_sticks", "ses": 69.0, "duvar": 1.4623087239997403, "islem": 3.4279900990000005, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_110_minus-one_musette_brushes", "ses": 75.16, "duvar": 1.47834835499998, "islem": 4.004331432000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_111_minus-one_funky_rods", "ses": 67.08, "duvar": 1.237075981000089, "islem": 3.526005256999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_112_minus-one_funk_rods", "ses": 71.92, "duvar": 1.4642661690004388, "islem": 3.6189145259999975, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_113_minus-one_charleston_sticks", "ses": 75.4, "duvar": 1.5385335380005927, "islem": 4.154113019, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_114_minus-one_celtic-rock_brushes", "ses": 75.72, "duvar": 1.2216506619997745, "islem": 3.6657270130000015, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_115_minus-one_bossa_brushes", "ses": 70.92, "duvar": 1.2186445719999028, "islem": 3.618386619000006, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_121_MIDI-minus-one_bigband_brushes", "ses": 71.16, "duvar": 1.5706981290004478, "islem": 3.582695892000004, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_123_MIDI-minus-one_blues-102_sticks", "ses": 70.16, "duvar": 1.1499000399999204, "islem": 3.4548200870000016, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_125_MIDI-minus-one_country-120_brushes", "ses": 37.2, "duvar": 0.6137745679998261, "islem": 1.925351880000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_127_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 0.7677126560001852, "islem": 2.2995954470000015, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_129_MIDI-minus-one_funk-101_sticks", "ses": 44.68, "duvar": 0.9001198309997562, "islem": 2.4585356440000012, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_131_MIDI-minus-one_grunge_sticks", "ses": 40.0, "duvar": 0.7245860220000395, "islem": 2.111629082999997, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_133_MIDI-minus-one_nu-soul_sticks", "ses": 48.72, "duvar": 1.413038265999603, "islem": 2.4389482509999993, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_135_MIDI-minus-one_rock-113_sticks", "ses": 33.72, "duvar": 0.616331541999898, "islem": 1.8520859389999984, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_137_MIDI-minus-one_rocknroll-188_sticks", "ses": 34.08, "duvar": 0.5989673429994582, "islem": 1.8495915600000004, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_139_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 30.36, "duvar": 0.7108611749999909, "islem": 1.6060990369999928, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_141_MIDI-minus-one_soul-98_sticks", "ses": 39.44, "duvar": 0.6477767289998155, "islem": 1.96246576099999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_143_MIDI-minus-one_fusion-125_sticks", "ses": 58.48, "duvar": 1.501953469, "islem": 2.876118925, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_115_minus-one_salsa_sticks", "ses": 72.44, "duvar": 1.676316260999556, "islem": 3.952121607999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_116_minus-one_rock-60s_sticks", "ses": 76.56, "duvar": 1.4982845820004513, "islem": 4.110955242000003, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_117_minus-one_metal_sticks", "ses": 73.04, "duvar": 1.2402730439998777, "islem": 3.4791310929999923, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_118_minus-one_musette_brushes", "ses": 75.28, "duvar": 1.0859717789999195, "islem": 3.287009427000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_119_minus-one_funky_sticks", "ses": 69.08, "duvar": 1.1272846530000606, "islem": 3.1430506620000074, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_120_minus-one_funk_sticks", "ses": 74.48, "duvar": 1.3139906690003045, "islem": 3.796523989999997, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_121_minus-one_charleston_sticks", "ses": 73.32, "duvar": 1.329990442000053, "islem": 3.684833537000003, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_122_minus-one_celtic-rock_sticks", "ses": 58.48, "duvar": 1.4332356859995343, "islem": 2.898411577999994, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_123_minus-one_celtic-rock-better-take_sticks", "ses": 75.6, "duvar": 1.659221515000354, "islem": 3.8181222250000104, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_124_minus-one_bossa_sticks", "ses": 71.28, "duvar": 1.4665764500005025, "islem": 3.111110350000004, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_130_MIDI-minus-one_bigband_sticks", "ses": 40.24, "duvar": 0.7311558040000818, "islem": 1.9971719460000088, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_132_MIDI-minus-one_blues-102_sticks", "ses": 39.8, "duvar": 0.6607392649993926, "islem": 2.0314591499999892, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_134_MIDI-minus-one_country-120_sticks", "ses": 40.2, "duvar": 0.7444968700001482, "islem": 1.9033187659999982, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_136_MIDI-minus-one_disco-108_sticks", "ses": 37.44, "duvar": 0.7401907659996141, "islem": 1.8207203189999888, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_138_MIDI-minus-one_funk-101_sticks", "ses": 48.84, "duvar": 1.392994412999542, "islem": 2.384063970999989, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_140_MIDI-minus-one_grunge_sticks", "ses": 43.76, "duvar": 0.7195285409998178, "islem": 2.1696680139999955, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_142_MIDI-minus-one_nu-soul_sticks", "ses": 48.6, "duvar": 1.4891046269995059, "islem": 2.4411905289999964, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_144_MIDI-minus-one_rock-113_sticks", "ses": 45.12, "duvar": 0.7590018359996975, "islem": 2.269413403999991, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_146_MIDI-minus-one_rocknroll-188_sticks", "ses": 35.76, "duvar": 0.7262168409997685, "islem": 1.8745658710000015, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_148_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 47.72, "duvar": 0.8244311259995811, "islem": 2.2208587030000047, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_150_MIDI-minus-one_soul-98_sticks", "ses": 51.6, "duvar": 0.9059159329999602, "islem": 2.6531819300000024, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_152_MIDI-minus-one_fusion-125_sticks", "ses": 64.52, "duvar": 1.0631132890002846, "islem": 3.1903973000000008, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_126_minus-one_salsa_sticks", "ses": 73.24, "duvar": 1.6170409529995595, "islem": 3.833565010000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_127_minus-one_rock-60s_sticks", "ses": 71.8, "duvar": 1.463815966000766, "islem": 3.4649514669999917, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_128_minus-one_metal_sticks", "ses": 72.8, "duvar": 1.635709097000472, "islem": 3.712541277000014, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_129_minus-one_musette_sticks", "ses": 77.48, "duvar": 1.2360210269998788, "islem": 3.7050943160000145, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_130_minus-one_funky_sticks", "ses": 71.92, "duvar": 1.2098394439999538, "islem": 3.445873240000026, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_131_minus-one_funk_sticks", "ses": 76.68, "duvar": 1.2731517629999871, "islem": 3.82522602100002, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_132_minus-one_charleston_sticks", "ses": 74.92, "duvar": 1.5506489729996247, "islem": 3.4133087529999955, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_133_minus-one_celtic-rock_sticks", "ses": 76.4, "duvar": 1.2102180049996605, "islem": 3.4894002700000044, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_134_minus-one_bossa_sticks", "ses": 76.2, "duvar": 1.3215842030003842, "islem": 3.8050278979999916, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_140_MIDI-minus-one_bigband_sticks", "ses": 43.12, "duvar": 0.7011905749996004, "islem": 2.1636176899999953, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_142_MIDI-minus-one_blues-102_sticks", "ses": 34.88, "duvar": 0.7285289349993036, "islem": 1.8528954570000167, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_144_MIDI-minus-one_country-120_sticks", "ses": 30.92, "duvar": 0.7064292879995264, "islem": 1.6212565950000055, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_146_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 0.7600368969997362, "islem": 2.1066421289999937, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_148_MIDI-minus-one_funk-101_sticks", "ses": 39.08, "duvar": 0.7281960250002157, "islem": 1.8334584409999763, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_150_MIDI-minus-one_grunge_sticks", "ses": 35.72, "duvar": 0.7349744849998388, "islem": 1.9230268129999786, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_152_MIDI-minus-one_nu-soul_sticks", "ses": 50.84, "duvar": 1.419374219999554, "islem": 2.5580933869999853, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_154_MIDI-minus-one_rock-113_sticks", "ses": 44.64, "duvar": 0.7759056810000402, "islem": 2.283298393999985, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_156_MIDI-minus-one_rocknroll-188_sticks", "ses": 38.84, "duvar": 0.7586457970000993, "islem": 2.1054534730000114, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_158_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 44.52, "duvar": 0.7585642410003857, "islem": 2.2736643980000224, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_160_MIDI-minus-one_soul-98_sticks", "ses": 40.96, "duvar": 0.8405882750003002, "islem": 2.2818611689999955, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_162_MIDI-minus-one_fusion-125_sticks", "ses": 72.4, "duvar": 1.5780592339997384, "islem": 3.6823509580000007, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_80sRock", "ses": 36.91972789115646, "duvar": 1.9421911130002627, "islem": 3.676208689, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_BebopJazz", "ses": 102.95909297052154, "duvar": 2.5119592090004517, "islem": 5.6896102819999985, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Britpop", "ses": 36.78886621315193, "duvar": 0.6559371519997512, "islem": 1.9148354879999996, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_CoolJazz", "ses": 101.56249433106576, "duvar": 1.5880873440000869, "islem": 4.7212418419999995, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Disco", "ses": 124.77995464852607, "duvar": 1.9043940139999904, "islem": 5.807672155999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_FunkJazz", "ses": 49.386326530612244, "duvar": 0.74905760799993, "islem": 2.0420319659999997, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_FusionJazz", "ses": 110.98560090702948, "duvar": 1.9861311980002938, "islem": 5.426488429999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Reggae", "ses": 17.46267573696145, "duvar": 0.3428333140000177, "islem": 0.9978656480000012, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Rock", "ses": 13.091156462585033, "duvar": 0.2389889799997036, "islem": 0.7701835479999986, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Rockabilly", "ses": 25.949160997732427, "duvar": 0.6804138280003826, "islem": 1.3067138729999996, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Shadows", "ses": 33.4909977324263, "duvar": 0.688969957000154, "islem": 1.5219142780000041, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Zeppelin", "ses": 17.47503401360544, "duvar": 0.35028241599957255, "islem": 1.0046566279999993, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Beatles", "ses": 36.37351473922902, "duvar": 0.7189698839993071, "islem": 1.966227308999997, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Country1", "ses": 34.74285714285714, "duvar": 0.7032819989999552, "islem": 1.9219888300000036, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_FreeJazz", "ses": 104.32210884353742, "duvar": 1.5298718129997724, "islem": 4.755941735999997, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Gospel", "ses": 75.73730158730159, "duvar": 1.0199009400002979, "islem": 3.209948636, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Grunge", "ses": 41.85414965986394, "duvar": 0.6130353369999284, "islem": 1.9518997139999996, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Hendrix", "ses": 19.843945578231292, "duvar": 0.33568834200013953, "islem": 1.089531454000003, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_LatinJazz", "ses": 66.96580498866213, "duvar": 1.406545122999887, "islem": 3.0260456349999956, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_ModalJazz", "ses": 103.77866213151927, "duvar": 2.999558531999355, "islem": 5.1207089629999984, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Punk", "ses": 28.762539682539682, "duvar": 0.46068345100047736, "islem": 1.5023794479999992, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_SpeedMetal", "ses": 36.00834467120181, "duvar": 0.5749284979992808, "islem": 1.856705256000005, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_SwingJazz", "ses": 89.51292517006803, "duvar": 1.5867700720000357, "islem": 4.457500523000007, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_80sRock", "ses": 36.91972789115646, "duvar": 1.9875011189997167, "islem": 3.8642141829999996, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Beatles", "ses": 36.37351473922902, "duvar": 1.6175225289998707, "islem": 3.204700142, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_BebopJazz", "ses": 102.95909297052154, "duvar": 3.074230750999959, "islem": 5.3070186370000005, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Britpop", "ses": 36.78886621315193, "duvar": 0.6485808300003555, "islem": 1.9147789039999985, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_CoolJazz", "ses": 101.56249433106576, "duvar": 2.988938608999888, "islem": 4.919369693, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Country1", "ses": 34.74285714285714, "duvar": 0.5618554089996906, "islem": 1.7630404259999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Disco", "ses": 124.77995464852607, "duvar": 2.1625701539996953, "islem": 6.066075764000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_FreeJazz", "ses": 104.32210884353742, "duvar": 1.6697744070006593, "islem": 4.7977052759999985, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_FunkJazz", "ses": 49.386326530612244, "duvar": 0.7509333729994978, "islem": 2.287900272999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_FusionJazz", "ses": 110.98560090702948, "duvar": 1.953993058999913, "islem": 5.442004603999997, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Gospel", "ses": 75.73730158730159, "duvar": 1.1530691620000653, "islem": 3.528543024000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Grunge", "ses": 41.85414965986394, "duvar": 0.6644957409998824, "islem": 2.095709909, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Hendrix", "ses": 19.843945578231292, "duvar": 0.3823123840002154, "islem": 1.156236565999997, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_LatinJazz", "ses": 66.96580498866213, "duvar": 1.526730268999927, "islem": 3.278985446, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_ModalJazz", "ses": 103.77866213151927, "duvar": 3.0741358440000113, "islem": 5.006316090999995, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Punk", "ses": 28.762539682539682, "duvar": 0.46309078200010845, "islem": 1.454997241000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Reggae", "ses": 17.46267573696145, "duvar": 0.3546903050000765, "islem": 0.9343116220000027, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Rock", "ses": 13.091156462585033, "duvar": 0.3505391970002165, "islem": 0.780502828000003, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Rockabilly", "ses": 25.949160997732427, "duvar": 0.6997492330001478, "islem": 1.4040924500000003, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Shadows", "ses": 33.4909977324263, "duvar": 0.7435106550001365, "islem": 1.8971787920000054, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_SpeedMetal", "ses": 36.00834467120181, "duvar": 0.723529404999681, "islem": 1.9720550189999955, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_SwingJazz", "ses": 89.51292517006803, "duvar": 1.5420641399996384, "islem": 4.354060454000006, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "MusicDelta_Zeppelin", "ses": 17.47503401360544, "duvar": 0.3538203589996556, "islem": 1.0298443599999985, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_107_minus-one_salsa_sticks", "ses": 71.96, "duvar": 2.4652590890000283, "islem": 4.9731952889999995, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_108_minus-one_rock-60s_sticks", "ses": 72.08, "duvar": 2.294317541000055, "islem": 4.779057356000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_109_minus-one_metal_sticks", "ses": 69.0, "duvar": 1.200122373999875, "islem": 3.2359659669999985, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_110_minus-one_musette_brushes", "ses": 75.16, "duvar": 1.1377405740004178, "islem": 3.4158754669999993, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_111_minus-one_funky_rods", "ses": 67.08, "duvar": 1.4551408820007055, "islem": 3.0762559080000003, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_112_minus-one_funk_rods", "ses": 71.92, "duvar": 1.498912052000378, "islem": 3.486695287, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_113_minus-one_charleston_sticks", "ses": 75.4, "duvar": 1.1649964680000267, "islem": 3.476398058000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_114_minus-one_celtic-rock_brushes", "ses": 75.72, "duvar": 1.3113334930003475, "islem": 3.668774729999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_115_minus-one_bossa_brushes", "ses": 70.92, "duvar": 1.4531345659997896, "islem": 3.362675023999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_121_MIDI-minus-one_bigband_brushes", "ses": 71.16, "duvar": 1.588654296999266, "islem": 3.3746960610000016, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_123_MIDI-minus-one_blues-102_sticks", "ses": 70.16, "duvar": 1.4550909099998535, "islem": 3.359627058000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_125_MIDI-minus-one_country-120_brushes", "ses": 37.2, "duvar": 0.7249302270001863, "islem": 1.8173883320000002, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_127_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 0.7385669199993572, "islem": 2.173023471999997, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_129_MIDI-minus-one_funk-101_sticks", "ses": 44.68, "duvar": 0.8672964779998438, "islem": 2.294593822000003, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_131_MIDI-minus-one_grunge_sticks", "ses": 40.0, "duvar": 0.7514997910002421, "islem": 2.0981461400000043, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_133_MIDI-minus-one_nu-soul_sticks", "ses": 48.72, "duvar": 0.864316078000229, "islem": 2.550523265999999, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_135_MIDI-minus-one_rock-113_sticks", "ses": 33.72, "duvar": 0.5328500489995349, "islem": 1.662465809000004, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_137_MIDI-minus-one_rocknroll-188_sticks", "ses": 34.08, "duvar": 0.5122153210004399, "islem": 1.623900030999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_139_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 30.36, "duvar": 0.7076620320003713, "islem": 1.5520337510000033, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_141_MIDI-minus-one_soul-98_sticks", "ses": 39.44, "duvar": 0.6822002839999186, "islem": 2.067975228999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_1_143_MIDI-minus-one_fusion-125_sticks", "ses": 58.48, "duvar": 1.0318507910005792, "islem": 2.9141329259999935, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_115_minus-one_salsa_sticks", "ses": 72.44, "duvar": 1.2530444069998339, "islem": 3.5514130379999926, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_116_minus-one_rock-60s_sticks", "ses": 76.56, "duvar": 1.2763661320004758, "islem": 3.5422671150000014, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_117_minus-one_metal_sticks", "ses": 73.04, "duvar": 1.2249147319998883, "islem": 3.6064508600000096, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_118_minus-one_musette_brushes", "ses": 75.28, "duvar": 1.2754699510005594, "islem": 3.6500974770000028, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_119_minus-one_funky_sticks", "ses": 69.08, "duvar": 0.9890397040007883, "islem": 3.0076000879999896, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_120_minus-one_funk_sticks", "ses": 74.48, "duvar": 1.3385833369993634, "islem": 3.6851932049999903, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_121_minus-one_charleston_sticks", "ses": 73.32, "duvar": 1.1272655310003756, "islem": 3.4684168539999973, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_122_minus-one_celtic-rock_sticks", "ses": 58.48, "duvar": 1.061934549000398, "islem": 3.004783848999992, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_123_minus-one_celtic-rock-better-take_sticks", "ses": 75.6, "duvar": 1.5626146590002463, "islem": 3.6891734280000037, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_124_minus-one_bossa_sticks", "ses": 71.28, "duvar": 1.6665259319997858, "islem": 3.641055503000004, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_130_MIDI-minus-one_bigband_sticks", "ses": 40.24, "duvar": 0.7390837099992495, "islem": 2.0176628530000045, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_132_MIDI-minus-one_blues-102_sticks", "ses": 39.8, "duvar": 0.7715062050001507, "islem": 2.0367946189999913, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_134_MIDI-minus-one_country-120_sticks", "ses": 40.2, "duvar": 0.7475578949997725, "islem": 2.0451877399999887, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_136_MIDI-minus-one_disco-108_sticks", "ses": 37.44, "duvar": 0.6766137439999511, "islem": 1.9334721789999918, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_138_MIDI-minus-one_funk-101_sticks", "ses": 48.84, "duvar": 0.8130191390000618, "islem": 2.4099769740000028, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_140_MIDI-minus-one_grunge_sticks", "ses": 43.76, "duvar": 0.7513694730005227, "islem": 2.287277399000004, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_142_MIDI-minus-one_nu-soul_sticks", "ses": 48.6, "duvar": 0.8701257249995251, "islem": 2.5019372190000126, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_144_MIDI-minus-one_rock-113_sticks", "ses": 45.12, "duvar": 0.7829533189997164, "islem": 2.289923681999994, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_146_MIDI-minus-one_rocknroll-188_sticks", "ses": 35.76, "duvar": 0.7208177080001406, "islem": 1.7414062860000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_148_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 47.72, "duvar": 0.7554085679994387, "islem": 2.2117990949999893, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_150_MIDI-minus-one_soul-98_sticks", "ses": 51.6, "duvar": 1.495839982999314, "islem": 2.508937867, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_2_152_MIDI-minus-one_fusion-125_sticks", "ses": 64.52, "duvar": 1.2119832220005264, "islem": 3.375630258000001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_126_minus-one_salsa_sticks", "ses": 73.24, "duvar": 1.4697185830000308, "islem": 3.490996148000008, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_127_minus-one_rock-60s_sticks", "ses": 71.8, "duvar": 1.2935174030008056, "islem": 3.630187549999988, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_128_minus-one_metal_sticks", "ses": 72.8, "duvar": 1.1125054539998018, "islem": 3.2724294140000154, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_129_minus-one_musette_sticks", "ses": 77.48, "duvar": 1.5911139009995168, "islem": 3.5939863840000044, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_130_minus-one_funky_sticks", "ses": 71.92, "duvar": 1.127337052999792, "islem": 3.4504823519999945, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_131_minus-one_funk_sticks", "ses": 76.68, "duvar": 1.5889724150001712, "islem": 3.5135516369999777, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_132_minus-one_charleston_sticks", "ses": 74.92, "duvar": 1.1862782979997064, "islem": 3.540208077000017, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_133_minus-one_celtic-rock_sticks", "ses": 76.4, "duvar": 1.590709269999934, "islem": 3.986455097000004, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_134_minus-one_bossa_sticks", "ses": 76.2, "duvar": 1.5228191490004974, "islem": 3.9273119530000145, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_140_MIDI-minus-one_bigband_sticks", "ses": 43.12, "duvar": 0.736197161999371, "islem": 2.117661217999995, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_142_MIDI-minus-one_blues-102_sticks", "ses": 34.88, "duvar": 0.7221509490000244, "islem": 1.9550692780000247, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_144_MIDI-minus-one_country-120_sticks", "ses": 30.92, "duvar": 0.7539930840002853, "islem": 1.70816684899998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_146_MIDI-minus-one_disco-108_sticks", "ses": 42.6, "duvar": 0.7222253239997372, "islem": 2.2260010960000045, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_148_MIDI-minus-one_funk-101_sticks", "ses": 39.08, "duvar": 0.6715160410003591, "islem": 2.026517278, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_150_MIDI-minus-one_grunge_sticks", "ses": 35.72, "duvar": 0.6496241220002048, "islem": 1.9786240409999891, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_152_MIDI-minus-one_nu-soul_sticks", "ses": 50.84, "duvar": 1.5094531019994974, "islem": 2.7015832820000014, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_154_MIDI-minus-one_rock-113_sticks", "ses": 44.64, "duvar": 0.728057300000728, "islem": 2.247036324000021, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_156_MIDI-minus-one_rocknroll-188_sticks", "ses": 38.84, "duvar": 0.6364370249993954, "islem": 1.9927394619999745, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_158_MIDI-minus-one_soul-120-marvin-gaye_sticks", "ses": 44.52, "duvar": 0.7297465430001466, "islem": 2.2442352150000033, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_160_MIDI-minus-one_soul-98_sticks", "ses": 40.96, "duvar": 0.8826329980001901, "islem": 2.2123999039999944, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "drummer_3_162_MIDI-minus-one_fusion-125_sticks", "ses": 72.4, "duvar": 1.3169955760004086, "islem": 3.6600226649999854, "etiketler": [35, 38, 47, 42, 49]}

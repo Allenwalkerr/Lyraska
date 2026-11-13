@@ -4593,6 +4593,101 @@ kbd {
   margin: 0;
 }
 
+.hp__package {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.hp__notice {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Kulaklık paketinde arama (açılır liste) */
+.hpsearch {
+  position: relative;
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.hpsearch__label {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.hpsearch__input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+}
+
+.hpsearch__input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.hpsearch__list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  max-height: 280px;
+  margin: 4px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--glass-edge);
+  border-radius: 8px;
+  background: var(--library-menu);
+}
+
+.hpsearch__list[hidden] {
+  display: none;
+}
+
+.hpsearch__option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.hpsearch__option.is-active {
+  background: var(--hover-wash);
+  outline: 1px solid var(--accent);
+}
+
+.hpsearch__name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.hpsearch__source {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.hpsearch__status {
+  flex-basis: 100%;
+  min-height: 1em;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* Şarkı haritası dosyası (İşaretleme paneli) */
 .mapfile {
   margin: 12px 0 0;

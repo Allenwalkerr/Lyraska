@@ -1,0 +1,2 @@
+mir_eval 0.8.2
+±50 ms: 2763 parça × sınıf × aday; ±30 ms: 72 toplanmış F (aday × sınıf); 0 uyuşmazlık

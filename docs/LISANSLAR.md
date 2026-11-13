@@ -196,6 +196,36 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **Deneme modeli** (`src-tauri/tests/data/ritim-modeli/`): projenin `uret.py` ile ürettiği 3 KB'lık özgün ONNX
   dosyası (bir evrişim); dışarıdan alınmadı, proje lisansıyla.
 
+## Kulaklık paketi (AutoEq hazır profilleri; yerel paket)
+
+- **Ne için:** Ekolayzer → Kulaklık düzeltmesi'nde kulaklık adıyla arama (`src-tauri/src/headphone_package.rs`).
+- **AutoEq kodu** (jaakkopasanen/AutoEq): MIT ("Copyright (c) 2018-2022 Jaakko Pasanen", deponun `LICENSE` dosyası,
+  13 Kasım 2026'da okundu, commit `7ae0f56d`). Programa AutoEq kodu girmez; yalnızca iki küçük tablo, kaynak önceliği
+  (`dbtools/update_result_indexes.py`, `ResultPath.priorities`) ve kaynak başına hedef eğri (`dbtools/db.ipynb`,
+  `update_results(...)` satırları) Lyraska'nın kendi kodunda yeniden yazıldı (kaynak gösterilerek).
+- **Profillerin verisi** (`results/`, 8 850 ParametricEQ.txt, 23 kaynak): ölçümlerden üretilir. README'nin saydığı
+  kaynaklar: oratory1990, crinacle, Innerfidelity, Rtings, Headphone.com (eski); ayrıca Super Review, ToneDeafMonk,
+  HypetheSonics vb. Depoda verinin lisansını ayrıca söyleyen bir dosya ya da cümle **yok** (kök `LICENSE` yalnızca MIT
+  metni; verinin onun kapsamında olup olmadığı yazılı değil). Kaynakların kendi izinleri **doğrulanamadı**: oratory1990
+  bir Reddit yorumunda (2021) verisinin AutoEq üzerinden ticari bir uygulamada kullanılmasından hoşnut olmadığını
+  yazmış, AutoEq ile ilgisi olmadığını, soruların AutoEq'e sorulmasını söylemiş (resmî izin ya da yasak değil);
+  crinacle ve Rtings için yazılı izin bulunamadı.
+- **Sonuç:** lisansı belirsiz veri → **yerel paket** (CLAUDE.md "Yerel model paketleri", 6 Kasım 2026). Profiller
+  depoya, kurulum dosyasına ve herkese açık sürüme **girmez**; test-surumu Release'ine ya da herkese açık hiçbir yere
+  **asla konmaz** (`check:rules`: iş akışlarında ve `tauri*.conf.json`'da paketin adı, AutoEq ve ParametricEQ geçemez;
+  depoda `kulaklik-paketi.json` ve deneme ağacı dışında ParametricEQ dosyası olamaz; `.gitignore`). Program onları
+  indirmez. Sahibi kendi bilgisayarında `src-tauri/kulaklik-paketi/hazirla.ps1`'i çalıştırır (yalnızca 8 850
+  ParametricEQ.txt, 4,25 MB, sabit commit, her dosyanın git özeti denetlenir; deponun tamamı o commit'te 550 MB
+  sıkıştırılmış, 1,15 GB açık, ikisi de 13 Kasım 2026'da ölçüldü) ve klasörü Lyraska'da seçer; Lyraska veri klasörüne
+  (`kulaklik-paketi/`) tek dosya olarak yazar. Paket yedeğe girmez (`backup/mod.rs`). Depodaki test ağacı
+  (`src-tauri/tests/data/kulaklik-paketi/`) özgündür: uydurma adlar ve değerler, ölçüm değil.
+- **Öncelik** (AutoEq'in kendi sırası; aynı kulaklığın birden çok ölçümü varsa "önerilen" bu): kulak üstünde
+  oratory1990, crinacle (GRAS 43AG-7), Kuulokenurkka, Super Review…, en sonda Headphone.com ve crinacle EARS; kulak
+  içinde oratory1990, HypetheSonics (GRAS RA0045), crinacle (711)…
+- **Hedef eğriler** (AutoEq'in hazır sonuçları): kulak üstünde çoğunlukla Harman over-ear 2018 (bassız hedef + 105 Hz'te
+  bas rafı, kulak üstünde 6 dB), kulak içinde "AutoEq in-ear"; B&K 5128 ölçümlerinde "LMG 5128 0.6" ve "JM-1 + Harman
+  tiz süzgeci". Biçim: Equalizer APO `ParametricEQ.txt` (Preamp + en çok 10 süzgeç; LSC, PK, HSC).
+
 ## Ton paketi (madmom ton ağı; yerel paket)
 
 - **Ne için:** şarkının tonu (`src-tauri/src/analysis/key_features.rs`, `key_net.rs`, `key_package.rs`); ölçüm
@@ -305,3 +335,19 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   ölçüm.
 - **Model**: Omnilingual ASR CTC 300M v2 artık "Söz paketi" olarak dağıtılıyor; bkz. yukarıda "Söz modeli
   çalıştırıcısı ve deneme modeli".
+
+### Davul karnesi (13 Kasım 2026)
+
+- **Ne için:** kick / snare / hi-hat vuruş anı ölçümü ([arastirma/davul-olcum/](arastirma/davul-olcum/SONUC.md)).
+  Aşağıdakilerin hiçbiri programa girmez, dağıtılmaz, depoya konmaz; yalnızca bulut makinesinin diskinde ölçüm için
+  kullanıldı. Depoda yalnızca araçlar, parça adları ve sayılar var.
+- **MDB-Drums** (GitHub `CarlSouthall/MDBDrums`): ses ve ek açıklama CC BY-NC-SA 4.0 (README); yerel ölçüm.
+- **ENST-Drums** (Zenodo 21506051): CC BY-NC-ND 4.0, yalnızca araştırma amaçlı (kayıt sayfası); yerel ölçüm.
+- **ADTOF** (GitHub `MZehren/ADTOF`, ağırlık `Frame_RNN_adtofAll_0`): depo içeriği CC BY-NC-SA 4.0 (README); öneri
+  hâlinde yalnızca yerel paket ("Davul paketi"), depoya ve kuruluma girmez.
+- **LarsNet** (GitHub `polimi-ispl/larsnet`): ağırlıklar CC BY-NC 4.0 (README); kodda lisans dosyası yok. Yalnızca yerel.
+- **HTDemucs** (PyPI `demucs`): kod MIT, `htdemucs` ağırlığının lisansı belirsiz (`BILGI-BIRIKIMI` §6); yalnızca yerel.
+- **Spleeter** (PyPI `spleeter` 2.4.2): kod ve ağırlık MIT (JOSS makalesi); bu işte yalnızca ölçüldü.
+- **madmom** (GitHub `CPJKU/madmom`, 0.17.dev0) ve **mir_eval** 0.8.2 (PyPI): ölçüm araçları; madmom kodu BSD, modelleri
+  CC BY-NC-SA 4.0 (bu işte madmom'un modeli kullanılmadı). mir_eval MIT.
+- **MUSDB18-HQ** (Zenodo 3338373): yalnızca arşivin içerik listesi okundu (sızıntı denetimi), ses indirilmedi.

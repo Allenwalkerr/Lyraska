@@ -152,8 +152,9 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
         ince ayar, tekerlek Q, çift tıklama bant ekler), klavye, sayısal kutular, sekiz tür, bant aç/kapa, Equalizer
         APO dosyası yükleme/kaydetme, eşit ses yüksekliğinde A/B karşılaştırma, tasarım seçimi (analog eğriye sadık /
         Equalizer APO ile aynı)
-- [x] AutoEq kulaklık profilleri: ParametricEQ.txt içe aktarma (öne alındı: 0.0.13). Hazır profil listesi, ölçüm
-      kaynaklarının lisansı doğrulanınca
+- [x] AutoEq kulaklık profilleri: ParametricEQ.txt içe aktarma (öne alındı: 0.0.13). Hazır profil listesi (#26,
+      13 Kasım 2026): "Kulaklık paketi" yerel paket olarak (ölçüm verisinin lisansı belirsiz; depoya ve kurulum
+      dosyasına girmez), Ekolayzer'de ada göre arama, kaynak etiketi, tek tıkla uygulama
 - [x] EBU R128 loudness (0.0.28, öne alındı; proje sahibi, 8 Ekim 2026: "bas dedin mi gerçekten hissedilsin"):
       şarkılar −14 LUFS'e getirilir (varsayılan açık, yükseltme gerçek tepeyi −1 dBTP'de tutar); ekolayzer sesi
       kısmadan yükseltebilir (eşitlemenin açtığı boşluk kullanılır); yeni hazır ayarlar "Bas", "Derin bas",
@@ -298,6 +299,9 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       kararıyla bütün modeller (ticari olmayan, araştırma lisanslı ya da lisansı belirsiz) yalnızca sahibinin
       bilgisayarında yerel paket olarak kullanılabilir ve harmanlanabilir. Ölçü aleti (#226, BSS Eval v4) hazır;
       MUSDB18-HQ'da HTDemucs, SCNet, BS-RoFormer karşılaştırması sürüyor. Klasik yedek: HRPS (#222).
+      **Davul karnesi** (13 Kasım 2026, `docs/arastirma/davul-olcum/`): davul öğelerinin vuruş anında `hpss.rs` yetersiz
+      (MDB-Drums tam karışım ±50 ms F: kick 0,31, snare 0,51, hi-hat 0,61; eşik 0,70); ADTOF (yerel paket) 0,85 / 0,71 /
+      0,85, HTDemucs + LarsNet kick 0,90. Öneri: kuralın hükmü, kick LarsNet + snare/hi-hat ADTOF (karar sahibinin); bağlama ayrı iş.
       Sözlerin sese oturtulması buna bağlı değil (ölçüldü: ayrıştırma Türkçe setlerde fark getirmiyor)
 - [x] **Yedekle / geri yükle** (#298, 12 Kasım 2026): çalma listeleri, dinleme geçmişi, ayarlar, işaretler,
       şarkı haritaları, `sozler/` ve `kapaklar/` tek dosyaya; geri yüklemeden önce mevcut verinin otomatik yedeği
@@ -416,7 +420,8 @@ Kaynak taramasını proje sahibi yapıyor; iş, tarama ve Faz 7 bitince başlar.
   (22 Ekim 2026); 0.0.52'de yalnızca `output/wasapi.rs` içinde `// GÜVENLİK:` gerekçeli tek `unsafe` çağrıyla
   eklendi (DENETIM-2 bölüm 5.3).
 - **Ekolayzerde sıradaki iş** ([#26](https://github.com/lahmacunveayran/Lyraska/issues/26)): hazır kulaklık
-  listesi (önce ölçüm kaynaklarının lisansı); elle parametrik EQ arayüzü 0.0.53'te geldi.
+  listesi yerel "Kulaklık paketi" olarak geldi (13 Kasım 2026); sahibinin gerçek paketle denemesi bekleniyor
+  (DOGRULAMA C4b). Elle parametrik EQ arayüzü 0.0.53'te geldi.
 - **Retriever / Veritas** ([VERITAS.md](VERITAS.md)): yol haritasında kapandı (22 Ekim 2026; "araştırıldı, MP3 için
   kapıdan geçmedi"). Açık kalan tek seçenek: AAC için aynı deneyin yapılıp yapılmayacağı (öneri: şimdilik hayır;
   MP3 sonucu beklentiyi düşürüyor). Kör test (ABX) "320 kbps ile FLAC'ı ayırabiliyor muyum?" sorusunu kulakla

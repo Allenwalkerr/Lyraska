@@ -411,6 +411,30 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   raflar ("LSC 6 dB"), "BW Oct", LP, HP, BP, NO, AP. Elinizde böyle bir dosya varsa yükleyin; Equalizer APO'da
   nasıl duyuluyorsa Lyraska'da da öyle duyulmalı. Okunamayan satır olursa hangi satır olduğu yazar.
 
+**C4b. Hazır kulaklık listesi (kulaklık paketi, 13 Kasım 2026)**
+
+- Önce paketi hazırlayın (bir kez; başka program gerekmez): tarayıcıda
+  <https://github.com/lahmacunveayran/Lyraska/raw/main/src-tauri/kulaklik-paketi/hazirla.ps1> adresini açın,
+  **Ctrl+S** ile kaydedin. Kaydettiğiniz `hazirla.ps1`'e sağ tıklayın → **PowerShell ile çalıştır** (Windows 11'de bu
+  seçenek sağ tık menüsünde **Daha fazla seçenek göster**'in altında olabilir). Betik AutoEq'in yalnızca hazır
+  profillerini indirir (8 850 dosya, ~4,3 MB; Claude'un makinesinde curl ile 16 paralel indirmede 51 sn sürdü,
+  PowerShell'de ve sizin bağlantınızda süre farklı olabilir), her dosyayı denetler ve sonunda yeşil **Bitti** ile
+  `D:\Lyraska-calisma\kulaklik-paketi\AutoEq` klasörünü gösterir (D: yoksa İndirilenler\Lyraska-kulaklik-paketi;
+  Ton paketiyle aynı düzen). Kırmızı **HATA** çıkarsa paket hazır değildir; ne yapılacağı altında yazar (ör. "GitHub'ın
+  saatlik sınırı doldu; bir saat sonra yeniden çalıştırın"). Yeniden çalıştırınca kaldığı yerden sürer: inen dosyalar ve
+  dosya listesi (`liste.json`) yeniden istenmez. İsterseniz bilgisayarınızdaki Claude oturumuna "kulaklık paketini
+  hazırla" demeniz yeter. (AutoEq'in tamamını ZIP olarak indirmek gerekmez: o sürümde depo açılınca 1,15 GB.)
+- Nasıl: Lyraska → **Ekolayzer → Kulaklık düzeltmesi** → **AutoEq klasöründen kur** → betiğin gösterdiği `AutoEq`
+  klasörünü seçin. "Kulaklık paketi kuruldu: 8.850 profil" yazar. **Kulaklığını ara** kutusuna modelinizi yazın (ör.
+  "hd650", "Sennheiser HD 650", "beyer dt 770", "b&o"), listeden seçin (fare ya da ↓ ve Enter).
+- Neye bakılır: aynı kulaklığın birden çok ölçümü kaynağıyla ayrı satırda ("oratory1990 / Harman kulak üstü 2018 ·
+  önerilen"); seçince profil adı görünür, düzeltme açılır ve ses C4'te elle yüklediğinizle aynıdır. **Paketi yenile**
+  aynı kurulumu yeniden yapar; **Paketi kaldır** onay ister, aramayı kapatır, uygulanmış düzeltme kalır. Paket kurulu
+  değilken elle yükleme eskisi gibi çalışır. Program internete bağlanmaz (indirmeyi betik yapar).
+- **Bu paket test-surumu Release'ine ya da herhangi bir herkese açık yere asla konmaz** (ölçüm verisinin lisansı
+  belirsiz; yalnızca bu bilgisayarda kullanılır). `npm run check:rules` iş akışlarında ve kurulum ayarlarında paketin
+  adı geçerse durdurur.
+
 **C5. Parametrik ekolayzer (0.0.53)**
 
 - Nasıl: **Ekolayzer** panelinin üstünde **Parametrik**'i seçin. Grafikteki numaralı yuvarlakları sürükleyin
@@ -962,7 +986,8 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 **I4. Ton paketi (13 Kasım 2026)**
 
 - Önce paketi hazırlayın (bir kez; Python 3.12 gerekir): depodaki `src-tauri\ton-modeli\hazirla.ps1` dosyasına sağ
-  tıklayın → **PowerShell ile çalıştır**. Betik `D:\Lyraska-calisma\ton-paketi\` altına `ton-modeli.onnx` (2,7 MB)
+  tıklayın → **PowerShell ile çalıştır** (Windows 11'de sağ tık menüsünde **Daha fazla seçenek göster**'in altında
+  olabilir). Betik `D:\Lyraska-calisma\ton-paketi\` altına `ton-modeli.onnx` (2,7 MB)
   yazar ve yolunu gösterir. İsterseniz bilgisayarınızdaki Claude oturumuna "ton paketini hazırla" demeniz yeter.
 - Nasıl: Lyraska → **Ayarlar** → **Ton paketi** → **Ton paketini ekle…** → o dosyayı seçin. "Durum: kurulu" yazmalı.
   Başka bir dosya seçerseniz "ton paketi değil" demeli ve hiçbir şey değişmemeli.
