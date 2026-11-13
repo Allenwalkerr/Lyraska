@@ -1,0 +1,12 @@
+# LarsNet kick maskesinin tract'ta çalışıp çalışmadığını dener (FUZYON-SONUC.md §6). Depo çalışma alanına girmez;
+# yalnızca araştırma: `cargo run --release -- <model.onnx> <giris.f32> <çıktı.f32>`.
+[package]
+name = "tract_dene"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+tract-onnx = { version = "=0.23.9", default-features = false }

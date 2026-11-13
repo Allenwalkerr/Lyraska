@@ -12,6 +12,9 @@
 //!   `<kök>/aday/<KOD>/tahmin/<parça>.txt`'ye yazar (mir_eval denetimi için), sonuç tablosunu ve
 //!   `<kök>/sonuc.json`'u üretir. `--ayar-kaynagi`: ayar bu sette yapılmaz, MDB kökündeki `ayar-tum.json` kullanılır
 //!   (ENST).
+//! - Füzyon ölçümü (`FUZYON-ON-KAYIT.md`) için ek seçenekler: `--referans <KOD>` eşli karşılaştırmaların tabanı
+//!   (varsayılan A1), `--aile <KOD:sınıf,...>` Holm ailesi (varsayılan {A0, B1, B2, C1} × 3 sınıf). `<kök>/pencere.txt`
+//!   (`baş\tson`, sn) varsa işaret ve tahminlerin yalnızca [baş, son) içindekiler sayılır (Slakh kesitlerinin kenarı).
 
 use lyraska_lib::analysis::hpss::Hpss;
 use lyraska_lib::audio::decode::Decoder;
@@ -50,19 +53,82 @@ fn main() {
     let result = match args.first().map(String::as_str) {
         Some("zarf") if args.len() == 4 => envelopes(&args[1], &args[2], &args[3]),
         Some("kok-zarf") if args.len() == 5 => stem_envelopes(&args[1..4], &args[4]),
-        Some("degerlendir") if args.len() == 2 => evaluate_set(Path::new(&args[1]), None),
-        Some("degerlendir") if args.len() == 4 && args[2] == "--ayar-kaynagi" => {
-            evaluate_set(Path::new(&args[1]), Some(Path::new(&args[3])))
-        }
+        Some("degerlendir") if args.len() >= 2 => match parse_options(&args[2..]) {
+            Ok(opts) => evaluate_set(Path::new(&args[1]), &opts),
+            Err(e) => Err(e),
+        },
         _ => Err(
             "kullanım: zarf <ses> <A0.json> <A1.json> | kok-zarf <kick> <snare> <hihat> <çıktı> \
-                  | degerlendir <kök> [--ayar-kaynagi <mdb kökü>]"
+                  | degerlendir <kök> [--ayar-kaynagi <kök>] [--referans <KOD>] [--aile <KOD:sınıf,...>]"
                 .into(),
         ),
     };
     if let Err(e) = result {
         eprintln!("hata: {e}");
         std::process::exit(1);
+    }
+}
+
+/// `degerlendir`'in seçenekleri.
+#[derive(Debug, Clone, PartialEq)]
+struct Options {
+    tuning_source: Option<PathBuf>,
+    baseline: String,
+    /// Holm ailesi: (aday, sınıf sırası).
+    family: Vec<(String, usize)>,
+}
+
+fn parse_options(args: &[String]) -> Result<Options, String> {
+    let mut opts = Options {
+        tuning_source: None,
+        baseline: BASELINE.to_string(),
+        family: FAMILY
+            .iter()
+            .flat_map(|c| (0..3).map(move |k| (c.to_string(), k)))
+            .collect(),
+    };
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        let value = it.next().ok_or_else(|| format!("{flag}: değer yok"))?;
+        match flag.as_str() {
+            "--ayar-kaynagi" => opts.tuning_source = Some(PathBuf::from(value)),
+            "--referans" => opts.baseline = value.clone(),
+            "--aile" => {
+                opts.family = value
+                    .split(',')
+                    .map(|item| {
+                        let (code, class) = item
+                            .split_once(':')
+                            .ok_or_else(|| format!("aile öğesi {item:?}: KOD:sınıf olmalı"))?;
+                        let k = class_index(class)
+                            .ok_or_else(|| format!("aile öğesi {item:?}: sınıf bilinmiyor"))?;
+                        Ok((code.to_string(), k))
+                    })
+                    .collect::<Result<_, String>>()?;
+            }
+            _ => return Err(format!("bilinmeyen seçenek {flag}")),
+        }
+    }
+    Ok(opts)
+}
+
+/// Değerlendirme penceresi: [baş, son) içindeki zamanlar kalır.
+fn clip_window(times: &[f64], window: Option<(f64, f64)>) -> Vec<f64> {
+    match window {
+        Some((a, b)) => times.iter().copied().filter(|&t| t >= a && t < b).collect(),
+        None => times.to_vec(),
+    }
+}
+
+fn read_window(root: &Path) -> Result<Option<(f64, f64)>, String> {
+    let path = root.join("pencere.txt");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(None);
+    };
+    let mut p = text.split_whitespace().map(str::parse::<f64>);
+    match (p.next(), p.next()) {
+        (Some(Ok(a)), Some(Ok(b))) if a < b => Ok(Some((a, b))),
+        _ => Err(format!("{}: bozuk", path.display())),
     }
 }
 
@@ -451,7 +517,11 @@ fn onset_times(env: &Envelope, frames: &[usize], tau_ms: f64) -> Vec<f64> {
 
 /// Ayar katındaki parçalarda en iyi (δ, τ): toplanmış ±50 ms F; eşitlikte önce küçük |τ| (sıra `TAUS_MS`), sonra
 /// küçük δ.
-fn tune(tracks: &[(&Envelope, &Marks)], class: usize) -> (Setting, f64) {
+fn tune(
+    tracks: &[(&Envelope, &Marks)],
+    class: usize,
+    window: Option<(f64, f64)>,
+) -> (Setting, f64) {
     let mut best = (
         Setting {
             delta: 0.05,
@@ -473,7 +543,7 @@ fn tune(tracks: &[(&Envelope, &Marks)], class: usize) -> (Setting, f64) {
         for (di, &delta) in deltas.iter().enumerate() {
             let mut total = Counts::default();
             for (ti, (env, marks)) in tracks.iter().enumerate() {
-                let est = onset_times(env, &picked[di][ti], tau);
+                let est = clip_window(&onset_times(env, &picked[di][ti], tau), window);
                 total.add(counts(&marks[class], &est, WINDOW));
             }
             if total.f() > best.1 {
@@ -492,6 +562,7 @@ struct SetData {
     tracks: Vec<String>,
     folds: BTreeMap<String, String>,
     marks: BTreeMap<String, Marks>,
+    window: Option<(f64, f64)>,
 }
 
 fn load_set(root: &Path) -> Result<SetData, String> {
@@ -527,6 +598,7 @@ fn load_set(root: &Path) -> Result<SetData, String> {
         tracks,
         folds,
         marks,
+        window: None,
     })
 }
 
@@ -575,7 +647,7 @@ fn envelope_candidate(
                         "{code}: {fold} dışında ayar parçası yok (katlar.tsv?)"
                     ));
                 }
-                let (s, f) = tune(&tuning, class);
+                let (s, f) = tune(&tuning, class, set.window);
                 summary[*name][format!("{fold}_icin")] =
                     json!({ "delta": s.delta, "tau_ms": s.tau_ms, "ayar_F": f });
                 by_fold.insert(fold.to_string(), s);
@@ -586,7 +658,7 @@ fn envelope_candidate(
                 .iter()
                 .map(|t| (&envs[t], &set.marks[t]))
                 .collect();
-            let (s, f) = tune(&all, class);
+            let (s, f) = tune(&all, class, set.window);
             all_setting[*name] = json!({ "delta": s.delta, "tau_ms": s.tau_ms, "ayar_F": f });
             let folds = set.folds.clone();
             Box::new(move |t: &str| by_fold[folds.get(t).map(String::as_str).unwrap_or("A")])
@@ -686,12 +758,20 @@ fn write_estimates(dir: &Path, estimates: &Estimates) -> Result<(), String> {
     Ok(())
 }
 
-fn evaluate_set(root: &Path, tuning_source: Option<&Path>) -> Result<(), String> {
-    let set = load_set(root)?;
+fn evaluate_set(root: &Path, opts: &Options) -> Result<(), String> {
+    let mut set = load_set(root)?;
     if set.tracks.is_empty() {
         return Err("ref/ boş".into());
     }
-    let external = match tuning_source {
+    let window = read_window(root)?;
+    set.window = window;
+    for marks in set.marks.values_mut() {
+        for m in marks.iter_mut() {
+            *m = clip_window(m, window);
+        }
+    }
+    let baseline = opts.baseline.as_str();
+    let external = match opts.tuning_source.as_deref() {
         Some(src) => {
             let path = src.join("ayar-tum.json");
             let text =
@@ -725,6 +805,10 @@ fn evaluate_set(root: &Path, tuning_source: Option<&Path>) -> Result<(), String>
             eprintln!("{code}: zarf/ ya da vurus/ yok, atlandı");
             continue;
         };
+        let estimates = estimates
+            .into_iter()
+            .map(|(t, m)| (t, m.map(|times| clip_window(&times, window))))
+            .collect();
         all_estimates.insert(code.clone(), estimates);
     }
     if external.is_none() {
@@ -784,8 +868,9 @@ fn evaluate_set(root: &Path, tuning_source: Option<&Path>) -> Result<(), String>
         boot.insert(code.clone(), b);
     }
 
-    let mut result =
-        json!({ "parca": n_tracks, "adaylar": {}, "ayar": settings, "karsilastirma": [] });
+    let mut result = json!({ "parca": n_tracks, "adaylar": {}, "ayar": settings, "karsilastirma": [],
+        "referans": baseline, "pencere": window.map(|(a, b)| vec![a, b]),
+        "aile": opts.family.iter().map(|(c, k)| format!("{c}:{}", CLASSES[*k])).collect::<Vec<_>>() });
     println!("| Aday | Sınıf | F ±50 | %95 GA | P | R | F ±30 | parça ort. F | ort. fark (ms) |");
     println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
     for (code, table) in &per {
@@ -827,12 +912,12 @@ fn evaluate_set(root: &Path, tuning_source: Option<&Path>) -> Result<(), String>
         }
     }
 
-    // Eşli karşılaştırmalar (A1'e karşı); aile Holm ile.
-    if boot.contains_key(BASELINE) {
+    // Eşli karşılaştırmalar (tabana karşı); aile Holm ile.
+    if boot.contains_key(baseline) {
         let mut rows = Vec::new();
-        for code in boot.keys().filter(|c| c.as_str() != BASELINE) {
+        for code in boot.keys().filter(|c| c.as_str() != baseline) {
             for class in 0..3 {
-                let base = &boot[BASELINE][class];
+                let base = &boot[baseline][class];
                 let cand = &boot[code][class];
                 let mut d: Vec<f64> = cand.iter().zip(base).map(|(a, b)| a - b).collect();
                 let le = d.iter().filter(|&&x| x <= 0.0).count() as f64 / BOOTSTRAP as f64;
@@ -841,7 +926,7 @@ fn evaluate_set(root: &Path, tuning_source: Option<&Path>) -> Result<(), String>
                 d.sort_by(f64::total_cmp);
                 let point = {
                     let all: Vec<usize> = (0..n_tracks).collect();
-                    pooled(&per[code][0][class], &all) - pooled(&per[BASELINE][0][class], &all)
+                    pooled(&per[code][0][class], &all) - pooled(&per[baseline][0][class], &all)
                 };
                 rows.push((
                     code.clone(),
@@ -856,7 +941,7 @@ fn evaluate_set(root: &Path, tuning_source: Option<&Path>) -> Result<(), String>
         let family: Vec<usize> = rows
             .iter()
             .enumerate()
-            .filter(|(_, r)| FAMILY.contains(&r.0.as_str()))
+            .filter(|(_, r)| opts.family.iter().any(|(c, k)| *c == r.0 && *k == r.1))
             .map(|(i, _)| i)
             .collect();
         let rejected = holm(
@@ -864,7 +949,7 @@ fn evaluate_set(root: &Path, tuning_source: Option<&Path>) -> Result<(), String>
             ALPHA,
         );
         println!();
-        println!("| Aday − A1 | Sınıf | ΔF ±50 | %95 GA | p | Holm (aile) |");
+        println!("| Aday − {baseline} | Sınıf | ΔF ±50 | %95 GA | p | Holm (aile) |");
         println!("| --- | --- | --- | --- | --- | --- |");
         for (i, (code, class, point, lo, hi, p)) in rows.iter().enumerate() {
             let holm_text = match family.iter().position(|&j| j == i) {
@@ -979,6 +1064,39 @@ mod tests {
         assert_eq!(holm(&[0.04, 0.01, 0.02], 0.05), vec![true, true, true]);
         // 0,03 > 0,025 → dur.
         assert_eq!(holm(&[0.01, 0.03, 0.04], 0.05), vec![true, false, false]);
+    }
+
+    #[test]
+    fn secenekler_ve_aile() {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        // Varsayılan: ilk karnenin düzeni (A1 tabanı, 4 aday × 3 sınıf).
+        let d = parse_options(&[]).unwrap();
+        assert_eq!(d.baseline, "A1");
+        assert_eq!(d.family.len(), 12);
+        assert!(d.tuning_source.is_none());
+        let o = parse_options(&s(&[
+            "--referans",
+            "C2",
+            "--aile",
+            "F2:kick,C1:hihat",
+            "--ayar-kaynagi",
+            "/x",
+        ]))
+        .unwrap();
+        assert_eq!(o.baseline, "C2");
+        assert_eq!(o.family, vec![("F2".into(), 0), ("C1".into(), 2)]);
+        assert_eq!(o.tuning_source, Some(PathBuf::from("/x")));
+        assert!(parse_options(&s(&["--aile", "F2:tom"])).is_err());
+        assert!(parse_options(&s(&["--aile", "F2"])).is_err());
+        assert!(parse_options(&s(&["--referans"])).is_err());
+        assert!(parse_options(&s(&["--bilinmeyen", "1"])).is_err());
+    }
+
+    #[test]
+    fn pencere_yarim_acik() {
+        let t = [0.4, 0.5, 30.0, 59.4999, 59.5, 60.0];
+        assert_eq!(clip_window(&t, Some((0.5, 59.5))), vec![0.5, 30.0, 59.4999]);
+        assert_eq!(clip_window(&t, None), t.to_vec());
     }
 
     #[test]

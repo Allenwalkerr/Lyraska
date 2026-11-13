@@ -5,7 +5,8 @@
 Her adayın tahminleri (`aday/<KOD>/tahmin/` ya da `vurus/`) ve işaretler (`ref/`) mir_eval 0.8.2 ile parça ve sınıf
 başına yeniden ölçülür; `sonuc.json`'daki eşleşme sayısı (TP) tam eşit, parça F'si ≤ 1e-12 farklı olmalı. Toplanmış F de
 karşılaştırılır; ±30 ms'de toplanmış F (parça başına ±30 sayımı `sonuc.json`'da yok). Bir uyuşmazlık bile varsa çıkış
-kodu 1.
+kodu 1. Kökte `pencere.txt` (`baş\tson`) varsa işaret ve tahminlerin yalnızca [baş, son) içindekiler sayılır (Rust'taki
+gibi; füzyon ölçümünün Slakh kesitleri).
 """
 
 import json
@@ -18,12 +19,14 @@ import numpy as np
 CLASSES = ["kick", "snare", "hihat"]
 
 
-def read(path: Path):
+def read(path: Path, window=None):
     out = {c: [] for c in CLASSES}
     for line in path.read_text().splitlines():
         parts = line.split()
         if len(parts) >= 2 and parts[1] in out:
-            out[parts[1]].append(float(parts[0]))
+            t = float(parts[0])
+            if window is None or window[0] <= t < window[1]:
+                out[parts[1]].append(t)
     return {c: np.array(sorted(v)) for c, v in out.items()}
 
 
@@ -34,6 +37,7 @@ def main(roots):
     checked30 = 0
     for root in map(Path, roots):
         result = json.loads((root / "sonuc.json").read_text())
+        window = tuple(map(float, (root / "pencere.txt").read_text().split())) if (root / "pencere.txt").exists() else None
         for code, classes in result["adaylar"].items():
             folder = root / "aday" / code
             est_dir = folder / "tahmin" if (folder / "tahmin").is_dir() else folder / "vurus"
@@ -42,8 +46,8 @@ def main(roots):
                 hits = est_n = ref_n = 0
                 hits30 = 0
                 for row in rows:
-                    ref = read(root / "ref" / f"{row['parca']}.txt")[cls]
-                    est = read(est_dir / f"{row['parca']}.txt")[cls]
+                    ref = read(root / "ref" / f"{row['parca']}.txt", window)[cls]
+                    est = read(est_dir / f"{row['parca']}.txt", window)[cls]
                     f, _, _ = mir_eval.onset.f_measure(ref, est, window=0.05)
                     tp = len(mir_eval.util.match_events(ref, est, 0.05)) if len(ref) and len(est) else 0
                     checked += 1

@@ -1,0 +1,2923 @@
+{
+  "adaylar": {
+    "C1": {
+      "hihat": {
+        "F30": 0.8319314641744548,
+        "F50": 0.8320353063343717,
+        "GA": [0.7871123405621578, 0.8716862299846755],
+        "P": 0.9346748323126276,
+        "R": 0.7497076023391813,
+        "TP": 16025,
+        "isaret": 21375,
+        "ortanca_fark_ms": -2.1639999999987225,
+        "parca": [
+          {
+            "F": 0.9967845659163987,
+            "TP": 155,
+            "isaret": 156,
+            "parca": "Track01876",
+            "tahmin": 155
+          },
+          {
+            "F": 0.7142857142857143,
+            "TP": 210,
+            "isaret": 378,
+            "parca": "Track01877",
+            "tahmin": 210
+          },
+          {
+            "F": 0.1523809523809524,
+            "TP": 8,
+            "isaret": 97,
+            "parca": "Track01878",
+            "tahmin": 8
+          },
+          {
+            "F": 0.9952755905511811,
+            "TP": 316,
+            "isaret": 319,
+            "parca": "Track01880",
+            "tahmin": 316
+          },
+          {
+            "F": 0.9704142011834319,
+            "TP": 246,
+            "isaret": 261,
+            "parca": "Track01881",
+            "tahmin": 246
+          },
+          {
+            "F": 0.9907834101382489,
+            "TP": 215,
+            "isaret": 215,
+            "parca": "Track01883",
+            "tahmin": 219
+          },
+          {
+            "F": 0.2857142857142857,
+            "TP": 2,
+            "isaret": 12,
+            "parca": "Track01886",
+            "tahmin": 2
+          },
+          {
+            "F": 1.0,
+            "TP": 257,
+            "isaret": 257,
+            "parca": "Track01887",
+            "tahmin": 257
+          },
+          {
+            "F": 0.8592592592592593,
+            "TP": 58,
+            "isaret": 77,
+            "parca": "Track01888",
+            "tahmin": 58
+          },
+          {
+            "F": 0.6534653465346534,
+            "TP": 33,
+            "isaret": 67,
+            "parca": "Track01891",
+            "tahmin": 34
+          },
+          {
+            "F": 1.0,
+            "TP": 141,
+            "isaret": 141,
+            "parca": "Track01892",
+            "tahmin": 141
+          },
+          {
+            "F": 0.5686274509803922,
+            "TP": 58,
+            "isaret": 104,
+            "parca": "Track01893",
+            "tahmin": 100
+          },
+          {
+            "F": 0.9919678714859438,
+            "TP": 247,
+            "isaret": 247,
+            "parca": "Track01895",
+            "tahmin": 251
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01896",
+            "tahmin": 0
+          },
+          {
+            "F": 0.04545454545454545,
+            "TP": 1,
+            "isaret": 43,
+            "parca": "Track01898",
+            "tahmin": 1
+          },
+          {
+            "F": 1.0,
+            "TP": 229,
+            "isaret": 229,
+            "parca": "Track01899",
+            "tahmin": 229
+          },
+          {
+            "F": 0.6086956521739131,
+            "TP": 7,
+            "isaret": 16,
+            "parca": "Track01900",
+            "tahmin": 7
+          },
+          {
+            "F": 0.2222222222222222,
+            "TP": 8,
+            "isaret": 64,
+            "parca": "Track01901",
+            "tahmin": 8
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01902",
+            "tahmin": 20
+          },
+          {
+            "F": 0.6829268292682926,
+            "TP": 14,
+            "isaret": 20,
+            "parca": "Track01904",
+            "tahmin": 21
+          },
+          {
+            "F": 0.9852941176470589,
+            "TP": 201,
+            "isaret": 207,
+            "parca": "Track01905",
+            "tahmin": 201
+          },
+          {
+            "F": 0.5290322580645161,
+            "TP": 41,
+            "isaret": 60,
+            "parca": "Track01906",
+            "tahmin": 95
+          },
+          {
+            "F": 0.9800796812749004,
+            "TP": 123,
+            "isaret": 128,
+            "parca": "Track01907",
+            "tahmin": 123
+          },
+          {
+            "F": 0.9715370018975331,
+            "TP": 256,
+            "isaret": 256,
+            "parca": "Track01908",
+            "tahmin": 271
+          },
+          {
+            "F": 0.5304659498207885,
+            "TP": 74,
+            "isaret": 205,
+            "parca": "Track01911",
+            "tahmin": 74
+          },
+          {
+            "F": 0.4423529411764706,
+            "TP": 94,
+            "isaret": 331,
+            "parca": "Track01913",
+            "tahmin": 94
+          },
+          {
+            "F": 0.7657992565055761,
+            "TP": 103,
+            "isaret": 161,
+            "parca": "Track01916",
+            "tahmin": 108
+          },
+          {
+            "F": 0.9774127310061602,
+            "TP": 238,
+            "isaret": 241,
+            "parca": "Track01917",
+            "tahmin": 246
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01918",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9130434782608696,
+            "TP": 147,
+            "isaret": 147,
+            "parca": "Track01920",
+            "tahmin": 175
+          },
+          {
+            "F": 0.9755011135857461,
+            "TP": 219,
+            "isaret": 230,
+            "parca": "Track01925",
+            "tahmin": 219
+          },
+          {
+            "F": 0.5166666666666667,
+            "TP": 155,
+            "isaret": 444,
+            "parca": "Track01927",
+            "tahmin": 156
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01928",
+            "tahmin": 81
+          },
+          {
+            "F": 0.56,
+            "TP": 7,
+            "isaret": 17,
+            "parca": "Track01930",
+            "tahmin": 8
+          },
+          {
+            "F": 0.9648562300319489,
+            "TP": 151,
+            "isaret": 151,
+            "parca": "Track01931",
+            "tahmin": 162
+          },
+          {
+            "F": 0.16666666666666669,
+            "TP": 11,
+            "isaret": 121,
+            "parca": "Track01932",
+            "tahmin": 11
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 2,
+            "parca": "Track01934",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9588607594936709,
+            "TP": 303,
+            "isaret": 329,
+            "parca": "Track01935",
+            "tahmin": 303
+          },
+          {
+            "F": 0.599388379204893,
+            "TP": 98,
+            "isaret": 229,
+            "parca": "Track01936",
+            "tahmin": 98
+          },
+          {
+            "F": 0.8093023255813955,
+            "TP": 174,
+            "isaret": 253,
+            "parca": "Track01937",
+            "tahmin": 177
+          },
+          {
+            "F": 0.9945652173913043,
+            "TP": 183,
+            "isaret": 185,
+            "parca": "Track01940",
+            "tahmin": 183
+          },
+          {
+            "F": 0.14285714285714288,
+            "TP": 5,
+            "isaret": 65,
+            "parca": "Track01943",
+            "tahmin": 5
+          },
+          {
+            "F": 0.9377777777777777,
+            "TP": 211,
+            "isaret": 222,
+            "parca": "Track01945",
+            "tahmin": 228
+          },
+          {
+            "F": 0.9664429530201342,
+            "TP": 144,
+            "isaret": 151,
+            "parca": "Track01947",
+            "tahmin": 147
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01948",
+            "tahmin": 0
+          },
+          {
+            "F": 0.8936170212765957,
+            "TP": 21,
+            "isaret": 24,
+            "parca": "Track01950",
+            "tahmin": 23
+          },
+          {
+            "F": 0.7786666666666666,
+            "TP": 146,
+            "isaret": 227,
+            "parca": "Track01951",
+            "tahmin": 148
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01952",
+            "tahmin": 0
+          },
+          {
+            "F": 0.5079365079365079,
+            "TP": 32,
+            "isaret": 32,
+            "parca": "Track01955",
+            "tahmin": 94
+          },
+          {
+            "F": 0.5,
+            "TP": 17,
+            "isaret": 20,
+            "parca": "Track01956",
+            "tahmin": 48
+          },
+          {
+            "F": 0.9666666666666666,
+            "TP": 145,
+            "isaret": 152,
+            "parca": "Track01957",
+            "tahmin": 148
+          },
+          {
+            "F": 0.9206349206349206,
+            "TP": 116,
+            "isaret": 116,
+            "parca": "Track01959",
+            "tahmin": 136
+          },
+          {
+            "F": 0.9961977186311787,
+            "TP": 131,
+            "isaret": 132,
+            "parca": "Track01960",
+            "tahmin": 131
+          },
+          {
+            "F": 0.9794238683127573,
+            "TP": 119,
+            "isaret": 123,
+            "parca": "Track01961",
+            "tahmin": 120
+          },
+          {
+            "F": 0.9788135593220338,
+            "TP": 231,
+            "isaret": 241,
+            "parca": "Track01962",
+            "tahmin": 231
+          },
+          {
+            "F": 1.0,
+            "TP": 177,
+            "isaret": 177,
+            "parca": "Track01963",
+            "tahmin": 177
+          },
+          {
+            "F": 0.9985185185185186,
+            "TP": 337,
+            "isaret": 337,
+            "parca": "Track01965",
+            "tahmin": 338
+          },
+          {
+            "F": 0.9886363636363636,
+            "TP": 87,
+            "isaret": 88,
+            "parca": "Track01967",
+            "tahmin": 88
+          },
+          {
+            "F": 1.0,
+            "TP": 236,
+            "isaret": 236,
+            "parca": "Track01968",
+            "tahmin": 236
+          },
+          {
+            "F": 0.9685039370078741,
+            "TP": 246,
+            "isaret": 261,
+            "parca": "Track01972",
+            "tahmin": 247
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01973",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9130434782608695,
+            "TP": 168,
+            "isaret": 199,
+            "parca": "Track01974",
+            "tahmin": 169
+          },
+          {
+            "F": 0.6571428571428571,
+            "TP": 23,
+            "isaret": 47,
+            "parca": "Track01975",
+            "tahmin": 23
+          },
+          {
+            "F": 0.9292035398230089,
+            "TP": 105,
+            "isaret": 121,
+            "parca": "Track01976",
+            "tahmin": 105
+          },
+          {
+            "F": 0.7476635514018691,
+            "TP": 40,
+            "isaret": 60,
+            "parca": "Track01977",
+            "tahmin": 47
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01980",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 12,
+            "parca": "Track01981",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9977728285077951,
+            "TP": 224,
+            "isaret": 225,
+            "parca": "Track01982",
+            "tahmin": 224
+          },
+          {
+            "F": 1.0,
+            "TP": 98,
+            "isaret": 98,
+            "parca": "Track01985",
+            "tahmin": 98
+          },
+          {
+            "F": 0.09,
+            "TP": 9,
+            "isaret": 191,
+            "parca": "Track01986",
+            "tahmin": 9
+          },
+          {
+            "F": 0.957983193277311,
+            "TP": 57,
+            "isaret": 59,
+            "parca": "Track01989",
+            "tahmin": 60
+          },
+          {
+            "F": 1.0,
+            "TP": 137,
+            "isaret": 137,
+            "parca": "Track01990",
+            "tahmin": 137
+          },
+          {
+            "F": 0.7019867549668874,
+            "TP": 159,
+            "isaret": 294,
+            "parca": "Track01993",
+            "tahmin": 159
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01994",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 165,
+            "isaret": 165,
+            "parca": "Track01995",
+            "tahmin": 165
+          },
+          {
+            "F": 0.782608695652174,
+            "TP": 9,
+            "isaret": 14,
+            "parca": "Track01996",
+            "tahmin": 9
+          },
+          {
+            "F": 0.9853862212943632,
+            "TP": 236,
+            "isaret": 237,
+            "parca": "Track01997",
+            "tahmin": 242
+          },
+          {
+            "F": 0.3431952662721894,
+            "TP": 29,
+            "isaret": 140,
+            "parca": "Track01998",
+            "tahmin": 29
+          },
+          {
+            "F": 0.25751072961373395,
+            "TP": 30,
+            "isaret": 30,
+            "parca": "Track02000",
+            "tahmin": 203
+          },
+          {
+            "F": 0.7692307692307693,
+            "TP": 40,
+            "isaret": 64,
+            "parca": "Track02001",
+            "tahmin": 40
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track02002",
+            "tahmin": 0
+          },
+          {
+            "F": 0.7904761904761906,
+            "TP": 83,
+            "isaret": 126,
+            "parca": "Track02003",
+            "tahmin": 84
+          },
+          {
+            "F": 0.7389830508474576,
+            "TP": 109,
+            "isaret": 185,
+            "parca": "Track02004",
+            "tahmin": 110
+          },
+          {
+            "F": 0.9856262833675565,
+            "TP": 240,
+            "isaret": 240,
+            "parca": "Track02005",
+            "tahmin": 247
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 141,
+            "parca": "Track02008",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9068627450980392,
+            "TP": 185,
+            "isaret": 206,
+            "parca": "Track02010",
+            "tahmin": 202
+          },
+          {
+            "F": 0.6207827260458839,
+            "TP": 230,
+            "isaret": 511,
+            "parca": "Track02013",
+            "tahmin": 230
+          },
+          {
+            "F": 0.9891304347826088,
+            "TP": 91,
+            "isaret": 93,
+            "parca": "Track02014",
+            "tahmin": 91
+          },
+          {
+            "F": 0.9850402761795167,
+            "TP": 428,
+            "isaret": 441,
+            "parca": "Track02016",
+            "tahmin": 428
+          },
+          {
+            "F": 0.9690402476780184,
+            "TP": 313,
+            "isaret": 327,
+            "parca": "Track02017",
+            "tahmin": 319
+          },
+          {
+            "F": 0.964,
+            "TP": 241,
+            "isaret": 257,
+            "parca": "Track02018",
+            "tahmin": 243
+          },
+          {
+            "F": 0.9971346704871061,
+            "TP": 174,
+            "isaret": 175,
+            "parca": "Track02019",
+            "tahmin": 174
+          },
+          {
+            "F": 0.20833333333333334,
+            "TP": 5,
+            "isaret": 5,
+            "parca": "Track02020",
+            "tahmin": 43
+          },
+          {
+            "F": 0.6626506024096386,
+            "TP": 110,
+            "isaret": 219,
+            "parca": "Track02023",
+            "tahmin": 113
+          },
+          {
+            "F": 0.8854166666666666,
+            "TP": 85,
+            "isaret": 107,
+            "parca": "Track02024",
+            "tahmin": 85
+          },
+          {
+            "F": 0.03125,
+            "TP": 1,
+            "isaret": 1,
+            "parca": "Track02026",
+            "tahmin": 63
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 12,
+            "parca": "Track02029",
+            "tahmin": 0
+          },
+          {
+            "F": 0.39320388349514557,
+            "TP": 81,
+            "isaret": 331,
+            "parca": "Track02030",
+            "tahmin": 81
+          },
+          {
+            "F": 0.9743589743589743,
+            "TP": 38,
+            "isaret": 40,
+            "parca": "Track02031",
+            "tahmin": 38
+          },
+          {
+            "F": 0.5497382198952879,
+            "TP": 105,
+            "isaret": 275,
+            "parca": "Track02032",
+            "tahmin": 107
+          },
+          {
+            "F": 0.7280334728033473,
+            "TP": 174,
+            "isaret": 204,
+            "parca": "Track02036",
+            "tahmin": 274
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 483,
+            "parca": "Track02037",
+            "tahmin": 0
+          },
+          {
+            "F": 0.8000000000000002,
+            "TP": 48,
+            "isaret": 68,
+            "parca": "Track02038",
+            "tahmin": 52
+          },
+          {
+            "F": 0.911764705882353,
+            "TP": 93,
+            "isaret": 110,
+            "parca": "Track02040",
+            "tahmin": 94
+          },
+          {
+            "F": 0.989517819706499,
+            "TP": 236,
+            "isaret": 240,
+            "parca": "Track02042",
+            "tahmin": 237
+          },
+          {
+            "F": 0.028169014084507043,
+            "TP": 3,
+            "isaret": 210,
+            "parca": "Track02044",
+            "tahmin": 3
+          },
+          {
+            "F": 0.975609756097561,
+            "TP": 40,
+            "isaret": 42,
+            "parca": "Track02046",
+            "tahmin": 40
+          },
+          {
+            "F": 0.9734104046242774,
+            "TP": 421,
+            "isaret": 444,
+            "parca": "Track02047",
+            "tahmin": 421
+          },
+          {
+            "F": 0.8091603053435115,
+            "TP": 53,
+            "isaret": 70,
+            "parca": "Track02048",
+            "tahmin": 61
+          },
+          {
+            "F": 0.9155251141552511,
+            "TP": 401,
+            "isaret": 453,
+            "parca": "Track02049",
+            "tahmin": 423
+          },
+          {
+            "F": 0.9129593810444874,
+            "TP": 236,
+            "isaret": 276,
+            "parca": "Track02050",
+            "tahmin": 241
+          },
+          {
+            "F": 0.9819004524886877,
+            "TP": 217,
+            "isaret": 217,
+            "parca": "Track02051",
+            "tahmin": 225
+          },
+          {
+            "F": 0.5187165775401069,
+            "TP": 97,
+            "isaret": 269,
+            "parca": "Track02052",
+            "tahmin": 105
+          },
+          {
+            "F": 0.7786259541984732,
+            "TP": 102,
+            "isaret": 113,
+            "parca": "Track02053",
+            "tahmin": 149
+          },
+          {
+            "F": 0.8421052631578947,
+            "TP": 104,
+            "isaret": 132,
+            "parca": "Track02056",
+            "tahmin": 115
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track02061",
+            "tahmin": 0
+          },
+          {
+            "F": 0.12403100775193798,
+            "TP": 8,
+            "isaret": 119,
+            "parca": "Track02062",
+            "tahmin": 10
+          },
+          {
+            "F": 0.882882882882883,
+            "TP": 98,
+            "isaret": 123,
+            "parca": "Track02063",
+            "tahmin": 99
+          },
+          {
+            "F": 0.5179856115107913,
+            "TP": 36,
+            "isaret": 100,
+            "parca": "Track02064",
+            "tahmin": 39
+          },
+          {
+            "F": 0.9758064516129032,
+            "TP": 121,
+            "isaret": 126,
+            "parca": "Track02067",
+            "tahmin": 122
+          },
+          {
+            "F": 0.9598715890850722,
+            "TP": 299,
+            "isaret": 318,
+            "parca": "Track02069",
+            "tahmin": 305
+          },
+          {
+            "F": 0.4577114427860696,
+            "TP": 46,
+            "isaret": 152,
+            "parca": "Track02070",
+            "tahmin": 49
+          },
+          {
+            "F": 0.8054054054054054,
+            "TP": 149,
+            "isaret": 173,
+            "parca": "Track02079",
+            "tahmin": 197
+          },
+          {
+            "F": 0.9090909090909091,
+            "TP": 225,
+            "isaret": 264,
+            "parca": "Track02081",
+            "tahmin": 231
+          },
+          {
+            "F": 0.8615384615384616,
+            "TP": 168,
+            "isaret": 219,
+            "parca": "Track02082",
+            "tahmin": 171
+          },
+          {
+            "F": 0.588235294117647,
+            "TP": 15,
+            "isaret": 16,
+            "parca": "Track02083",
+            "tahmin": 35
+          },
+          {
+            "F": 0.8112449799196787,
+            "TP": 101,
+            "isaret": 134,
+            "parca": "Track02084",
+            "tahmin": 115
+          },
+          {
+            "F": 1.0,
+            "TP": 231,
+            "isaret": 231,
+            "parca": "Track02086",
+            "tahmin": 231
+          },
+          {
+            "F": 0.9868995633187774,
+            "TP": 113,
+            "isaret": 113,
+            "parca": "Track02087",
+            "tahmin": 116
+          },
+          {
+            "F": 0.8949152542372881,
+            "TP": 132,
+            "isaret": 161,
+            "parca": "Track02088",
+            "tahmin": 134
+          },
+          {
+            "F": 0.9197396963123644,
+            "TP": 212,
+            "isaret": 240,
+            "parca": "Track02090",
+            "tahmin": 221
+          },
+          {
+            "F": 0.8708708708708709,
+            "TP": 145,
+            "isaret": 186,
+            "parca": "Track02092",
+            "tahmin": 147
+          },
+          {
+            "F": 0.9032258064516129,
+            "TP": 140,
+            "isaret": 170,
+            "parca": "Track02094",
+            "tahmin": 140
+          },
+          {
+            "F": 0.9452736318407959,
+            "TP": 95,
+            "isaret": 95,
+            "parca": "Track02095",
+            "tahmin": 106
+          },
+          {
+            "F": 0.738562091503268,
+            "TP": 113,
+            "isaret": 193,
+            "parca": "Track02096",
+            "tahmin": 113
+          },
+          {
+            "F": 0.9453125,
+            "TP": 121,
+            "isaret": 122,
+            "parca": "Track02098",
+            "tahmin": 134
+          }
+        ],
+        "parca_ort_F": 0.6834752511472032,
+        "tahmin": 17145
+      },
+      "kick": {
+        "F30": 0.9588517790875355,
+        "F50": 0.9588517790875355,
+        "GA": [0.9342113910536558, 0.9789034228566755],
+        "P": 0.9933288104929896,
+        "R": 0.9266877637130801,
+        "TP": 8785,
+        "isaret": 9480,
+        "ortanca_fark_ms": -2.8800000000046566,
+        "parca": [
+          {
+            "F": 0.9440993788819877,
+            "TP": 76,
+            "isaret": 85,
+            "parca": "Track01876",
+            "tahmin": 76
+          },
+          {
+            "F": 1.0,
+            "TP": 91,
+            "isaret": 91,
+            "parca": "Track01877",
+            "tahmin": 91
+          },
+          {
+            "F": 1.0,
+            "TP": 16,
+            "isaret": 16,
+            "parca": "Track01878",
+            "tahmin": 16
+          },
+          {
+            "F": 0.9827160493827161,
+            "TP": 199,
+            "isaret": 206,
+            "parca": "Track01880",
+            "tahmin": 199
+          },
+          {
+            "F": 1.0,
+            "TP": 99,
+            "isaret": 99,
+            "parca": "Track01881",
+            "tahmin": 99
+          },
+          {
+            "F": 0.8405797101449275,
+            "TP": 87,
+            "isaret": 120,
+            "parca": "Track01883",
+            "tahmin": 87
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01886",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 96,
+            "isaret": 96,
+            "parca": "Track01887",
+            "tahmin": 96
+          },
+          {
+            "F": 1.0,
+            "TP": 77,
+            "isaret": 77,
+            "parca": "Track01888",
+            "tahmin": 77
+          },
+          {
+            "F": 0.8070175438596493,
+            "TP": 23,
+            "isaret": 24,
+            "parca": "Track01891",
+            "tahmin": 33
+          },
+          {
+            "F": 0.8176795580110497,
+            "TP": 74,
+            "isaret": 107,
+            "parca": "Track01892",
+            "tahmin": 74
+          },
+          {
+            "F": 1.0,
+            "TP": 78,
+            "isaret": 78,
+            "parca": "Track01893",
+            "tahmin": 78
+          },
+          {
+            "F": 1.0,
+            "TP": 125,
+            "isaret": 125,
+            "parca": "Track01895",
+            "tahmin": 125
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01896",
+            "tahmin": 0
+          },
+          {
+            "F": 0.8648648648648648,
+            "TP": 32,
+            "isaret": 41,
+            "parca": "Track01898",
+            "tahmin": 33
+          },
+          {
+            "F": 1.0,
+            "TP": 85,
+            "isaret": 85,
+            "parca": "Track01899",
+            "tahmin": 85
+          },
+          {
+            "F": 0.9473684210526316,
+            "TP": 9,
+            "isaret": 9,
+            "parca": "Track01900",
+            "tahmin": 10
+          },
+          {
+            "F": 1.0,
+            "TP": 36,
+            "isaret": 36,
+            "parca": "Track01901",
+            "tahmin": 36
+          },
+          {
+            "F": 0.9803921568627451,
+            "TP": 25,
+            "isaret": 26,
+            "parca": "Track01902",
+            "tahmin": 25
+          },
+          {
+            "F": 1.0,
+            "TP": 7,
+            "isaret": 7,
+            "parca": "Track01904",
+            "tahmin": 7
+          },
+          {
+            "F": 1.0,
+            "TP": 62,
+            "isaret": 62,
+            "parca": "Track01905",
+            "tahmin": 62
+          },
+          {
+            "F": 1.0,
+            "TP": 63,
+            "isaret": 63,
+            "parca": "Track01906",
+            "tahmin": 63
+          },
+          {
+            "F": 0.99009900990099,
+            "TP": 50,
+            "isaret": 51,
+            "parca": "Track01907",
+            "tahmin": 50
+          },
+          {
+            "F": 1.0,
+            "TP": 47,
+            "isaret": 47,
+            "parca": "Track01908",
+            "tahmin": 47
+          },
+          {
+            "F": 1.0,
+            "TP": 110,
+            "isaret": 110,
+            "parca": "Track01911",
+            "tahmin": 110
+          },
+          {
+            "F": 1.0,
+            "TP": 41,
+            "isaret": 41,
+            "parca": "Track01913",
+            "tahmin": 41
+          },
+          {
+            "F": 1.0,
+            "TP": 45,
+            "isaret": 45,
+            "parca": "Track01916",
+            "tahmin": 45
+          },
+          {
+            "F": 1.0,
+            "TP": 68,
+            "isaret": 68,
+            "parca": "Track01917",
+            "tahmin": 68
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01918",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 66,
+            "isaret": 66,
+            "parca": "Track01920",
+            "tahmin": 66
+          },
+          {
+            "F": 1.0,
+            "TP": 121,
+            "isaret": 121,
+            "parca": "Track01925",
+            "tahmin": 121
+          },
+          {
+            "F": 1.0,
+            "TP": 23,
+            "isaret": 23,
+            "parca": "Track01927",
+            "tahmin": 23
+          },
+          {
+            "F": 1.0,
+            "TP": 24,
+            "isaret": 24,
+            "parca": "Track01928",
+            "tahmin": 24
+          },
+          {
+            "F": 1.0,
+            "TP": 7,
+            "isaret": 7,
+            "parca": "Track01930",
+            "tahmin": 7
+          },
+          {
+            "F": 1.0,
+            "TP": 57,
+            "isaret": 57,
+            "parca": "Track01931",
+            "tahmin": 57
+          },
+          {
+            "F": 0.880952380952381,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "Track01932",
+            "tahmin": 47
+          },
+          {
+            "F": 1.0,
+            "TP": 6,
+            "isaret": 6,
+            "parca": "Track01934",
+            "tahmin": 6
+          },
+          {
+            "F": 1.0,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "Track01935",
+            "tahmin": 82
+          },
+          {
+            "F": 0.9801980198019802,
+            "TP": 99,
+            "isaret": 103,
+            "parca": "Track01936",
+            "tahmin": 99
+          },
+          {
+            "F": 0.9381443298969072,
+            "TP": 91,
+            "isaret": 103,
+            "parca": "Track01937",
+            "tahmin": 91
+          },
+          {
+            "F": 1.0,
+            "TP": 122,
+            "isaret": 122,
+            "parca": "Track01940",
+            "tahmin": 122
+          },
+          {
+            "F": 1.0,
+            "TP": 61,
+            "isaret": 61,
+            "parca": "Track01943",
+            "tahmin": 61
+          },
+          {
+            "F": 1.0,
+            "TP": 92,
+            "isaret": 92,
+            "parca": "Track01945",
+            "tahmin": 92
+          },
+          {
+            "F": 1.0,
+            "TP": 64,
+            "isaret": 64,
+            "parca": "Track01947",
+            "tahmin": 64
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01948",
+            "tahmin": 0
+          },
+          {
+            "F": 0.8169014084507042,
+            "TP": 29,
+            "isaret": 42,
+            "parca": "Track01950",
+            "tahmin": 29
+          },
+          {
+            "F": 0.9244444444444445,
+            "TP": 104,
+            "isaret": 121,
+            "parca": "Track01951",
+            "tahmin": 104
+          },
+          {
+            "F": 1.0,
+            "TP": 24,
+            "isaret": 24,
+            "parca": "Track01952",
+            "tahmin": 24
+          },
+          {
+            "F": 1.0,
+            "TP": 71,
+            "isaret": 71,
+            "parca": "Track01955",
+            "tahmin": 71
+          },
+          {
+            "F": 1.0,
+            "TP": 80,
+            "isaret": 80,
+            "parca": "Track01956",
+            "tahmin": 80
+          },
+          {
+            "F": 1.0,
+            "TP": 66,
+            "isaret": 66,
+            "parca": "Track01957",
+            "tahmin": 66
+          },
+          {
+            "F": 0.9540229885057472,
+            "TP": 83,
+            "isaret": 91,
+            "parca": "Track01959",
+            "tahmin": 83
+          },
+          {
+            "F": 1.0,
+            "TP": 5,
+            "isaret": 5,
+            "parca": "Track01960",
+            "tahmin": 5
+          },
+          {
+            "F": 1.0,
+            "TP": 35,
+            "isaret": 35,
+            "parca": "Track01961",
+            "tahmin": 35
+          },
+          {
+            "F": 1.0,
+            "TP": 121,
+            "isaret": 121,
+            "parca": "Track01962",
+            "tahmin": 121
+          },
+          {
+            "F": 1.0,
+            "TP": 122,
+            "isaret": 122,
+            "parca": "Track01963",
+            "tahmin": 122
+          },
+          {
+            "F": 0.7513812154696133,
+            "TP": 68,
+            "isaret": 113,
+            "parca": "Track01965",
+            "tahmin": 68
+          },
+          {
+            "F": 1.0,
+            "TP": 32,
+            "isaret": 32,
+            "parca": "Track01967",
+            "tahmin": 32
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01968",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 84,
+            "isaret": 84,
+            "parca": "Track01972",
+            "tahmin": 84
+          },
+          {
+            "F": 1.0,
+            "TP": 23,
+            "isaret": 23,
+            "parca": "Track01973",
+            "tahmin": 23
+          },
+          {
+            "F": 1.0,
+            "TP": 43,
+            "isaret": 43,
+            "parca": "Track01974",
+            "tahmin": 43
+          },
+          {
+            "F": 1.0,
+            "TP": 64,
+            "isaret": 64,
+            "parca": "Track01975",
+            "tahmin": 64
+          },
+          {
+            "F": 1.0,
+            "TP": 46,
+            "isaret": 46,
+            "parca": "Track01976",
+            "tahmin": 46
+          },
+          {
+            "F": 0.6439790575916231,
+            "TP": 123,
+            "isaret": 259,
+            "parca": "Track01977",
+            "tahmin": 123
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01980",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01981",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 86,
+            "isaret": 86,
+            "parca": "Track01982",
+            "tahmin": 86
+          },
+          {
+            "F": 1.0,
+            "TP": 47,
+            "isaret": 47,
+            "parca": "Track01985",
+            "tahmin": 47
+          },
+          {
+            "F": 0.8666666666666666,
+            "TP": 91,
+            "isaret": 91,
+            "parca": "Track01986",
+            "tahmin": 119
+          },
+          {
+            "F": 0.8571428571428571,
+            "TP": 48,
+            "isaret": 64,
+            "parca": "Track01989",
+            "tahmin": 48
+          },
+          {
+            "F": 1.0,
+            "TP": 44,
+            "isaret": 44,
+            "parca": "Track01990",
+            "tahmin": 44
+          },
+          {
+            "F": 1.0,
+            "TP": 59,
+            "isaret": 59,
+            "parca": "Track01993",
+            "tahmin": 59
+          },
+          {
+            "F": 1.0,
+            "TP": 109,
+            "isaret": 109,
+            "parca": "Track01994",
+            "tahmin": 109
+          },
+          {
+            "F": 1.0,
+            "TP": 53,
+            "isaret": 53,
+            "parca": "Track01995",
+            "tahmin": 53
+          },
+          {
+            "F": 1.0,
+            "TP": 11,
+            "isaret": 11,
+            "parca": "Track01996",
+            "tahmin": 11
+          },
+          {
+            "F": 1.0,
+            "TP": 71,
+            "isaret": 71,
+            "parca": "Track01997",
+            "tahmin": 71
+          },
+          {
+            "F": 0.9836065573770492,
+            "TP": 60,
+            "isaret": 60,
+            "parca": "Track01998",
+            "tahmin": 62
+          },
+          {
+            "F": 1.0,
+            "TP": 73,
+            "isaret": 73,
+            "parca": "Track02000",
+            "tahmin": 73
+          },
+          {
+            "F": 0.9639639639639639,
+            "TP": 107,
+            "isaret": 115,
+            "parca": "Track02001",
+            "tahmin": 107
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track02002",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 57,
+            "isaret": 57,
+            "parca": "Track02003",
+            "tahmin": 57
+          },
+          {
+            "F": 1.0,
+            "TP": 122,
+            "isaret": 122,
+            "parca": "Track02004",
+            "tahmin": 122
+          },
+          {
+            "F": 1.0,
+            "TP": 85,
+            "isaret": 85,
+            "parca": "Track02005",
+            "tahmin": 85
+          },
+          {
+            "F": 1.0,
+            "TP": 81,
+            "isaret": 81,
+            "parca": "Track02008",
+            "tahmin": 81
+          },
+          {
+            "F": 0.5833333333333334,
+            "TP": 98,
+            "isaret": 238,
+            "parca": "Track02010",
+            "tahmin": 98
+          },
+          {
+            "F": 1.0,
+            "TP": 127,
+            "isaret": 127,
+            "parca": "Track02013",
+            "tahmin": 127
+          },
+          {
+            "F": 1.0,
+            "TP": 36,
+            "isaret": 36,
+            "parca": "Track02014",
+            "tahmin": 36
+          },
+          {
+            "F": 1.0,
+            "TP": 165,
+            "isaret": 165,
+            "parca": "Track02016",
+            "tahmin": 165
+          },
+          {
+            "F": 1.0,
+            "TP": 88,
+            "isaret": 88,
+            "parca": "Track02017",
+            "tahmin": 88
+          },
+          {
+            "F": 1.0,
+            "TP": 150,
+            "isaret": 150,
+            "parca": "Track02018",
+            "tahmin": 150
+          },
+          {
+            "F": 1.0,
+            "TP": 64,
+            "isaret": 64,
+            "parca": "Track02019",
+            "tahmin": 64
+          },
+          {
+            "F": 1.0,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "Track02020",
+            "tahmin": 37
+          },
+          {
+            "F": 1.0,
+            "TP": 86,
+            "isaret": 86,
+            "parca": "Track02023",
+            "tahmin": 86
+          },
+          {
+            "F": 1.0,
+            "TP": 39,
+            "isaret": 39,
+            "parca": "Track02024",
+            "tahmin": 39
+          },
+          {
+            "F": 0.9806451612903226,
+            "TP": 76,
+            "isaret": 79,
+            "parca": "Track02026",
+            "tahmin": 76
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track02029",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 41,
+            "isaret": 41,
+            "parca": "Track02030",
+            "tahmin": 41
+          },
+          {
+            "F": 1.0,
+            "TP": 24,
+            "isaret": 24,
+            "parca": "Track02031",
+            "tahmin": 24
+          },
+          {
+            "F": 1.0,
+            "TP": 73,
+            "isaret": 73,
+            "parca": "Track02032",
+            "tahmin": 73
+          },
+          {
+            "F": 1.0,
+            "TP": 51,
+            "isaret": 51,
+            "parca": "Track02036",
+            "tahmin": 51
+          },
+          {
+            "F": 1.0,
+            "TP": 85,
+            "isaret": 85,
+            "parca": "Track02037",
+            "tahmin": 85
+          },
+          {
+            "F": 1.0,
+            "TP": 49,
+            "isaret": 49,
+            "parca": "Track02038",
+            "tahmin": 49
+          },
+          {
+            "F": 0.7608695652173912,
+            "TP": 35,
+            "isaret": 57,
+            "parca": "Track02040",
+            "tahmin": 35
+          },
+          {
+            "F": 1.0,
+            "TP": 121,
+            "isaret": 121,
+            "parca": "Track02042",
+            "tahmin": 121
+          },
+          {
+            "F": 0.994475138121547,
+            "TP": 90,
+            "isaret": 91,
+            "parca": "Track02044",
+            "tahmin": 90
+          },
+          {
+            "F": 1.0,
+            "TP": 35,
+            "isaret": 35,
+            "parca": "Track02046",
+            "tahmin": 35
+          },
+          {
+            "F": 1.0,
+            "TP": 56,
+            "isaret": 56,
+            "parca": "Track02047",
+            "tahmin": 56
+          },
+          {
+            "F": 0.9333333333333333,
+            "TP": 42,
+            "isaret": 42,
+            "parca": "Track02048",
+            "tahmin": 48
+          },
+          {
+            "F": 1.0,
+            "TP": 134,
+            "isaret": 134,
+            "parca": "Track02049",
+            "tahmin": 134
+          },
+          {
+            "F": 1.0,
+            "TP": 85,
+            "isaret": 85,
+            "parca": "Track02050",
+            "tahmin": 85
+          },
+          {
+            "F": 0.9814814814814815,
+            "TP": 106,
+            "isaret": 110,
+            "parca": "Track02051",
+            "tahmin": 106
+          },
+          {
+            "F": 0.8169014084507042,
+            "TP": 58,
+            "isaret": 84,
+            "parca": "Track02052",
+            "tahmin": 58
+          },
+          {
+            "F": 1.0,
+            "TP": 95,
+            "isaret": 95,
+            "parca": "Track02053",
+            "tahmin": 95
+          },
+          {
+            "F": 0.8372093023255814,
+            "TP": 54,
+            "isaret": 74,
+            "parca": "Track02056",
+            "tahmin": 55
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track02061",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 83,
+            "isaret": 83,
+            "parca": "Track02062",
+            "tahmin": 83
+          },
+          {
+            "F": 1.0,
+            "TP": 55,
+            "isaret": 55,
+            "parca": "Track02063",
+            "tahmin": 55
+          },
+          {
+            "F": 1.0,
+            "TP": 17,
+            "isaret": 17,
+            "parca": "Track02064",
+            "tahmin": 17
+          },
+          {
+            "F": 1.0,
+            "TP": 49,
+            "isaret": 49,
+            "parca": "Track02067",
+            "tahmin": 49
+          },
+          {
+            "F": 0.9763779527559054,
+            "TP": 124,
+            "isaret": 130,
+            "parca": "Track02069",
+            "tahmin": 124
+          },
+          {
+            "F": 1.0,
+            "TP": 45,
+            "isaret": 45,
+            "parca": "Track02070",
+            "tahmin": 45
+          },
+          {
+            "F": 0.9016018306636155,
+            "TP": 197,
+            "isaret": 240,
+            "parca": "Track02079",
+            "tahmin": 197
+          },
+          {
+            "F": 1.0,
+            "TP": 71,
+            "isaret": 71,
+            "parca": "Track02081",
+            "tahmin": 71
+          },
+          {
+            "F": 1.0,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "Track02082",
+            "tahmin": 82
+          },
+          {
+            "F": 0.9827586206896551,
+            "TP": 57,
+            "isaret": 59,
+            "parca": "Track02083",
+            "tahmin": 57
+          },
+          {
+            "F": 1.0,
+            "TP": 36,
+            "isaret": 36,
+            "parca": "Track02084",
+            "tahmin": 36
+          },
+          {
+            "F": 1.0,
+            "TP": 87,
+            "isaret": 87,
+            "parca": "Track02086",
+            "tahmin": 87
+          },
+          {
+            "F": 1.0,
+            "TP": 93,
+            "isaret": 93,
+            "parca": "Track02087",
+            "tahmin": 93
+          },
+          {
+            "F": 1.0,
+            "TP": 49,
+            "isaret": 49,
+            "parca": "Track02088",
+            "tahmin": 49
+          },
+          {
+            "F": 1.0,
+            "TP": 127,
+            "isaret": 127,
+            "parca": "Track02090",
+            "tahmin": 127
+          },
+          {
+            "F": 1.0,
+            "TP": 123,
+            "isaret": 123,
+            "parca": "Track02092",
+            "tahmin": 123
+          },
+          {
+            "F": 0.6136363636363636,
+            "TP": 54,
+            "isaret": 122,
+            "parca": "Track02094",
+            "tahmin": 54
+          },
+          {
+            "F": 1.0,
+            "TP": 26,
+            "isaret": 26,
+            "parca": "Track02095",
+            "tahmin": 26
+          },
+          {
+            "F": 0.944,
+            "TP": 59,
+            "isaret": 66,
+            "parca": "Track02096",
+            "tahmin": 59
+          },
+          {
+            "F": 1.0,
+            "TP": 51,
+            "isaret": 51,
+            "parca": "Track02098",
+            "tahmin": 51
+          }
+        ],
+        "parca_ort_F": 0.8973738534891522,
+        "tahmin": 8844
+      },
+      "snare": {
+        "F30": 0.8191706770386974,
+        "F50": 0.819566220581449,
+        "GA": [0.7587024603005957, 0.8793551368211672],
+        "P": 0.9548387096774194,
+        "R": 0.7178658043654002,
+        "TP": 6216,
+        "isaret": 8659,
+        "ortanca_fark_ms": -3.645000000002341,
+        "parca": [
+          {
+            "F": 0.9894736842105264,
+            "TP": 47,
+            "isaret": 47,
+            "parca": "Track01876",
+            "tahmin": 48
+          },
+          {
+            "F": 0.638655462184874,
+            "TP": 76,
+            "isaret": 162,
+            "parca": "Track01877",
+            "tahmin": 76
+          },
+          {
+            "F": 0.9090909090909091,
+            "TP": 20,
+            "isaret": 24,
+            "parca": "Track01878",
+            "tahmin": 20
+          },
+          {
+            "F": 0.8205128205128206,
+            "TP": 80,
+            "isaret": 106,
+            "parca": "Track01880",
+            "tahmin": 89
+          },
+          {
+            "F": 1.0,
+            "TP": 65,
+            "isaret": 65,
+            "parca": "Track01881",
+            "tahmin": 65
+          },
+          {
+            "F": 1.0,
+            "TP": 55,
+            "isaret": 55,
+            "parca": "Track01883",
+            "tahmin": 55
+          },
+          {
+            "F": 0.7547169811320755,
+            "TP": 80,
+            "isaret": 132,
+            "parca": "Track01886",
+            "tahmin": 80
+          },
+          {
+            "F": 0.9682539682539683,
+            "TP": 61,
+            "isaret": 65,
+            "parca": "Track01887",
+            "tahmin": 61
+          },
+          {
+            "F": 0.26062322946175637,
+            "TP": 46,
+            "isaret": 307,
+            "parca": "Track01888",
+            "tahmin": 46
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01891",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 70,
+            "isaret": 70,
+            "parca": "Track01892",
+            "tahmin": 70
+          },
+          {
+            "F": 1.0,
+            "TP": 53,
+            "isaret": 53,
+            "parca": "Track01893",
+            "tahmin": 53
+          },
+          {
+            "F": 1.0,
+            "TP": 67,
+            "isaret": 67,
+            "parca": "Track01895",
+            "tahmin": 67
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01896",
+            "tahmin": 0
+          },
+          {
+            "F": 0.3492063492063492,
+            "TP": 11,
+            "isaret": 51,
+            "parca": "Track01898",
+            "tahmin": 12
+          },
+          {
+            "F": 0.9824561403508771,
+            "TP": 56,
+            "isaret": 56,
+            "parca": "Track01899",
+            "tahmin": 58
+          },
+          {
+            "F": 0.715686274509804,
+            "TP": 73,
+            "isaret": 131,
+            "parca": "Track01900",
+            "tahmin": 73
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01901",
+            "tahmin": 0
+          },
+          {
+            "F": 0.8717948717948718,
+            "TP": 17,
+            "isaret": 22,
+            "parca": "Track01902",
+            "tahmin": 17
+          },
+          {
+            "F": 1.0,
+            "TP": 7,
+            "isaret": 7,
+            "parca": "Track01904",
+            "tahmin": 7
+          },
+          {
+            "F": 1.0,
+            "TP": 55,
+            "isaret": 55,
+            "parca": "Track01905",
+            "tahmin": 55
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01906",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "Track01907",
+            "tahmin": 31
+          },
+          {
+            "F": 1.0,
+            "TP": 119,
+            "isaret": 119,
+            "parca": "Track01908",
+            "tahmin": 119
+          },
+          {
+            "F": 0.9932885906040269,
+            "TP": 74,
+            "isaret": 75,
+            "parca": "Track01911",
+            "tahmin": 74
+          },
+          {
+            "F": 0.4491978609625668,
+            "TP": 42,
+            "isaret": 145,
+            "parca": "Track01913",
+            "tahmin": 42
+          },
+          {
+            "F": 0.9696969696969697,
+            "TP": 16,
+            "isaret": 16,
+            "parca": "Track01916",
+            "tahmin": 17
+          },
+          {
+            "F": 1.0,
+            "TP": 34,
+            "isaret": 34,
+            "parca": "Track01917",
+            "tahmin": 34
+          },
+          {
+            "F": 0.8982035928143712,
+            "TP": 225,
+            "isaret": 275,
+            "parca": "Track01918",
+            "tahmin": 226
+          },
+          {
+            "F": 0.9866666666666666,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "Track01920",
+            "tahmin": 38
+          },
+          {
+            "F": 1.0,
+            "TP": 74,
+            "isaret": 74,
+            "parca": "Track01925",
+            "tahmin": 74
+          },
+          {
+            "F": 0.011594202898550725,
+            "TP": 2,
+            "isaret": 343,
+            "parca": "Track01927",
+            "tahmin": 2
+          },
+          {
+            "F": 1.0,
+            "TP": 41,
+            "isaret": 41,
+            "parca": "Track01928",
+            "tahmin": 41
+          },
+          {
+            "F": 1.0,
+            "TP": 2,
+            "isaret": 2,
+            "parca": "Track01930",
+            "tahmin": 2
+          },
+          {
+            "F": 0.8285714285714285,
+            "TP": 29,
+            "isaret": 29,
+            "parca": "Track01931",
+            "tahmin": 41
+          },
+          {
+            "F": 0.9714285714285714,
+            "TP": 51,
+            "isaret": 54,
+            "parca": "Track01932",
+            "tahmin": 51
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01934",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9948717948717948,
+            "TP": 97,
+            "isaret": 98,
+            "parca": "Track01935",
+            "tahmin": 97
+          },
+          {
+            "F": 0.8344370860927153,
+            "TP": 63,
+            "isaret": 88,
+            "parca": "Track01936",
+            "tahmin": 63
+          },
+          {
+            "F": 1.0,
+            "TP": 49,
+            "isaret": 49,
+            "parca": "Track01937",
+            "tahmin": 49
+          },
+          {
+            "F": 1.0,
+            "TP": 73,
+            "isaret": 73,
+            "parca": "Track01940",
+            "tahmin": 73
+          },
+          {
+            "F": 1.0,
+            "TP": 2,
+            "isaret": 2,
+            "parca": "Track01943",
+            "tahmin": 2
+          },
+          {
+            "F": 0.912751677852349,
+            "TP": 68,
+            "isaret": 68,
+            "parca": "Track01945",
+            "tahmin": 81
+          },
+          {
+            "F": 0.9795918367346939,
+            "TP": 24,
+            "isaret": 25,
+            "parca": "Track01947",
+            "tahmin": 24
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01948",
+            "tahmin": 0
+          },
+          {
+            "F": 0.631578947368421,
+            "TP": 12,
+            "isaret": 26,
+            "parca": "Track01950",
+            "tahmin": 12
+          },
+          {
+            "F": 0.5393258426966292,
+            "TP": 24,
+            "isaret": 65,
+            "parca": "Track01951",
+            "tahmin": 24
+          },
+          {
+            "F": 1.0,
+            "TP": 41,
+            "isaret": 41,
+            "parca": "Track01952",
+            "tahmin": 41
+          },
+          {
+            "F": 0.17857142857142855,
+            "TP": 5,
+            "isaret": 51,
+            "parca": "Track01955",
+            "tahmin": 5
+          },
+          {
+            "F": 1.0,
+            "TP": 58,
+            "isaret": 58,
+            "parca": "Track01956",
+            "tahmin": 58
+          },
+          {
+            "F": 0.9565217391304348,
+            "TP": 44,
+            "isaret": 48,
+            "parca": "Track01957",
+            "tahmin": 44
+          },
+          {
+            "F": 0.8305084745762712,
+            "TP": 49,
+            "isaret": 69,
+            "parca": "Track01959",
+            "tahmin": 49
+          },
+          {
+            "F": 1.0,
+            "TP": 6,
+            "isaret": 6,
+            "parca": "Track01960",
+            "tahmin": 6
+          },
+          {
+            "F": 0.8974358974358974,
+            "TP": 35,
+            "isaret": 35,
+            "parca": "Track01961",
+            "tahmin": 43
+          },
+          {
+            "F": 0.9323308270676691,
+            "TP": 62,
+            "isaret": 71,
+            "parca": "Track01962",
+            "tahmin": 62
+          },
+          {
+            "F": 1.0,
+            "TP": 99,
+            "isaret": 99,
+            "parca": "Track01963",
+            "tahmin": 99
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 62,
+            "parca": "Track01965",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 24,
+            "isaret": 24,
+            "parca": "Track01967",
+            "tahmin": 24
+          },
+          {
+            "F": 1.0,
+            "TP": 59,
+            "isaret": 59,
+            "parca": "Track01968",
+            "tahmin": 59
+          },
+          {
+            "F": 0.9655172413793103,
+            "TP": 56,
+            "isaret": 59,
+            "parca": "Track01972",
+            "tahmin": 57
+          },
+          {
+            "F": 1.0,
+            "TP": 40,
+            "isaret": 40,
+            "parca": "Track01973",
+            "tahmin": 40
+          },
+          {
+            "F": 0.972972972972973,
+            "TP": 36,
+            "isaret": 38,
+            "parca": "Track01974",
+            "tahmin": 36
+          },
+          {
+            "F": 0.9885057471264368,
+            "TP": 43,
+            "isaret": 44,
+            "parca": "Track01975",
+            "tahmin": 43
+          },
+          {
+            "F": 1.0,
+            "TP": 33,
+            "isaret": 33,
+            "parca": "Track01976",
+            "tahmin": 33
+          },
+          {
+            "F": 0.5142857142857142,
+            "TP": 18,
+            "isaret": 52,
+            "parca": "Track01977",
+            "tahmin": 18
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track01980",
+            "tahmin": 0
+          },
+          {
+            "F": 0.7834101382488479,
+            "TP": 85,
+            "isaret": 132,
+            "parca": "Track01981",
+            "tahmin": 85
+          },
+          {
+            "F": 0.9586776859504132,
+            "TP": 58,
+            "isaret": 63,
+            "parca": "Track01982",
+            "tahmin": 58
+          },
+          {
+            "F": 1.0,
+            "TP": 24,
+            "isaret": 24,
+            "parca": "Track01985",
+            "tahmin": 24
+          },
+          {
+            "F": 0.7426470588235293,
+            "TP": 101,
+            "isaret": 111,
+            "parca": "Track01986",
+            "tahmin": 161
+          },
+          {
+            "F": 0.9152542372881356,
+            "TP": 27,
+            "isaret": 32,
+            "parca": "Track01989",
+            "tahmin": 27
+          },
+          {
+            "F": 1.0,
+            "TP": 18,
+            "isaret": 18,
+            "parca": "Track01990",
+            "tahmin": 18
+          },
+          {
+            "F": 0.8837209302325582,
+            "TP": 38,
+            "isaret": 48,
+            "parca": "Track01993",
+            "tahmin": 38
+          },
+          {
+            "F": 1.0,
+            "TP": 61,
+            "isaret": 61,
+            "parca": "Track01994",
+            "tahmin": 61
+          },
+          {
+            "F": 0.9803921568627451,
+            "TP": 25,
+            "isaret": 26,
+            "parca": "Track01995",
+            "tahmin": 25
+          },
+          {
+            "F": 1.0,
+            "TP": 3,
+            "isaret": 3,
+            "parca": "Track01996",
+            "tahmin": 3
+          },
+          {
+            "F": 0.993103448275862,
+            "TP": 72,
+            "isaret": 72,
+            "parca": "Track01997",
+            "tahmin": 73
+          },
+          {
+            "F": 0.9855072463768115,
+            "TP": 34,
+            "isaret": 35,
+            "parca": "Track01998",
+            "tahmin": 34
+          },
+          {
+            "F": 1.0,
+            "TP": 26,
+            "isaret": 26,
+            "parca": "Track02000",
+            "tahmin": 26
+          },
+          {
+            "F": 0.4758364312267658,
+            "TP": 64,
+            "isaret": 205,
+            "parca": "Track02001",
+            "tahmin": 64
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track02002",
+            "tahmin": 0
+          },
+          {
+            "F": 0.7857142857142857,
+            "TP": 44,
+            "isaret": 58,
+            "parca": "Track02003",
+            "tahmin": 54
+          },
+          {
+            "F": 1.0,
+            "TP": 73,
+            "isaret": 73,
+            "parca": "Track02004",
+            "tahmin": 73
+          },
+          {
+            "F": 1.0,
+            "TP": 61,
+            "isaret": 61,
+            "parca": "Track02005",
+            "tahmin": 61
+          },
+          {
+            "F": 1.0,
+            "TP": 118,
+            "isaret": 118,
+            "parca": "Track02008",
+            "tahmin": 118
+          },
+          {
+            "F": 0.87248322147651,
+            "TP": 130,
+            "isaret": 166,
+            "parca": "Track02010",
+            "tahmin": 132
+          },
+          {
+            "F": 0.5117004680187207,
+            "TP": 164,
+            "isaret": 454,
+            "parca": "Track02013",
+            "tahmin": 187
+          },
+          {
+            "F": 0.8750000000000001,
+            "TP": 21,
+            "isaret": 21,
+            "parca": "Track02014",
+            "tahmin": 27
+          },
+          {
+            "F": 1.0,
+            "TP": 55,
+            "isaret": 55,
+            "parca": "Track02016",
+            "tahmin": 55
+          },
+          {
+            "F": 1.0,
+            "TP": 88,
+            "isaret": 88,
+            "parca": "Track02017",
+            "tahmin": 88
+          },
+          {
+            "F": 0.9736842105263158,
+            "TP": 74,
+            "isaret": 74,
+            "parca": "Track02018",
+            "tahmin": 78
+          },
+          {
+            "F": 1.0,
+            "TP": 49,
+            "isaret": 49,
+            "parca": "Track02019",
+            "tahmin": 49
+          },
+          {
+            "F": 0.8,
+            "TP": 6,
+            "isaret": 9,
+            "parca": "Track02020",
+            "tahmin": 6
+          },
+          {
+            "F": 0.4550898203592814,
+            "TP": 38,
+            "isaret": 97,
+            "parca": "Track02023",
+            "tahmin": 70
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "Track02024",
+            "tahmin": 31
+          },
+          {
+            "F": 1.0,
+            "TP": 76,
+            "isaret": 76,
+            "parca": "Track02026",
+            "tahmin": 76
+          },
+          {
+            "F": 0.7834101382488479,
+            "TP": 85,
+            "isaret": 132,
+            "parca": "Track02029",
+            "tahmin": 85
+          },
+          {
+            "F": 0.4491978609625668,
+            "TP": 42,
+            "isaret": 145,
+            "parca": "Track02030",
+            "tahmin": 42
+          },
+          {
+            "F": 1.0,
+            "TP": 8,
+            "isaret": 8,
+            "parca": "Track02031",
+            "tahmin": 8
+          },
+          {
+            "F": 0.8764044943820225,
+            "TP": 39,
+            "isaret": 50,
+            "parca": "Track02032",
+            "tahmin": 39
+          },
+          {
+            "F": 0.5810055865921788,
+            "TP": 52,
+            "isaret": 127,
+            "parca": "Track02036",
+            "tahmin": 52
+          },
+          {
+            "F": 1.0,
+            "TP": 43,
+            "isaret": 43,
+            "parca": "Track02037",
+            "tahmin": 43
+          },
+          {
+            "F": 0.9500000000000001,
+            "TP": 19,
+            "isaret": 21,
+            "parca": "Track02038",
+            "tahmin": 19
+          },
+          {
+            "F": 1.0,
+            "TP": 32,
+            "isaret": 32,
+            "parca": "Track02040",
+            "tahmin": 32
+          },
+          {
+            "F": 0.9915966386554621,
+            "TP": 59,
+            "isaret": 59,
+            "parca": "Track02042",
+            "tahmin": 60
+          },
+          {
+            "F": 0.9212121212121213,
+            "TP": 76,
+            "isaret": 77,
+            "parca": "Track02044",
+            "tahmin": 88
+          },
+          {
+            "F": 1.0,
+            "TP": 4,
+            "isaret": 4,
+            "parca": "Track02046",
+            "tahmin": 4
+          },
+          {
+            "F": 1.0,
+            "TP": 55,
+            "isaret": 55,
+            "parca": "Track02047",
+            "tahmin": 55
+          },
+          {
+            "F": 1.0,
+            "TP": 22,
+            "isaret": 22,
+            "parca": "Track02048",
+            "tahmin": 22
+          },
+          {
+            "F": 0.7887323943661972,
+            "TP": 56,
+            "isaret": 86,
+            "parca": "Track02049",
+            "tahmin": 56
+          },
+          {
+            "F": 1.0,
+            "TP": 65,
+            "isaret": 65,
+            "parca": "Track02050",
+            "tahmin": 65
+          },
+          {
+            "F": 0.9921259842519685,
+            "TP": 63,
+            "isaret": 64,
+            "parca": "Track02051",
+            "tahmin": 63
+          },
+          {
+            "F": 1.0,
+            "TP": 57,
+            "isaret": 57,
+            "parca": "Track02052",
+            "tahmin": 57
+          },
+          {
+            "F": 0.5166666666666667,
+            "TP": 31,
+            "isaret": 89,
+            "parca": "Track02053",
+            "tahmin": 31
+          },
+          {
+            "F": 0.72,
+            "TP": 27,
+            "isaret": 48,
+            "parca": "Track02056",
+            "tahmin": 27
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "Track02061",
+            "tahmin": 0
+          },
+          {
+            "F": 1.0,
+            "TP": 56,
+            "isaret": 56,
+            "parca": "Track02062",
+            "tahmin": 56
+          },
+          {
+            "F": 0.5227272727272727,
+            "TP": 23,
+            "isaret": 33,
+            "parca": "Track02063",
+            "tahmin": 55
+          },
+          {
+            "F": 1.0,
+            "TP": 14,
+            "isaret": 14,
+            "parca": "Track02064",
+            "tahmin": 14
+          },
+          {
+            "F": 0.6410256410256411,
+            "TP": 25,
+            "isaret": 26,
+            "parca": "Track02067",
+            "tahmin": 52
+          },
+          {
+            "F": 0.9668874172185431,
+            "TP": 73,
+            "isaret": 78,
+            "parca": "Track02069",
+            "tahmin": 73
+          },
+          {
+            "F": 0.888888888888889,
+            "TP": 16,
+            "isaret": 16,
+            "parca": "Track02070",
+            "tahmin": 20
+          },
+          {
+            "F": 0.031746031746031744,
+            "TP": 1,
+            "isaret": 62,
+            "parca": "Track02079",
+            "tahmin": 1
+          },
+          {
+            "F": 1.0,
+            "TP": 55,
+            "isaret": 55,
+            "parca": "Track02081",
+            "tahmin": 55
+          },
+          {
+            "F": 0.8823529411764706,
+            "TP": 45,
+            "isaret": 45,
+            "parca": "Track02082",
+            "tahmin": 57
+          },
+          {
+            "F": 1.0,
+            "TP": 20,
+            "isaret": 20,
+            "parca": "Track02083",
+            "tahmin": 20
+          },
+          {
+            "F": 0.9401709401709402,
+            "TP": 110,
+            "isaret": 124,
+            "parca": "Track02084",
+            "tahmin": 110
+          },
+          {
+            "F": 1.0,
+            "TP": 57,
+            "isaret": 57,
+            "parca": "Track02086",
+            "tahmin": 57
+          },
+          {
+            "F": 1.0,
+            "TP": 17,
+            "isaret": 17,
+            "parca": "Track02087",
+            "tahmin": 17
+          },
+          {
+            "F": 0.8737864077669902,
+            "TP": 45,
+            "isaret": 48,
+            "parca": "Track02088",
+            "tahmin": 55
+          },
+          {
+            "F": 0.9491525423728813,
+            "TP": 56,
+            "isaret": 61,
+            "parca": "Track02090",
+            "tahmin": 57
+          },
+          {
+            "F": 0.9864864864864865,
+            "TP": 73,
+            "isaret": 74,
+            "parca": "Track02092",
+            "tahmin": 74
+          },
+          {
+            "F": 0.6111111111111112,
+            "TP": 33,
+            "isaret": 75,
+            "parca": "Track02094",
+            "tahmin": 33
+          },
+          {
+            "F": 1.0,
+            "TP": 28,
+            "isaret": 28,
+            "parca": "Track02095",
+            "tahmin": 28
+          },
+          {
+            "F": 0.8558951965065502,
+            "TP": 98,
+            "isaret": 131,
+            "parca": "Track02096",
+            "tahmin": 98
+          },
+          {
+            "F": 0.923076923076923,
+            "TP": 36,
+            "isaret": 36,
+            "parca": "Track02098",
+            "tahmin": 42
+          }
+        ],
+        "parca_ort_F": 0.8098103443199137,
+        "tahmin": 6510
+      }
+    }
+  },
+  "aile": [
+    "A0:kick",
+    "A0:snare",
+    "A0:hihat",
+    "B1:kick",
+    "B1:snare",
+    "B1:hihat",
+    "B2:kick",
+    "B2:snare",
+    "B2:hihat",
+    "C1:kick",
+    "C1:snare",
+    "C1:hihat"
+  ],
+  "ayar": {},
+  "karsilastirma": [],
+  "parca": 136,
+  "pencere": [0.5, 59.5],
+  "referans": "A1"
+}

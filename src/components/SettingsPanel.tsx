@@ -21,6 +21,8 @@ import { ListeningSettings } from "./ListeningSettings";
 import { SKY_LOOKS } from "../lib/sky";
 import type { PlaybackOptionsControls } from "../hooks/usePlaybackOptions";
 import type { SkyLookControls } from "../hooks/useSkyLook";
+import type { StripLookControls } from "../hooks/useStripLook";
+import { DROP_EFFECTS, isGlStyle, STRIP_STYLES } from "../lib/stripDraft";
 import type { LyricEffectControls } from "../hooks/useLyricEffect";
 import type { LyricsControls } from "../hooks/useLyrics";
 import type { VisualSafeControls } from "../hooks/useVisualSafe";
@@ -32,6 +34,8 @@ export interface SettingsPanelProps {
   visualSafe: VisualSafeControls;
   playback: PlaybackOptionsControls;
   skyLook: SkyLookControls;
+  /** Şarkı haritası şeridinin görünümü ve drop efekti (verilmezse bölüm gösterilmez). */
+  stripLook?: StripLookControls;
   /** Şarkı sözleri (verilmezse bölüm gösterilmez). */
   lyrics?: LyricsControls;
   /** Sözlerin görünümü (verilmezse seçim gösterilmez). */
@@ -73,6 +77,7 @@ export function SettingsPanel({
   visualSafe,
   playback,
   skyLook,
+  stripLook,
   lyrics,
   lyricEffect,
 }: SettingsPanelProps) {
@@ -103,6 +108,60 @@ export function SettingsPanel({
           ))}
         </div>
       </div>
+
+      {stripLook && (
+        <div className="settings__group">
+          <h2 className="settings__title">Şarkı haritası şeridi</h2>
+          <div
+            className="settings__looks"
+            role="group"
+            aria-label="Şarkı haritası şeridinin görünümü"
+          >
+            {STRIP_STYLES.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={`settings__look${stripLook.style === option.id ? " is-on" : ""}`}
+                aria-pressed={stripLook.style === option.id}
+                aria-label={option.name}
+                aria-describedby={`strip-style-${option.id}`}
+                onClick={() => stripLook.setStyle(option.id)}
+              >
+                <span className="settings__look-name">{option.name}</span>
+                <span className="settings__look-hint" id={`strip-style-${option.id}`}>
+                  {option.hint}
+                </span>
+              </button>
+            ))}
+          </div>
+          {isGlStyle(stripLook.style) && (
+            <div className="settings__looks" role="group" aria-label="Drop efekti">
+              {DROP_EFFECTS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`settings__look${stripLook.drop === option.id ? " is-on" : ""}`}
+                  aria-pressed={stripLook.drop === option.id}
+                  aria-label={`Drop efekti: ${option.name}`}
+                  aria-describedby={`strip-drop-${option.id}`}
+                  onClick={() => stripLook.setDrop(option.id)}
+                >
+                  <span className="settings__look-name">{option.name}</span>
+                  <span className="settings__look-hint" id={`strip-drop-${option.id}`}>
+                    {option.hint}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {isGlStyle(stripLook.style) && (
+            <p className="settings__hint">
+              Drop efekti yalnızca varsayılan modda; Epilepsi güvenli modunda ve "animasyonları
+              azalt" açıkken drop patlaması, sarsıntı ve parlama olmaz.
+            </p>
+          )}
+        </div>
+      )}
 
       {lyrics && (
         <div className="settings__group">
