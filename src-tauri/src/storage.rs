@@ -207,8 +207,139 @@ UPDATE analyses SET loudness_version = 0
    AND path IN (SELECT path FROM tracks WHERE channels > 2);
 ";
 
+/// 12: ritim modelinin ([`crate::analysis::rhythm_net`]) vuruş ve ölçü başları (JSON) ve parçanın
+/// sürümü. Eski kayıtlarda yoktur (sürüm 0): model kurulumdaysa kütüphane arka planda bir kez
+/// çözülür, kareler yeniden hesaplanmaz; model yoksa bu parça beklenmez.
+const V12: &str = "
+ALTER TABLE analyses ADD COLUMN net_beats TEXT;
+ALTER TABLE analyses ADD COLUMN net_version INTEGER NOT NULL DEFAULT 0;
+";
+
+/// 13: 6.1 ve 7.1 kanallı ALAC şarkıların ses yüksekliği yeniden ölçülür. symphonia bu iki düzende
+/// bazı kanalları yanlış yere yazıyordu (`audio::decode::alac_channel_fix`); kanal ağırlığı yerden
+/// geldiği için ölçüm etkilenmişti. Öbür parçalar (kareler, ritim, bas, ton) kanalları yere bakmadan
+/// karıştırır, değişmez. V11 gibi yalnızca bu şarkıların ses yüksekliği sürümü 0 yapılır; V11'deki sınır
+/// burada da geçerli: kütüphanede olmayan böyle bir dosyanın eski kaydı dosya değişene kadar kalır.
+const V13: &str = "
+UPDATE analyses SET loudness_version = 0
+ WHERE loudness_version != 0
+   AND path IN (SELECT path FROM tracks WHERE codec = 'alac' AND channels IN (7, 8));
+";
+
+/// 14: Matroska/WebM şarkıların etiketi yeniden okunur. Artık Segment başlığı (etiket yoksa şarkı
+/// adı) okunuyor ve Opus'un sondaki dolgusu süreden çıkarılıyor (`audio::decode`, `audio::matroska`).
+/// Hangi `.opus`'un aslında Matroska olduğu (elle yeniden adlandırılmış yt-dlp dosyaları) veritabanından
+/// anlaşılmaz; bu yüzden tüm `.opus` dosyaları da bir kez yeniden okunur (yalnızca etiket; analiz
+/// önbelleği ve öbür şarkılar olduğu gibi kalır). [`crate::library::db::TAGS_VERSION`] artırılmaz:
+/// yeni okunan kayıtlar zaten güncel kuralla yazılır, bütün kütüphane yeniden okunmasın.
+const V14: &str = "
+UPDATE tracks SET tags_version = 0
+ WHERE lower(path) LIKE '%.webm' OR lower(path) LIKE '%.mka'
+    OR lower(path) LIKE '%.mkv' OR lower(path) LIKE '%.opus';
+";
+
+/// 15: dinleme günlüğü ([`crate::library::listening`]). Önbellek değil, kullanıcının verisi:
+/// bozulan analiz önbelleğiyle birlikte boşaltılmaz (`CACHE_OBJECTS`'te yok). Şarkılar yoluyla
+/// tutulur, `tracks` tablosuna bağlanmaz (çalma listeleriyle aynı kural, bkz. V8): şarkı kütüphaneden
+/// çıksa da geçmişi durur, disk geri takılınca sürer; dosya taşınır ya da adı değişirse eski yolun
+/// geçmişi sahipsiz kalır (seçici yalnızca `tracks`'te bulunan yolları kullanır). Yol her kayıtta
+/// yinelenmesin diye `play_tracks`'te bir kez durur (yılda < 1 MB hedefi); `plays` yalnızca küçük
+/// tamsayılar taşır. `play_tracks.path` için dizin yoktur (ikinci yol kopyası dosyayı ~%40
+/// şişirirdi): yazma tek iş parçacığında ve nadirdir (şarkı başına bir kez), birkaç bin satırı
+/// taramak milisaniyedir. Kodlar `library::listening` içindeki enum'lardır: `end_reason` 1 sonuna kadar,
+/// 2 atlandı (Sonraki), 3 geri (Önceki), 4 başka şarkı seçildi, 5 durduruldu, 6 program kapandı,
+/// 7 hata, 8 planlı geçişle bitti; `start_reason` 1 seçildi, 2 Sonraki, 3 Önceki, 4 sıra kendiliğinden ilerledi,
+/// 5 durmuş şarkı yeniden başladı, 6 Otomatik DJ'in koyduğu şarkı (sonradan, göçsüz eklendi: sütun tamsayı, CHECK
+/// yok; okuyan bilinmeyen kodu sayar, atlamaz); `source` 1 sıralı, 2 karışık, 3 tek şarkı (NULL: bilinmiyor).
+/// `tz_offset` yerel saatin UTC'den farkı (dakika; kayıt anının kuralıyla, yaz saati dahil).
+/// `feedback` açık beğen (1) / beğenme (-1); NULL: hiç sorulmadı. Dock'taki beğen / beğenme düğmeleri
+/// yazar; 0: geri alındı (şarkının önceki beğenisini siler).
+const V15: &str = "
+CREATE TABLE IF NOT EXISTS play_tracks (
+    id   INTEGER PRIMARY KEY,
+    path TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS plays (
+    id           INTEGER PRIMARY KEY,
+    track        INTEGER NOT NULL REFERENCES play_tracks(id),
+    prev_track   INTEGER REFERENCES play_tracks(id),
+    started_at   INTEGER NOT NULL,
+    tz_offset    INTEGER NOT NULL,
+    duration_ms  INTEGER,
+    heard_ms     INTEGER NOT NULL,
+    end_reason   INTEGER NOT NULL,
+    start_reason INTEGER NOT NULL,
+    source       INTEGER,
+    sought       INTEGER NOT NULL DEFAULT 0,
+    feedback     INTEGER
+);
+";
+
+/// 16: şarkının türü ve yılı (etiketten; [`crate::audio::tag_meta`]). `genre` temizlenmiş, ";" ile ayrılmış
+/// türler ("Pop; Rock"), `year` dört haneli yıl; etiket yoksa NULL. Eski satırlarda boştur:
+/// [`crate::library::db::TAGS_VERSION`] 2 olduğundan bir sonraki taramada bütün şarkıların yalnızca
+/// etiketleri yeniden okunur (dosyalara ve analiz önbelleğine dokunulmaz).
+const V16: &str = "
+ALTER TABLE tracks ADD COLUMN genre TEXT;
+ALTER TABLE tracks ADD COLUMN year INTEGER;
+";
+
+/// 17: çok kanallı FLAC ve PCM CAF şarkıların ses yüksekliği yeniden ölçülür. FLAC'ın kanal maskesi etiketi ve
+/// CAF'ın kanal tanımları artık okunuyor (`audio::decode::flac_channel_mask`, `positioned_order`); kanal
+/// ağırlığı yerden geldiği için bu dosyaların ölçümü değişebilir (ör. LFE'li 4 kanal). V13 gibi yalnızca bu
+/// şarkıların ses yüksekliği sürümü 0 yapılır
+/// (CAF'ta yalnızca PCM kodekleri: kanal tanımları yalnızca onlarda okunur, ALAC'ınkiler yok sayılır); kareler, ritim, bas ve ton kanalları yere bakmadan
+/// karıştırır, değişmez. Sınır V11'deki gibi: kütüphanede olmayan dosyanın eski kaydı dosya değişene kadar kalır.
+const V17: &str = "
+UPDATE analyses SET loudness_version = 0
+ WHERE loudness_version != 0
+   AND path IN (SELECT path FROM tracks
+                 WHERE channels > 2
+                   AND (codec = 'flac' OR (substr(codec, 1, 4) = 'pcm_' AND lower(path) LIKE '%.caf')));
+";
+
+/// 18: Opus şarkıların ses yüksekliği yeniden ölçülür. OpusHead'deki çıkış kazancı artık uygulanıyor
+/// (`audio::decode::opus_gain_factor`, RFC 7845 §5.1); kazancı sıfırdan farklı dosyaların ölçümü
+/// değişir. Kazancı olmayan dosyada çıktı bit bit aynıdır, ama kazancın hangi dosyada olduğu
+/// veritabanından anlaşılmaz; bu yüzden V13 gibi bütün Opus şarkıların ses yüksekliği sürümü 0 yapılır
+/// (kodek adı `opus` ya da uzantı `.opus` / `.webm` / `.mka` / `.mkv`: Matroska'da kodek adına
+/// güvenilmez, elle yeniden adlandırılmış dosyalar V14'te de böyleydi). Kareler, ritim, bas ve ton
+/// kazançtan etkilenmez, değişmez. Sınır V11'deki gibi: kütüphanede olmayan dosyanın eski kaydı
+/// dosya değişene kadar kalır.
+const V18: &str = "
+UPDATE analyses SET loudness_version = 0
+ WHERE loudness_version != 0
+   AND path IN (SELECT path FROM tracks
+                 WHERE codec = 'opus'
+                    OR lower(path) LIKE '%.opus' OR lower(path) LIKE '%.webm'
+                    OR lower(path) LIKE '%.mka'  OR lower(path) LIKE '%.mkv');
+";
+
+/// 19: MP3 şarkıların etiketi yeniden okunur. symphonia CRC'si tutmayan LAME etiketini yok saydığı için bu
+/// dosyalar baştan ~25 ms geç ve sondaki dolguyla çözülüyordu; artık gecikme ve dolgu FFmpeg gibi etiketten
+/// alınıyor (`audio::gapless::mp3_lame_trim`). Hangi dosyanın etkilendiği veritabanından anlaşılmaz, ama dosyanın
+/// başını okumak ucuzdur: yeniden okumada çözücü bunu söyler (`TrackInfo::own_mp3_trim`) ve yalnızca o dosyaların
+/// analizi eskitilir, süreleri düzelir (`library::db::Library::apply_changes`). Spektrum sürümü artırılmaz: bütün
+/// kütüphane yeniden analiz edilmesin. [`crate::library::db::TAGS_VERSION`] de artırılmaz (V14 gibi). Sınır
+/// V11'deki gibi: kütüphanede olmayan dosyanın eski kaydı dosya değişene kadar kalır.
+const V19: &str = "
+UPDATE tracks SET tags_version = 0 WHERE lower(path) LIKE '%.mp3';
+";
+
+/// 20: analiz kaydının çözülen sesinin zaman çizgisi ([`crate::audio::decode::TIMELINE`]). MP3'te symphonia'nın
+/// CRC'si tutmayan LAME etiketini atladığı dosyalar baştan kaymış sesten analiz edilmişti; bu kayıtlar artık eski
+/// zaman çizgisinde (0) sayılır ve dosya gerçekten etkileniyorsa yeniden analiz edilir (kütüphanede göç 19'un
+/// yeniden okuması, dışında [`crate::audio::player`] çalınca). Yeni analiz güncel sürümü (`TIMELINE`) yazar; bu
+/// sütun olmadan ileride bir etiket göçü bu dosyaları her seferinde yeniden sildirirdi (yalnızca `timeline`
+/// eskiyse eskitiliyor). Var olan kayıtlar 0 alır.
+const V20: &str = "
+ALTER TABLE analyses ADD COLUMN timeline INTEGER NOT NULL DEFAULT 0;
+";
+
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
+const MIGRATIONS: &[&str] = &[
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20,
+];
 
 /// Bu sürümün bildiği en yeni şema.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -412,7 +543,7 @@ mod tests {
         migrate(&mut conn).unwrap();
         assert_eq!(version(&conn), SCHEMA_VERSION);
         // V8: çalma listeleri; `sqlite_sequence` listelerin AUTOINCREMENT sayacı (SQLite'ın kendi tablosu).
-        // V9: söz modelinin emisyonları. V10: otomatik zamanlanan sözler.
+        // V9: söz modelinin emisyonları. V10: otomatik zamanlanan sözler. V15: dinleme günlüğü.
         assert_eq!(
             tables(&conn),
             [
@@ -420,8 +551,10 @@ mod tests {
                 "folders",
                 "lyrics_alignments",
                 "lyrics_emissions",
+                "play_tracks",
                 "playlist_entries",
                 "playlists",
+                "plays",
                 "sqlite_sequence",
                 "tracks"
             ]
@@ -500,7 +633,8 @@ mod tests {
             )
             .unwrap();
         }
-        migrate(&mut conn).unwrap();
+        // Yalnızca bu adım (sonrakiler, ör. 19, MP3'leri de işaretler).
+        apply(&mut conn, &MIGRATIONS[..4]).unwrap();
         let mut stmt = conn
             .prepare("SELECT path FROM tracks WHERE tags_version = 0 ORDER BY path")
             .unwrap();
@@ -510,6 +644,50 @@ mod tests {
             .map(Result::unwrap)
             .collect();
         assert_eq!(stale, ["C:/Müzik/bozuk.mp3", "C:/Müzik/etiketsiz.MP3"]);
+    }
+
+    #[test]
+    fn matroska_sarkilar_yeniden_okunmak_uzere_isaretlenir() {
+        // 13. adımın veritabanı: WebM'in Segment başlığı ve Opus dolgusu o zaman okunmuyordu.
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..13]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        for path in [
+            "C:/Müzik/a.webm",
+            "C:/Müzik/b.WEBM",
+            "C:/Müzik/c.opus",
+            "C:/Müzik/d.mka",
+            "C:/Müzik/e.mp3",
+            "C:/Müzik/f.flac",
+        ] {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, title, codec, sample_rate,
+                     channels, file_size, modified, sort_key, search)
+                 VALUES (1, ?1, 'ad', 'Şarkı', 'opus', 48000, 2, 1, 1, '', '')",
+                rusqlite::params![path],
+            )
+            .unwrap();
+        }
+        // Yalnızca bu adım (sonrakiler, ör. 19, MP3'leri de işaretler).
+        apply(&mut conn, &MIGRATIONS[..14]).unwrap();
+        let mut stmt = conn
+            .prepare("SELECT path FROM tracks WHERE tags_version = 0 ORDER BY path")
+            .unwrap();
+        let stale: Vec<String> = stmt
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            stale,
+            [
+                "C:/Müzik/a.webm",
+                "C:/Müzik/b.WEBM",
+                "C:/Müzik/c.opus",
+                "C:/Müzik/d.mka"
+            ]
+        );
     }
 
     #[test]
@@ -608,7 +786,7 @@ mod tests {
             .unwrap();
         }
         migrate(&mut conn).unwrap();
-        assert_eq!(version(&conn), 11);
+        assert_eq!(version(&conn), SCHEMA_VERSION);
         let mut stmt = conn
             .prepare(
                 "SELECT path, spectrum_version, rhythm_version, loudness_version, bass_version,
@@ -642,6 +820,217 @@ mod tests {
                 row("lcr", 0),
                 row("mono", 1),
                 row("stereo", 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn alac_6_1_ve_7_1_sarkilarin_ses_yuksekligi_yeniden_olculur() {
+        // 12. adımın veritabanı: her şarkının ses yüksekliği güncel (sürüm 1).
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..12]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        let tracks = [
+            ("alac-6.1", "alac", 7),
+            ("alac-7.1", "alac", 8),
+            ("alac-5.1", "alac", 6),
+            ("flac-7.1", "flac", 8),
+        ];
+        for (path, codec, channels) in tracks {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, codec, sample_rate, channels,
+                     file_size, modified, sort_key, search)
+                 VALUES (1, ?1, ?1, ?2, 48000, ?3, 1, 1, '', '')",
+                rusqlite::params![path, codec, channels],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                     onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', 2, 9, 1, 1, 1)",
+                rusqlite::params![path],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let rows: Vec<(String, i64, i64)> = conn
+            .prepare("SELECT path, loudness_version, rhythm_version FROM analyses ORDER BY path")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // 7 ve 8 kanallı ALAC yeniden ölçülür (göç 13); 5.1 ALAC'a dokunulmaz. Çok kanallı FLAC'ı göç 17
+        // sıfırlar (FLAC maskesi etiketi; kendi testi aşağıda), 13 değil.
+        let row = |path: &str, loudness| (path.to_owned(), loudness, 9);
+        assert_eq!(
+            rows,
+            [
+                row("alac-5.1", 1),
+                row("alac-6.1", 0),
+                row("alac-7.1", 0),
+                row("flac-7.1", 0)
+            ]
+        );
+    }
+
+    #[test]
+    fn cok_kanalli_flac_ve_caf_sarkilarin_ses_yuksekligi_yeniden_olculur() {
+        // 16. adımın veritabanı: her şarkının ses yüksekliği güncel (sürüm 1).
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..16]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        let tracks = [
+            ("flac-4", "flac", 4),
+            ("flac-2", "flac", 2),
+            ("wav-6.WAV", "pcm_s16le", 6),
+            ("kanal.CAF", "pcm_s16le", 4),
+            ("alac-6", "alac", 6),
+            ("alac.caf", "alac", 6),
+        ];
+        for (path, codec, channels) in tracks {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, codec, sample_rate, channels,
+                     file_size, modified, sort_key, search)
+                 VALUES (1, ?1, ?1, ?2, 48000, ?3, 1, 1, '', '')",
+                rusqlite::params![path, codec, channels],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                     onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', 2, 9, 1, 1, 1)",
+                rusqlite::params![path],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let rows: Vec<(String, i64, i64)> = conn
+            .prepare("SELECT path, loudness_version, rhythm_version FROM analyses ORDER BY path")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // Yalnızca ikiden çok kanallı FLAC ve PCM CAF yeniden ölçülür; diğerlerine ve öbür parçalara dokunulmaz.
+        let row = |path: &str, loudness| (path.to_owned(), loudness, 9);
+        assert_eq!(
+            rows,
+            [
+                row("alac-6", 1),
+                row("alac.caf", 1),
+                row("flac-2", 1),
+                row("flac-4", 0),
+                row("kanal.CAF", 0),
+                row("wav-6.WAV", 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn opus_sarkilarin_ses_yuksekligi_yeniden_olculur() {
+        // 17. adımın veritabanı: her şarkının ses yüksekliği güncel (sürüm 1).
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..17]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        let tracks = [
+            ("a.opus", "opus"),
+            ("b.WEBM", "opus"),
+            ("c.mka", "vorbis"),
+            ("d.ogg", "opus"),
+            ("e.mp3", "mp3"),
+            ("f.ogg", "vorbis"),
+        ];
+        for (path, codec) in tracks {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, codec, sample_rate, channels,
+                     file_size, modified, sort_key, search)
+                 VALUES (1, ?1, ?1, ?2, 48000, 2, 1, 1, '', '')",
+                rusqlite::params![path, codec],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                     onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', 2, 9, 1, 1, 1)",
+                rusqlite::params![path],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let rows: Vec<(String, i64, i64)> = conn
+            .prepare("SELECT path, loudness_version, rhythm_version FROM analyses ORDER BY path")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // Opus (kodek ya da uzantı) yeniden ölçülür; diğerlerine ve öbür parçalara dokunulmaz.
+        let row = |path: &str, loudness| (path.to_owned(), loudness, 9);
+        assert_eq!(
+            rows,
+            [
+                row("a.opus", 0),
+                row("b.WEBM", 0),
+                row("c.mka", 0),
+                row("d.ogg", 0),
+                row("e.mp3", 1),
+                row("f.ogg", 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn mp3_sarkilarin_etiketi_yeniden_okunur_analize_dokunulmaz() {
+        // 18. adımın veritabanı: etiketler güncel (sürüm 2), analizler güncel.
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..18]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        for path in ["a.mp3", "b.MP3", "c.flac", "d.mp3.flac", "e.m4a"] {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, codec, sample_rate, channels,
+                     file_size, modified, sort_key, search, tags_version)
+                 VALUES (1, ?1, ?1, 'mp3', 44100, 2, 1, 1, '', '', 2)",
+                [path],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                     onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', 2, 10, 1, 1, 1)",
+                [path],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let rows: Vec<(String, i64, i64)> = conn
+            .prepare(
+                "SELECT t.path, t.tags_version, a.spectrum_version FROM tracks t
+                 JOIN analyses a ON a.path = t.path ORDER BY t.path",
+            )
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // Yalnızca .mp3 uzantılılar yeniden okunur; analizi eskitmek yeniden okumanın işi (çözücü söyler).
+        let row = |path: &str, tags| (path.to_owned(), tags, 2);
+        assert_eq!(
+            rows,
+            [
+                row("a.mp3", 0),
+                row("b.MP3", 0),
+                row("c.flac", 2),
+                row("d.mp3.flac", 2),
+                row("e.m4a", 2)
             ]
         );
     }
@@ -1068,5 +1457,122 @@ CREATE TABLE IF NOT EXISTS analyses (
         let conn = Connection::open(&path).unwrap();
         assert_eq!(version(&conn), SCHEMA_VERSION);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn dinleme_gunlugu_eski_dosyaya_eklenir_kutuphane_ve_analizlere_dokunmaz() {
+        // 14. adımın veritabanı: şarkı ve analizi var, günlük tabloları yok.
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..14]).unwrap();
+        assert!(!exists(&conn, "plays").unwrap());
+        add_track(&conn, "C:/Müzik/a.flac");
+        conn.execute(
+            "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                 onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                 key_version)
+             VALUES ('C:/Müzik/a.flac', 1, 1, 6, 0, x'', x'', x'', 2, 9, 1, 1, 1)",
+            [],
+        )
+        .unwrap();
+        let migrated = migrate(&mut conn).unwrap();
+        assert_eq!(version(&conn), SCHEMA_VERSION);
+        assert!(!migrated.cache_rebuilt);
+        assert_eq!(count(&conn, "tracks"), 1);
+        assert_eq!(count(&conn, "analyses"), 1);
+        assert_eq!(count(&conn, "plays"), 0);
+        assert_eq!(count(&conn, "play_tracks"), 0);
+        // Sütunlar belgelenen gibi.
+        let names: Vec<String> = columns(&conn, "plays")
+            .unwrap()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "id",
+                "track",
+                "prev_track",
+                "started_at",
+                "tz_offset",
+                "duration_ms",
+                "heard_ms",
+                "end_reason",
+                "start_reason",
+                "source",
+                "sought",
+                "feedback"
+            ]
+        );
+    }
+
+    #[test]
+    fn dinleme_gunlugu_onbellek_yeniden_kurulurken_silinmez() {
+        // Günlük kullanıcının verisidir, önbellek değil: bozulan analiz tablosunun yeniden
+        // kurulması geçmişi götürmemeli.
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO play_tracks (id, path) VALUES (1, 'C:/Müzik/a.flac');
+             INSERT INTO plays (track, started_at, tz_offset, heard_ms, end_reason, start_reason)
+             VALUES (1, 1700000000, 180, 1000, 1, 1);
+             DROP TRIGGER analyses_follow_tracks; DROP TABLE analyses;",
+        )
+        .unwrap();
+        let migrated = migrate(&mut conn).unwrap();
+        assert!(migrated.cache_rebuilt);
+        assert_eq!(count(&conn, "plays"), 1);
+        assert_eq!(count(&conn, "play_tracks"), 1);
+    }
+
+    #[test]
+    fn dinleme_gunlugu_sarki_silinince_silinmez() {
+        // Şarkılar yoluyla tutulur ve `tracks`'e bağlı değildir (bkz. 15. adım).
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        add_track(&conn, "C:/Müzik/a.flac");
+        conn.execute_batch(
+            "INSERT INTO play_tracks (id, path) VALUES (1, 'C:/Müzik/a.flac');
+             INSERT INTO plays (track, started_at, tz_offset, heard_ms, end_reason, start_reason)
+             VALUES (1, 1700000000, 180, 1000, 1, 1);
+             DELETE FROM tracks;",
+        )
+        .unwrap();
+        assert_eq!(count(&conn, "plays"), 1);
+    }
+
+    #[test]
+    fn tur_ve_yil_sutunlari_eski_dosyaya_eklenir_ve_veri_korunur() {
+        // 15. adımın veritabanı: şarkılar ve dinleme günlüğü var, tür ve yıl yok.
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..15]).unwrap();
+        add_track(&conn, "C:/Müzik/a.flac");
+        conn.execute_batch(
+            "INSERT INTO play_tracks (id, path) VALUES (1, 'C:/Müzik/a.flac');
+             INSERT INTO plays (track, started_at, tz_offset, heard_ms, end_reason, start_reason)
+             VALUES (1, 1700000000, 180, 1000, 1, 1);",
+        )
+        .unwrap();
+        assert!(!columns(&conn, "tracks")
+            .unwrap()
+            .iter()
+            .any(|(name, _)| name == "genre" || name == "year"));
+
+        let migrated = migrate(&mut conn).unwrap();
+        assert_eq!(migrated.from, 15);
+        assert!(!migrated.cache_rebuilt);
+        assert_eq!(version(&conn), SCHEMA_VERSION);
+        let found = columns(&conn, "tracks").unwrap();
+        assert!(found.contains(&("genre".to_owned(), "TEXT".to_owned())));
+        assert!(found.contains(&("year".to_owned(), "INTEGER".to_owned())));
+        // Eski satır yerinde, tür ve yıl boş; günlüğe dokunulmadı.
+        let row: (String, Option<String>, Option<i64>, i64) = conn
+            .query_row(
+                "SELECT path, genre, year, tags_version FROM tracks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(row, ("C:/Müzik/a.flac".to_owned(), None, None, 1));
+        assert_eq!(count(&conn, "plays"), 1);
     }
 }

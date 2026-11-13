@@ -12,6 +12,10 @@
 //! - [`biquad`]: ortak ikinci dereceden süzgeçler (RBJ ve analog eğriye eşlenmiş).
 //! - [`crossfeed`]: kulaklıkta hoparlörden dinler gibi (orta ses bit bit aynı, yan ses hiçbir
 //!   frekansta yükselmez; ses yolunda bastan sonra).
+//! - [`crossfade`]: akıllı geçiş (Faz 6, 1. bölüm): şarkı sonunda sıradakiyle eşit güçlü
+//!   üst üste binme; karıştırma çözme iş parçacığında.
+//! - [`transition_plan`]: akıllı geçiş planlayıcısı (P4a): iki şarkının analizinden geçiş noktaları,
+//!   uzunluk ve hız oranı; saf hesap, ses yoluna dokunmaz.
 //! - [`loudness`]: ses yüksekliği (EBU R128) ve gerçek tepe ölçümü (analizde).
 //! - [`normalize`]: çalarken ses yüksekliği eşitlemesi ve ekolayzer için boşluk yönetimi.
 //! - [`render`]: halka tampondan aygıt arabelleğini doldurur; ekolayzeri uygular,
@@ -32,6 +36,8 @@
 pub mod abx;
 pub mod bass;
 pub mod biquad;
+pub mod crossfade;
+pub mod crossfade_abx;
 pub mod crossfeed;
 pub mod decode;
 pub mod eq;
@@ -39,6 +45,7 @@ pub mod gapless;
 pub mod limiter;
 pub mod loudness;
 pub mod lyrics;
+mod matroska;
 pub mod normalize;
 pub mod output;
 pub mod peq;
@@ -47,6 +54,8 @@ pub mod punch;
 pub mod render;
 pub mod resample;
 pub mod spectrum;
+pub mod tag_meta;
+pub mod transition_plan;
 pub mod waveform;
 
 use thiserror::Error;
@@ -79,6 +88,15 @@ pub enum AudioError {
     /// Kör dinleme testi kurulamadı (ör. iki dosya aynı kayıt değil).
     #[error("Kör test başlatılamadı: {0}")]
     Abx(String),
+    /// Kör geçiş testinde hata (ör. çiftin planı yapılamadı, sonuç kaydedilemedi).
+    #[error("Kör geçiş testi: {0}")]
+    CrossfadeAbx(String),
+    /// Kör test kurulamadı ve test başlarken çalan şarkıya da dönülemedi.
+    #[error("{error} (Çalan şarkıya da dönülemedi: {resume})")]
+    TestNoResume {
+        error: Box<AudioError>,
+        resume: Box<AudioError>,
+    },
 }
 
 /// Symphonia'nın İngilizce iç mesajını kullanıcıya anlaşılır bir nedene çevirir.
@@ -168,6 +186,20 @@ pub struct PlaybackOptions {
     /// (ekolayzer, kulaklık düzeltmesi, eşitleme devre dışı). Proje sahibinin kararıyla
     /// varsayılan kapalı.
     pub bit_perfect: bool,
+    /// Eşitlemenin kapsamı: şarkı şarkı, albüm albüm ya da akıllı (proje sahibinin seçimi,
+    /// 7 Kasım 2026: varsayılan akıllı).
+    pub loudness_scope: LoudnessScope,
+    /// Geçiş (saniye; 0 = kapalı): şarkı kendiliğinden bitince son saniyeleri sıradakinin ilk
+    /// saniyeleriyle üst üste çalar (eşit güçlü geçiş). Çekirdek 0 / 2 / 5 / 10 sn kabul eder (en
+    /// çok 10); arayüzde yok (düz geçiş kullanıcıya sunulmaz; kullanıcıya yalnızca akıllı geçiş
+    /// düğmesi, smartTransition, sunulur). Varsayılan kapalı: boşluksuz çalma aynen sürer.
+    /// Bit-perfect'te ve albüm sırasında geçiş yapılmaz.
+    pub crossfade_secs: u8,
+    /// Akıllı geçiş (kullanıcının düğmesi): iki şarkı tempo ve cümle olarak hizalanabiliyorsa
+    /// planlı geçiş (DJ gibi, bas takasıyla) yapılır; hizalanamıyorsa (plan yok, analiz bitmedi,
+    /// `Safe`) düz eşit güçlü karışım **yapılmaz**, şarkılar boşluksuz art arda çalar. Albüm
+    /// sırasında ve bit-perfect'te geçiş yok. Varsayılan kapalı (eski ayar dosyalarında da).
+    pub smart_transition: bool,
 }
 
 impl Default for PlaybackOptions {
@@ -175,6 +207,25 @@ impl Default for PlaybackOptions {
         Self {
             normalize: true,
             bit_perfect: false,
+            loudness_scope: LoudnessScope::Smart,
+            crossfade_secs: 0,
+            smart_transition: false,
         }
     }
+}
+
+/// Ses yüksekliği eşitlemesinin kapsamı.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub enum LoudnessScope {
+    /// Her şarkı kendi yüksekliğinden hedefe (karışık çalmaya uygun).
+    Track,
+    /// Albümün bütün şarkıları albümün kazancıyla: şarkılar arasındaki fark korunur.
+    Album,
+    /// Albüm sırasıyla çalınırken albüm, karışık çalarken şarkı (arayüz bağlamı bildirir).
+    /// Ayar dosyasındaki bilinmeyen değer de bu sayılır (öteki ses ayarları bozulmasın).
+    #[default]
+    #[serde(other)]
+    Smart,
 }

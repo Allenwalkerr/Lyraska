@@ -114,6 +114,33 @@ impl ScanRequest {
     }
 }
 
+/// Yedekten geri yüklerken bulunamayan şarkıları, kütüphane değişince yeniden eşler. Bekleyen yoksa
+/// (olağan durum) yalnızca bir dosya denetimidir.
+fn rematch_backup(library: &Mutex<Library>, dir: &Path) {
+    use crate::backup::userdata;
+    if !userdata::has_pending(dir) {
+        return;
+    }
+    // Dosya sistemi sorguları kütüphane kilidi **dışında** yapılır (yavaş ya da takılan bir disk
+    // kütüphaneyi kilitlemesin); ağ yolları hiç sorulmaz ([`userdata::playlist_exists`]).
+    let present: std::collections::HashSet<String> = userdata::pending_paths(dir)
+        .into_iter()
+        .filter(|path| userdata::playlist_exists(path))
+        .collect();
+    let Ok(library) = library.lock() else {
+        return;
+    };
+    match userdata::rematch(library.conn(), dir, |path| present.contains(path)) {
+        Ok(0) => {}
+        Ok(moved) => crate::diagnostics::info(&format!(
+            "Yedekten gelen {moved} şarkı kütüphanede bulundu ve eşlendi"
+        )),
+        Err(error) => {
+            crate::diagnostics::error(&format!("Yedekten gelen şarkılar eşlenemedi: {error}"))
+        }
+    }
+}
+
 /// Pencereye dönülünce izlenemeyen kaynaklar en sık bu aralıkla taranır. (Kaçırılan olaylara
 /// karşı bütün kaynakların düzenli taraması pencereden bağımsızdır: [`watch::DEFAULT_TIMING`].)
 const FOCUS_RESCAN_INTERVAL: Duration = Duration::from_secs(60);
@@ -132,6 +159,9 @@ struct ScanQueue {
     problems: Mutex<Vec<String>>,
     suspicious: Mutex<Vec<SuspiciousFolder>>,
     on_change: OnceLock<ChangeListener>,
+    /// Büyük veri klasörü: yedekten geri yüklerken bulunamayan şarkılar her taramadan sonra
+    /// yeniden aranır ([`crate::backup::userdata::rematch`]).
+    backup_dir: OnceLock<PathBuf>,
 }
 
 /// Kopyası aynı kütüphaneyi paylaşır (alanlar `Arc`): komutlar işi engellenebilir iş parçacığına
@@ -179,6 +209,7 @@ impl LibraryService {
                 problems: Mutex::new(Vec::new()),
                 suspicious: Mutex::new(Vec::new()),
                 on_change: OnceLock::new(),
+                backup_dir: OnceLock::new(),
             }),
             library,
             scan,
@@ -210,6 +241,43 @@ impl LibraryService {
         self.library
             .lock()
             .map_err(|_| LibraryError::Database(rusqlite::Error::InvalidQuery))
+    }
+
+    /// Biten bir dinlemeyi günlüğe yazar.
+    pub fn record_play(
+        &self,
+        record: &crate::library::listening::PlayRecord,
+    ) -> Result<i64, LibraryError> {
+        self.lock()?.record_play(record)
+    }
+
+    pub fn listening_count(&self) -> Result<u64, LibraryError> {
+        self.lock()?.listening_count()
+    }
+
+    pub fn clear_listening(&self) -> Result<(), LibraryError> {
+        self.lock()?.clear_listening()
+    }
+
+    /// Bütün şarkıların özellik kartları (Otomatik DJ). Kilit yalnızca okuma süresince tutulur.
+    pub fn feature_cards(
+        &self,
+    ) -> Result<Vec<crate::library::feature_card::FeatureCard>, LibraryError> {
+        self.lock()?.feature_cards()
+    }
+
+    pub fn listening_summaries(
+        &self,
+    ) -> Result<Vec<crate::library::listening::TrackListening>, LibraryError> {
+        self.lock()?.listening_summaries()
+    }
+
+    pub fn track_feedback(&self, path: &str) -> Result<Option<i8>, LibraryError> {
+        self.lock()?.track_feedback(path)
+    }
+
+    pub fn set_last_feedback(&self, path: &str, value: i8) -> Result<bool, LibraryError> {
+        self.lock()?.set_last_feedback(path, value)
     }
 
     pub fn status(&self) -> Result<LibraryStatus, LibraryError> {
@@ -481,6 +549,17 @@ impl LibraryService {
         self.watcher.request_sync();
     }
 
+    /// Yedekten geri yüklemede bulunamayan şarkıların yeniden aranacağı veri klasörünü bildirir (bir kez).
+    pub fn set_backup_dir(&self, dir: PathBuf) {
+        let _ = self.queue.backup_dir.set(dir);
+    }
+
+    /// Yedek için çalma listelerini ve dinleme geçmişini tek okuma işleminde okur.
+    pub fn export_user_data(&self) -> Result<crate::backup::userdata::UserData, String> {
+        let library = self.lock().map_err(|e| e.to_string())?;
+        crate::backup::userdata::export(library.conn()).map_err(|e| e.to_string())
+    }
+
     /// Kütüphaneyi değiştiren her taramadan sonra çağrılacak bildirimi kurar (bir kez).
     pub fn set_on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
         let _ = self.queue.on_change.set(Box::new(listener));
@@ -575,6 +654,9 @@ impl ScanQueue {
                     while let Some(request) = take().filter(|r| !r.is_empty()) {
                         let outcome = run_scan(&queue.library, &queue.scan, &request);
                         if outcome.changed {
+                            if let Some(dir) = queue.backup_dir.get() {
+                                rematch_backup(&queue.library, dir);
+                            }
                             if let Some(listener) = queue.on_change.get() {
                                 listener();
                             }

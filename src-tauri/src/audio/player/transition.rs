@@ -58,6 +58,14 @@ pub struct Prepared {
     outcome: Outcome,
 }
 
+impl Prepared {
+    /// Takılırsa gerçekten oturum olur mu? (Daha yeni bir geçiş başladıysa ya da hazırlık eskidiyse
+    /// hayır: o durumda `install` yalnızca şarkının bilgisini döndürür.)
+    pub(super) fn is_current(&self, transition_seq: u64) -> bool {
+        self.seq == transition_seq && !matches!(self.outcome, Outcome::Superseded(_))
+    }
+}
+
 /// Hazırlığın sonucu.
 enum Outcome {
     Started(Session),
@@ -102,9 +110,13 @@ struct GateState {
 /// Yeni hazırlık, önceki hazırlık bitmezse en çok bu kadar bekler.
 const TURN_TIMEOUT: Duration = Duration::from_secs(10);
 /// Kör test, süren hazırlığın bitmesini en çok bu kadar bekler.
-const QUIESCE_TIMEOUT: Duration = Duration::from_secs(2);
+///
+/// Bu sınır yalnızca "takıldı" yedeğidir; testler takılmayan yolu sınar ve yük altında (tek çekirdek,
+/// meşgul makine) hazırlığın bitişi 2 sn'yi aşabilir, bu yüzden testlerde 60 sn.
+const QUIESCE_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 2 });
 /// Kilit dışında kapanan oturumun bitmesi en çok bu kadar beklenir (kısılma + iş parçacıkları).
-const CLOSING_TIMEOUT: Duration = Duration::from_millis(500);
+/// Testlerde yük altında 500 ms'yi aşabildiği için 60 sn (yalnızca "takıldı" yedeği).
+const CLOSING_TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 60_000 } else { 500 });
 
 impl TransitionGate {
     fn state(&self) -> MutexGuard<'_, GateState> {
@@ -115,6 +127,12 @@ impl TransitionGate {
 
     pub(super) fn begin(&self, seq: u64) {
         self.latest.store(seq, Ordering::Release);
+    }
+
+    /// En son başlatılan geçişin sırası (testler: geçişin eskidiği anı beklemek için).
+    #[cfg(test)]
+    pub(super) fn latest_seq(&self) -> u64 {
+        self.latest.load(Ordering::Acquire)
     }
 
     fn superseded(&self, seq: u64) -> bool {
@@ -283,8 +301,10 @@ impl Player {
         autoplay: bool,
         start_secs: Option<f64>,
     ) -> Transition {
-        // Kör test açıksa kapanır: ses aygıtı şarkıya geçer.
+        // Kör test açıksa kapanır: ses aygıtı şarkıya geçer (yeni dinleme dönemi).
+        self.listening_epoch += 1;
         self.abx = None;
+        self.crossfade_abx = None;
         self.abx_resume = None;
         self.last_error = None;
         // Sıradaki şarkı açılan şarkının kendisiyse (boşluksuz geçiş sonrası ya da ona geçildi) artık
@@ -302,6 +322,8 @@ impl Player {
         let seq = self.transition_seq;
         self.gate.begin(seq);
         let old = self.retire_session();
+        // Dinleme günlüğü: eski dinleme biter (ya da sarmada sürer), yenisi takılınca başlar.
+        self.listening_transition(seq, path, autoplay, start_secs, old.as_ref());
         let mut pending = PendingTransition {
             seq,
             path: path.to_path_buf(),
@@ -505,12 +527,16 @@ impl Player {
                 }
                 let info = session.info.clone();
                 gate.settled(&session.shared);
+                self.listen.on_installed(seq, &info);
                 self.session = Some(session);
+                self.planned_for = None;
+                self.share_next_analysis();
                 self.refresh_parametric_rate();
                 Ok(info)
             }
             Err(error) => {
                 self.last_error = Some(error.to_string());
+                self.listen.on_install_failed(seq);
                 Err(error)
             }
         }
@@ -570,6 +596,7 @@ impl Player {
             }
             _ => {
                 session.shared.paused.store(false, Ordering::Release);
+                self.listening_resumed();
                 None
             }
         }

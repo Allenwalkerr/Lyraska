@@ -188,6 +188,29 @@ mod tests {
     use crate::audio::test_util::temp_path;
 
     #[test]
+    fn esitlemenin_kapsami_kalici_eski_ve_bilinmeyen_deger_oteki_ayarlari_bozmaz() {
+        use crate::audio::LoudnessScope;
+        let path = temp_path("ayarlar-kapsam").join("settings.json");
+        let read = |text: &str| parse_lenient(text, &path).playback;
+        // Eski dosya (alan yok): akıllı.
+        let old = read(r#"{"playback":{"normalize":false,"bitPerfect":true}}"#);
+        assert_eq!(old.loudness_scope, LoudnessScope::Smart);
+        assert!(!old.normalize && old.bit_perfect);
+        assert_eq!(
+            read(r#"{"playback":{"normalize":true,"loudnessScope":"album"}}"#).loudness_scope,
+            LoudnessScope::Album
+        );
+        // Bilinmeyen değer (ör. daha yeni sürümün): yalnızca kapsam varsayılana döner.
+        let unknown =
+            read(r#"{"playback":{"normalize":false,"bitPerfect":true,"loudnessScope":"x"}}"#);
+        assert_eq!(unknown.loudness_scope, LoudnessScope::Smart);
+        assert!(
+            !unknown.normalize && unknown.bit_perfect,
+            "öteki ses ayarları korunur"
+        );
+    }
+
+    #[test]
     fn ayarlar_kaydedilir_ve_yeniden_okunur() {
         let path = temp_path("ayarlar").join("alt/settings.json");
         let store = SettingsStore::open(&path);
@@ -279,6 +302,44 @@ mod tests {
         assert!(crossfeed.enabled);
         assert_eq!(crossfeed.cutoff_hz, crate::audio::crossfeed::MAX_CUTOFF_HZ);
         assert_eq!(crossfeed.level_db, crate::audio::crossfeed::MIN_LEVEL_DB);
+    }
+
+    #[test]
+    fn gecis_ayari_kalici_eski_dosyada_kapali() {
+        // Eski sürümün dosyasında geçiş yok: kapalı (boşluksuz çalma aynen), diğerleri korunur.
+        let path = temp_path("gecis-ayarlar.json");
+        std::fs::write(
+            &path,
+            r#"{"playback":{"normalize":false,"bitPerfect":true}}"#,
+        )
+        .unwrap();
+        let playback = SettingsStore::open(&path).get().playback;
+        assert!(!playback.normalize && playback.bit_perfect);
+        assert_eq!(playback.crossfade_secs, 0);
+        assert_eq!(PlaybackOptions::default().crossfade_secs, 0);
+        assert!(
+            !playback.smart_transition,
+            "akıllı geçiş eski dosyada kapalı"
+        );
+        // Seçilen süre kaydedilir.
+        let store = SettingsStore::open(&path);
+        store.update(|s| s.playback.crossfade_secs = 5).unwrap();
+        assert_eq!(SettingsStore::open(&path).get().playback.crossfade_secs, 5);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"crossfadeSecs\": 5"), "{text}");
+    }
+
+    #[test]
+    fn akilli_gecis_ayari_kalicidir() {
+        let path = temp_path("akilli-gecis-ayarlar.json");
+        let store = SettingsStore::open(&path);
+        assert!(!store.get().playback.smart_transition);
+        store
+            .update(|s| s.playback.smart_transition = true)
+            .unwrap();
+        assert!(SettingsStore::open(&path).get().playback.smart_transition);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"smartTransition\": true"), "{text}");
     }
 
     #[test]

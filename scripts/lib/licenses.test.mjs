@@ -87,7 +87,7 @@ allow = ["yanlis"]
 });
 
 describe("yasaklı lisanslar", () => {
-  it("AGPL ve ticari kullanımı yasaklayanlar izin listesine giremez; Boost (BSL-1.0) girebilir", () => {
+  it("ticari kullanımı yasaklayanlar izin listesine giremez; AGPL ve Boost (BSL-1.0) girebilir", () => {
     expect(
       forbiddenLicenses([
         "MIT",
@@ -101,7 +101,6 @@ describe("yasaklı lisanslar", () => {
         "Apache-2.0 WITH Commons-Clause",
       ]),
     ).toEqual([
-      "AGPL-3.0-only",
       "SSPL-1.0",
       "BUSL-1.1",
       "CC-BY-NC-4.0",

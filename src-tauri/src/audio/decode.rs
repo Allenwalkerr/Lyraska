@@ -8,7 +8,9 @@ use std::sync::LazyLock;
 
 use serde::Serialize;
 use symphonia::core::audio::Channels;
-use symphonia::core::codecs::audio::well_known::CODEC_ID_OPUS;
+use symphonia::core::codecs::audio::well_known::{
+    CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS,
+};
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as SymphoniaError;
@@ -20,6 +22,8 @@ use symphonia::core::meta::{MetadataOptions, StandardTag, StandardVisualKey, Vis
 use symphonia::core::units::{Time, TimeBase};
 
 use super::gapless::{self, Trim};
+use super::matroska;
+use super::tag_meta::{clean_genres, parse_year, plausible_year};
 use super::{AudioError, Sample};
 
 /// Matroska tabanlı uzantılar (WebM dahil). Symphonia'nın Matroska okuyucusu paket süresini bilmediği
@@ -70,6 +74,15 @@ pub struct TrackInfo {
     pub album_artist: Option<String>,
     pub track_number: Option<u32>,
     pub disc_number: Option<u32>,
+    /// Tür(ler), temizlenmiş: "Pop; Rock" ([`super::tag_meta::clean_genres`]). Etiket yoksa `None`
+    /// (arayüze gönderilmez).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub genre: Option<String>,
+    /// Yıl (etiketteki tarihten; [`super::tag_meta::parse_year`]). Etiket yoksa `None` (gönderilmez).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub year: Option<u16>,
     /// Kodek adı (ör. "flac", "mp3").
     pub codec: String,
     pub sample_rate: u32,
@@ -79,6 +92,12 @@ pub struct TrackInfo {
     /// çekirdekte kullanılır (ses yüksekliğinin kanal ağırlıkları), arayüze gitmez.
     #[serde(skip)]
     pub channel_layout: Option<u64>,
+    /// MP3'te symphonia'nın atladığı (CRC'si tutmayan) LAME etiketinin gecikmesi ve dolgusu çözücüde
+    /// uygulanıyor ([`gapless::mp3_lame_trim`]). Önceki sürümler bu dosyanın sesini baştan ~25 ms geç,
+    /// sondaki dolguyla çözüyordu: kütüphane taraması bu dosyanın eski analizini eskitir
+    /// (`library::db::Library::apply_changes`). Yalnızca çekirdekte, arayüze gitmez.
+    #[serde(skip)]
+    pub own_mp3_trim: bool,
     /// Süre (saniye); dosya bildirmiyorsa `None`.
     pub duration_secs: Option<f64>,
 }
@@ -235,6 +254,197 @@ pub struct Decoder {
     /// Opus paketinin süresi ise ilk baytından kesin bilinir. Dosyanın başından sayılır
     /// (ilk paket ön boşluk kadar eksiden başlar).
     opus_clock: Option<i64>,
+    /// Çözülen kanalların yeniden sıralanması: her çıkış kanalı için tampondaki kaynak kanal. ALAC 6.1/7.1
+    /// hatasının düzeltmesi ([`alac_channel_fix`]) ya da CAF kanal tanımları ([`positioned_order`]).
+    channel_fix: Option<Box<[usize]>>,
+    /// Opus'ta OpusHead'deki çıkış kazancının doğrusal çarpanı (RFC 7845 §5.1). symphonia'nın
+    /// libopus bağdaştırıcısı kazancı hiç uygulamaz; `1.0` = kazanç yok (örneklere dokunulmaz).
+    output_gain: f64,
+}
+
+/// symphonia 0.6.1, ALAC'ın 6.1 ve 7.1 düzeninde bazı kanalları yanlış düzleme yazar (ALAC'ın
+/// kanal sırası C L R Ls Rs Cs LFE ve C Lc Rc L R Ls Rs LFE; symphonia'nın düzlem sırası konum
+/// bitlerinin sırası). Öbür düzenler doğru. Dönen dizi her çıkış kanalı için symphonia'nın
+/// tamponundaki kaynak kanalı verir: 6.1'de arka sol/sağ/orta, 7.1'de arka çift ve öndeki iç çift
+/// yer değiştirir. Eşleme ffmpeg'in `alac_data.c`'siyle aynı. Kabın değil çözücünün parametrelerine
+/// bakılır: düzlemler ALAC'ın kendi düzenini izler, CAF'ın düzeni ise ondan ayrı olabilir (Apple'ın
+/// `AAC_6_1` etiketini symphonia çevirmez, düzeni kanal sayısından uydurur). symphonia bunu düzeltirse
+/// `alac_6_1_ve_7_1_kanallari_yerinde_cozulur` testi düşer, düzeltme kaldırılır.
+fn alac_channel_fix(params: &AudioCodecParameters) -> Option<&'static [usize]> {
+    use symphonia::core::audio::layouts::{CHANNEL_LAYOUT_AAC_6P1, CHANNEL_LAYOUT_MPEG_7P1_B};
+    const FIX_6P1: [usize; 7] = [0, 1, 2, 3, 5, 6, 4];
+    const FIX_7P1: [usize; 8] = [0, 1, 2, 3, 6, 7, 4, 5];
+    if params.codec != CODEC_ID_ALAC {
+        return None;
+    }
+    match params.channels.as_ref()? {
+        c if *c == CHANNEL_LAYOUT_AAC_6P1 => Some(&FIX_6P1),
+        c if *c == CHANNEL_LAYOUT_MPEG_7P1_B => Some(&FIX_7P1),
+        _ => None,
+    }
+}
+
+/// İç içe örneklerde kanalları `fix`'e göre yeniden sıralar (bkz. [`alac_channel_fix`]).
+fn reorder_channels(samples: &mut [Sample], fix: &[usize]) {
+    let mut frame = [0.0; MAX_CHANNELS];
+    if fix.is_empty() || fix.len() > MAX_CHANNELS {
+        return;
+    }
+    for chunk in samples.chunks_exact_mut(fix.len()) {
+        frame[..fix.len()].copy_from_slice(chunk);
+        for (out, &src) in chunk.iter_mut().zip(fix) {
+            *out = frame[src];
+        }
+    }
+}
+
+/// FLAC'ın Vorbis comment bloğunda kanal maskesini taşıyan etiket (libFLAC, ffmpeg, sox yazar).
+const FLAC_MASK_TAG: &str = "WAVEFORMATEXTENSIBLE_CHANNEL_MASK";
+
+/// Bir Vorbis comment bloğunun gövdesinden kanal maskesi etiketi. Değer "0x3f" ya da ondalık; geçersiz,
+/// taşan ya da yalan söyleyen uzunlukta `None` (hiçbir zaman panik yok).
+fn flac_mask_from_comment(body: &[u8]) -> Option<u32> {
+    fn take<'a>(body: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
+        let (head, tail) = body.split_at_checked(n)?;
+        *body = tail;
+        Some(head)
+    }
+    fn read_u32(body: &mut &[u8]) -> Option<usize> {
+        let bytes = take(body, 4)?;
+        usize::try_from(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])).ok()
+    }
+    let mut body = body;
+    let vendor = read_u32(&mut body)?;
+    take(&mut body, vendor)?;
+    let count = read_u32(&mut body)?;
+    for _ in 0..count {
+        let len = read_u32(&mut body)?;
+        // UTF-8 olmayan ya da "=" içermeyen giriş aramayı bırakmaz; atlanır.
+        let Ok(entry) = std::str::from_utf8(take(&mut body, len)?) else {
+            continue;
+        };
+        let Some((key, value)) = entry.split_once('=') else {
+            continue;
+        };
+        if key.eq_ignore_ascii_case(FLAC_MASK_TAG) {
+            let value = value.trim();
+            let parsed = match value
+                .strip_prefix("0x")
+                .or_else(|| value.strip_prefix("0X"))
+            {
+                Some(hex) => u32::from_str_radix(hex, 16),
+                None => value.parse(),
+            };
+            return parsed.ok();
+        }
+    }
+    None
+}
+
+/// FLAC dosyasının kanal maskesi etiketi (`WAVEFORMATEXTENSIBLE_CHANNEL_MASK`); yoksa ya da okunamazsa
+/// `None`. symphonia FLAC'ta düzeni kanal sayısından uydurur ve bu etiketi okumaz. FLAC belirtimine göre
+/// maske varsa kanallar maskenin artan bit sırasıyla dizilir; çözülen sıra zaten budur, değişen yalnızca
+/// konumların bilinmesidir. Başa eklenmiş ID3v2 atlanır; bloklar tek tek atlanır (kapak resmi okunmaz).
+fn flac_channel_mask(path: &Path) -> Option<u32> {
+    flac_mask_from_reader(File::open(path).ok()?)
+}
+
+/// [`flac_channel_mask`]'ın okuyucu üzerinden çalışan gövdesi (bellekteki baytlarla sınanır).
+fn flac_mask_from_reader<R: std::io::Read + std::io::Seek>(mut file: R) -> Option<u32> {
+    use std::io::SeekFrom;
+    /// Etiket bloğu için makul üst sınır; fazlası gerçek bir etiket bloğu sayılmaz.
+    const MAX_COMMENT_BLOCK: usize = 1 << 20;
+    let mut head = [0u8; 10];
+    file.read_exact(&mut head).ok()?;
+    let start = if &head[0..3] == b"ID3" {
+        // ID3v2 başlığı: 10 bayt + eşzamanlı güvenli boyut (altbilgi bayrağı varsa +10).
+        let size = head[6..10]
+            .iter()
+            .fold(0u64, |acc, b| (acc << 7) | u64::from(b & 0x7F));
+        10 + size + if head[5] & 0x10 != 0 { 10 } else { 0 }
+    } else {
+        0
+    };
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut marker = [0u8; 4];
+    file.read_exact(&mut marker).ok()?;
+    if &marker != b"fLaC" {
+        return None;
+    }
+    for _ in 0..MAX_HEADER_CHUNKS {
+        let mut block = [0u8; 4];
+        file.read_exact(&mut block).ok()?;
+        let last = block[0] & 0x80 != 0;
+        let kind = block[0] & 0x7F;
+        let size = usize::try_from(u32::from_be_bytes([0, block[1], block[2], block[3]])).ok()?;
+        if kind == 4 {
+            if size > MAX_COMMENT_BLOCK {
+                return None;
+            }
+            let mut body = vec![0u8; size];
+            file.read_exact(&mut body).ok()?;
+            return flac_mask_from_comment(&body);
+        }
+        if last {
+            return None;
+        }
+        file.seek(SeekFrom::Current(i64::try_from(size).ok()?))
+            .ok()?;
+    }
+    None
+}
+
+/// CAF'ın kanal tanımlarından (`UseChannelDescriptions`, symphonia'da `Channels::Custom`) düzen: her
+/// kanal tek ve ayrı bir konumsa (konum bitleri, çıkış sırası). Dönen sıra her çıkış kanalı için
+/// dosyadaki kaynak kanalı verir; çıkış, aygıtın beklediği artan konum sırasıdır (WAV maskesi gibi). Ayrık,
+/// ambisonik, tekrarlı ya da birleşik konumda `None`: sıra dosyadaki gibi kalır, düzen bilinmiyor sayılır.
+fn positioned_order(labels: &[symphonia::core::audio::ChannelLabel]) -> Option<(u64, Vec<usize>)> {
+    use symphonia::core::audio::ChannelLabel;
+    if labels.is_empty() || labels.len() > MAX_CHANNELS {
+        return None;
+    }
+    let mut bits = 0u64;
+    let mut keyed = Vec::with_capacity(labels.len());
+    for (index, label) in labels.iter().enumerate() {
+        let ChannelLabel::Positioned(position) = label else {
+            return None;
+        };
+        let bit = position.bits();
+        if bit.count_ones() != 1 || bits & bit != 0 {
+            return None;
+        }
+        bits |= bit;
+        keyed.push((bit, index));
+    }
+    keyed.sort_unstable();
+    Some((bits, keyed.into_iter().map(|(_, index)| index).collect()))
+}
+
+/// Kullanıcının kaydettiği zamanların (işaretler, içe aktarılmış haritalar) hangi çözülen sese göre olduğu.
+/// Dosyada `timeline` alanı olarak durur; alanı olmayan eski dosya 0'dır.
+///
+/// - 0: MP3'te symphonia'nın CRC'si tutmayan LAME etiketini atladığı sürümler: o dosyaların sesi baştan
+///   ~25 ms geç başlıyordu ([`gapless::mp3_lame_trim`]).
+/// - 1: gecikme etiketten alınıyor. Eski kayıt ilk okunuşta bir kez [`legacy_timeline_shift`] kadar kaydırılır.
+pub const TIMELINE: u32 = 1;
+
+/// Eski zaman çizgisinden bugünküne geçiş: zamanlara eklenecek kayma (saniye, eksi) ve şarkının bugünkü süresi.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimelineShift {
+    pub secs: f64,
+    pub duration_secs: Option<f64>,
+}
+
+/// Zaman çizgisi 0'daki bir kaydın bu dosyada kaydırılması gerekiyor mu? Gerekmiyorsa `Ok(None)`; dosya
+/// açılamıyorsa (disk takılı değil, silinmiş) hata: karar verilemez, kayıt olduğu gibi kalmalı.
+pub fn legacy_timeline_shift(path: &Path) -> Result<Option<TimelineShift>, AudioError> {
+    let decoder = Decoder::open(path)?;
+    Ok(decoder
+        .legacy_timeline_delay_secs()
+        .map(|delay| TimelineShift {
+            secs: -delay,
+            duration_secs: decoder.info().duration_secs,
+        }))
 }
 
 impl Decoder {
@@ -247,6 +457,8 @@ impl Decoder {
             .ok_or(AudioError::NoAudioTrack)?;
         let track_id = track.id;
         let num_frames = track.num_frames;
+        // MP3'te symphonia LAME etiketinin gecikmesini bulduysa onu kendisi uygular (bkz. `trim`).
+        let delay_known = track.delay.is_some();
         let start_ts = track.start_ts.get().max(0) as u64;
         let time_base = track.time_base;
         let mut params = track
@@ -285,7 +497,7 @@ impl Decoder {
                 "örnekleme hızı geçersiz ({sample_rate} Hz)"
             )));
         }
-        let channel_layout = match params.channels.as_ref() {
+        let mut channel_layout = match params.channels.as_ref() {
             Some(Channels::Positioned(positions)) => file_channel_layout(positions.bits(), || {
                 header_declares_layout(
                     path,
@@ -296,6 +508,8 @@ impl Decoder {
             }),
             _ => None,
         };
+        let mut channel_fix: Option<Box<[usize]>> =
+            alac_channel_fix(decoder.codec_params()).map(Box::from);
         let channels = params
             .channels
             .as_ref()
@@ -307,6 +521,30 @@ impl Decoder {
                 "kanal sayısı desteklenmiyor ({channels})"
             )));
         }
+        if params.codec == CODEC_ID_FLAC {
+            // symphonia FLAC'ın kanal maskesi etiketini okumaz; çok kanalda etiketteki düzen geçer.
+            // Mono ve stereoda dosya ikinci kez açılmaz.
+            let mask = if channels > 2 {
+                flac_channel_mask(path).filter(|&mask| {
+                    mask != 0 && mask >> 18 == 0 && mask.count_ones() as usize == channels
+                })
+            } else {
+                None
+            };
+            if let Some(mask) = mask {
+                channel_layout = Some(u64::from(mask));
+            }
+        } else if decoder.codec_info().short_name.starts_with("pcm_") {
+            // CAF'ın kanal tanımları: kanallar etiketlerin sırasıyla, aygıt sırasına konur.
+            if let Some(Channels::Custom(labels)) = params.channels.as_ref() {
+                if let Some((bits, order)) = positioned_order(labels) {
+                    channel_layout = Some(bits);
+                    if order.iter().enumerate().any(|(out, &src)| out != src) {
+                        channel_fix = Some(order.into_boxed_slice());
+                    }
+                }
+            }
+        }
 
         let source_bits = match params.sample_format {
             Some(symphonia::core::audio::sample::SampleFormat::F32)
@@ -314,9 +552,21 @@ impl Decoder {
             _ => params.bits_per_sample,
         };
 
-        // MP3 ve Vorbis'te dolguyu çözücü atar; MP4'te bilgiyi dosyadan biz okuruz.
-        let trim = if has_extension(path, MP4_EXTENSIONS) {
+        // Vorbis'te dolguyu çözücü atar, MP3'te de LAME etiketi sağlamsa; MP4'te bilgiyi dosyadan biz
+        // okuruz. MP3'te symphonia CRC'si tutmayan LAME etiketini bütünüyle yok sayar: gecikmeyi ve dolguyu
+        // FFmpeg gibi etiketten biz alırız (`gapless::mp3_lame_trim`). Etiket atlandığında symphonia'nın
+        // paket zamanları 0'dan başlar ve hiçbir şey kırpılmaz; `trim` Ogg Opus'taki gibi uygulanır.
+        // Yalnızca MPEG ses kabında (MP4'ün ya da Matroska'nın içindeki MP3'te dosyanın başı MPEG değil).
+        let mpeg_audio = format.format_info().short_name == "mp3";
+        let own_mp3_trim = (mpeg_audio && params.codec == CODEC_ID_MP3 && !delay_known)
+            .then(|| gapless::mp3_lame_trim(path))
+            .flatten();
+        let trim = if own_mp3_trim.is_some() {
+            own_mp3_trim
+        } else if has_extension(path, MP4_EXTENSIONS) {
             gapless::mp4_trim(path, sample_rate)
+        } else if opus && is_matroska {
+            matroska_opus_trim(path, track_id, &params)
         } else if opus && !is_matroska {
             // Ogg Opus: şarkı akışın `başlangıç + ön boşluk` örneğinde başlar (yt-dlp'nin
             // WebM'den kopyaladığı dosyalarda akış sıfırdan değil, ör. 360'tan başlar).
@@ -339,7 +589,12 @@ impl Decoder {
                     .map(|secs| (secs * f64::from(sample_rate)).round() as u64)
             });
 
-        let tags = read_tags(format.as_mut(), is_matroska);
+        let mut tags = read_tags(format.as_mut(), is_matroska);
+        // Matroska'da şarkı adı etiketi yoksa Segment başlığı (symphonia vermez) şarkı adıdır;
+        // gerçek etiketler önceliklidir.
+        if is_matroska && tags.title.is_none() {
+            tags.title = matroska::segment_title(path);
+        }
         let file_name = path
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
@@ -354,10 +609,13 @@ impl Decoder {
             album_artist: tags.album_artist,
             track_number: tags.track_number,
             disc_number: tags.disc_number,
+            genre: clean_genres(tags.genres.iter().map(String::as_str)),
+            year: tags.year.map(|(_, year)| year),
             codec: decoder.codec_info().short_name.to_owned(),
             sample_rate,
             channels,
             channel_layout,
+            own_mp3_trim: own_mp3_trim.is_some(),
             duration_secs: playable_frames.map(|n| n as f64 / f64::from(sample_rate)),
         };
 
@@ -373,6 +631,14 @@ impl Decoder {
             source_bits,
             path: path.to_path_buf(),
             opus_clock: (opus && is_matroska).then(|| -(opus_pre_skip(&params) as i64)),
+            channel_fix,
+            output_gain: if opus {
+                opus_gain_factor(opus_output_gain_q8(
+                    params.extra_data.as_deref().unwrap_or(&[]),
+                ))
+            } else {
+                1.0
+            },
             params,
             demux_until: None,
             is_matroska,
@@ -383,6 +649,13 @@ impl Decoder {
     /// Şarkı bilgileri.
     pub fn info(&self) -> &TrackInfo {
         &self.info
+    }
+
+    /// Eski zaman çizgisinde ([`TIMELINE`] 0) bu dosyanın sesi bugünkünden kaç saniye geç başlıyordu: MP3'te
+    /// symphonia'nın atladığı LAME gecikmesi (`trim.delay` / hız, tam değer). Dosya etkilenmiyorsa `None`.
+    pub fn legacy_timeline_delay_secs(&self) -> Option<f64> {
+        let trim = self.trim.filter(|_| self.info.own_mp3_trim)?;
+        Some(trim.delay as f64 / f64::from(self.info.sample_rate))
     }
 
     /// Kaynağın örnek çözünürlüğü (bit); kodek bildirmiyorsa `None`.
@@ -458,7 +731,7 @@ impl Decoder {
     /// Bozuk tek bir paket şarkıyı durdurmaz: atlanır ve sonrakine geçilir.
     pub fn next_chunk(&mut self) -> Result<Option<&[Sample]>, AudioError> {
         loop {
-            let packet = match self.format.next_packet() {
+            let mut packet = match self.format.next_packet() {
                 Ok(Some(packet)) => packet,
                 Ok(None) => return Ok(None),
                 // Bazı biçimlerde dosya sonu G/Ç hatası olarak bildirilir.
@@ -471,6 +744,11 @@ impl Decoder {
             };
             if packet.track_id != self.track_id {
                 continue;
+            }
+            // MP3'te kırpmayı biz yapıyorsak (`gapless::mp3_lame_trim`) symphonia'nın sondan kırpması yok sayılır:
+            // Info çerçevesini tanımadığında süreyi bit hızından tahmin edip son paketi o tahmine göre kesiyor.
+            if self.info.own_mp3_trim {
+                packet.trim_end = Default::default();
             }
             // Çözücünün verdiği tampon paketin `pts` anından değil, kodlayıcı gecikmesi
             // kırpıldıktan sonraki (`pts + trim_start`) andan başlar: symphonia MP3'te ilk
@@ -509,6 +787,14 @@ impl Decoder {
                     }
                     self.buffer.resize(audio.samples_interleaved(), 0.0);
                     audio.copy_to_slice_interleaved(&mut self.buffer);
+                    if let Some(fix) = self.channel_fix.as_deref() {
+                        reorder_channels(&mut self.buffer, fix);
+                    }
+                    if self.output_gain != 1.0 {
+                        for sample in &mut self.buffer {
+                            *sample *= self.output_gain;
+                        }
+                    }
                     // Bozuk kayan noktalı kayıtlarda NaN ya da sonsuz değer olabilir:
                     // filtrelerin belleğine girerse şarkının geri kalanı bozulur. Sessizlik say.
                     for sample in &mut self.buffer {
@@ -560,6 +846,26 @@ struct Tags {
     album_artist: Option<String>,
     track_number: Option<u32>,
     disc_number: Option<u32>,
+    /// Ham tür değerleri (her çerçeve ayrı); temizliği [`clean_genres`] yapar.
+    genres: Vec<String>,
+    /// Yıl ve nereden geldiği (küçük sıra daha güvenilir: özgün çıkış, kayıt, çıkış). Aynı sırada ilk
+    /// bulunan (en yeni etiket) kalır.
+    year: Option<(u8, u16)>,
+}
+
+/// Yılın kaynağı: özgün çıkış yılı (remaster'ın yeni tarihine üstündür), kayıt tarihi, çıkış tarihi.
+const YEAR_ORIGINAL: u8 = 0;
+const YEAR_RECORDING: u8 = 1;
+const YEAR_RELEASE: u8 = 2;
+
+impl Tags {
+    fn offer_year(&mut self, rank: u8, year: Option<u16>) {
+        if let Some(year) = year {
+            if self.year.is_none_or(|(best, _)| rank < best) {
+                self.year = Some((rank, year));
+            }
+        }
+    }
 }
 
 /// Etiketleri okur (ID3, Vorbis yorumları, MP4 vb.). Aynı etiket birden çok
@@ -616,11 +922,48 @@ fn read_tags(format: &mut dyn FormatReader, matroska: bool) -> Tags {
                 Some(StandardTag::DiscNumber(n)) if tags.disc_number.is_none() => {
                     tags.disc_number = u32::try_from(*n).ok().filter(|&n| n > 0);
                 }
+                // Tür: bütün çerçeveler toplanır; eski tip ID3v1 türü yalnızca başka tür yoksa.
+                // symphonia ID3v2 türünü ayrıştırırken "(13)(17)"yi "(17)"ye indirir; ham değer varsa o
+                // kullanılır (numaralar ve çok türlü değerler `tag_meta`da çözülür). MP4 `gnre` gibi
+                // ham değeri metin olmayanlar için symphonia'nın verdiği ad kalır.
+                Some(StandardTag::Genre(v)) if !(legacy && !tags.genres.is_empty()) => {
+                    let raw = match &tag.raw.value {
+                        symphonia::core::meta::RawValue::String(raw) => raw.to_string(),
+                        _ => v.to_string(),
+                    };
+                    tags.genres.push(raw);
+                }
                 _ => {}
+            }
+            // Yıl. ID3v2.3'ün TDAT'ı tarih değil GGAA'dır: yıl sayılmaz. ID3v1 yılı yalnızca başka
+            // yıl yoksa.
+            if !(legacy && tags.year.is_some()) && !tag.raw.key.eq_ignore_ascii_case("TDAT") {
+                if let Some((rank, year)) = tag_year(tag.std.as_ref()) {
+                    tags.offer_year(rank, Some(year));
+                }
             }
         }
     }
     tags
+}
+
+/// Yıl taşıyan standart etiketin yılı ve kaynağı ([`YEAR_ORIGINAL`] …).
+fn tag_year(std: Option<&StandardTag>) -> Option<(u8, u16)> {
+    let from_number = |rank, y: &u16| plausible_year(*y).map(|y| (rank, y));
+    let from_text = |rank, v: &str| parse_year(v).map(|y| (rank, y));
+    match std? {
+        StandardTag::OriginalReleaseYear(y) | StandardTag::OriginalRecordingYear(y) => {
+            from_number(YEAR_ORIGINAL, y)
+        }
+        StandardTag::OriginalReleaseDate(v) | StandardTag::OriginalRecordingDate(v) => {
+            from_text(YEAR_ORIGINAL, v)
+        }
+        StandardTag::RecordingYear(y) => from_number(YEAR_RECORDING, y),
+        StandardTag::RecordingDate(v) => from_text(YEAR_RECORDING, v),
+        StandardTag::ReleaseYear(y) => from_number(YEAR_RELEASE, y),
+        StandardTag::ReleaseDate(v) => from_text(YEAR_RELEASE, v),
+        _ => None,
+    }
 }
 
 /// Matroska/WebM etiketleri. Etiketin düzeyi (hedefi) symphonia'nın ham adında önek olarak durur:
@@ -672,6 +1015,8 @@ fn matroska_tags(raw: &[symphonia::core::meta::Tag], tags: &mut Tags) {
         disc_number: get(&["PART"], &["PART_NUMBER"])
             .or_else(|| get(&["ALBUM", "PART", "TRACK"], &["DISC", "DISCNUMBER"]))
             .and_then(|v| number(&v)),
+        genres: Vec::new(),
+        year: None,
     };
     tags.title = tags.title.take().or(found.title);
     tags.artist = tags.artist.take().or(found.artist);
@@ -679,6 +1024,20 @@ fn matroska_tags(raw: &[symphonia::core::meta::Tag], tags: &mut Tags) {
     tags.album_artist = tags.album_artist.take().or(found.album_artist);
     tags.track_number = tags.track_number.or(found.track_number);
     tags.disc_number = tags.disc_number.or(found.disc_number);
+    // Tür ve yıl: symphonia GENRE'yi tanır ama hedefli anahtarı ("ALBUM@GENRE") ve düz DATE / YEAR'ı
+    // (ffmpeg ve yt-dlp'nin yazdığı) tanımaz. Aynı türü iki yoldan bulmak zararsız: yinelenen atılır.
+    for (_, key, value) in &values {
+        match key.as_str() {
+            "GENRE" => tags.genres.push((*value).to_owned()),
+            "DATE_RELEASED" | "DATE_RELEASE" => {
+                tags.offer_year(YEAR_RELEASE, parse_year(value));
+            }
+            "DATE" | "DATE_RECORDED" | "YEAR" => {
+                tags.offer_year(YEAR_RECORDING, parse_year(value));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// ID3v1 metni. Etiket kod sayfası belirtmez; symphonia baytları ISO-8859-1 sayar (her
@@ -774,6 +1133,25 @@ fn opus_pre_skip(params: &AudioCodecParameters) -> u64 {
         })
 }
 
+/// OpusHead'deki çıkış kazancı (RFC 7845 §5.1: işaretli, küçük uçlu, Q7.8 dB; bayt 16-17);
+/// başlık yoksa ya da kısaysa 0.
+fn opus_output_gain_q8(head: &[u8]) -> i16 {
+    if head.len() >= 18 && head.starts_with(b"OpusHead") {
+        i16::from_le_bytes([head[16], head[17]])
+    } else {
+        0
+    }
+}
+
+/// Q7.8 dB kazancın doğrusal çarpanı. 0 için tam 1,0 (kazancı olmayan dosyada örnekler değişmez).
+fn opus_gain_factor(q8: i16) -> f64 {
+    if q8 == 0 {
+        1.0
+    } else {
+        10f64.powf(f64::from(q8) / (256.0 * 20.0))
+    }
+}
+
 /// Kabın bildirdiği süre (`rate` hızında kare); bildirmiyorsa `None`.
 fn media_duration(format: &dyn FormatReader, rate: u32) -> Option<u64> {
     let info = format.media_info();
@@ -820,6 +1198,38 @@ fn matroska_duration(path: &Path, track_id: u32) -> Option<f64> {
     }
     let end = time_base.calc_time(last?)?.as_secs_f64() + 0.02;
     (end > 0.0).then_some(end)
+}
+
+/// Matroska Opus'un çalınacak uzunluğu. Kodlayıcı son pakete dolgu ekler; Matroska bunu son bloğun
+/// `DiscardPadding`'inde (ns) bildirir. Segment `Duration`'ı bunun için güvenilmez: milisaniyeye
+/// yuvarlıdır ve dolguyu da sayar (ffmpeg'in örnek dosyasında 3,008 sn, gerçek 3,000 sn), son paketin
+/// `pts`'i de en çok 1,5 ms sapar. Bu yüzden uzunluk, paketlerin kesin süreleri (ilk baytlarından,
+/// [`opus_packet_frames`]) toplanıp ön boşluk ve dolgu çıkarılarak bulunur; sonuç örnek örnektir.
+/// Zaman çizelgesi baştan 0'dır (ön boşluğu çözücü atar), bu yüzden `delay` 0. Dolgu yazılmamışsa
+/// (ör. bazı YouTube dosyaları) `None`: eski yol (son paketin zamanı + bir çerçeve) kalır.
+fn matroska_opus_trim(path: &Path, track_id: u32, params: &AudioCodecParameters) -> Option<Trim> {
+    let padding_ns = matroska::last_discard_padding(path, u64::from(track_id))?;
+    let mut format = probe(path).ok()?;
+    let mut total = 0u64;
+    while let Ok(Some(packet)) = format.next_packet() {
+        if packet.track_id == track_id {
+            total += u64::try_from(opus_packet_frames(&packet.data)).unwrap_or(0);
+        }
+    }
+    opus_playable_frames(total, opus_pre_skip(params), padding_ns).map(|frames| Trim {
+        delay: 0,
+        frames: Some(frames),
+    })
+}
+
+/// Çalınacak örnek sayısı: paketlerin toplamı − ön boşluk − dolgu (ns → 48 kHz örnek). Dolgu
+/// geçersizse (≤ 0, ya da bozuk dosyadaki dev değer: toplamı aşar) `None`; çağıran eski yola düşer.
+fn opus_playable_frames(total: u64, pre_skip: u64, padding_ns: i64) -> Option<u64> {
+    let padding_ns = u128::try_from(padding_ns).ok().filter(|&p| p > 0)?;
+    // u128: dev bir `DiscardPadding` 64 bitte taşardı.
+    let padding = u64::try_from(padding_ns * 48_000 / 1_000_000_000).ok()?;
+    let frames = total.checked_sub(pre_skip)?.checked_sub(padding)?;
+    (frames > 0).then_some(frames)
 }
 
 /// Dosyayı açar ve biçimini tanır (ses çözülmez).
@@ -1017,6 +1427,23 @@ fn non_empty(value: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn opus_calinacak_uzunluk_dolguyu_ve_dev_degeri_dogru_isler() {
+        // 151 paket × 960 − 312 ön boşluk − 648 örnek (13,5 ms) = 144 000.
+        assert_eq!(
+            super::opus_playable_frames(144_960, 312, 13_500_000),
+            Some(144_000)
+        );
+        // Geçersiz dolgu: panik yok, eski yola düşülür.
+        for bad in [i64::MAX, 0, -5, 1_000_000_000_000] {
+            assert_eq!(
+                super::opus_playable_frames(144_960, 312, bad),
+                None,
+                "{bad}"
+            );
+        }
+    }
+
     use super::*;
     use crate::audio::test_util::{sine, temp_path, write_wav};
 
@@ -1345,6 +1772,237 @@ mod tests {
             );
         }
         std::fs::remove_file(path).ok();
+    }
+
+    /// ALAC 6.1 ve 7.1: her kanal kendi yerinde çözülür. Dosyalarda k. kanal (ffmpeg'in ve
+    /// symphonia'nın sırası: sol, sağ, orta, LFE, arka sol, arka sağ, sonra arka orta ya da öndeki
+    /// iç çift) sabit k/16 değeri taşır (tests/data/README.md). symphonia 0.6.1 bu iki düzende
+    /// arka ve iç kanalları yanlış düzleme yazıyor (iddia denetimi 11); ffmpeg doğru çözüyor.
+    #[test]
+    fn alac_6_1_ve_7_1_kanallari_yerinde_cozulur() {
+        for (name, channels, layout) in [
+            ("kanal-6-1.m4a", 7, 0x13F_u64), // FL FR FC LFE RL RR RC
+            ("kanal-7-1.m4a", 8, 0xFF_u64),  // FL FR FC LFE RL RR FLC FRC
+        ] {
+            let mut decoder = Decoder::open(&fixture_named(name)).unwrap();
+            assert_eq!(decoder.info().channels, channels, "{name}");
+            assert_eq!(decoder.info().channel_layout, Some(layout), "{name}");
+            let chunk = decoder.next_chunk().unwrap().unwrap().to_vec();
+            assert!(chunk.len() >= channels * 10, "{name}");
+            for frame in chunk.chunks_exact(channels).take(10) {
+                let expected: Vec<f64> = (1..=channels).map(|k| k as f64 / 16.0).collect();
+                assert_eq!(frame, expected.as_slice(), "{name}");
+            }
+        }
+        // CAF'ta kabın düzeni çözücününkinden ayrı: Apple'ın yazdığı `AAC_6_1` etiketini symphonia
+        // çevirmez, kap düzeni kanal sayısından uydurur. Çözücünün düzlemleri yine ALAC'ın 6.1
+        // düzenindedir; düzeltme kaba değil çözücüye bakmalı.
+        let mut decoder = Decoder::open(&fixture_named("kanal-6-1.caf")).unwrap();
+        assert_eq!(decoder.info().channels, 7);
+        let chunk = decoder.next_chunk().unwrap().unwrap().to_vec();
+        let expected: Vec<f64> = (1..=7).map(|k| k as f64 / 16.0).collect();
+        for frame in chunk.chunks_exact(7).take(10) {
+            assert_eq!(frame, expected.as_slice(), "kanal-6-1.caf");
+        }
+    }
+
+    /// FLAC'ın kanal düzeni `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` etiketinden gelir (iddia denetimi 11).
+    /// symphonia etiketi okumaz, düzeni kanal sayısından uydurur (4 kanal = dörtlü). Dosyalarda k. kanal
+    /// sabit k/16 taşır; kanallar dosyadaki sırayla (maskenin artan bit sırası) çözülür, düzen etiketten gelir.
+    #[test]
+    fn flac_kanal_maskesi_etiketten_okunur() {
+        for (name, channels, layout) in [
+            ("kanal-4-lfe.flac", 4, 0x0F_u64),    // FL FR FC LFE
+            ("kanal-5-1-yan.flac", 6, 0x60F_u64), // FL FR FC LFE SL SR
+        ] {
+            let mut decoder = Decoder::open(&fixture_named(name)).unwrap();
+            assert_eq!(decoder.info().channels, channels, "{name}");
+            assert_eq!(decoder.info().channel_layout, Some(layout), "{name}");
+            let chunk = decoder.next_chunk().unwrap().unwrap().to_vec();
+            let expected: Vec<f64> = (1..=channels).map(|k| k as f64 / 16.0).collect();
+            for frame in chunk.chunks_exact(channels).take(10) {
+                assert_eq!(frame, expected.as_slice(), "{name}");
+            }
+        }
+    }
+
+    /// FLAC maske etiketinin ayrıştırılması: bozuk ya da çelişen değerde yok sayılır, panik yok.
+    #[test]
+    fn flac_maske_etiketi_bozuk_degerde_yok_sayilir() {
+        let comment = |entries: &[&str]| -> Vec<u8> {
+            let mut body = Vec::new();
+            body.extend(5u32.to_le_bytes());
+            body.extend(b"vendr");
+            body.extend((entries.len() as u32).to_le_bytes());
+            for e in entries {
+                body.extend((e.len() as u32).to_le_bytes());
+                body.extend(e.as_bytes());
+            }
+            body
+        };
+        let mask = |entries: &[&str]| flac_mask_from_comment(&comment(entries));
+        assert_eq!(
+            mask(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x60f"]),
+            Some(0x60F)
+        );
+        assert_eq!(
+            mask(&["waveformatextensible_channel_mask=0X3F"]),
+            Some(0x3F)
+        );
+        assert_eq!(
+            mask(&["TITLE=x", "WAVEFORMATEXTENSIBLE_CHANNEL_MASK=63"]),
+            Some(0x3F)
+        );
+        assert_eq!(mask(&["TITLE=x"]), None);
+        assert_eq!(mask(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x"]), None);
+        assert_eq!(mask(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=zzz"]), None);
+        assert_eq!(
+            mask(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0xFFFFFFFFFFFF"]),
+            None
+        );
+        // Yalan söyleyen uzunluklar.
+        let mut lying = comment(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x3f"]);
+        lying[13..17].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(flac_mask_from_comment(&lying), None);
+        let mut lying = comment(&["A=b"]);
+        lying[0..4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(flac_mask_from_comment(&lying), None);
+        // Maskeden önce gelen UTF-8 olmayan ya da "=" içermeyen giriş aramayı bırakmaz.
+        let mut raw = Vec::new();
+        raw.extend(1u32.to_le_bytes());
+        raw.push(b'v');
+        raw.extend(3u32.to_le_bytes());
+        let entries: [&[u8]; 3] = [
+            b"TITLE=Caf\xE9",
+            b"noequals",
+            b"WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x3f",
+        ];
+        for e in entries {
+            raw.extend((e.len() as u32).to_le_bytes());
+            raw.extend(e);
+        }
+        assert_eq!(flac_mask_from_comment(&raw), Some(0x3F));
+        assert_eq!(flac_mask_from_comment(&[]), None);
+        assert_eq!(flac_mask_from_comment(&[1, 2, 3]), None);
+    }
+
+    /// Bellekteki baytlardan FLAC başlığı: isteğe bağlı ID3v2, "fLaC", verilen bloklar (tür, son mu, gövde).
+    fn flac_bytes(id3: Option<(u8, usize)>, blocks: &[(u8, bool, Vec<u8>)]) -> Vec<u8> {
+        let mut out = Vec::new();
+        if let Some((flags, size)) = id3 {
+            out.extend(b"ID3\x04\x00");
+            out.push(flags);
+            // Eşzamanlı güvenli boyut: 7 bit/bayt.
+            out.extend([
+                (size >> 21) as u8 & 0x7F,
+                (size >> 14) as u8 & 0x7F,
+                (size >> 7) as u8 & 0x7F,
+                size as u8 & 0x7F,
+            ]);
+            out.extend(vec![0u8; size + if flags & 0x10 != 0 { 10 } else { 0 }]);
+        }
+        out.extend(b"fLaC");
+        for (kind, last, body) in blocks {
+            out.push(kind | if *last { 0x80 } else { 0 });
+            out.extend(&(body.len() as u32).to_be_bytes()[1..]);
+            out.extend(body);
+        }
+        out
+    }
+
+    fn vorbis_body(entries: &[&str]) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend(1u32.to_le_bytes());
+        body.push(b'v');
+        body.extend((entries.len() as u32).to_le_bytes());
+        for e in entries {
+            body.extend((e.len() as u32).to_le_bytes());
+            body.extend(e.as_bytes());
+        }
+        body
+    }
+
+    #[test]
+    fn flac_maske_okuyucusu_bellekteki_baytlarla() {
+        let read = |bytes: Vec<u8>| flac_mask_from_reader(std::io::Cursor::new(bytes));
+        let mask = vorbis_body(&["WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x3f"]);
+        let info = (0u8, false, vec![0u8; 34]);
+        let comment = (4u8, true, mask.clone());
+        // Düz zincir: STREAMINFO, sonra etiket bloğu.
+        assert_eq!(
+            read(flac_bytes(None, &[info.clone(), comment.clone()])),
+            Some(0x3F)
+        );
+        // ID3v2 önekli (altbilgi bayrağı yok / var).
+        assert_eq!(
+            read(flac_bytes(Some((0, 300)), &[info.clone(), comment.clone()])),
+            Some(0x3F)
+        );
+        assert_eq!(
+            read(flac_bytes(
+                Some((0x10, 5)),
+                &[info.clone(), comment.clone()]
+            )),
+            Some(0x3F)
+        );
+        // `last` bayrağıyla biten, etiketsiz zincir.
+        assert_eq!(read(flac_bytes(None, &[(0, true, vec![0u8; 34])])), None);
+        // 1 MiB'tan büyük etiket bloğu yok sayılır.
+        let mut huge = mask.clone();
+        huge.resize((1 << 20) + 1, 0);
+        assert_eq!(
+            read(flac_bytes(None, &[info.clone(), (4, true, huge)])),
+            None
+        );
+        // Kesik dosya: işaret, blok başlığı, blok gövdesi.
+        let full = flac_bytes(None, &[info.clone(), comment.clone()]);
+        for cut in [0, 3, 4, 6, 8, 20, full.len() - 1] {
+            assert_eq!(read(full[..cut].to_vec()), None, "cut {cut}");
+        }
+        // FLAC değil.
+        assert_eq!(read(b"RIFF0000WAVEfmt ".to_vec()), None);
+    }
+
+    /// CAF `chan` öbeği kanalları tek tek tanımlıyorsa (`UseChannelDescriptions`) her kanal etiketinin
+    /// yerine konur (iddia denetimi 11). Dosyada kanallar LFE, orta, sağ, sol sırasıyla ve k. kanal
+    /// k/16 taşır; çözülen sıra aygıtın sırası (sol, sağ, orta, LFE) olmalı.
+    #[test]
+    fn caf_kanal_tanimlari_yerine_konur() {
+        let mut decoder = Decoder::open(&fixture_named("kanal-4-tanimli.caf")).unwrap();
+        assert_eq!(decoder.info().channels, 4);
+        assert_eq!(decoder.info().channel_layout, Some(0x0F));
+        let chunk = decoder.next_chunk().unwrap().unwrap().to_vec();
+        assert!(chunk.len() >= 40);
+        for frame in chunk.chunks_exact(4).take(10) {
+            assert_eq!(
+                frame,
+                [4.0 / 16.0, 3.0 / 16.0, 2.0 / 16.0, 1.0 / 16.0],
+                "kare"
+            );
+        }
+    }
+
+    /// Etiketlerden düzen çıkarma: yalnızca hepsi tek ve ayrı konumsa; yoksa dosya sırası kalır.
+    #[test]
+    fn kanal_etiketlerinden_yerlesim() {
+        use symphonia::core::audio::{ChannelLabel as L, Position as P};
+        let pos = |p: P| L::Positioned(p);
+        let (bits, order) = positioned_order(&[
+            pos(P::LFE1),
+            pos(P::FRONT_CENTER),
+            pos(P::FRONT_RIGHT),
+            pos(P::FRONT_LEFT),
+        ])
+        .unwrap();
+        assert_eq!(bits, 0x0F);
+        assert_eq!(order, vec![3, 2, 1, 0]);
+        let (bits, order) = positioned_order(&[pos(P::FRONT_LEFT), pos(P::FRONT_RIGHT)]).unwrap();
+        assert_eq!((bits, order), (0x3, vec![0, 1]));
+        // Aynı konum iki kez, ayrık kanal, birleşik konum, boş liste: bilinmiyor.
+        assert!(positioned_order(&[pos(P::FRONT_LEFT), pos(P::FRONT_LEFT)]).is_none());
+        assert!(positioned_order(&[pos(P::FRONT_LEFT), L::Discrete(0)]).is_none());
+        assert!(positioned_order(&[pos(P::FRONT_LEFT | P::FRONT_RIGHT)]).is_none());
+        assert!(positioned_order(&[]).is_none());
     }
 
     #[test]
@@ -1701,5 +2359,73 @@ mod tests {
             assert_eq!(base64(input.as_bytes()), expected);
         }
         assert_eq!(base64(&[0xFB, 0xFF, 0xBF]), "+/+/");
+    }
+
+    /// Fixture'ın bütün örneklerinin en büyük mutlak değeri.
+    fn peak_of(name: &str) -> f64 {
+        let mut decoder = Decoder::open(&fixture_named(name)).unwrap();
+        let mut peak = 0.0f64;
+        while let Some(chunk) = decoder.next_chunk().unwrap() {
+            peak = chunk.iter().fold(peak, |p, s| p.max(s.abs()));
+        }
+        peak
+    }
+
+    #[test]
+    fn opus_cikis_kazanci_ogg_ve_matroskada_uygulanir() {
+        // RFC 7845 §5.1: OpusHead'deki çıkış kazancını (Q7.8 dB) çözücü uygulamak zorundadır.
+        // Üç dosya yalnızca başlıktaki kazançta ayrılır (0, +6 dB, -6 dB).
+        for ext in ["opus", "webm"] {
+            let base = peak_of(&format!("kazanc-0.{ext}"));
+            let up = peak_of(&format!("kazanc-arti6.{ext}"));
+            let down = peak_of(&format!("kazanc-eksi6.{ext}"));
+            assert!(base > 0.02, "{ext}: temel dosya sessiz değil");
+            let db = |a: f64| 20.0 * (a / base).log10();
+            assert!(
+                (db(up) - 6.0).abs() < 0.05,
+                "{ext}: +6 dB beklenirdi, {:.3}",
+                db(up)
+            );
+            assert!(
+                (db(down) + 6.0).abs() < 0.05,
+                "{ext}: -6 dB beklenirdi, {:.3}",
+                db(down)
+            );
+        }
+    }
+
+    #[test]
+    fn opus_cikis_kazanci_basliktan_okunur() {
+        let mut head = b"OpusHead".to_vec();
+        head.extend_from_slice(&[1, 2, 0x38, 0x01, 0x80, 0xBB, 0, 0]);
+        head.extend_from_slice(&1536i16.to_le_bytes());
+        head.push(0);
+        assert_eq!(opus_output_gain_q8(&head), 1536);
+        assert_eq!(opus_output_gain_q8(&head[..17]), 0, "kısa başlık");
+        head[16..18].copy_from_slice(&(-1536i16).to_le_bytes());
+        assert_eq!(opus_output_gain_q8(&head), -1536);
+        head[0] = b'X';
+        assert_eq!(opus_output_gain_q8(&head), 0, "imza yanlış");
+        assert_eq!(opus_output_gain_q8(&[]), 0);
+    }
+
+    #[test]
+    fn opus_cikis_kazanci_carpani_dogru_ve_sifirda_tam_birdir() {
+        assert!(
+            opus_gain_factor(0) == 1.0,
+            "0 dB: çarpan tam 1 (örnekler bit bit aynı kalır)"
+        );
+        assert!(
+            (opus_gain_factor(1536) - 1.995_262_314_968_879_6).abs() < 1e-12,
+            "+6 dB"
+        );
+        assert!(
+            (opus_gain_factor(-1536) - 0.501_187_233_627_272_3).abs() < 1e-12,
+            "-6 dB"
+        );
+        assert!(
+            (opus_gain_factor(256) - 10f64.powf(1.0 / 20.0)).abs() < 1e-12,
+            "1 dB = 256"
+        );
     }
 }

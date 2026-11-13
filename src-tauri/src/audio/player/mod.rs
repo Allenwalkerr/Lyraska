@@ -17,7 +17,10 @@
 //!
 //! - `session`: oturum, iş parçacıkları, halka tampon, paylaşılan durum
 //! - `decode_thread`: çözme iş parçacığı (halka tamponu doldurur)
+//! - `listening`: dinleme günlüğünün çalma tarafı (geçişleri ve boşluksuz geçişleri izler, biten dinlemeyi kanala bırakır)
 //! - `next_track`: boşluksuz geçiş (sıradaki şarkı)
+//! - `auto_advance`: boşluksuz olmayan şarkı sonunda çekirdeğin sıradakini arayüzsüz açması
+//! - `planned_blend`: planlı geçiş (giden şarkıdan çıkış noktası, gelende giriş noktası ve hız)
 //! - `transition`: oturum geçişi (aç, sar, durdur, aygıt değişimi; kilit dışında hazırlık)
 //! - `normalization`: ses yüksekliği eşitlemesi (−14 LUFS) ve taşma boşluğu
 //! - `bit_perfect`: özel mod kararı, sinyal yolu, çalma seçenekleri
@@ -26,6 +29,7 @@
 //! - `song_maps`: şarkı haritası dışa/içe aktarma
 //! - `visuals`: görsel verisi, dalga biçimi, ince spektrum
 //! - `blind_test`: kör dinleme testi (ABX) sırasında şarkının durması ve geri gelmesi
+//! - `offline`: çevrimdışı çalma (ölçüm araçları: çözme ve ses çıkışının işleyicisi, aygıtsız)
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -34,6 +38,8 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use super::abx::AbxTest;
+use super::crossfade::CrossfadeControl;
+use super::crossfade_abx::CrossfadeAbx;
 use super::crossfeed::{CrossfeedControl, CrossfeedSettings};
 use super::decode::{Decoder, TrackInfo};
 use super::eq::EqControl;
@@ -41,19 +47,27 @@ use super::normalize::LoudnessControl;
 use super::peq::{HeadphoneSettings, ParametricSettings, PeqControl};
 use super::AudioError;
 use crate::analysis::spectrogram::BANDS;
+use crate::library::listening::EndReason;
 
+mod auto_advance;
 mod bit_perfect;
 mod blind_test;
 mod controls;
+mod crossfade_blind;
 mod decode_thread;
+mod listening;
 mod next_track;
 mod normalization;
+pub mod offline;
+mod planned_blend;
 mod session;
 mod song_maps;
 mod track_analysis;
 mod transition;
 mod visuals;
 
+pub use auto_advance::{advance_ended, Advance};
+pub use blind_test::SetupFailure;
 use session::Session;
 pub use session::SharedState;
 pub(crate) use session::{wait_for_fade_out, wait_for_prefill, FADE_OUT_TIMEOUT};
@@ -110,6 +124,25 @@ pub struct PlaybackStatus {
     /// yerini alan eski oturumun geçişlerini buradan ayırır. Arayüzde seçimlik.
     #[cfg_attr(test, ts(optional, type = "number"))]
     pub session_seq: u64,
+    /// Çalan şarkının ritmi analizden sonra kaç kez yenilendi (ritim modeli gelince artar): arayüz
+    /// şarkı haritasını buna bakarak yeniden ister. Arayüzde seçimlik.
+    #[cfg_attr(test, ts(optional, type = "number"))]
+    pub rhythm_revision: u64,
+    /// Çözme iş parçacığının sıradaki olarak aldığı ama henüz duyulmayan şarkı (boşluksuz geçişte
+    /// çekirdek sıradakini çalan şarkı bitmeden önce alır; planlı geçişte çok daha erken). O şarkı
+    /// akışta zaten vardır: arayüz çalma sırasına eklemeyi onun arkasına yapar, yoksa sıra çekirdekle
+    /// ayrılır. Duyulunca ya da çalma başka şarkıya geçince `None`. Arayüzde seçimlik.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub taken_next: Option<PathBuf>,
+}
+
+/// Çalan şarkının yan işsiz özeti ([`Player::now_playing_snapshot`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NowPlaying {
+    pub state: PlaybackState,
+    pub track: Option<TrackInfo>,
+    pub position_secs: f64,
 }
 
 /// Sesin şarkıdan hoparlöre giden yolu (profesyonel çalarlardaki "sinyal yolu").
@@ -144,6 +177,10 @@ pub struct Player {
     /// Boşluksuz geçiş için sıradaki şarkı ve önceden başlatılan analizi.
     next_path: Option<PathBuf>,
     next_analysis: Option<Analysis>,
+    /// Biten oturumun izlenmesi: çekirdek sıradakini arayüzsüz açar (`auto_advance`).
+    advance_watch: Option<auto_advance::AdvanceWatch>,
+    /// Program kapanıyor: çekirdek artık kendiliğinden şarkı açmaz.
+    shut_down: bool,
     /// Kapanan oturumlarda duyulan boşluksuz geçişler ([`PlaybackStatus::gapless_count`]).
     gapless_base: u64,
     /// Son açma girişimi başarısız olduysa nedeni.
@@ -163,6 +200,8 @@ pub struct Player {
     crossfeed: CrossfeedSettings,
     /// Ses yüksekliği eşitlemesi açık mı (ses çıkışı okur).
     loudness: Arc<LoudnessControl>,
+    /// Akıllı geçişin süresi (çözme iş parçacığı okur).
+    crossfade: Arc<CrossfadeControl>,
     /// Bit-perfect (özel mod) isteniyor mu? Yeni oturumlarda uygulanır.
     bit_perfect: bool,
     headphone: HeadphoneSettings,
@@ -177,8 +216,16 @@ pub struct Player {
     visual_eq: Option<(u64, u32, [f64; BANDS], f64, super::bass::BassBoost)>,
     /// Kurulu kör dinleme testi. Ses aygıtını kullanırken şarkı çalmaz.
     abx: Option<AbxTest>,
+    /// Kurulu kör geçiş testi (`audio::crossfade_abx`); kör testle aynı anda kurulmaz, aynı
+    /// dönüş noktasını (`abx_resume`) kullanır.
+    crossfade_abx: Option<CrossfadeAbx>,
     /// Kör test başlarken çalan şarkı ve konumu: test bitince orada duraklatılmış açılır.
     abx_resume: Option<(PathBuf, f64)>,
+    /// Dinleme dönemi: ses aygıtının kime ait olduğu her değiştiğinde artar (kör test ya da kör
+    /// geçiş testi kurulunca ya da kapanınca, şarkı açılınca). Kilit dışında hazırlanan kör geçiş
+    /// çifti, hazırlık sürerken dönem değiştiyse kurulmaz (`crossfade_abx_install_unless_closed`):
+    /// kullanıcının arada açtığı şarkıyı durdurmaz, kurduğu ABX'i sessizce kapatmaz.
+    listening_epoch: u64,
     /// Son başlatılan geçişin sırası: eskisi sonradan bitse de takılmaz.
     transition_seq: u64,
     /// Geçişlerin sırası (RTS-01): hazırlıklar arasında paylaşılır.
@@ -187,11 +234,22 @@ pub struct Player {
     pending: Option<PendingTransition>,
     /// Aygıt değişiminde art arda yapılan otomatik yeniden açma sayısı.
     device_recoveries: u8,
+    /// Bulunmuş albüm değerleri (albüm modu): yeni oturumlar ilk şarkınınkini buradan alır.
+    album_gains: Arc<crate::audio::normalize::AlbumGains>,
+    /// Planlı geçişin son hesaplandığı girdiler ([`Player::refresh_plan`]).
+    planned_for: Option<next_track::PlanKey>,
+    /// Dinleme günlüğü: geçişleri izler, biten dinlemeyi kanala bırakır (veritabanına yazmaz).
+    listen: listening::ListenTracker,
 }
 
 impl Player {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Planlı geçişte bas takası (P5) açık mı (varsayılan: açık, kullanıcı ayarı yok).
+    pub fn bass_swap_enabled(&self) -> bool {
+        self.crossfade.bass_swap()
     }
 
     /// Şarkıyı açar. `autoplay` ise hemen çalmaya başlar, değilse başında duraklatılmış bekler.
@@ -244,7 +302,13 @@ impl Player {
     /// Program kapanırken: ses yumuşakça kısılır, oturum ve kör test kapanır, ses aygıtı bırakılır
     /// (süreç sonlanırken aygıtta yarım arabellek "tık"ı kalmasın).
     pub fn shutdown(&mut self) {
+        self.shut_down = true;
         self.abx = None;
+        self.crossfade_abx = None;
+        // Dinleme, ses kısılmadan önceki konumla biter; gönderici bırakılır ki günlük yazıcısı
+        // kuyruğu boşaltıp bitebilsin.
+        self.listening_closed(EndReason::Closed);
+        self.listen.close_sink();
         self.close_session();
     }
 
@@ -258,8 +322,12 @@ impl Player {
 
     /// Duraklatır (ses ~10 ms içinde yumuşakça kısılır).
     pub fn pause(&mut self) {
+        // Önce boşluksuz sınır yakalanır: duraklatma bayrağı yazıldıktan sonra yakalanan yeni şarkı
+        // "duraklatılmış" başlar ve duyulan ilk süresi kaybolurdu.
+        self.sync_listening();
         if let Some(session) = &self.session {
             session.shared.paused.store(true, Ordering::Release);
+            self.listening_paused();
         }
     }
 
@@ -301,15 +369,54 @@ impl Player {
         }
     }
 
+    /// Bu açılışta henüz hiçbir şarkı açılmaya başlamadı mı: oturum yok, süren geçiş yok, hiç geçiş
+    /// başlamadı (başarısız açma da sayılır), kör test yok. Kaldığı yerden sürdürme yalnızca bu
+    /// durumda şarkı yükler: kullanıcının açtığı (belki hâlâ açılmakta olan) şarkıyı ezmesin.
+    pub fn is_untouched(&self) -> bool {
+        self.session.is_none()
+            && self.pending.is_none()
+            && self.transition_seq == 0
+            && self.abx.is_none()
+    }
+
+    /// Son başlatılan geçişin numarası (her açma, sarma, aygıt değişiminde artar).
+    pub fn transition_seq(&self) -> u64 {
+        self.transition_seq
+    }
+
+    /// Çalan şarkı, durum ve konum; [`Self::status`]'un aksine **yan işsizdir** (dinleme günlüğünü
+    /// ilerletmez, geçiş planını yenilemez, analize bakmaz). Medya kontrollerinin yoklaması ve
+    /// kapanıştaki konum tazelemesi bunu okur.
+    pub fn now_playing_snapshot(&self) -> NowPlaying {
+        match &self.session {
+            Some(session) => {
+                let (track, position_secs) = session.now_playing();
+                NowPlaying {
+                    state: session.state(),
+                    track: Some(track),
+                    position_secs,
+                }
+            }
+            None => NowPlaying {
+                state: self.state(),
+                track: self.pending.as_ref().and_then(|p| p.track.clone()),
+                position_secs: self.pending.as_ref().map_or(0.0, |p| p.position_secs),
+            },
+        }
+    }
+
     pub fn status(&mut self) -> PlaybackStatus {
+        self.sync_listening();
+        self.refresh_plan();
         let level = self.current_level();
         match &self.session {
             Some(session) => {
                 let (track, position_secs, heard_at_us, index) = session.now_playing_timed();
-                let bpm = self
-                    .analysis_for(&track.path)
+                let analysis = self.analysis_for(&track.path);
+                let bpm = analysis
                     .and_then(|a| a.spectrogram.beat_grid())
                     .map(|grid| grid.bpm);
+                let rhythm_revision = analysis.map_or(0, |a| a.spectrogram.rhythm_revision());
                 let mut output = session.path.clone();
                 output.resampled = output.sample_rate != track.sample_rate;
                 output.normalization_db = level
@@ -327,6 +434,8 @@ impl Player {
                     output: Some(output),
                     gapless_count: self.gapless_base + index as u64,
                     session_seq: self.transition_seq,
+                    rhythm_revision,
+                    taken_next: session.shared.unheard_taken(),
                 }
             }
             // Geçiş sürüyor (yeni şarkı açılıyor ya da sarılıyor): hedef durum gösterilir.
@@ -342,6 +451,8 @@ impl Player {
                 output: None,
                 gapless_count: self.gapless_base,
                 session_seq: self.transition_seq,
+                rhythm_revision: 0,
+                taken_next: None,
             },
         }
     }
@@ -349,3 +460,6 @@ impl Player {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod listening_tests;

@@ -4,7 +4,9 @@
 //! (kapaklardaki gibi; proje sahibinin kararı, 30 Ekim 2026). Dosya adı şarkının yolunun özetidir
 //! ([`super::covers::track_stem`] ile aynı: aynı şarkı farklı yazılsa da aynı dosyayı bulur). Metin
 //! olduğu gibi (LRC ya da düz metin, UTF-8) saklanır; okuyan `audio::lyrics` her zaman bunu yeğler.
-//! Program söz indirmez, dağıtmaz.
+//! Program söz dağıtmaz. ~~Program söz indirmez~~ (30 Ekim 2026): 7 Kasım 2026 kararıyla kullanıcı Sözler
+//! panelinde "Sözü internette ara"ya basınca söz LRCLIB'de aranır ([`super::lyrics_online`]); bulunan
+//! kendiliğinden kaydedilmez, kullanıcı kaydedince buraya her söz gibi gelir.
 
 use std::path::{Path, PathBuf};
 

@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import type { EqualizerControls } from "../hooks/useEqualizer";
 import type { HeadphoneControls } from "../hooks/useHeadphone";
+import { HeadphoneSearch } from "./HeadphoneSearch";
 import type { ParametricControls } from "../hooks/useParametric";
 import type { CrossfeedControls } from "../hooks/useCrossfeed";
 import { CrossfeedStrip } from "./CrossfeedStrip";
@@ -199,8 +200,9 @@ function HeadphoneStrip({ headphone }: { headphone: HeadphoneControls }) {
       ) : (
         <>
           <span className="hp__hint">
-            Kulaklığınızın ölçümüne göre düzeltme: autoeq.app sitesinde modelinizi seçin,
-            &quot;Equalizer APO&quot; biçiminde indirin (ParametricEQ.txt) ve buradan yükleyin.
+            {headphone.pkg.installed
+              ? "Kulaklığınızın ölçümüne göre düzeltme: aşağıda modelinizi arayın ya da kendi ParametricEQ.txt dosyanızı yükleyin."
+              : 'Kulaklığınızın ölçümüne göre düzeltme: autoeq.app sitesinde modelinizi seçin, "Equalizer APO" biçiminde indirin (ParametricEQ.txt) ve buradan yükleyin.'}
           </span>
           <span className="hp__actions">
             <button
@@ -214,8 +216,129 @@ function HeadphoneStrip({ headphone }: { headphone: HeadphoneControls }) {
           </span>
         </>
       )}
+      <HeadphonePackageRow headphone={headphone} />
       {headphone.error && (
-        <p className="library__notice library__problem hp__error">{headphone.error}</p>
+        <p className="library__notice library__problem hp__error" role="alert">
+          {headphone.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Kulaklık paketi (AutoEq'in hazır profilleri; sahibinin bilgisayarında yerel paket): kuruluysa arama,
+ * yenileme ve onaylı kaldırma; değilse kurma düğmeleri. Program paketi indirmez; paket yokken elle yükleme
+ * aynen çalışır.
+ */
+function HeadphonePackageRow({ headphone }: { headphone: HeadphoneControls }) {
+  const { pkg, busy } = headphone;
+  // Kuruluyken: yalnızca arama, kaynak seçimi (yenile) ya da kaldırma onayı.
+  const [mode, setMode] = useState<"idle" | "renew" | "remove">("idle");
+  const sources = (
+    <>
+      <button
+        type="button"
+        className="chip chip--button"
+        disabled={busy}
+        onClick={() => {
+          setMode("idle");
+          void headphone.installPackage("folder");
+        }}
+      >
+        AutoEq klasöründen kur
+      </button>
+      <button
+        type="button"
+        className="chip chip--button"
+        disabled={busy}
+        onClick={() => {
+          setMode("idle");
+          void headphone.installPackage("file");
+        }}
+      >
+        Paket dosyasından kur
+      </button>
+    </>
+  );
+  return (
+    <div className="hp__package">
+      {pkg.installed ? (
+        <>
+          <HeadphoneSearch headphone={headphone} />
+          {mode === "remove" ? (
+            <span className="hp__actions" role="group" aria-label="Kaldırma onayı">
+              <span className="hp__hint">
+                Kulaklık paketi kaldırılsın mı? Uygulanmış düzeltme kalır; arama kapanır.
+              </span>
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => {
+                  setMode("idle");
+                  void headphone.uninstallPackage();
+                }}
+              >
+                Evet, kaldır
+              </button>
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => setMode("idle")}
+              >
+                Vazgeç
+              </button>
+            </span>
+          ) : mode === "renew" ? (
+            <span className="hp__actions" role="group" aria-label="Paketi yenile">
+              {sources}
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => setMode("idle")}
+              >
+                Vazgeç
+              </button>
+            </span>
+          ) : (
+            <span className="hp__actions">
+              <span className="hp__meta">Paket: {pkg.profiles.toLocaleString("tr-TR")} profil</span>
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => setMode("renew")}
+              >
+                Paketi yenile
+              </button>
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => setMode("remove")}
+              >
+                Paketi kaldır
+              </button>
+            </span>
+          )}
+        </>
+      ) : (
+        <>
+          <span className="hp__hint">
+            {pkg.problem
+              ? `Kulaklık paketi açılamadı: ${pkg.problem} Paketi yeniden kurun.`
+              : "Hazır kulaklık listesi için kulaklık paketini bir kez kurun (AutoEq klasörü ya da paket dosyası; program internete bağlanmaz)."}
+          </span>
+          <span className="hp__actions">{sources}</span>
+        </>
+      )}
+      {headphone.notice && (
+        <p className="library__notice hp__notice" role="status">
+          {headphone.notice}
+        </p>
       )}
     </div>
   );
@@ -454,7 +577,7 @@ function GraphicEqualizer({
       </header>
 
       {bypassed && (
-        <p className="library__notice library__problem">
+        <p className="library__notice library__problem" role="status">
           Bit-perfect açık: ses hiç işlenmiyor, ekolayzer, kulaklık düzeltmesi ve crossfeed şimdilik
           devre dışı. Ayarlar &gt; Ses bölümünden kapatabilirsiniz.
         </p>
@@ -481,7 +604,11 @@ function GraphicEqualizer({
         ))}
       </div>
 
-      {error && <p className="library__notice library__problem">{error}</p>}
+      {error && (
+        <p className="library__notice library__problem" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className={`eq__board${enabled ? "" : " is-off"}`}>
         <div className="eq__scale" aria-hidden>

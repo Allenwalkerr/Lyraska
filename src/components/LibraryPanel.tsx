@@ -32,6 +32,8 @@ import { ArtistGrid } from "./ArtistGrid";
 import { ArtistPage, artistAlbums } from "./ArtistPage";
 import { SkyView } from "./SkyView";
 import { RevealButton } from "./RevealButton";
+import { QueueRowButtons } from "./QueueAdd";
+import { QueueContext, type QueueActions } from "./queueContext";
 import { SongCoverSlot } from "./SongCoverMenu";
 import { SongCoverContext, type SongCoverActions } from "./songCoverContext";
 import { invalidateAlbumArt, invalidateCover } from "../hooks/useCover";
@@ -58,9 +60,11 @@ import {
   type SortKey,
 } from "../lib/librarySort";
 import { formatTime } from "../lib/format";
+import { menuSide } from "../lib/menuSide";
 import { scrollToRow, visibleRange } from "../lib/virtual";
 import type { LibraryControls } from "../hooks/useLibrary";
-import type { PlayOrder } from "../hooks/usePlayback";
+import type { EnqueueResult, PlayOrder } from "../hooks/usePlayback";
+import type { EnqueuePlace } from "../lib/queue";
 
 /** Satır yüksekliği (CSS'teki `--row-height` ile aynı olmalı). */
 export const ROW_HEIGHT = 40;
@@ -97,6 +101,28 @@ export interface LibraryPanelProps {
   onPlay: (track: LibraryTrack, list: LibraryTrack[]) => void;
   /** Albümü çalar (şarkı yolları çalma sırasıyla); `start` yoksa baştan. */
   onPlayPaths: (paths: string[], start?: string, order?: PlayOrder, startIndex?: number) => void;
+  /**
+   * Şarkıları çalma sırasına ekler ("Sıradakine ekle", "Sıranın sonuna ekle"). Verilmezse
+   * sıraya ekleme düğmeleri görünmez.
+   */
+  onEnqueue?: (paths: string[], place: EnqueuePlace) => EnqueueResult;
+}
+
+/**
+ * "Sıraya ekle" bildirimi. Tek şarkıda adı yazılır; sıra yoktuysa eklenenlerin çalmaya başladığı
+ * söylenir.
+ */
+export function queueNoticeText(
+  paths: string[],
+  byPath: Map<string, LibraryTrack>,
+  place: EnqueuePlace,
+  result: EnqueueResult,
+): string {
+  const where = place === "next" ? "Sıradakine" : "Sıranın sonuna";
+  const what =
+    paths.length === 1 ? (byPath.get(paths[0]!)?.title ?? "şarkı") : `${paths.length} şarkı`;
+  if (result === "started") return `Sıra boştu: ${what} çalınıyor.`;
+  return paths.length === 1 ? `${where} eklendi: ${what}` : `${where} eklendi: ${what}.`;
 }
 
 /** Klasör yolunun son parçası ("D:\Müzik\Rock" → "Rock"). */
@@ -185,6 +211,7 @@ export function LibraryPanel({
   playing,
   onPlay,
   onPlayPaths,
+  onEnqueue,
 }: LibraryPanelProps) {
   const { status, query } = library;
   const [view, setViewState] = useState<LibraryView>("songs");
@@ -318,6 +345,36 @@ export function LibraryPanel({
       clear: (path) => void apply(path, clearSongCover(path)),
     };
   }, [refreshLibrary]);
+  // "Sıraya ekle": bildirim ekran okuyucuya da okunur (hep sayfada duran `role="status"`); birkaç
+  // saniye sonra silinir.
+  const [queueNotice, setQueueNotice] = useState("");
+  const queueNoticeTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(queueNoticeTimer.current), []);
+  // `onEnqueue` her çizimde yeni kimlikle gelir: işlem onu ref'ten okur ki bağlam (ve uzun şarkı
+  // listeleri) boşuna yeniden çizilmesin.
+  const enqueueRef = useRef(onEnqueue);
+  useEffect(() => {
+    enqueueRef.current = onEnqueue;
+  });
+  const hasEnqueue = onEnqueue !== undefined;
+  const queueActions = useMemo<QueueActions | null>(() => {
+    if (!hasEnqueue) return null;
+    return {
+      add: (paths, place) => {
+        const result = enqueueRef.current?.(paths, place) ?? "none";
+        if (result === "none") return;
+        // Aynı metin art arda yazılınca da ekran okuyucu duyursun: alan önce boşalır, kısa süre
+        // sonra yazılır; sonra birkaç saniye içinde silinir.
+        const text = queueNoticeText(paths, tracksByPath, place, result);
+        setQueueNotice("");
+        window.clearTimeout(queueNoticeTimer.current);
+        queueNoticeTimer.current = window.setTimeout(() => {
+          setQueueNotice(text);
+          queueNoticeTimer.current = window.setTimeout(() => setQueueNotice(""), 5000);
+        }, 60);
+      },
+    };
+  }, [hasEnqueue, tracksByPath]);
   // Albüm açılırken ikinci tık (çift tık) albümü ikinci kez başlatmasın.
   const startingAlbum = useRef(false);
   // Kapak seçilince ızgara yeniden çizilsin (kapağın kimliği değişti).
@@ -398,6 +455,9 @@ export function LibraryPanel({
   const listRef = useRef<HTMLDivElement>(null);
   const sourcesRef = useRef<HTMLDetailsElement>(null);
   const addMenuRef = useRef<HTMLDetailsElement>(null);
+  // "Müzik ekle" menüsünün açıldığı yan: başlık dar pencerede alt satıra inince düğme solda kalır, sağa
+  // hizalı menü panelin dışına taşıp kesilirdi; açılırken ölçülür.
+  const [addMenuSide, setAddMenuSide] = useState<"start" | "end">("end");
   const searchRef = useRef<HTMLInputElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
 
@@ -603,6 +663,18 @@ export function LibraryPanel({
     } else if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
       select(event.key === "Home" ? 0 : tracks.length - 1);
+    } else if (
+      queueActions &&
+      event.key.toLowerCase() === "q" &&
+      !(event.ctrlKey || event.metaKey || event.altKey)
+    ) {
+      // Tuş basılı tutulunca tekrar eklemez.
+      if (event.repeat) return;
+      // Q: seçili şarkıyı sıradakine ekler, Shift+Q sıranın sonuna.
+      const track = tracks[selected];
+      if (!track) return;
+      event.preventDefault();
+      queueActions.add([track.path], event.shiftKey ? "last" : "next");
     } else if (event.key === "Enter") {
       const track = tracks[selected];
       if (!track) return;
@@ -872,7 +944,18 @@ export function LibraryPanel({
             </button>
           )}
         </label>
-        <details className="library__add-menu" ref={addMenuRef}>
+        <details
+          className="library__add-menu"
+          ref={addMenuRef}
+          onToggle={(event) => {
+            const menu = event.currentTarget;
+            if (!menu.open) return;
+            const anchor = menu.querySelector("summary")?.getBoundingClientRect();
+            const list = menu.querySelector(".library__menu-list")?.getBoundingClientRect();
+            const bounds = (menu.closest(".library") ?? document.body).getBoundingClientRect();
+            if (anchor && list) setAddMenuSide(menuSide(anchor, list.width, bounds));
+          }}
+        >
           <summary className="hw-button hw-button--small library__add" title="Müzik ekle">
             <FolderPlusIcon />
             <span>Müzik ekle</span>
@@ -880,7 +963,7 @@ export function LibraryPanel({
               ▾
             </span>
           </summary>
-          <div className="library__menu-list">
+          <div className={`library__menu-list${addMenuSide === "start" ? " is-start" : ""}`}>
             <button
               type="button"
               onClick={() => runMenu(addMenuRef, () => void library.addFolder())}
@@ -911,6 +994,10 @@ export function LibraryPanel({
           </div>
         </details>
       </header>
+
+      <p className="library__queue-notice" role="status">
+        {queueNotice}
+      </p>
 
       {library.unavailable && (
         <div className="section-error library__unavailable" role="alert">
@@ -1244,6 +1331,7 @@ export function LibraryPanel({
                           <span className="library__title-text">{track.title}</span>
                           <RevealButton title={track.title} onReveal={() => reveal(track.path)} />
                           <SongCoverSlot track={track} />
+                          <QueueRowButtons track={track} />
                         </span>
                         <span className="library__cell library__muted" role="gridcell">
                           {track.artist ?? "—"}
@@ -1293,5 +1381,9 @@ export function LibraryPanel({
     </section>
   );
   // Şarkı satırlarının kapak menüsü (şarkılar, albüm, sanatçı ve liste sayfaları) işlemleri buradan alır.
-  return <SongCoverContext.Provider value={songCover}>{panel}</SongCoverContext.Provider>;
+  return (
+    <QueueContext.Provider value={queueActions}>
+      <SongCoverContext.Provider value={songCover}>{panel}</SongCoverContext.Provider>
+    </QueueContext.Provider>
+  );
 }

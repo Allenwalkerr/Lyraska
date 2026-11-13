@@ -14,6 +14,7 @@ use super::bit_perfect::{output_mode, signal_path};
 use super::decode_thread::decode_loop;
 use super::{PlaybackState, SignalPath};
 use crate::analysis::spectrogram::Spectrogram;
+use crate::audio::crossfade::planned::EnginePlan;
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::normalize::TrackLevels;
 use crate::audio::output::{self, OutputMode, OutputSpec};
@@ -63,6 +64,15 @@ pub struct SharedState {
     pub(super) segments: Mutex<Vec<Segment>>,
     /// Boşluksuz geçiş için sıradaki şarkı; çözme iş parçacığı şarkı bitince alır.
     pub(super) next_path: Mutex<Option<PathBuf>>,
+    /// Çözme iş parçacığının en son aldığı sıradaki şarkı: akışta duyulmadan yeniden bildirilirse
+    /// ikinci kez sıraya girmez ([`super::Player::set_next`]).
+    pub(super) last_taken: Mutex<Option<PathBuf>>,
+    /// Sıradaki şarkının analizi (yolu ile): akıllı geçişte çözme iş parçacığı gelen şarkının ses
+    /// yüksekliğini karışıma buradan katar. Oynatıcı yazar.
+    pub(super) next_analysis: Mutex<NextAnalysis>,
+    /// Planlı geçiş (P4b): giden ve gelen şarkı yolu ile planı. Oynatıcı iki şarkının analizi
+    /// hazır olunca yazar; çözme iş parçacığı giden şarkı çıkış noktasına varmadan okur.
+    pub(super) next_plan: Mutex<Option<NextPlan>>,
     /// Çözme iş parçacığı sıradakini aldı, henüz akışa eklemedi (açılıyor ya da önceki şarkının
     /// kuyruğunu bekliyor).
     pub(super) next_attaching: AtomicBool,
@@ -199,6 +209,41 @@ impl SharedState {
         )
     }
 
+    /// Oturumda `from` sırasından `until` sırasına kadar (ikincisi hariç) tamamen duyulmuş şarkılar
+    /// ve `until` sırasındaki şarkının oturumdaki ilk konumu (dinleme günlüğü için). Bir şarkının
+    /// duyulan aralığı kendi ilk konumundan, sonrakinin başladığı çıkış karesine kadardır: planlı
+    /// geçişte giden şarkı çıkış noktasında biter.
+    pub(super) fn passed_segments(&self, from: usize, until: usize) -> (Vec<PassedSegment>, f64) {
+        let Ok(segments) = self.segments.lock() else {
+            return (Vec::new(), 0.0);
+        };
+        let secs =
+            |frames: f64, segment: &Segment| frames / f64::from(segment.info.sample_rate.max(1));
+        let passed = (from..until)
+            .filter_map(|i| Some((segments.get(i)?, segments.get(i + 1)?)))
+            .map(|(segment, next)| {
+                let from_secs = secs(segment.start_frame as f64, segment);
+                let output_frames = next
+                    .first_output_frame
+                    .saturating_sub(segment.first_output_frame);
+                let mut to_secs =
+                    from_secs + secs(output_frames as f64 * segment.rate_ratio, segment);
+                if let Some(duration) = segment.info.duration_secs {
+                    to_secs = to_secs.min(duration);
+                }
+                PassedSegment {
+                    info: segment.info.clone(),
+                    from_secs,
+                    to_secs,
+                }
+            })
+            .collect();
+        let first = segments
+            .get(until)
+            .map_or(0.0, |segment| secs(segment.start_frame as f64, segment));
+        (passed, first)
+    }
+
     /// İlk hatayı kaydeder (sonrakiler genellikle ilkinin sonucudur).
     pub fn fail(&self, message: String) {
         if let Ok(mut error) = self.error.lock() {
@@ -214,6 +259,34 @@ impl SharedState {
     }
 }
 
+/// Oturumda tamamen duyulup geçilmiş bir şarkı ve duyulan aralığı (şarkı saniyesi).
+#[derive(Debug, Clone)]
+pub(super) struct PassedSegment {
+    pub(super) info: TrackInfo,
+    pub(super) from_secs: f64,
+    pub(super) to_secs: f64,
+}
+
+/// Bir şarkı çifti için motora verilen plan ([`SharedState::next_plan`]).
+#[derive(Debug, Clone)]
+pub(super) struct NextPlan {
+    pub(super) from: PathBuf,
+    pub(super) to: PathBuf,
+    pub(super) plan: EnginePlan,
+}
+
+/// Sıradaki şarkının analizi ve yolu ([`SharedState::next_analysis`]).
+#[derive(Default)]
+pub(super) struct NextAnalysis(pub(super) Option<(PathBuf, Arc<Spectrogram>)>);
+
+impl std::fmt::Debug for NextAnalysis {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("NextAnalysis")
+            .field(&self.0.as_ref().map(|(path, _)| path))
+            .finish()
+    }
+}
+
 /// Bir oturumda çalınan bir şarkı: çıkış akışında nerede başladığı ve konumun
 /// nasıl hesaplanacağı.
 #[derive(Debug, Clone)]
@@ -223,8 +296,12 @@ pub(super) struct Segment {
     pub(super) first_output_frame: u64,
     /// O noktadaki şarkı konumu (şarkı karesi; sarmada sıfırdan farklı).
     pub(super) start_frame: u64,
-    /// Bir çıkış karesinin kaç şarkı karesine denk geldiği (şarkı hızı / aygıt hızı).
+    /// Bir çıkış karesinin kaç şarkı karesine denk geldiği (şarkı hızı · [`Self::speed`] / aygıt
+    /// hızı): konum ve süre hep şarkı zamanındadır, hızlı çalınan şarkıda da.
     pub(super) rate_ratio: f64,
+    /// Şarkının çalma hızı (1 = normal): planlı geçişte gelen şarkı giden şarkının temposuna
+    /// çekilmiş olabilir (varispeed).
+    pub(super) speed: f64,
 }
 
 /// Bir şarkının çalınması için kurulan iş parçacıkları ve durumları.
@@ -287,6 +364,7 @@ impl Session {
             first_output_frame: 0,
             start_frame,
             rate_ratio: f64::from(info.sample_rate) / f64::from(spec.sample_rate),
+            speed: 1.0,
         };
         let levels = Arc::new(TrackLevels::new());
         // Ölçüm hazırsa (önbellek, sarma) ilk örnekten uygulanır; yalnızca erken tahmin varsa
@@ -306,6 +384,11 @@ impl Session {
         }
         if let Some(peaks) = analysis.as_ref().and_then(|a| a.bass_peaks()) {
             levels.set_bass_peaks(0, &peaks);
+        }
+        // Albüm modu ve önceden bulunmuş albüm değeri ilk örnekten (sarma, yeniden açma).
+        levels.set_album_mode(controls.loudness.album_active());
+        if let Some(album) = controls.album_gains.get(&info.path) {
+            levels.set_album_loudness(0, album);
         }
         let shared = Arc::new(SharedState::new(
             !autoplay,

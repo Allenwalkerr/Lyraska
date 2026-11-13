@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { LyricLine, Lyrics } from "./backend";
 import {
   AUTO_TIMING_TEXT,
+  autoTimingText,
   LYRIC_LEAD,
   LYRIC_MIN_SCALE,
   LYRIC_TAIL,
@@ -314,5 +315,21 @@ describe("otomatik zamanlamanın durumu", () => {
     for (const state of ["noPackage", "pending", "good", "partly", "unaligned"] as const) {
       expect(AUTO_TIMING_TEXT[state].length).toBeGreaterThan(10);
     }
+  });
+
+  it("başarısız iş nedeniyle gösterilir (sonsuza dek 'oturtuluyor' denmez)", () => {
+    const failed: Lyrics = {
+      ...untimed,
+      autoState: { kind: "failed", reason: "sözde hizalanacak kelime yok" },
+    };
+    expect(autoTiming(failed, true)).toBe("failed");
+    // Paket kurulu değilse önce o söylenir (paketi eklemek çözer).
+    expect(autoTiming(failed, false)).toBe("noPackage");
+    expect(autoTimingText("failed", failed)).toBe(
+      "Sözler şarkının sesine oturtulamadı: sözde hizalanacak kelime yok. Sözleri düzeltip " +
+        "kaydederseniz yeniden denenir.",
+    );
+    expect(autoTiming({ ...untimed, autoState: { kind: "pending" } }, true)).toBe("pending");
+    expect(autoTimingText("pending", untimed)).toBe(AUTO_TIMING_TEXT.pending);
   });
 });

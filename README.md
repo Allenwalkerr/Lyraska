@@ -13,9 +13,10 @@ Adını lir çalgısından (_lyre_) ve Lyra takımyıldızından alır.
 
 </div>
 
-> **Erken geliştirme (1.0, 7. faz bittikten sonra).** [Yol haritasının](docs/ROADMAP.md) 1–3. fazları (çalan
-> program, Görsel Yönetmen, profesyonel ses) tamam; 4. faz (görsel kütüphane, kütüphane, şarkı sözleri) sürüyor.
-> Test sürümleri sürekli yayımlanır; bkz. **İndir**.
+> **Erken geliştirme (1.0, 8. faz bittikten sonra).** [Yol haritasının](docs/ROADMAP.md) 1–3. fazları (çalan
+> program, Görsel Yönetmen, profesyonel ses) tamam; 4. faz (görsel kütüphane, kütüphane, şarkı sözleri) büyük ölçüde
+> bitti, 6. faz (akıllı geçiş) başladı ve 7. fazın (otomatik DJ) altyapısı kuruluyor. 1.0'dan önce sırada
+> sahneler v2 ve gerçek bilgisayar ölçümleri (8. faz) var. Test sürümleri sürekli yayımlanır; bkz. **İndir**.
 
 ## Nasıl çalışır?
 
@@ -37,7 +38,8 @@ flowchart LR
 
 ## Sahneler
 
-Beş klasik sahne, sekiz sahnelik bir galeri, kendi resminizle "Kendi resmin" ve kendi `.milk` dosyalarınızla MilkDrop. Sahneler arasında **1–9, 0**
+Beş klasik sahne ve altı özgün sahnelik bir galeri; galeride ayrıca kendi resminizle "Kendi resmin" ve kendi `.milk`
+dosyalarınızla MilkDrop var (toplam 13 sahne). Sahneler arasında **1–9, 0**
 ve **PageUp / PageDown** tuşlarıyla geçilir.
 
 |                                                   |                                                       |
@@ -61,8 +63,12 @@ birlikte hareket eder.</sub>
   ±20 ms hedefli gecikme telafisi; kendi `.lrc` dosyanızdan ya da şarkıya gömülü sözlerden zamanlı şarkı sözleri.
 - 📻 **Nostalji modları:** eski araba teyplerinden ve VU göstergelerinden esinlenen **özgün** tasarımlar. Hiçbir
   markanın adı ya da varlığı kullanılmaz.
-- 🛡️ **Işığa duyarlılık için güvenli:** hiçbir sahne saniyede üç kereden fazla parlamaz; güvenli mod bunu saniyede
-  bire indirir; Windows'taki "animasyonları azalt" tercihine uyulur.
+- 🛡️ **Işığa duyarlılık için önlem:** varsayılan modda parlama sınırı yoktur, görseller müzikle birlikte hızlı
+  yanıp sönebilir; ilk açılışta uyarı gösterilir. **Epilepsi güvenli modu** (Ayarlar) açıkken saniyede en fazla bir
+  parlama olur ve parlaklık yavaş değişir; Windows'taki "animasyonları azalt" tercihine uyulur.
+- 💾 **Yedek:** çalma listeleriniz, dinleme geçmişiniz, sözleriniz, kapaklarınız, işaretleriniz ve ayarlarınız
+  Ayarlar'dan tek dosyaya yedeklenir ve geri yüklenir (yerel; geri yüklemeden önce mevcut verinin otomatik yedeği
+  alınır; başka bilgisayarda şarkılar etiketle eşlenir).
 - 🎧 **Profesyonel ses:** 64-bit iç işleme, WASAPI çıkışı, parametrik EQ, AutoEq kulaklık profilleri, EBU R128 ses
   yüksekliği eşitleme, crossfeed, bit-perfect mod ve kör dinleme testi (ABX).
 
@@ -72,7 +78,7 @@ Windows kurulum dosyasının en son test sürümü hep aynı adreste:
 
 **<https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe>**
 
-`main` her değiştiğinde ve CI geçtiğinde kendiliğinden yeniden derlenir. Kurulum dosyası kod imzalı değildir; bu
+`main` her değiştiğinde ve CI geçtiğinde kendiliğinden yeniden derlenir. Sürüm numarası her derlemede artar (`0.1.N`, N = main'deki commit sayısı); Release başlığında ve programda **Ayarlar → Program**'da yazar. Kurulum dosyası kod imzalı değildir; bu
 yüzden Windows SmartScreen "tanınmayan yayımcı" uyarısı gösterir: **Ek bilgi → Yine de çalıştır**'a basın. Her
 sürüm bir GitHub derleme kaynağı belgesi (build provenance attestation) taşır; dosyanın bu depodan derlendiğini
 şöyle denetleyebilirsiniz:
@@ -84,7 +90,10 @@ gh attestation verify Lyraska-Kurulum.exe --repo lahmacunveayran/Lyraska \
 ```
 
 Program, Windows 10/11'de zaten bulunan Microsoft Edge WebView2'ye ihtiyaç duyar. Yoksa kurulum dosyası onu bir
-kez indirir; oynatıcının kendisi hiçbir zaman internete bağlanmaz.
+kez indirir. Oynatıcının kendisi internete yalnızca siz Sözler panelinde "Sözü internette ara"ya basınca bağlanır:
+yalnızca [LRCLIB](https://lrclib.net) söz arşivine, sanatçı ve şarkı adını (etiket yoksa temizlenmiş dosya adını)
+göndererek. Her bağlantıda olduğu gibi IP adresiniz ve program sürümü (User-Agent) de görünür; Windows sertifikayı
+doğrularken iptal durumunu sertifika yetkilisine sorabilir. Bulunan söz kendiliğinden kaydedilmez.
 
 Veriler, program kimliğiyle adlandırılmış iki klasörde durur (var olan veriler kaybolmasın diye kimlik projenin
 eski hesap adını korur):
@@ -92,8 +101,10 @@ eski hesap adını korur):
 - `%APPDATA%\io.github.gozlemesevdalisi.lyraska`: ayarlar, vuruş/drop işaretleriniz ve içe aktarılan şarkı
   haritaları. Küçüktür ve **yeniden üretilemez**: silinirse işaretleriniz kaybolur.
 - `%LOCALAPPDATA%\io.github.gozlemesevdalisi.lyraska`: analiz önbelleğiyle birlikte kütüphane veritabanı ve
-  günlükler. Silmek güvenlidir, ama müzik klasörlerinizi yeniden eklemeniz gerekir ve her şarkı yeniden analiz
-  edilir.
+  günlükler. **Burayı silmek zararsız değildir:** müzik klasörlerinizi yeniden eklemeniz ve her şarkının yeniden
+  analiz edilmesi gerekir; üstelik çalma listeleriniz, dinleme geçmişiniz, yazdığınız ya da düzenlediğiniz sözler
+  (`sozler/`) ve seçtiğiniz kapaklar (`kapaklar/`) da burada durur ve **yedeği yoktur**; silinirse kaybolurlar.
+  Silmeden önce klasörü başka yere kopyalayın. (Tek tuşla yedekleme henüz yok; [yol haritasında](docs/ROADMAP.md) bekliyor.)
 
 ## Teknoloji
 
@@ -152,7 +163,7 @@ Hata bildirimlerini hata kaydı formuyla gönderebilirsiniz. Güvenlik sorunlar�
 
 ## Lisans
 
-[GPL-3.0-only](LICENSE). AGPL lisanslı ya da ticari kullanımı yasaklayan bağımlılıklar kabul edilmez: hem Rust
+[GPL-3.0-only](LICENSE). Ticari kullanımı yasaklayan bağımlılıklar kabul edilmez (GPL ile çelişir): hem Rust
 crate'leri hem npm paketleri için yalnızca `src-tauri/deny.toml` içinde izin verilen lisanslar geçerlidir ve bu CI'da
 denetlenir. Kurulum dosyasına giren her şeyin üçüncü taraf bildirimleri `public/lisanslar/UCUNCU-TARAF.txt`
 dosyasına üretilir; bunlar ve GPL'nin tam metni programda **Ayarlar → Lisanslar** altında görünür.

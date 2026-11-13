@@ -1,0 +1,101 @@
+# giantsteps: 604 parça; A argmax ≠ tahmin: 0
+# gtzan: 837 parça; A argmax ≠ tahmin: 0
+
+## Tanılar (tam doğru üzerinden)
+### giantsteps
+çift | ikisi doğru | yalnız ilk | yalnız ikinci | ikisi yanlış | Yule Q | κ
+A-B | 341 | 69 | 29 | 165 | 0.931 | 0.647
+A-C | 331 | 79 | 34 | 160 | 0.903 | 0.596
+A-D | 176 | 234 | 28 | 166 | 0.634 | 0.223
+B-C | 312 | 58 | 53 | 181 | 0.897 | 0.614
+B-D | 177 | 193 | 27 | 207 | 0.751 | 0.321
+C-D | 179 | 186 | 25 | 214 | 0.783 | 0.346
+A yanlış: 194; bunların B/C/D'den biri doğru: 55
+B yanlış: 234; bunların C/D'den biri doğru: 63
+kâhin ABCD: 81.62; kâhin BCD: 77.90
+tek A: MIREX 73.05, tam 67.9, Camelot 82.9
+tek B: MIREX 68.00, tam 61.3, Camelot 78.3
+tek C: MIREX 67.38, tam 60.4, Camelot 78.0
+tek D: MIREX 46.49, tam 33.8, Camelot 56.1
+
+### gtzan
+çift | ikisi doğru | yalnız ilk | yalnız ikinci | ikisi yanlış | Yule Q | κ
+A-B | 427 | 109 | 100 | 201 | 0.775 | 0.461
+A-C | 319 | 217 | 105 | 196 | 0.466 | 0.228
+A-D | 248 | 288 | 63 | 238 | 0.530 | 0.218
+B-C | 337 | 190 | 87 | 223 | 0.639 | 0.336
+B-D | 259 | 268 | 52 | 258 | 0.655 | 0.283
+C-D | 225 | 199 | 86 | 327 | 0.623 | 0.321
+A yanlış: 301; bunların B/C/D'den biri doğru: 160
+B yanlış: 310; bunların C/D'den biri doğru: 110
+kâhin ABCD: 87.00; kâhin BCD: 81.97
+tek A: MIREX 69.73, tam 64.0, Camelot 77.8
+tek B: MIREX 69.21, tam 63.0, Camelot 76.8
+tek C: MIREX 60.97, tam 50.7, Camelot 76.5
+tek D: MIREX 50.81, tam 37.2, Camelot 62.4
+
+## Aile 1 (taban A)
+### giantsteps
+aday | MIREX | tam | Camelot | fark | %95 GA | kazanan/kaybeden | Wilcoxon p | Holm p | not
+A (taban) | 73.05 | 67.9 | 82.9 | | | | | |
+F1 | 72.30 | 66.2 | 82.9 | -0.75 | -2.28 … +0.83 | 19/27 | 0.454 | 1 | parametresiz
+F2 | 72.14 | 65.7 | 83.4 | -0.91 | -2.55 … +0.70 | 21/29 | 0.351 | 1 | parametresiz
+F3 | 72.32 | 65.6 | 83.3 | -0.73 | -2.33 … +0.94 | 22/31 | 0.565 | 1 | parametresiz
+F4 | 73.34 | 67.9 | 82.9 | +0.30 | -0.60 … +1.27 | 7/8 | 0.437 | 1 | parametresiz
+F5 | 71.56 | 64.9 | 82.9 | -1.49 | -3.69 … +0.63 | 39/51 | 0.215 | 1 | ayar gtzan: q
+F6 | 71.85 | 66.6 | 82.3 | -1.19 | -2.73 … +0.33 | 20/29 | 0.132 | 0.849 | ayar gtzan: t=0.5
+F7 | 71.54 | 65.9 | 82.1 | -1.51 | -3.21 … +0.13 | 18/33 | 0.121 | 0.849 | ayar gtzan: w=0.63,1.20,0.59,0.27,0.12,0.74,1.30,0.79,1.03,0.47,0.32,-0.06,-0.10,-0.45,-0.31,0.90,0.02,0.23,-0.38
+
+### gtzan
+aday | MIREX | tam | Camelot | fark | %95 GA | kazanan/kaybeden | Wilcoxon p | Holm p | not
+A (taban) | 69.73 | 64.0 | 77.8 | | | | | |
+F1 | 72.58 | 66.8 | 81.5 | +2.86 | +1.06 … +4.71 | 70/42 | 0.00125 | 0.00752 | parametresiz
+F2 | 71.65 | 64.6 | 79.2 | +1.92 | +0.02 … +3.84 | 74/58 | 0.0298 | 0.119 | parametresiz
+F3 | 73.76 | 66.9 | 81.0 | +4.04 | +1.95 … +6.15 | 95/64 | 4.13e-05 | 0.000289 | parametresiz
+F4 | 70.55 | 64.2 | 77.8 | +0.82 | -0.08 … +1.80 | 21/15 | 0.111 | 0.332 | parametresiz
+F5 | 72.43 | 66.2 | 80.8 | +2.70 | +0.24 … +5.11 | 117/92 | 0.0174 | 0.0871 | ayar giantsteps: q
+F6 | 69.73 | 64.0 | 77.8 | +0.00 | +0.00 … +0.00 | 0/0 | 1 | 1 | ayar giantsteps: t=0.0
+F7 | 70.69 | 64.9 | 82.0 | +0.97 | -0.85 … +2.74 | 65/54 | 0.231 | 0.463 | ayar giantsteps: w=0.56,0.71,0.59,-0.01,1.08,0.31,1.00,0.42,0.31,0.19,0.35,-0.09,0.02,0.03,0.08,-0.09,-0.16,0.07,-0.14
+
+### Karar (aile 1)
+F1: GS -0.75 (✗ ≥ +1), GTZAN +2.86 (✓ ≥ 0), ürün koşulu ✗ → red
+F2: GS -0.91 (✗ ≥ +1), GTZAN +1.92 (✓ ≥ 0), ürün koşulu ✗ → red
+F3: GS -0.73 (✗ ≥ +1), GTZAN +4.04 (✓ ≥ 0), ürün koşulu ✗ → red
+F4: GS +0.30 (✗ ≥ +1), GTZAN +0.82 (✓ ≥ 0), ürün koşulu ✓ → red
+F5: GS -1.49 (✗ ≥ +1), GTZAN +2.70 (✓ ≥ 0), ürün koşulu ✗ → red
+F6: GS -1.19 (✗ ≥ +1), GTZAN +0.00 (✓ ≥ 0), ürün koşulu ✗ → red
+F7: GS -1.51 (✗ ≥ +1), GTZAN +0.97 (✓ ≥ 0), ürün koşulu ✗ → red
+
+## Aile 2 (taban B)
+### giantsteps
+aday | MIREX | tam | Camelot | fark | %95 GA | kazanan/kaybeden | Wilcoxon p | Holm p | not
+B (taban) | 68.00 | 61.3 | 78.3 | | | | | |
+G1 | 67.50 | 59.6 | 77.6 | -0.50 | -2.12 … +1.19 | 21/35 | 0.863 | 1 | parametresiz
+G2 | 67.40 | 59.1 | 76.8 | -0.60 | -2.53 … +1.42 | 31/51 | 0.775 | 1 | parametresiz
+G3 | 68.01 | 60.9 | 79.0 | +0.02 | -1.94 … +2.05 | 29/32 | 0.842 | 1 | ayar gtzan: q
+G4 | 68.46 | 61.9 | 79.8 | +0.46 | -1.13 … +2.09 | 23/19 | 0.804 | 1 | ayar gtzan: w=2.95,1.42,0.82,0.65,1.74,2.06,1.25,1.33,1.09,0.77,0.70,0.76,-0.21,0.32,0.94,0.51,0.33,-0.11
+G5 | 68.48 | 62.4 | 78.3 | +0.48 | -1.09 … +2.07 | 20/23 | 0.436 | 1 | ayar gtzan: t=0.8
+
+### gtzan
+aday | MIREX | tam | Camelot | fark | %95 GA | kazanan/kaybeden | Wilcoxon p | Holm p | not
+B (taban) | 69.21 | 63.0 | 76.8 | | | | | |
+G1 | 67.26 | 58.5 | 76.8 | -1.95 | -3.69 … -0.29 | 43/73 | 0.0713 | 0.285 | parametresiz
+G2 | 65.07 | 54.6 | 76.3 | -4.15 | -6.34 … -1.98 | 68/131 | 0.000712 | 0.00356 | parametresiz
+G3 | 68.15 | 60.5 | 78.5 | -1.06 | -3.11 … +1.02 | 66/81 | 0.573 | 1 | ayar giantsteps: q
+G4 | 67.63 | 60.1 | 79.8 | -1.58 | -3.76 … +0.61 | 70/92 | 0.687 | 1 | ayar giantsteps: w=2.48,1.04,0.44,1.73,1.29,2.14,1.03,0.80,0.78,0.52,0.40,0.33,-0.05,0.14,0.60,0.33,0.28,-0.10
+G5 | 68.49 | 60.8 | 78.9 | -0.72 | -3.00 … +1.52 | 78/89 | 0.718 | 1 | ayar giantsteps: t=0.85
+
+### Karar (aile 2)
+G1: GS -0.50 (✗ ≥ +1), GTZAN -1.95 (✗ ≥ 0), ürün koşulu ✗ → red
+G2: GS -0.60 (✗ ≥ +1), GTZAN -4.15 (✗ ≥ 0), ürün koşulu ✗ → red
+G3: GS +0.02 (✗ ≥ +1), GTZAN -1.06 (✗ ≥ 0), ürün koşulu ✓ → red
+G4: GS +0.46 (✗ ≥ +1), GTZAN -1.58 (✗ ≥ 0), ürün koşulu ✓ → red
+G5: GS +0.48 (✗ ≥ +1), GTZAN -0.72 (✗ ≥ 0), ürün koşulu ✓ → red
+
+## Keşif F8 (A, B, C, D, E1, E2 çoğunluk)
+giantsteps: MIREX 70.68 (A 73.05), fark -2.37 (-4.27 … -0.48)
+gtzan: MIREX 72.10 (A 69.73), fark +2.38 (+0.10 … +4.65)
+
+## Bilgi: set içi 5 katlı çapraz doğrulama (karara girmez)
+giantsteps: F5 72.02, F6 72.80, F7 72.14, G3 68.61, G4 68.54, G5 67.40
+gtzan: F5 72.21, F6 70.16, F7 74.05, G3 67.69, G4 69.61, G5 69.50

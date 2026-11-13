@@ -8,10 +8,11 @@ use std::sync::Arc;
 use rtrb::Consumer;
 
 use super::bass::BassProcessor;
+use super::crossfade::CrossfadeControl;
 use super::crossfeed::{CrossfeedControl, CrossfeedProcessor};
 use super::eq::{EqControl, EqProcessor};
 use super::limiter::Limiter;
-use super::normalize::{Leveler, LoudnessControl, TrackLevels};
+use super::normalize::{AlbumGains, Leveler, LoudnessControl, TrackLevels};
 use super::peq::{PeqControl, PeqProcessor};
 use super::Sample;
 
@@ -28,6 +29,10 @@ pub struct RenderControls {
     pub crossfeed: Arc<CrossfeedControl>,
     pub loudness: Arc<LoudnessControl>,
     pub levels: Arc<TrackLevels>,
+    /// Bulunmuş albüm değerleri: oturum ilk şarkının değerini ses başlamadan yazar.
+    pub album_gains: Arc<AlbumGains>,
+    /// Akıllı geçişin süresi. Ses iş parçacığı okumaz: karıştırma çözme tarafında yapılır.
+    pub crossfade: Arc<CrossfadeControl>,
     /// Bit-perfect oturum: ses hiç işlenmez (yalnızca duraklatma geçişi ve taşma koruması,
     /// o da tam ölçeğe kadar olan sese dokunmaz).
     pub bit_perfect: bool,
@@ -43,6 +48,8 @@ impl Default for RenderControls {
             crossfeed: Arc::default(),
             loudness: Arc::new(LoudnessControl::new(false)),
             levels: Arc::new(TrackLevels::new()),
+            album_gains: Arc::default(),
+            crossfade: Arc::default(),
             bit_perfect: false,
         }
     }
@@ -411,6 +418,7 @@ mod tests {
         use crate::audio::crossfeed::CrossfeedSettings;
         use crate::audio::eq::{EqSettings, BANDS};
         use crate::audio::peq::{FilterKind, HeadphoneProfile, PeqControl, PeqFilter};
+        use crate::audio::LoudnessScope;
 
         // Hazırlık (burada ayırma serbest).
         let rate = 48_000;
@@ -490,6 +498,8 @@ mod tests {
             crossfeed: crossfeed.clone(),
             loudness: loudness.clone(),
             levels: levels.clone(),
+            album_gains: Arc::default(),
+            crossfade: Arc::default(),
             bit_perfect: false,
         };
         let mut renderer = Renderer::new(2, rate, controls.clone());
@@ -523,6 +533,12 @@ mod tests {
             ..boosted
         };
 
+        // Hazırlık: albüm ölçümü (burada ayırma serbest).
+        let album_loud = |lufs: f64, peak: f64| crate::audio::loudness::Loudness {
+            integrated_lufs: lufs,
+            true_peak_dbtp: peak,
+        };
+
         let info = allocation_counter::measure(|| {
             for block in 0..250 {
                 match block {
@@ -537,6 +553,55 @@ mod tests {
                         }),
                     ),
                     70 => levels.begin_track(70 * 480),
+                    // Akıllı geçiş: sınırda kazanç karışımın oranıyla değişir (ses iş parçacığı
+                    // oranı sınırı geçerken okur).
+                    150 => {
+                        levels.begin_blend(140 * 480);
+                        levels.set_blend_ratio(2, 2.0);
+                    }
+                    // Albüm kazancı: albüm kipi, albüm ses yüksekliği ve kapsam (Parça/Albüm/Akıllı)
+                    // çalarken değişir; oynatıcı her değişimde `set_album_mode(album_active())` yazar.
+                    // Ses iş parçacığı yalnızca bu atomikleri okur (`TrackLevels::level` albüm dalı).
+                    20 => {
+                        levels.set_album_loudness(0, album_loud(-11.0, -2.0));
+                        loudness.set_scope(LoudnessScope::Album);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    30 => {
+                        loudness.set_scope(LoudnessScope::Smart);
+                        loudness.set_album_in_order(true);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    55 => {
+                        loudness.set_scope(LoudnessScope::Track);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    65 => {
+                        loudness.set_scope(LoudnessScope::Album);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    72 => levels.set_album_loudness(1, album_loud(-9.0, -0.5)),
+                    // Geçişin ikinci sınırı (akıllı geçiş, albüm kazancıyla): üst üste binen şarkının
+                    // albüm değeri sınırdan sonra gelir.
+                    160 => {
+                        levels.begin_blend(155 * 480);
+                        levels.set_blend_ratio(3, 0.5);
+                        levels.set_album_loudness(2, album_loud(-12.0, -3.0));
+                    }
+                    165 => levels.set_album_loudness(3, album_loud(-7.0, 0.0)),
+                    170 => {
+                        // Sıra albüm sırasından çıkınca akıllı kapsam albümsüz kazanca döner.
+                        loudness.set_scope(LoudnessScope::Smart);
+                        loudness.set_album_in_order(false);
+                        levels.set_album_mode(loudness.album_active());
+                    }
+                    // Boşluksuz geçiş, albüm kipi açıkken ve yeni şarkının albümü bilinmezken.
+                    180 => {
+                        loudness.set_scope(LoudnessScope::Album);
+                        levels.set_album_mode(loudness.album_active());
+                        levels.begin_track(175 * 480);
+                    }
+                    190 => levels.set_album_loudness(4, album_loud(-10.0, -1.0)),
                     75 => levels.set_bass_peaks(
                         1,
                         &crate::audio::bass::BassPeaks {
@@ -789,6 +854,8 @@ mod tests {
                 crossfeed: crossfeed.clone(),
                 loudness: Arc::new(LoudnessControl::new(true)),
                 levels,
+                album_gains: Arc::default(),
+                crossfade: Arc::default(),
                 bit_perfect: false,
             },
         );

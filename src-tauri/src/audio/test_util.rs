@@ -4,7 +4,32 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Testler paralel çalıştığı için her çağrıda benzersiz bir geçici dosya yolu üretir.
+/// Bir test iş parçacığında açılan geçici klasörleri iş parçacığı biterken siler.
+///
+/// libtest her testi kendi iş parçacığında çalıştırır ve bitince `join` eder; iş parçacığına
+/// özgü değişkenin `Drop`'u test geçse de panikle bitse de çalışır. Böylece `temp_path`'in yüzlerce
+/// çağrı noktası değişmeden klasörler birikmez. Klasörler test başınadır, paralel testler
+/// birbirinin dosyasına dokunmaz.
+struct DirCleanup(std::cell::RefCell<Vec<PathBuf>>);
+
+impl Drop for DirCleanup {
+    fn drop(&mut self) {
+        for dir in self.0.get_mut().drain(..) {
+            let _ = std::fs::remove_dir_all(&dir);
+            // Süreç klasörü yalnızca boşsa kalkar (başka testler kullanıyorsa `remove_dir` başarısız olur).
+            if let Some(parent) = dir.parent() {
+                let _ = std::fs::remove_dir(parent);
+            }
+        }
+    }
+}
+
+thread_local! {
+    static CLEANUP: DirCleanup = const { DirCleanup(std::cell::RefCell::new(Vec::new())) };
+}
+
+/// Testler paralel çalıştığı için her çağrıda benzersiz bir geçici dosya yolu üretir. Klasör,
+/// çağıran test iş parçacığı bitince (panikte de) silinir.
 pub fn temp_path(name: &str) -> PathBuf {
     static COUNTER: AtomicUsize = AtomicUsize::new(0);
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -12,6 +37,7 @@ pub fn temp_path(name: &str) -> PathBuf {
         .join(format!("lyraska-test-{}", std::process::id()))
         .join(n.to_string());
     std::fs::create_dir_all(&dir).unwrap();
+    CLEANUP.with(|c| c.0.borrow_mut().push(dir.clone()));
     dir.join(name)
 }
 
@@ -218,10 +244,79 @@ pub fn track_info(path: &str) -> crate::audio::decode::TrackInfo {
         album_artist: None,
         track_number: None,
         disc_number: None,
+        genre: None,
+        year: None,
         codec: "flac".to_owned(),
         sample_rate: 44_100,
         channels: 2,
         channel_layout: None,
+        own_mp3_trim: false,
         duration_secs: Some(200.0),
+    }
+}
+
+/// İş parçacığının bitmesini en çok `limit` bekler; bitmezse test düşer (sonsuza dek takılmaz).
+/// Sınır, beklenen sürenin (birkaç ms'lik yoklama) çok üstündedir: yüklü CI'da da yanlış alarm vermez.
+pub fn join_within<T>(handle: std::thread::JoinHandle<T>, limit: std::time::Duration) -> T {
+    let deadline = std::time::Instant::now() + limit;
+    while !handle.is_finished() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "iş parçacığı {limit:?} içinde bitmedi"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    handle.join().unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::temp_path;
+
+    /// Bir test iş parçacığı bitince `temp_path`'in açtığı klasör ve içindeki dosya kalmamalı
+    /// (eskiden hiç silinmiyor, her koşuda `lyraska-test-<pid>` birikiyordu).
+    #[test]
+    fn temp_path_klasoru_test_bitince_silinir() {
+        let path = std::thread::spawn(|| {
+            let path = temp_path("dosya.bin");
+            std::fs::write(&path, b"x").unwrap();
+            assert!(path.exists());
+            path
+        })
+        .join()
+        .unwrap();
+        assert!(
+            !path.exists(),
+            "iş parçacığı bitti ama dosya duruyor: {}",
+            path.display()
+        );
+        assert!(!path.parent().unwrap().exists(), "klasör duruyor");
+    }
+
+    /// Panikle biten testte de temizlenir; başka bir iş parçacığının dosyasına dokunulmaz.
+    #[test]
+    fn temp_path_panikte_siler_ve_baskasina_dokunmaz() {
+        let mine = temp_path("benim.bin");
+        std::fs::write(&mine, b"x").unwrap();
+        let panicked = std::thread::spawn(|| {
+            let p = temp_path("panik.bin");
+            std::fs::write(&p, b"x").unwrap();
+            std::fs::write(
+                std::env::temp_dir().join("lyraska-test-panik-yolu"),
+                p.to_str().unwrap(),
+            )
+            .ok();
+            panic!("bilerek");
+        })
+        .join();
+        assert!(panicked.is_err());
+        let recorded =
+            std::fs::read_to_string(std::env::temp_dir().join("lyraska-test-panik-yolu")).unwrap();
+        let _ = std::fs::remove_file(std::env::temp_dir().join("lyraska-test-panik-yolu"));
+        assert!(
+            !std::path::Path::new(&recorded).exists(),
+            "panik sonrası kaldı"
+        );
+        assert!(mine.exists(), "başka testin dosyası silindi");
     }
 }

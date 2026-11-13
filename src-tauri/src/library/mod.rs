@@ -5,8 +5,15 @@
 //!
 //! Kütüphaneye "kaynak" eklenir: bir klasör (alt klasörleriyle birlikte) ya da
 //! tek bir şarkı dosyası. İkisi de aynı şekilde taranır, güncellenir ve çıkarılır.
+//! - [`auto_dj`]: Otomatik DJ paneli için çekirdek katmanı: seçiciyi arayüz biçimine çevirir (durumsuz).
+//! - [`feature_card`]: şarkı başına özellik kartı (etiket, tür, yıl, tempo, ton, enerji, drop, dinleme; Otomatik
+//!   DJ'in seçicisi bunu okur).
+//! - [`selector`]: sessiz seçici (Otomatik DJ S4): özellik kartlarından açıklamalı şarkı sırası kurar.
+//! - [`listening`]: dinleme günlüğü (hangi şarkı ne kadar dinlendi, nasıl bitti; yalnızca yerel, silinebilir).
 //! - [`covers`]: kullanıcının albümlere seçtiği kapaklar (veri klasöründe; müzik dosyalarına dokunulmaz).
 //! - [`user_lyrics`]: kullanıcının yapıştırıp düzenlediği şarkı sözleri (veri klasöründe `sozler/`).
+//! - [`lyrics_online`]: sözü internette (LRCLIB) arama; programın ağa çıkan tek yeri, yalnızca kullanıcı
+//!   isteyince.
 //! - [`service`]: veritabanı + arka plan taraması; Tauri komutlarının kullandığı katman.
 //! - [`watch`]: klasör izleme; sonradan eklenen, değişen ya da silinen şarkılar kendiliğinden taranır.
 //!
@@ -14,11 +21,16 @@
 //! (`%LOCALAPPDATA%\io.github.gozlemesevdalisi.lyraska\library.sqlite3`; bkz. `data_dirs`). İnternet
 //! gerekmez.
 
+pub mod auto_dj;
 pub mod covers;
 pub mod db;
+pub mod feature_card;
+pub mod listening;
+pub mod lyrics_online;
 pub mod playlist_file;
 pub mod playlists;
 pub mod scan;
+pub mod selector;
 pub mod service;
 pub mod user_lyrics;
 pub mod watch;

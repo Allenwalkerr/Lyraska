@@ -6,11 +6,15 @@ import {
   getAppInfo,
   getPlaybackStatus,
   isDesktop,
+  onPlaybackAdvanceFailed,
+  onPlaybackAdvanced,
   openTrack,
   pickAudioFile,
   seekPlayback,
   stopPlayback,
   togglePlayback,
+  type ListenSource,
+  type OpenIntent,
   type PlaybackStatus,
 } from "../lib/backend";
 import {
@@ -51,7 +55,7 @@ export interface PlayerControls {
    * Şarkıyı açar. `true`: açıldı; `false`: çekirdek açamadı (hata `error`'da); `undefined`:
    * başka bir komut sürdüğü için sıraya alındı, sonucu bilinmiyor.
    */
-  openPath: (path: string) => Promise<boolean | undefined>;
+  openPath: (path: string, context?: OpenContext) => Promise<boolean | undefined>;
   toggle: () => Promise<void>;
   stop: () => Promise<void>;
   /** Şarkıda verilen saniyeye atlar. Ekran beklemeden yeni konumu gösterir. */
@@ -61,6 +65,25 @@ export interface PlayerControls {
    * şarkıyı kapatıp bitince geri açar) ekran güncellensin diye.
    */
   refresh: () => Promise<void>;
+}
+
+/**
+ * Şarkı açılırken çekirdeğe söylenen bağlam (dinleme günlüğü için): kullanıcı ne yaptı, sıra karışık
+ * mı. Verilmezse çekirdek kendi bildiğiyle kaydeder.
+ */
+export interface OpenContext {
+  intent?: OpenIntent;
+  source?: ListenSource;
+  /** Şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı (dinleme günlüğü). */
+  autoDj?: boolean;
+}
+
+/** Bağlamsız çağrıda çekirdeğe yalnızca yol gider (eski sözleşme). */
+function openWith(path: string, context?: OpenContext): Promise<void> {
+  const opened = context
+    ? openTrack(path, context.intent, context.source, context.autoDj)
+    : openTrack(path);
+  return opened.then(() => undefined);
 }
 
 const now = () => performance.now();
@@ -75,6 +98,8 @@ const now = () => performance.now();
 export interface PlayerOptions {
   /** Şarkı sonuna kadar çalınınca bir kez çağrılır (sıradaki şarkıya geçmek için). */
   onEnded?: (status: PlaybackStatus) => void;
+  /** Çekirdek sıradakini açamadı ve çalan şarkı kalmadı (yük: açılamayan şarkı). */
+  onAdvanceFailed?: (path: string) => void;
 }
 
 export function usePlayer(extensions: string[], options: PlayerOptions = {}): PlayerControls {
@@ -89,13 +114,17 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
   const clockOffset = useRef(new ClockOffset());
   const busy = useRef(false);
   /** Bir komut sürerken açılmak istenen şarkı (o komut bitince açılır). */
-  const pendingOpen = useRef<string | null>(null);
+  const pendingOpen = useRef<{ path: string; context?: OpenContext } | null>(null);
   const seekInFlight = useRef(false);
   const pendingSeek = useRef<number | null>(null);
   const onEnded = useRef(options.onEnded);
   useEffect(() => {
     onEnded.current = options.onEnded;
   }, [options.onEnded]);
+  const onAdvanceFailed = useRef(options.onAdvanceFailed);
+  useEffect(() => {
+    onAdvanceFailed.current = options.onAdvanceFailed;
+  }, [options.onAdvanceFailed]);
 
   /** Şu anki tahmini konum (saniye). */
   const positionNow = useCallback((at: number = now()) => {
@@ -183,7 +212,7 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
           first = false;
           const waiting = pendingOpen.current;
           pendingOpen.current = null;
-          next = waiting === null ? null : () => openTrack(waiting).then(() => undefined);
+          next = waiting === null ? null : () => openWith(waiting.path, waiting.context);
         }
       } finally {
         busy.current = false;
@@ -194,15 +223,15 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
   );
 
   const openPath = useCallback(
-    (path: string) => {
+    (path: string, context?: OpenContext) => {
       // Bir komut (ör. başka bir şarkının açılışı) sürüyorsa bu şarkı onun ardından açılır;
       // arada istenenlerden yalnızca sonuncusu.
       if (busy.current) {
-        pendingOpen.current = path;
+        pendingOpen.current = { path, context };
         return Promise.resolve(undefined);
       }
       return run(async () => {
-        await openTrack(path);
+        await openWith(path, context);
       });
     },
     [run],
@@ -303,6 +332,48 @@ export function usePlayer(extensions: string[], options: PlayerOptions = {}): Pl
       /* Geçici hata: bir sonraki komutta yeniden sorulur. */
     }
   }, [available, applyStatus]);
+
+  // Çekirdek şarkı sonunda sıradakini kendisi açınca durum hemen sorulur: küçültülmüş pencerede
+  // yoklama zamanlayıcısı saniyede bire, sonra dakikada bire düşer; olay buna bağlı değildir.
+  useEffect(() => {
+    if (!available) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    onPlaybackAdvanced(() => void refresh())
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {
+        /* Olay yoksa yoklama yetmeye devam eder. */
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [available, refresh]);
+
+  // Çekirdek sıradakini açamadıysa oturum kapanmıştır: durum `error` olur, `ended` görülmez ve
+  // şarkı yoksa yoklama durur. Arayüz bunu eski `openPath` reddi gibi ele alır (sıradakine geçer).
+  useEffect(() => {
+    if (!available) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    onPlaybackAdvanceFailed((path) => {
+      void refresh().then(() => onAdvanceFailed.current?.(path));
+    })
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {
+        /* Olay yoksa yalnızca bu bildirim kaybolur. */
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [available, refresh]);
 
   // Klavye kısayolları
   useEffect(() => {

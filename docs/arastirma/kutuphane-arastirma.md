@@ -1,5 +1,7 @@
 # Tam ekran kütüphane araştırması (23 Ekim 2026)
 
+> **Güncelleme (11 Kasım 2026).** §5'teki "v1'de mutlaka" listesinin bir kısmı yapıldı (Albümler, Sanatçılar, çalma listeleri, Gökyüzü, kapak seçme, "dosya konumunu aç"); "Sıradakine ekle", Klasörler ve Derlemeler görünümleri yok (`ACIK-KONULAR.md`).
+
 Amaç: Lyraska'nın tam ekran kütüphanesini (sol menü: Şarkılar, Albümler, Sanatçılar, Klasörler) tasarlamadan önce,
 iyi örneklerin ne yaptığını, kullanıcıların neyi sevip neye kızdığını ve Lyraska'ya özgü fırsatları toplamak.
 

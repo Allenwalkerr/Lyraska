@@ -21,6 +21,7 @@
 //   SCENE_BROWSER_ARGS     ek tarayıcı argümanları (boşlukla ayrılmış)
 //   SCENE_EXPECT           "webgl" (varsayılan) ya da "fallback": WebGL kapalı bir
 //                          tarayıcıda gece göğünün 2D yedek çizimle (Lyra dahil) göründüğü denetlenir
+//   SCENE_CPU_THROTTLE     ör. "4": söz zamanlaması denetiminde işlemciyi 4× yavaşlatır (yavaş koşucuyu taklit)
 //   SCENE_SHARD            "2/3": denetimlerin yalnızca bu parçası (CI'da üç paralel iş; boşsa hepsi)
 //
 // Ayrıca parlaklık freni (src/lib/flashGuard.ts) güvenli modda zamana bağlı ölçülür
@@ -56,9 +57,14 @@ import {
   LYRIC_FRAME_LIMIT_MS,
   LYRIC_TOLERANCE_MS,
   lyricClockVerdict,
+  programFrameMs,
+  shownRange,
   lyricTolerance,
 } from "./lib/lyricClock.mjs";
 import { parseShard, pickShard } from "./lib/shard.mjs";
+import { runWithNetworkRetry } from "./lib/netRetry.mjs";
+import { startKeepAwake, stopKeepAwake } from "./lib/keepAwake.mjs";
+import { describeClickProbe, PROBE_EVENTS } from "./lib/clickProbe.mjs";
 
 const PORT = 4179;
 /** Programın içerik güvenlik politikası (Tauri penceresindekiyle aynı). */
@@ -86,7 +92,10 @@ const MILKDROP_PRESETS = {
   kirmizi: { name: "Lyraska kırmızı denemesi", preset: milkdropFixture("kirmizi") },
 };
 const EXPECT_FALLBACK = process.env.SCENE_EXPECT === "fallback";
-const APP_URL = `http://localhost:${PORT}`;
+// Sunucu ve sayfa aynı IPv4 adresini kullanır: "localhost" Windows'ta ::1 ve 127.0.0.1 arasında
+// seçilebilir, sunucu yalnızca birini dinlerse öbürüne giden istek reddedilir.
+const HOST = "127.0.0.1";
+const APP_URL = `http://${HOST}:${PORT}`;
 
 /**
  * Tarayıcıda Tauri yerine geçen sahte çekirdek: 128 BPM'lik bir şarkı çalıyor. `level` verilirse bütün bantlar ve
@@ -1587,10 +1596,20 @@ const LYRIC_VIEWS = {
     line: ".photo-lyrics__line",
     box: ".photo-lyrics",
     word: ".photo-lyrics__word",
-    lit: (0.5 + 1) / 2,
+    // Söylenmemiş kelimenin saydamlığı ile söylenmekte olanınki (1) arası. Söylenmemiş kelime 7 Kasım'da
+    // okunurluk için 0,5'ten 0,75'e çıktı (`DIMMEST_WORD_OPACITY`, src/lib/photoLyricLook.ts).
+    lit: (0.75 + 1) / 2,
     clock: false,
   },
 };
+
+/** `SCENE_CPU_THROTTLE=4`: sayfanın işlemcisi 4× yavaşlatılır (yavaş CI koşucusunu yerelde taklit eder). */
+async function throttleCpu(page) {
+  const rate = Number(process.env.SCENE_CPU_THROTTLE ?? 1);
+  if (!(rate > 1)) return;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+}
 
 async function checkLyricsTiming(
   browser,
@@ -1607,6 +1626,7 @@ async function checkLyricsTiming(
     deviceScaleFactor: SCALE,
   });
   page.setDefaultTimeout(SLOW);
+  await throttleCpu(page);
   await page.route("**/*", async (route) => {
     if (route.request().resourceType() !== "document") return route.continue();
     const response = await route.fetch();
@@ -1623,10 +1643,18 @@ async function checkLyricsTiming(
     `${initScript(view.scene, {})}
     (() => {
       const base = window.__TAURI_INTERNALS__.invoke;
-      const started = performance.now();
+      // Konum, çalma düğmesine basıldığı anda 60. saniyeden başlar (gerçek çekirdek de çalmayla başlar). Sayfa
+      // yüklenince başlatılsaydı yavaş açılışta (ör. 6× işlemci yavaşlatma, "Kendi resmin") ilk satır sözler
+      // istenmeden önce biter ve sapma olarak ölçülürdü.
+      let started = performance.now();
       window.__coreStarted = started;
       const wait = (ms) => new Promise((done) => setTimeout(done, ms));
       window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+        if (cmd === "toggle_playback" && !window.__corePlayed) {
+          window.__corePlayed = true;
+          started = performance.now();
+          window.__coreStarted = started;
+        }
         if (cmd === "track_lyrics") return ${JSON.stringify(lyrics)};
         if (cmd === "audio_delay_get") return ${delayMs};
         // Sahne dinlenir (görsel verisi yok): ekran kartsız makinede de her kare çizilsin.
@@ -1778,13 +1806,20 @@ async function checkLyricsTiming(
   // Programın söz saati: söylenen kelimenin ilerlemesinden (0 < p < 1) geri hesaplanan zaman, karenin
   // olması gereken zamanıyla karşılaştırılır (ms; + geç).
   const clock = [];
-  for (const s of shown) {
+  for (const [si, s] of shown.entries()) {
     if (!s.current || !(s.current.p > 0 && s.current.p < 1)) continue;
     const line = lyrics.lines.find((l) => l.text === s.text);
     const word = line?.words[s.current.k];
     if (!word) continue;
+    // Programın bu kareyi çizerken bildiği kare süresi (önceki aralıklardan) ile gerçekte gelen sonraki
+    // karenin süresi arasındaki fark kaçınılmazdır: görünme anı bu aralıkta sayılır (`shownRange`).
+    const range = shownRange(s.at, samples[si + 1].at - s.at, programFrameMs(gaps.slice(0, si)));
     clock.push(
-      distance(s.earliestTime, s.lyricTime, word.start + s.current.p * (word.end - word.start)),
+      distance(
+        songTime(range.lo),
+        songTime(range.hi),
+        word.start + s.current.p * (word.end - word.start),
+      ),
     );
   }
   const clockMean = clock.reduce((a, b) => a + b, 0) / Math.max(1, clock.length);
@@ -1807,6 +1842,11 @@ async function checkLyricsTiming(
       `${longFrameEvents} olay uzun karede) · kelimeler: ${stat(wordErrors)} · ` +
       `satırlar: ${stat(lineErrors)} · söz saati (${clock.length} kare): ortalama ${clockMean.toFixed(1)} ms, ` +
       `en kötü ${clockWorst.toFixed(1)} ms`,
+  );
+  const shownVerdict = lyricClockVerdict(clock, frameMs);
+  console.log(
+    `${label}: söz saati %95 ${shownVerdict.p95.toFixed(1)} ms, %99 ${shownVerdict.p99.toFixed(1)} ms ` +
+      `(sınır ${lyricTolerance(frameMs).toFixed(1)} / ${LYRIC_FRAME_LIMIT_MS} ms)`,
   );
   const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
   if (frameMs > LYRIC_STRICT_FRAME_MS || heavyMs > 0) {
@@ -1867,6 +1907,56 @@ async function checkLyricsTiming(
 }
 
 /**
+ * Tıklama kaydı (scripts/lib/clickProbe.mjs): `armClickProbe`'dan sonra sayfaya gelen güvenilir fare
+ * olaylarının hedefi, hedef kaydedilen düğmenin içinde mi, o an sinema görünümü müydü; ve sonraki
+ * gerçek karelerin sayısı. Yakalama evresinde, pencerede: ürünün dinleyicilerinden önce, onlara dokunmadan.
+ */
+const clickProbeScript = `
+  (() => {
+    const probe = { armed: false, button: null, events: [], frames: 0 };
+    window.__clickProbe = probe;
+    const name = (el) => el instanceof Element
+      ? el.tagName + [...el.classList].slice(0, 2).map((c) => "." + c).join("")
+      : String(el && el.nodeName);
+    for (const type of ${JSON.stringify(PROBE_EVENTS)}) {
+      window.addEventListener(type, (e) => {
+        if (!probe.armed || !e.isTrusted || probe.events.length >= 20) return;
+        probe.events.push({ type, target: name(e.target),
+          onButton: !!probe.button && e.target instanceof Node && probe.button.contains(e.target),
+          cinema: !!document.querySelector(".app.is-cinema") });
+      }, true);
+    }
+    const tick = () => { if (probe.armed) probe.frames += 1; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  })();
+`;
+
+/** Kaydı tıklanacak düğmeyle başlatır (önceki olaylar silinir). */
+async function armClickProbe(button) {
+  await button.evaluate((b) => {
+    const probe = window.__clickProbe;
+    Object.assign(probe, { armed: true, button: b, events: [], frames: 0 });
+  });
+}
+
+/** Kaydı okur (`describeClickProbe`'un girdisi); sayfa yeniden yüklendiyse `armed` yanlıştır. */
+async function readClickProbe(page, navigations) {
+  const record = await page.evaluate(() => {
+    const probe = window.__clickProbe;
+    const now = [...document.querySelectorAll("button")].find((b) => b === probe?.button);
+    return {
+      armed: !!probe?.armed,
+      events: probe?.events ?? [],
+      buttonConnected: !!probe?.button?.isConnected,
+      sameButton: !!now,
+      dialogOpened: window.__dialogOpened === true,
+      frames: probe?.frames ?? 0,
+    };
+  });
+  return { ...record, navigations };
+}
+
+/**
  * Resim seçilmemişken sahnenin ortasındaki "Resim seç…" düğmesi gerçekten tıklanabilmeli: tam
  * ekran çubuk tuvali (ya da başka bir katman) üstünü örtüp tıklamayı yutmamalı. Gerçek fareyle
  * tıklanır (Playwright önce düğmenin o noktada en üstte olduğunu denetler); dosya penceresi açılmalı.
@@ -1877,6 +1967,13 @@ async function checkPhotoChooseButton(browser) {
   const problems = [];
   watchErrors(page, (e) => problems.push(`${label}: ${e}`));
   await page.addInitScript(initScript("photo", {}));
+  await page.addInitScript(clickProbeScript);
+  // Tıklamadan sonra sayfa yeniden yüklenirse (Playwright tıklamayı yine "tamam" sayar) iletide yazar.
+  let navigations = 0;
+  let armed = false;
+  page.on("framenavigated", (frame) => {
+    if (armed && frame === page.mainFrame()) navigations += 1;
+  });
   await startPlaying(page, 1500);
   // Kütüphane boşken çekmece açık başlar: kullanıcı gibi kapatılır (sahne görünür).
   if (await page.locator("#drawer.is-open").count()) {
@@ -1937,12 +2034,33 @@ async function checkPhotoChooseButton(browser) {
     before = await responseMs();
   }
   const settleMs = Date.now() - hoverStarted;
+  // Playwright'ın "tıklandı" demesi `click`'in düğmeye ulaştığını kanıtlamaz (bkz. clickProbe.mjs): sayfada
+  // olayların gerçekte nereye gittiği kaydedilir, düşerse iletide yazar.
+  await armClickProbe(button);
+  armed = true;
   try {
-    await button.click({ timeout: 5000 });
-    await page.waitForFunction(() => window.__dialogOpened === true, null, { timeout: 5000 });
+    try {
+      await button.click({ timeout: 5000 });
+    } catch (first) {
+      // Sayfa sakinleştikten sonra bile makine takılabiliyor (#280: fare geldikten 14 sn sonra tıklama 5 sn'yi
+      // aştı, aynı koşuda ağ kaynağı da tükenmişti). Yalnızca zaman aşımı için, tıklamayı örten bir öğe
+      // YOKSA, bir kez daha denenir ve günlüğe yazılır; "intercepts" (örtülü düğme) hiç yeniden denenmez.
+      const text = String(first);
+      if (!/TimeoutError/.test(text) || /intercepts/.test(text)) throw first;
+      console.warn(
+        `${label}: tıklama 5 sn'de olmadı, bir kez daha deneniyor (${text.split("\n")[0]})`,
+      );
+      await button.click({ timeout: 5000 });
+    }
+    // Yoklama zamanlayıcıyla (varsayılan her karede): ekran kartı işi takılıp kare gelmese de koşul okunur.
+    await page.waitForFunction(() => window.__dialogOpened === true, null, {
+      timeout: 5000,
+      polling: 100,
+    });
+    const cinema = (await readClickProbe(page, navigations)).events.some((e) => e.cinema);
     console.log(
       `${label}: tıklanınca dosya seçme penceresi açılıyor (fare geldikten sonra sayfa ${settleMs} ms'de ` +
-        `sakinleşti)`,
+        `sakinleşti; ${cinema ? "sinema görünümünden" : "denetimler görünürken"} tıklandı)`,
     );
   } catch (e) {
     const after = await responseMs().catch(() => "-");
@@ -1952,9 +2070,13 @@ async function checkPhotoChooseButton(browser) {
       .filter((l, i) => i === 0 || /intercepts|element is|waiting for|retrying/.test(l))
       .slice(0, 6)
       .join(" · ");
+    const clicked = await readClickProbe(page, navigations)
+      .then(describeClickProbe)
+      .catch((err) => `tıklama kaydı okunamadı (${String(err).split("\n")[0]})`);
     problems.push(
       `${label}: tıklanamıyor ya da pencere açılmıyor (${reason}) · sayfa yanıtı: tıklamadan önce ` +
-        `${before} ms (sakin ${quiet} ms; fare geldikten ${settleMs} ms sonra), sonra ${after} ms`,
+        `${before} ms (sakin ${quiet} ms; fare geldikten ${settleMs} ms sonra), sonra ${after} ms · ` +
+        `sayfada: ${clicked}`,
     );
   }
   await page.close();
@@ -2112,12 +2234,7 @@ async function checkLyricsOverlap(browser) {
     // Çok yavaş makinede (#218'in koşusu: tek ölçüm 30 sn) fare hareketinden ölçüme kadar 4 sn yine
     // dolabiliyor. Ölçüm boyunca kullanıcı fareyi kıpırdatıyormuş gibi sayfada her yarım saniyede bir
     // `pointermove` gönderilir: denetimler ölçüm bitene dek görünür kalır. Ölçülen şey değişmez.
-    await page.evaluate(() => {
-      window.__keepAwake = window.setInterval(
-        () => window.dispatchEvent(new PointerEvent("pointermove")),
-        500,
-      );
-    });
+    await startKeepAwake(page);
     await page.mouse.move(width / 3 + 40, height / 3 + 20);
     await page
       .waitForSelector(".photo-lyrics-top .photo-lyrics__line", {
@@ -2129,7 +2246,7 @@ async function checkLyricsOverlap(browser) {
       ".photo-lyrics-top .photo-lyrics__line",
       ".photo-lyrics-top",
     ]);
-    await page.evaluate(() => window.clearInterval(window.__keepAwake));
+    await stopKeepAwake(page);
     // Fare kıpırdamaz: sinema görünümü (gerçek saatle 4 sn), yazı CSS geçişiyle (0,8 sn) gelir.
     await advance(page, 6000);
     await page.waitForFunction(() => !!document.querySelector(".app.is-cinema"), null, {
@@ -2176,6 +2293,9 @@ async function checkPhotoLyrics(browser) {
     if (!safe && !long) {
       // Denetimler görünürken (fare kıpırdadı): sözler üst ortada aynı tek satır (başlık bloğunun yeri
       // alttaki büyük başlıkla çakışır); başlık bloğu görünmez.
+      // Yavaş koşucuda fare hareketinden ölçüme kadar 4 sn dolup sinema görünümü ölçümden önce açılıyordu
+      // ("ölçülemedi", 12 Kasım 2026): ölçüm boyunca sayfaya `pointermove` gönderilir (lib/keepAwake.mjs).
+      await startKeepAwake(page);
       await page.mouse.move(400, 300);
       await page.mouse.move(420, 310);
       await page.waitForTimeout(1200); // CSS geçişi (gerçek saatle 0,8 sn)
@@ -2193,6 +2313,7 @@ async function checkPhotoLyrics(browser) {
           title: opacity(".photo-scene__title"),
         };
       });
+      await stopKeepAwake(page);
       console.log(
         `${label} · denetimler görünürken: üstteki söz ${shown.overlay.toFixed(2)}, başlık altındaki ` +
           `${shown.photo.toFixed(2)}, başlık ${shown.title.toFixed(2)}`,
@@ -2249,6 +2370,8 @@ async function checkPhotoLyrics(browser) {
                     return mid >= r.left - 1 && mid <= r.right + 1;
                   })(),
             fontSize: lineRect && line ? parseFloat(getComputedStyle(line).fontSize) : null,
+            // Söz yerinin kendi yazı boyu (küçülmemiş satırınki; kullanıcının seçtiği boyla).
+            slotFontSize: slot ? parseFloat(getComputedStyle(slot).fontSize) : null,
             current: current?.textContent ?? null,
             panned: line?.style.transform ?? "",
           };
@@ -2265,7 +2388,9 @@ async function checkPhotoLyrics(browser) {
         `çizginin ışıltısı ${Math.round(first.lineTop)} px'ten aşağıda; yazı boyu ` +
         `${first.fontSize?.toFixed(1)} px, söylenen "${first.current}"${first.panned ? `, kayma ${first.panned}` : ""}`,
     );
-    if (long && !(first.fontSize < 16 && first.panned && first.current))
+    // Küçülme söz yerinin kendi boyuna göre (boy kullanıcının seçimiyle değişir; 7 Kasım'dan önce
+    // sabit 16 px'ti, taban boy 1,4 kat büyüyünce göreli oldu): en az %10 küçük.
+    if (long && !(first.fontSize < 0.9 * first.slotFontSize && first.panned && first.current))
       problems.push(`${label}: uzun satır küçülüp kaymadı`);
     if (shown.length < samples.length) problems.push(`${label}: sözler başlık bloğunda görünmüyor`);
     for (const s of samples) {
@@ -2409,7 +2534,10 @@ async function checkMilkdropLoop(browser) {
   return problems;
 }
 
-const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "warn" });
+const server = await preview({
+  preview: { host: HOST, port: PORT, strictPort: true },
+  logLevel: "warn",
+});
 const channel = process.env.SCENE_BROWSER_CHANNEL;
 const executablePath = channel ? undefined : process.env.SCENE_BROWSER_PATH;
 const args = (process.env.SCENE_BROWSER_ARGS ?? "").split(/\s+/).filter(Boolean);
@@ -2476,7 +2604,7 @@ if (shard.count > 1) {
 }
 let problems = [];
 try {
-  for (const run of mine) problems = problems.concat(await run());
+  for (const run of mine) problems = problems.concat(await runWithNetworkRetry(run));
 } finally {
   await browser.close();
   await new Promise((resolve) => server.httpServer.close(resolve));

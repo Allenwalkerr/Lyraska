@@ -8,6 +8,12 @@ coverage/
 # Rust / Tauri
 src-tauri/target/
 src-tauri/gen/schemas/
+# Ritim modeli CI'da üretilir (scripts/ritim-modeli.sh), depoya girmez.
+src-tauri/ritim-modeli/*.onnx
+# Ton paketi (madmom ağırlıkları, CC BY-NC-SA 4.0) yalnızca kullanıcının bilgisayarında durur, asla depoya girmez.
+src-tauri/ton-modeli/*.onnx
+src-tauri/ton-modeli/*.pkl
+src-tauri/ton-modeli/__pycache__/
 
 # Editors / OS
 .vscode/*
@@ -75,3 +81,9 @@ Thumbs.db
 
 # Araştırma betiklerinin Python önbelleği
 __pycache__/
+
+# Zaman germe ölçüm paketi (workspace dışı)
+docs/arastirma/akilli-gecis/germe-olcum/target/
+
+# Kulaklık paketi (AutoEq profilleri) yerel pakettir: depoya girmez (docs/LISANSLAR.md).
+kulaklik-paketi.json

@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { previewEqState } from "./eq";
+import { LISTENING_CLEARED_EVENT } from "./listeningEvents";
 import type { AbxChoice } from "./bindings/AbxChoice";
 import type { AbxResult } from "./bindings/AbxResult";
 import type { AbxSource } from "./bindings/AbxSource";
@@ -8,6 +9,17 @@ import type { AbxStatus } from "./bindings/AbxStatus";
 import type { Annotation } from "./bindings/Annotation";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { AutoVerdict } from "./bindings/AutoVerdict";
+import type { ComparisonKind } from "./bindings/ComparisonKind";
+import type { CrossfadeAbxOverview } from "./bindings/CrossfadeAbxOverview";
+import type { CrossfadeAbxStatus } from "./bindings/CrossfadeAbxStatus";
+import type { CrossfadeSummary } from "./bindings/CrossfadeSummary";
+import type { KindProgress } from "./bindings/KindProgress";
+import type { KindSummary } from "./bindings/KindSummary";
+import type { PairCheck } from "./bindings/PairCheck";
+import type { PairLabel } from "./bindings/PairLabel";
+import type { Threshold } from "./bindings/Threshold";
+import type { BackupCreated } from "./bindings/BackupCreated";
+import type { BackupSummary } from "./bindings/BackupSummary";
 import type { BeatEvaluation } from "./bindings/BeatEvaluation";
 import type { BeatFrame } from "./bindings/BeatFrame";
 import type { ButterchurnPreset } from "./bindings/ButterchurnPreset";
@@ -23,6 +35,9 @@ import type { DropOutcome } from "./bindings/DropOutcome";
 import type { EqSettings } from "./bindings/EqSettings";
 import type { EqState } from "./bindings/EqState";
 import type { HeadphoneFilter } from "./bindings/HeadphoneFilter";
+import type { HeadphonePackageInfo } from "./bindings/HeadphonePackageInfo";
+import type { HeadphonePreset } from "./bindings/HeadphonePreset";
+import type { HeadphoneSearchResult } from "./bindings/HeadphoneSearchResult";
 import type { HeadphoneProfile } from "./bindings/HeadphoneProfile";
 import type { HeadphoneState } from "./bindings/HeadphoneState";
 import type { ImportedMapStatus } from "./bindings/ImportedMapStatus";
@@ -33,6 +48,14 @@ import type { ParametricSettings } from "./bindings/ParametricSettings";
 import type { ParametricState } from "./bindings/ParametricState";
 import type { KeyMap } from "./bindings/KeyMap";
 import type { KeyRelation } from "./bindings/KeyRelation";
+import type { ListenSource } from "./bindings/ListenSource";
+import type { OpenIntent } from "./bindings/OpenIntent";
+import type { DjCurve } from "./bindings/DjCurve";
+import type { DjLock } from "./bindings/DjLock";
+import type { DjRequest } from "./bindings/DjRequest";
+import type { DjSet } from "./bindings/DjSet";
+import type { DjStep } from "./bindings/DjStep";
+import type { DjStepRef } from "./bindings/DjStepRef";
 import type { LibraryFolder } from "./bindings/LibraryFolder";
 import type { LibraryStatus } from "./bindings/LibraryStatus";
 import type { LibraryAlbum } from "./bindings/LibraryAlbum";
@@ -40,6 +63,10 @@ import type { LibraryArtist } from "./bindings/LibraryArtist";
 import type { LibraryTrack } from "./bindings/LibraryTrack";
 import type { Playlist } from "./bindings/Playlist";
 import type { PlaylistImport } from "./bindings/PlaylistImport";
+import { parseMediaPayload } from "./mediaKeys";
+import type { RestoredSession } from "./bindings/RestoredSession";
+import type { SavedSession } from "./bindings/SavedSession";
+import type { RestoreReport } from "./bindings/RestoreReport";
 import type { LyricLine } from "./bindings/LyricLine";
 import type { LyricWord } from "./bindings/LyricWord";
 import type { Lyrics } from "./bindings/Lyrics";
@@ -50,6 +77,8 @@ import type { MilkdropEntry } from "./bindings/MilkdropEntry";
 import type { MilkdropFolder } from "./bindings/MilkdropFolder";
 import type { MilkdropPreset } from "./bindings/MilkdropPreset";
 import type { MusicalKey } from "./bindings/MusicalKey";
+import type { LoudnessScope } from "./bindings/LoudnessScope";
+import type { OnlineLyrics } from "./bindings/OnlineLyrics";
 import type { PlaybackOptions } from "./bindings/PlaybackOptions";
 import type { PlaybackState } from "./bindings/PlaybackState";
 import type { PlaybackStatus } from "./bindings/PlaybackStatus";
@@ -62,10 +91,24 @@ import type { VisualFrame } from "./bindings/VisualFrame";
 // Rust → arayüz veri tipleri Rust tanımlarından üretilir (ts-rs: `cd src-tauri && cargo test`,
 // çıktı `./bindings/`). Elle yazılmaz; CI üretilenin depodakiyle aynı olduğunu denetler.
 export type {
+  BackupCreated,
+  BackupSummary,
+  RestoreReport,
+  ListenSource,
+  OpenIntent,
   AbxChoice,
   AbxResult,
   AbxSource,
   AbxStatus,
+  ComparisonKind,
+  CrossfadeAbxOverview,
+  CrossfadeAbxStatus,
+  CrossfadeSummary,
+  KindProgress,
+  KindSummary,
+  PairCheck,
+  PairLabel,
+  Threshold,
   Annotation,
   AppInfo,
   AutoVerdict,
@@ -84,6 +127,9 @@ export type {
   EqSettings,
   EqState,
   HeadphoneFilter,
+  HeadphonePackageInfo,
+  HeadphonePreset,
+  HeadphoneSearchResult,
   HeadphoneProfile,
   HeadphoneState,
   ImportedMapStatus,
@@ -96,11 +142,19 @@ export type {
   KeyRelation,
   LibraryFolder,
   LibraryStatus,
+  DjCurve,
+  DjLock,
+  DjRequest,
+  DjSet,
+  DjStep,
+  DjStepRef,
   LibraryAlbum,
   LibraryArtist,
   LibraryTrack,
   Playlist,
   PlaylistImport,
+  RestoredSession,
+  SavedSession,
   LyricLine,
   LyricWord,
   Lyrics,
@@ -111,6 +165,8 @@ export type {
   MilkdropFolder,
   MilkdropPreset,
   MusicalKey,
+  LoudnessScope,
+  OnlineLyrics,
   PlaybackOptions,
   PlaybackState,
   PlaybackStatus,
@@ -155,6 +211,17 @@ export function clearTrackLyrics(path: string): Promise<void> {
   return invoke<void>("track_lyrics_clear", { path });
 }
 
+/**
+ * Şarkının sözünü internette (LRCLIB) arar: programın ağa çıktığı tek yer, yalnızca kullanıcı düğmeye
+ * basınca (proje sahibinin kararı, 7 Kasım 2026). Giden: sanatçı ve şarkı adı (etiket yoksa temizlenmiş
+ * dosya adı) ve bağlantının kendi bilgileri (IP adresi, program sürümünü söyleyen User-Agent); ayrıntı
+ * `library/lyrics_online.rs`. Arama çekirdekte yapılır (arayüz ağa çıkmaz). Bulunan kaydedilmez: taslağa
+ * konur, kullanıcı doğruysa kaydeder.
+ */
+export function searchTrackLyricsOnline(path: string): Promise<OnlineLyrics> {
+  return invoke<OnlineLyrics>("track_lyrics_search_online", { path });
+}
+
 /** Söz paketi (sözleri şarkının sesine oturtan model) kurulu mu? */
 export async function isLyricsPackageInstalled(): Promise<boolean> {
   if (!isTauri()) return false;
@@ -167,6 +234,26 @@ export async function isLyricsPackageInstalled(): Promise<boolean> {
  */
 export function installLyricsPackage(path: string): Promise<void> {
   return invoke<void>("lyrics_package_install", { path });
+}
+
+/** Ton paketi (tonu madmom'un ağıyla bulan yerel model) kurulu ve çalışıyor mu? */
+export async function isKeyPackageInstalled(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("key_package_installed");
+}
+
+/**
+ * Kullanıcının seçtiği dosyayı ton paketi olarak kurar (boyutu ve özeti denetlenir; seçilen dosyaya
+ * dokunulmaz). Dosya paket değilse hata metniyle reddedilir. Kütüphanenin tonları arka planda yeniden
+ * hesaplanır.
+ */
+export function installKeyPackage(path: string): Promise<void> {
+  return invoke<void>("key_package_install", { path });
+}
+
+/** Ton paketini kaldırır; ton yeniden programın kendi yoluyla bulunur. */
+export function uninstallKeyPackage(): Promise<void> {
+  return invoke<void>("key_package_uninstall");
 }
 
 /** Çalan şarkının yapısı; analiz bitmediyse `null`. */
@@ -286,6 +373,96 @@ export function abxStop(): Promise<AbxStatus> {
   return invoke<AbxStatus>("abx_stop");
 }
 
+/** Kör geçiş testi kurulu değilken çekirdeğin döndürdüğü durum (tarayıcı önizlemesinde de). */
+export const CROSSFADE_ABX_INACTIVE: CrossfadeAbxStatus = {
+  active: false,
+  kind: "smartVsFlat",
+  outgoingName: "",
+  incomingName: "",
+  clipSecs: 0,
+  positionSecs: 0,
+  midSecs: 0,
+  playing: null,
+  answered: false,
+  recordedPairs: 0,
+  revealPairs: 20,
+  sampleRate: 0,
+  notice: null,
+};
+
+/** Kör geçiş testinin ilerlemesi, sonuç dosyası yokken (tarayıcı önizlemesinde de). */
+export const CROSSFADE_OVERVIEW_EMPTY: CrossfadeAbxOverview = {
+  kinds: [
+    { kind: "smartVsFlat", pairs: 0 },
+    { kind: "bassSwapVsNoSwap", pairs: 0 },
+  ],
+  revealPairs: 20,
+  summary: null,
+  summaryHeld: false,
+  skipped: 0,
+  notice: null,
+};
+
+export interface CrossfadePair {
+  outgoing: string;
+  incoming: string;
+}
+
+/** Kör geçiş testi: çiftte geçiş vuruşa hizalanabilir mi (dinlemeden önce; kayda yazmaz). */
+export function crossfadeAbxCheck(pair: CrossfadePair): Promise<PairCheck> {
+  return invoke<PairCheck>("crossfade_abx_check", {
+    outgoing: pair.outgoing,
+    incoming: pair.incoming,
+  });
+}
+
+/**
+ * Kör geçiş testinde çifti kurar: aynı çiftin iki geçişi çizilir ve "1", "2" diye rastgele
+ * dağıtılır. Çalan şarkı durur; test bitince kaldığı yerde duraklatılmış açılır.
+ */
+export function crossfadeAbxStart(
+  pair: CrossfadePair,
+  kind: ComparisonKind,
+): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_start", {
+    outgoing: pair.outgoing,
+    incoming: pair.incoming,
+    kind,
+  });
+}
+
+/** "1"i ya da "2"yi çalar (aynı konumdan). */
+export function crossfadeAbxSelect(label: PairLabel): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_select", { label });
+}
+
+export function crossfadeAbxPause(): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_pause");
+}
+
+/** Tercihi kaydeder; `familiar`: şarkıları önceden tanıyor muydunuz (isteğe bağlı). */
+export function crossfadeAbxAnswer(
+  preference: PairLabel,
+  familiar: boolean | null,
+): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_answer", { preference, familiar });
+}
+
+export async function crossfadeAbxStatus(): Promise<CrossfadeAbxStatus> {
+  if (!isTauri()) return CROSSFADE_ABX_INACTIVE;
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_status");
+}
+
+export function crossfadeAbxStop(): Promise<CrossfadeAbxStatus> {
+  return invoke<CrossfadeAbxStatus>("crossfade_abx_stop");
+}
+
+/** Her türde kaç çift kaydedildi; özet yalnızca 20 çifte ulaşan türde. */
+export async function crossfadeAbxOverview(): Promise<CrossfadeAbxOverview> {
+  if (!isTauri()) return CROSSFADE_OVERVIEW_EMPTY;
+  return invoke<CrossfadeAbxOverview>("crossfade_abx_overview");
+}
+
 /** Kör test için tek bir ses dosyası seçtirir. */
 export async function pickAbxFile(label: string, extensions: string[]): Promise<string | null> {
   const selected = await open({
@@ -308,8 +485,97 @@ export async function pickAudioFile(extensions: string[]): Promise<string | null
   return typeof selected === "string" ? selected : null;
 }
 
-export function openTrack(path: string): Promise<TrackInfo> {
-  return invoke<TrackInfo>("open_track", { path });
+/**
+ * Şarkıyı açar ve çalar. `intent` ve `source` dinleme günlüğü içindir (çekirdeğin bilemeyeceği
+ * şeyler: "Sonraki" mi, başka şarkı mı; sıra karışık mı); verilmezse çekirdek kendi bildiğiyle yazar.
+ * `autoDj`: şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı; kullanıcının sete eklediği değil.
+ */
+export function openTrack(
+  path: string,
+  intent?: OpenIntent,
+  source?: ListenSource,
+  autoDj?: boolean,
+): Promise<TrackInfo> {
+  return invoke<TrackInfo>("open_track", { path, intent, source, autoDj });
+}
+
+/** Dinleme geçmişindeki kayıt sayısı. */
+export function listeningCount(): Promise<number> {
+  return invoke<number>("listening_count");
+}
+
+/** Şarkının geçerli açık geri bildirimi: 1 beğen, -1 beğenme, `null` yok. */
+export function trackFeedback(path: string): Promise<number | null> {
+  return invoke<number | null>("track_feedback", { path });
+}
+
+/**
+ * Şarkıya geri bildirim yazar (1 beğen, -1 beğenme, 0 geri al). `false`: şarkının günlükte hiç
+ * dinlemesi yok, bir şey yazılmadı.
+ */
+export function setTrackFeedback(path: string, value: number): Promise<boolean> {
+  return invoke<boolean>("set_track_feedback", { path, value });
+}
+
+/** Bütün dinleme geçmişini siler. */
+export async function clearListening(): Promise<void> {
+  await invoke<void>("clear_listening");
+  window.dispatchEvent(new Event(LISTENING_CLEARED_EVENT));
+}
+
+/**
+ * Kullanıcı verisinin (çalma listeleri, dinleme geçmişi, sözler, kapaklar, işaretler, ayarlar)
+ * yedeğini seçilen tek dosyaya yazar. Kaydetme penceresini çekirdek açar; vazgeçilirse `null`.
+ */
+export async function createBackup(fileName: string): Promise<BackupCreated | null> {
+  if (!isTauri()) return null;
+  return invoke<BackupCreated | null>("backup_create", { fileName });
+}
+
+/** Yedek dosyası seçme penceresi. */
+export async function pickBackupFile(): Promise<string | null> {
+  const selected = await open({
+    title: "Yedek dosyası seçin",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Lyraska yedeği", extensions: ["lyraska-yedek"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Yedeğin içini denetler ve özetler; bozuk ya da daha yeni sürümün yedeği hata verir. */
+export function inspectBackup(file: string): Promise<BackupSummary> {
+  return invoke<BackupSummary>("backup_inspect", { file });
+}
+
+/** Yedeği geri yüklemek üzere hazırlar ve programı yeniden başlatır (dönmez). */
+export function restoreBackup(file: string): Promise<void> {
+  return invoke<void>("backup_restore", { file });
+}
+
+/** Geri yüklemenin sonucu (program yeniden açılınca); yalnızca bir kez döner. */
+export function takeRestoreReport(): Promise<RestoreReport | null> {
+  return invoke<RestoreReport | null>("backup_restore_report");
+}
+
+/** Kullanıcı geri yükleme sonucunu kapattı; başarısız sonuç bundan sonra gelmez. */
+export function clearRestoreReport(): Promise<void> {
+  return invoke<void>("backup_restore_report_clear");
+}
+
+/** Geri yüklemeden önce alınan otomatik yedeklerin klasörünü açar. */
+export function openAutoBackupFolder(): Promise<void> {
+  return invoke<void>("backup_open_auto_folder");
+}
+
+/** Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar (kütüphanenin analizi bitmiş olmalı). */
+export function djSuggest(request: DjRequest): Promise<DjSet> {
+  return invoke<DjSet>("dj_suggest", { request });
+}
+
+/** Otomatik DJ: setin `index`. adımını başka şarkıyla değiştirir; kilitli adımlar korunur. */
+export function djReplace(request: DjRequest, current: DjStepRef[], index: number): Promise<DjSet> {
+  return invoke<DjSet>("dj_replace", { request, current, index });
 }
 
 export function togglePlayback(): Promise<PlaybackStatus> {
@@ -356,10 +622,13 @@ export async function openLog(): Promise<void> {
   await invoke("open_log");
 }
 
-/** Boşluksuz geçiş için sıradaki şarkıyı çekirdeğe bildirir (`null`: sıra yok). */
-export async function setNextTrack(path: string | null): Promise<void> {
+/**
+ * Boşluksuz geçiş için sıradaki şarkıyı çekirdeğe bildirir (`null`: sıra yok). `autoDj`: sıradaki
+ * Otomatik DJ setinin (DJ'in koyduğu) şarkısı; dinleme günlüğü içindir.
+ */
+export async function setNextTrack(path: string | null, autoDj?: boolean): Promise<void> {
   if (!isTauri()) return;
-  await invoke("set_next_track", { path });
+  await invoke("set_next_track", { path, autoDj });
 }
 
 export function seekPlayback(seconds: number): Promise<PlaybackStatus> {
@@ -707,9 +976,16 @@ export async function setVisualSafe(enabled: boolean): Promise<boolean> {
   return invoke<boolean>("visual_safe_set", { enabled });
 }
 
-/** Çalma seçenekleri (ses yüksekliği eşitlemesi, bit-perfect). Tarayıcı önizlemesinde varsayılanlar. */
+/** Çalma seçenekleri (ses yüksekliği eşitlemesi, bit-perfect, akıllı geçiş). Tarayıcı önizlemesinde varsayılanlar. */
 export async function getPlaybackOptions(): Promise<PlaybackOptions> {
-  if (!isTauri()) return { normalize: true, bitPerfect: false };
+  if (!isTauri())
+    return {
+      normalize: true,
+      bitPerfect: false,
+      loudnessScope: "smart",
+      crossfadeSecs: 0,
+      smartTransition: false,
+    };
   return invoke<PlaybackOptions>("playback_options_get");
 }
 
@@ -717,6 +993,15 @@ export async function getPlaybackOptions(): Promise<PlaybackOptions> {
 export async function setPlaybackOptions(options: PlaybackOptions): Promise<PlaybackOptions> {
   if (!isTauri()) return options;
   return invoke<PlaybackOptions>("playback_options_set", { options });
+}
+
+/**
+ * Çalma sırası bir albümün sırası mı (karışık değil, hepsi aynı albümden, albüm sırasıyla)?
+ * Akıllı kapsamda albüm kazancını açar ya da kapatır. Tarayıcı önizlemesinde bir şey yapmaz.
+ */
+export async function setAlbumOrder(inOrder: boolean): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("playback_album_order", { inOrder });
 }
 
 /** Ses aygıtının ek gecikmesi (ms). Tarayıcı önizlemesinde 0. */
@@ -769,6 +1054,67 @@ export async function pickHeadphoneProfile(): Promise<string | null> {
     directory: false,
     filters: [{ name: "AutoEq parametrik profil", extensions: ["txt"] }],
   });
+  return typeof selected === "string" ? selected : null;
+}
+
+export const NO_HEADPHONE_PACKAGE: HeadphonePackageInfo = {
+  installed: false,
+  profiles: 0,
+  sourceCommit: null,
+  skipped: 0,
+  problem: null,
+};
+
+/** Kulaklık paketi (AutoEq'in hazır profilleri) kurulu mu? Tarayıcı önizlemesinde kurulu değil. */
+export async function getHeadphonePackage(): Promise<HeadphonePackageInfo> {
+  if (!isTauri()) return NO_HEADPHONE_PACKAGE;
+  return invoke<HeadphonePackageInfo>("headphone_package_info");
+}
+
+/**
+ * Kullanıcının seçtiği AutoEq klasörünü ya da paket dosyasını kulaklık paketi olarak kurar (denetlenir,
+ * Lyraska'nın klasörüne yazılır; seçilene dokunulmaz, program internete bağlanmaz).
+ */
+export function installHeadphonePackage(path: string): Promise<HeadphonePackageInfo> {
+  return invoke<HeadphonePackageInfo>("headphone_package_install", { path });
+}
+
+/**
+ * Kulaklık paketini kaldırır. Uygulanmış kulaklık düzeltmesi kalır (profil ayarlarda kendi başına durur);
+ * yalnızca arama kapanır.
+ */
+export function uninstallHeadphonePackage(): Promise<HeadphonePackageInfo> {
+  return invoke<HeadphonePackageInfo>("headphone_package_uninstall");
+}
+
+/**
+ * Kulaklık paketinde ada göre arar (Türkçe harf, büyük-küçük harf, boşluk fark etmez). Sonuç sınırlıdır;
+ * `truncated` daha fazlası olduğunu söyler.
+ */
+export function searchHeadphonePackage(query: string): Promise<HeadphoneSearchResult> {
+  return invoke<HeadphoneSearchResult>("headphone_package_search", { query });
+}
+
+/**
+ * Aramadan seçilen profili uygular (elle yüklemeyle aynı yol) ve düzeltmeyi açar. Çekirdek sıra numarası,
+ * ad, kaynak ve düzeneği karşılaştırır: arada paket değiştiyse başka ölçüm uygulanmaz.
+ */
+export function applyHeadphonePreset(preset: HeadphonePreset): Promise<HeadphoneState> {
+  return invoke<HeadphoneState>("headphone_package_apply", { preset });
+}
+
+/** Kulaklık paketi kaynağı seçme penceresi: AutoEq klasörü ya da paket dosyası. */
+export async function pickHeadphonePackage(kind: "folder" | "file"): Promise<string | null> {
+  const selected = await open(
+    kind === "folder"
+      ? { title: "AutoEq klasörünü seçin", multiple: false, directory: true }
+      : {
+          title: "Lyraska kulaklık paketini seçin",
+          multiple: false,
+          directory: false,
+          filters: [{ name: "Lyraska kulaklık paketi", extensions: ["json"] }],
+        },
+  );
   return typeof selected === "string" ? selected : null;
 }
 
@@ -863,6 +1209,17 @@ export async function pickLyricsPackageFile(): Promise<string | null> {
   return typeof selected === "string" ? selected : null;
 }
 
+/** Ton paketi dosyası seçme penceresi. */
+export async function pickKeyPackageFile(): Promise<string | null> {
+  const selected = await open({
+    title: "Lyraska ton paketini seçin",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Lyraska ton paketi", extensions: ["onnx"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
 /** Şarkı haritası dosyası seçme penceresi. */
 export async function pickSongMapFile(): Promise<string | null> {
   const selected = await open({
@@ -872,6 +1229,27 @@ export async function pickSongMapFile(): Promise<string | null> {
     filters: [{ name: "Lyraska şarkı haritası", extensions: ["json"] }],
   });
   return typeof selected === "string" ? selected : null;
+}
+
+/** Çekirdeğin, çalışırken yeni bir dosya "Birlikte aç"ıldığında gönderdiği olay (`launch.rs`: LAUNCH_FILES_EVENT). */
+export const LAUNCH_FILES_EVENT = "dosya-geldi";
+
+/**
+ * "Birlikte aç" ile (sağ tık ya da çift tık) gelen ve henüz alınmamış dosyalar: çekirdek yolları
+ * doğrulamıştır (var olan, desteklenen uzantılı, yerel dosya). Bir kez verilir, sonra boşalır.
+ */
+export function launchFilesTake(): Promise<string[]> {
+  return invoke<string[]>("launch_files_take");
+}
+
+/**
+ * Program çalışırken başka bir dosya "Birlikte aç"ılınca haber verir (dosyaları `launchFilesTake`
+ * verir). Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
+ */
+export async function onLaunchFiles(handler: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen(LAUNCH_FILES_EVENT, () => handler());
 }
 
 /** Çekirdeğin kütüphane bir taramayla değişince gönderdiği olay (`lib.rs`: LIBRARY_CHANGED_EVENT). */
@@ -898,6 +1276,91 @@ export async function onLyricsAligned(handler: (path: string) => void): Promise<
   if (!isTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<string>(LYRICS_ALIGNED_EVENT, (event) => handler(event.payload));
+}
+
+/**
+ * Kaldığı yerden sürdürme: kayıtlı oturum (sıra, çalan şarkı, konum). Dosyası bulunmayan şarkılar
+ * çekirdekte sıradan çıkarılır (`removed` sayısı); kayıt yoksa ya da tarayıcı önizlemesinde `null`.
+ */
+export async function sessionLoad(): Promise<RestoredSession | null> {
+  if (!isTauri()) return null;
+  return invoke<RestoredSession | null>("session_load");
+}
+
+/** Yalnızca konumu yazar (küçük dosya; sıra yazılmaz). Şarkı kayıttaki çalan şarkı değilse yok sayılır. */
+export async function sessionSavePosition(path: string, positionSecs: number): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("session_save_position", { path, positionSecs });
+}
+
+/** Çalma sırasını ve konumu yazar (bölünmez; bozuk dosya bırakmaz). Yalnızca sıra değişince. */
+export async function sessionSave(session: SavedSession): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>("session_save", { session });
+}
+
+/**
+ * Şarkıyı **duraklatılmış** olarak verilen saniyede yükler (kendiliğinden çalmaz). `false`: bu arada
+ * başka bir şarkı açılmıştı, dokunulmadı.
+ */
+export async function sessionRestoreTrack(path: string, startSecs: number): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("session_restore_track", { path, startSecs });
+}
+
+/** Çekirdeğin, medya tuşuna ya da Windows medya kontrollerine basılınca gönderdiği olay. */
+export const MEDIA_BUTTON_EVENT = "medya-dugmesi";
+
+/** Windows'un bildirdiği medya düğmesi (`media_keys.rs`: `MediaButton::payload`). */
+export type MediaButton =
+  "play" | "pause" | "toggle" | "next" | "previous" | "stop" | "seekForward" | "seekBackward";
+
+/** Medya olayı: bir düğme ya da panelin ilerleme çubuğundan istenen konum (saniye). */
+export type MediaInput = MediaButton | { seekTo: number };
+
+/**
+ * Klavyedeki medya tuşlarına ya da Windows medya kontrollerine (ses düzeyi paneli) basılınca haber
+ * verir; program arka plandayken de gelir. Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
+ */
+export async function onMediaButton(handler: (input: MediaInput) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<string>(MEDIA_BUTTON_EVENT, (event) => {
+    const input = parseMediaPayload(event.payload);
+    if (input) handler(input);
+  });
+}
+
+/**
+ * Çekirdeğin, boşluksuz geçilemeyen şarkı sonunda sıradaki şarkıyı kendisi açınca gönderdiği olay
+ * (`lib.rs`: PLAYBACK_ADVANCED_EVENT).
+ */
+export const PLAYBACK_ADVANCED_EVENT = "calma-ilerledi";
+
+/**
+ * Çekirdek sıradaki şarkıya kendiliğinden geçince haber verir. Küçültülmüş pencerede WebView
+ * zamanlayıcıları yavaşlar (yoklama saniyede bire, sonra dakikada bire iner); olay zamanlayıcıya
+ * bağlı değildir. Dinlemeyi bırakmak için dönen fonksiyon çağrılır.
+ */
+export async function onPlaybackAdvanced(handler: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen(PLAYBACK_ADVANCED_EVENT, () => handler());
+}
+
+/**
+ * Çekirdeğin sıradakini açmaya çalışırken eski oturumu kapatıp açamadığında gönderdiği olay
+ * (`lib.rs`: PLAYBACK_ADVANCE_FAILED_EVENT). Yük: açılamayan şarkının yolu.
+ */
+export const PLAYBACK_ADVANCE_FAILED_EVENT = "calma-ilerleyemedi";
+
+/** Çekirdek sıradakini açamayınca haber verir (çalan şarkı kalmadı; arayüz sıradakine geçer). */
+export async function onPlaybackAdvanceFailed(
+  handler: (path: string) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<string>(PLAYBACK_ADVANCE_FAILED_EVENT, (event) => handler(event.payload));
 }
 
 /** Pencereye dosya sürükleme olaylarını dinleyen işlevler. */

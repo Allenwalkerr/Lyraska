@@ -1,3 +1,5 @@
+import type { ListenSource } from "./bindings/ListenSource";
+
 /**
  * Çalma sırası: kütüphaneden bir şarkı çalınınca, o anki liste sıra olur.
  * Şarkı bitince ya da "sonraki"ye basılınca sıradaki çalar.
@@ -15,6 +17,44 @@ export interface Queue {
    * Aynı yol listede iki kez geçse de çalan şarkının asıl yeri bulunur.
    */
   positions?: number[];
+  /**
+   * Otomatik DJ işaretleri (dinleme günlüğü): "Seti çal" ile kurulan sırada DJ'in koyduğu şarkılar
+   * `true`, kullanıcının eklediği ya da başlangıçta zaten çalan şarkı `false`. Asıl listeye göre
+   * hizalıdır (`original ?? paths`; karışık sırada yer `positions`'tan bulunur): karıştırma ve
+   * sıraya ekleme işareti doğru şarkıda tutar. DJ seti olmayan sırada yoktur. Kaldığı yerden
+   * sürdürmede kaydedilmez (yeniden açılan sıra kullanıcının sırası sayılır).
+   */
+  autoDj?: boolean[];
+}
+
+/**
+ * Sıranın türü (dinleme günlüğü için): karışık, tek şarkı ya da düz sıra. Sıranın albümden mi çalma
+ * listesinden mi geldiğini arayüz burada bilmez.
+ */
+export function listenSource(queue: Queue): ListenSource {
+  if (queue.original) return "shuffled";
+  return queue.paths.length > 1 ? "ordered" : "single";
+}
+
+/**
+ * Sıranın `index`'teki şarkısını Otomatik DJ mi koydu (bkz. `Queue.autoDj`). Sıranın dışı ve DJ
+ * seti olmayan sıra `false`.
+ */
+export function isAutoDjAt(queue: Queue, index: number): boolean {
+  if (!queue.autoDj || index < 0 || index >= queue.paths.length) return false;
+  const base = queue.positions ? queue.positions[index] : index;
+  return base !== undefined && queue.autoDj[base] === true;
+}
+
+/** Otomatik DJ setinden sıra: `own`'daki sıralar kullanıcının (DJ'in koymadığı) şarkılarıdır. */
+export function autoDjQueue(paths: string[], own: number[] = []): Queue {
+  return { paths, index: 0, autoDj: paths.map((_, i) => !own.includes(i)) };
+}
+
+/** `flags`'e `at` yerinden itibaren `count` tane işaretsiz (kullanıcının) yer ekler. */
+function withUserFlags(flags: boolean[] | undefined, at: number, count: number) {
+  if (!flags) return undefined;
+  return [...flags.slice(0, at), ...Array<boolean>(count).fill(false), ...flags.slice(at)];
 }
 
 /** 0 ile 1 arası (1 hariç) rastgele sayı üreten kaynak; testlerde tohumlu olanı verilir. */
@@ -107,21 +147,30 @@ export function withShuffle(
   if (on) {
     const kept = index + 1 + (hasNext ? 1 : 0);
     const all = range(queue.paths.length);
-    return arranged(
+    const mixed = arranged(
       queue.paths,
       [...all.slice(0, kept), ...shuffled(all.slice(kept), random)],
       index,
     );
+    // Düz sıranın işaretleri yeni asıl listeyle (`queue.paths`) zaten hizalı.
+    return queue.autoDj ? { ...mixed, autoDj: queue.autoDj } : mixed;
   }
   const original = queue.original ?? queue.paths;
   const positions = queue.positions ?? range(queue.paths.length);
   const current = positions[index] ?? 0;
-  if (!hasNext) return { paths: original, index: current };
+  const flags = queue.autoDj;
+  if (!hasNext) {
+    return flags
+      ? { paths: original, index: current, autoDj: flags }
+      : { paths: original, index: current };
+  }
   // Bildirilen şarkı asıl sırada başka yerdeyse çalan şarkının hemen arkasına alınır.
   const announced = positions[index + 1]!;
   const order = range(original.length).filter((i) => i !== announced);
   order.splice(order.indexOf(current) + 1, 0, announced);
-  return { paths: order.map((i) => original[i]!), index: order.indexOf(current) };
+  const restored: Queue = { paths: order.map((i) => original[i]!), index: order.indexOf(current) };
+  if (flags) restored.autoDj = order.map((i) => flags[i] === true);
+  return restored;
 }
 
 /**
@@ -142,6 +191,56 @@ export function seededRandom(seed: number): RandomSource {
 /** Sonraki şarkı; sıra bittiyse `null`. */
 export function nextInQueue(queue: Queue): Queue | null {
   return queue.index + 1 < queue.paths.length ? { ...queue, index: queue.index + 1 } : null;
+}
+
+/** Sıraya ekleme yeri: çalan şarkıdan hemen sonra ("next") ya da sıranın sonu ("last"). */
+export type EnqueuePlace = "next" | "last";
+
+/**
+ * Şarkıları çalma sırasına ekler (aynı şarkı sırada birden çok kez olabilir, çalma listesindeki
+ * gibi: tekrar ayıklanmaz). Çalan şarkı (`index`) yerinde kalır; sıra boşsa ya da şarkı yoksa sıra
+ * aynen döner (çalmayı başlatmak `usePlayback`'in işi).
+ *
+ * - `"next"`: çalan şarkıdan hemen sonra, verilen sırayla. `keepNext`: sıradaki şarkı çekirdeğe
+ *   bildirilmiş ve çekirdek onu çoktan açmış olabilir (şarkı bitmeden ~2 sn önce); o şarkı yerinde
+ *   kalır, eklenenler onun arkasına girer. Yoksa çekirdeğin çaldığı şarkı sırada tanınmaz.
+ * - Karışık çalmada eklenenler karışmaz: karışık sıraya olduğu gibi girer (kullanıcı onları özellikle
+ *   seçti, "sıradaki" karışığa rağmen sıradakidir). Asıl sıraya da girerler (karışık çal kapanınca
+ *   kaybolmasınlar): "next" asıl sırada, eklemenin önündeki şarkının hemen arkasına; "last" asıl
+ *   sıranın sonuna.
+ */
+export function enqueue(
+  queue: Queue,
+  added: string[],
+  place: EnqueuePlace,
+  keepNext = false,
+): Queue {
+  if (added.length === 0 || currentPath(queue) === null) return queue;
+  const count = added.length;
+  const at =
+    place === "last"
+      ? queue.paths.length
+      : queue.index + 1 + (keepNext && queue.index + 1 < queue.paths.length ? 1 : 0);
+  const paths = [...queue.paths.slice(0, at), ...added, ...queue.paths.slice(at)];
+  // Eklenen şarkıları kullanıcı seçti: DJ setinin içinde de DJ'in şarkısı sayılmaz.
+  if (!queue.original || !queue.positions) {
+    const autoDj = withUserFlags(queue.autoDj, at, count);
+    return autoDj ? { ...queue, paths, autoDj } : { ...queue, paths };
+  }
+  const before = queue.positions[at - 1] ?? -1;
+  const insertAt = place === "last" ? queue.original.length : before + 1;
+  const original = [
+    ...queue.original.slice(0, insertAt),
+    ...added,
+    ...queue.original.slice(insertAt),
+  ];
+  const shifted = queue.positions.map((p) => (p >= insertAt ? p + count : p));
+  const fresh = range(count).map((i) => insertAt + i);
+  const positions = [...shifted.slice(0, at), ...fresh, ...shifted.slice(at)];
+  const autoDj = withUserFlags(queue.autoDj, insertAt, count);
+  return autoDj
+    ? { paths, index: queue.index, original, positions, autoDj }
+    : { paths, index: queue.index, original, positions };
 }
 
 /** Önceki şarkı; başta ise `null`. */
@@ -171,3 +270,39 @@ export function upcomingPath(queue: Queue, playingPath: string | null): string |
 
 /** "Önceki" düğmesi: şarkının ilk 3 saniyesinden sonra basılırsa şarkı başa sarılır. */
 export const RESTART_THRESHOLD_SECONDS = 3;
+
+/** Albüm sırasını anlamak için şarkının bilgisi (kütüphaneden). */
+export interface AlbumTrackInfo {
+  album: string | null;
+  albumArtist: string | null;
+  artist: string | null;
+  trackNumber: number | null;
+  discNumber?: number | null;
+}
+
+/**
+ * Sıra bir albümün sırası mı (akıllı ses yüksekliği kapsamı: albümü baştan sona dinlerken
+ * şarkılar arasındaki yükseklik farkı korunur)? Karışık değil, en az iki şarkı, hepsi aynı
+ * albümden (albüm sayfalarındaki gibi albüm adı ve albüm sanatçısı, yoksa sanatçı) ve (disk, şarkı
+ * numarası) sırası artıyor (disk etiketi yoksa 1). Bilinmeyen ya da numarasız şarkı varsa hayır.
+ */
+export function isAlbumOrder(
+  queue: Queue,
+  lookup: (path: string) => AlbumTrackInfo | null,
+): boolean {
+  if (isShuffled(queue) || queue.paths.length < 2) return false;
+  let key: string | null = null;
+  let last = -1;
+  for (const path of queue.paths) {
+    const track = lookup(path);
+    if (!track?.album || track.trackNumber === null) return false;
+    const trackKey = `${track.album}\u0000${track.albumArtist ?? track.artist ?? ""}`;
+    if (key === null) key = trackKey;
+    else if (trackKey !== key) return false;
+    // Disk numarası şarkı numarasından önce gelir (bir diskte en çok 10 000 şarkı).
+    const n = (track.discNumber ?? 1) * 10_000 + track.trackNumber;
+    if (n <= last) return false;
+    last = n;
+  }
+  return true;
+}

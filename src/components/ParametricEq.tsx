@@ -187,8 +187,8 @@ function BandEditor({
 }
 
 /**
- * Elle parametrik ekolayzer: grafikte sürüklenen bantlar (yatay frekans, dikey kazanç; tekerlek
- * Q), seçili bandın sayısal düzenleyicisi, eşit ses yüksekliğinde karşılaştırma (A/B), Equalizer
+ * Elle parametrik ekolayzer: grafikte sürüklenen bantlar (yatay frekans, dikey kazanç; düğümün
+ * üstünde tekerlek Q), seçili bandın sayısal düzenleyicisi, eşit ses yüksekliğinde karşılaştırma (A/B), Equalizer
  * APO dosyası yükleme/kaydetme. Çizilen eğri, çekirdeğin hesapladığı gerçek sayısal eğridir.
  */
 export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps) {
@@ -204,10 +204,13 @@ export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps
   } | null>(null);
   const bands = settings.bands;
   const current = Math.min(selected, bands.length - 1);
-  const range = plotRangeDb([
-    state.curveDb,
-    bands.map((b) => (kindHasGain(b.kind) ? b.gainDb : 0)),
-  ]);
+  // Sürüklerken ölçek donar (DENETIM-3 D1-02): kazanç ±17 dB'yi geçince ölçek ±18'den ±24'e büyüyor, aynı
+  // imleç konumu tek pikselde ~6 dB daha büyük kazanca denk geliyordu. Bu sürükleme o ölçekte kalır;
+  // bırakınca ölçek yeniden hesaplanır, sonraki sürükleme daha geniş aralıkta sürer.
+  const [frozenRange, setFrozenRange] = useState<number | null>(null);
+  const range =
+    frozenRange ??
+    plotRangeDb([state.curveDb, bands.map((b) => (kindHasGain(b.kind) ? b.gainDb : 0))]);
   const maxBands = state.maxBands;
 
   const setBand = (index: number, change: (band: ParametricBand) => ParametricBand) =>
@@ -229,20 +232,23 @@ export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps
     return { x: (clientX - rect.left) / rect.width, y: (clientY - rect.top) / rect.height };
   };
 
-  // Tekerlek seçili bandın Q'sunu değiştirir (sayfa kaymasın diye pasif olmayan dinleyici).
-  const selectedRef = useRef(current);
+  // Tekerlek yalnızca bir düğümün üstündeyken o bandın Q'sunu değiştirir (DENETIM-3 D1-03): grafiğin
+  // boş yerinde sayfa kayar; eskiden çekmeceyi kaydıran kullanıcının görmediği bir bandın Q'su değişiyordu.
+  // Sayfa kaymasın diye pasif olmayan dinleyici, ama preventDefault yalnızca düğümün üstünde.
   const updateRef = useRef(update);
   useEffect(() => {
-    selectedRef.current = current;
     updateRef.current = update;
   });
   useEffect(() => {
     const element = plot.current;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
+      const node =
+        event.target instanceof Element ? event.target.closest<HTMLElement>(".peq-node") : null;
+      const index = node ? Number(node.dataset.band) : Number.NaN;
+      if (!Number.isInteger(index)) return;
       event.preventDefault();
       const steps = (event.deltaY < 0 ? 1 : -1) * (event.shiftKey ? 0.25 : 1);
-      const index = selectedRef.current;
       updateRef.current((s) => ({
         ...s,
         bands: s.bands.map((b, i) => (i === index ? { ...b, q: stepQ(b.q, steps) } : b)),
@@ -260,6 +266,7 @@ export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps
     setSelected(index);
     event.currentTarget.setPointerCapture?.(event.pointerId);
     event.currentTarget.focus();
+    setFrozenRange(range);
     drag.current = {
       index,
       startX: event.clientX,
@@ -289,6 +296,7 @@ export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps
 
   const endDrag = () => {
     drag.current = null;
+    setFrozenRange(null);
   };
 
   const onNodeKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -384,7 +392,7 @@ export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps
       </header>
 
       {bypassed && (
-        <p className="library__notice library__problem">
+        <p className="library__notice library__problem" role="status">
           Bit-perfect açık: ses hiç işlenmiyor, parametrik ekolayzer şimdilik devre dışı.
         </p>
       )}
@@ -411,7 +419,11 @@ export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps
         </button>
       </div>
 
-      {error && <p className="library__notice library__problem">{error}</p>}
+      {error && (
+        <p className="library__notice library__problem" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className={`peq__board${enabled ? "" : " is-off"}${comparing ? " is-comparing" : ""}`}>
         <div className="eq__scale" aria-hidden>
@@ -471,6 +483,7 @@ export function ParametricEq({ parametric, bypassed = false }: ParametricEqProps
             <button
               key={i}
               type="button"
+              data-band={i}
               className={`peq-node${i === current ? " is-selected" : ""}${
                 band.enabled ? "" : " is-disabled"
               }`}

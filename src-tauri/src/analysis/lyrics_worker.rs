@@ -3,7 +3,8 @@
 //! İstek iki yerden gelir: kullanıcı zamansız söz kaydedince ve zamansız söz gösterilirken henüz
 //! zamanlanmamışsa ([`LyricsWorker::show`]). Kuyrukta şarkı başına bir istek durur (son metin);
 //! en son istenen önce yapılır (kullanıcının baktığı şarkı). Süren işin aynısı yeniden istenirse
-//! yok sayılır (kayıttan hemen sonra arayüz sözleri yeniden okur). İş bitince `on_done` çağrılır:
+//! yok sayılır (kayıttan hemen sonra arayüz sözleri yeniden okur). İş bitince (başarılı ya da kalıcı
+//! başarısız; başarısızın nedeni gösterimde `AutoState::Failed`) `on_done` çağrılır:
 //! arayüz sözleri yeniden ister ve otomatik zamanlıyı alır.
 //!
 //! - **Düşük öncelik:** oynatıcının analizi sürerken iş başlamaz; model kendi iş parçacıklarıyla
@@ -22,7 +23,7 @@
 //!   [`SHUTDOWN_WAIT`] bekler: model açılırken (birkaç saniye, iptal edilemez) program bekletilmez;
 //!   o zaman süren işin izleri silinir (kapanış çökme sayılmaz) ve iş parçacığı bırakılır.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -33,7 +34,7 @@ use super::background::CrashGuard;
 use super::cache::{AnalysisCache, FileStamp};
 use super::lyrics_job::{align_track, text_sha256, with_auto, JobError, ModelSlot};
 use super::lyrics_model::ModelError;
-use crate::audio::lyrics::{Lyrics, LyricsText};
+use crate::audio::lyrics::{AutoState, Lyrics, LyricsText};
 use crate::diagnostics;
 
 /// Kuyruk bu kadar boş kalınca model bırakılır.
@@ -78,19 +79,28 @@ impl Queue {
 /// Bir işin yinelenmeyecek anahtarı: dosya, damgası ve metnin özeti.
 type Key = (PathBuf, FileStamp, String);
 
+/// Başarısız işler ve kullanıcıya gösterilecek nedenleri.
 #[derive(Debug, Default)]
 struct Failures {
     /// Bu oturumda başarısız işler.
-    failed: HashSet<Key>,
-    /// Paket olmadığı için olamayanlar (paket eklenince silinir).
-    no_package: HashSet<Key>,
+    failed: HashMap<Key, String>,
+    /// Paket olmadığı ya da açılamadığı için olamayanlar (paket eklenince silinir).
+    no_package: HashMap<Key, String>,
 }
 
 impl Failures {
     fn contains(&self, key: &Key) -> bool {
-        self.failed.contains(key) || self.no_package.contains(key)
+        self.failed.contains_key(key) || self.no_package.contains_key(key)
+    }
+
+    fn reason(&self, key: &Key) -> Option<&String> {
+        self.failed.get(key).or_else(|| self.no_package.get(key))
     }
 }
+
+/// Programı iki kez kapatan şarkının nedeni (dosya değişince yeniden denenir).
+const CRASHED_REASON: &str =
+    "bu şarkı daha önce programı kapattı, yeniden denenmiyor (dosya değişince denenir)";
 
 struct Shared {
     stop: AtomicBool,
@@ -117,7 +127,8 @@ pub struct LyricsWorker {
 }
 
 impl LyricsWorker {
-    /// `foreground`: oynatıcının süren analiz sayısı. `on_done`: bir şarkının sözü zamanlandı.
+    /// `foreground`: oynatıcının süren analiz sayısı. `on_done`: bir şarkının işi bitti, sözü
+    /// zamanlandı ya da kalıcı başarısız oldu (arayüz sözleri yeniden okur).
     pub fn start(
         cache: Arc<AnalysisCache>,
         slot: ModelSlot,
@@ -221,11 +232,36 @@ impl LyricsWorker {
         let Some(text) = text() else {
             return Some(lyrics);
         };
-        let shown = with_auto(&self.cache, path, lyrics, &text.text, &self.model_sha256);
+        let mut shown = with_auto(&self.cache, path, lyrics, &text.text, &self.model_sha256);
         if !shown.synced {
+            // Durum istekten önce okunur: iş çok hızlı biterse (ör. kelimesiz söz) gösterilen durum yine
+            // gösterim anındaki bilgidir; biten iş zaten bildirilir, arayüz sözleri yeniden okur.
+            shown.auto_state = Some(self.state(path, &text.text));
             self.request(path, &text.text);
         }
         Some(shown)
+    }
+
+    /// Zamansız sözün zamanlama durumu: bu oturumda başarısız olduysa nedeni, yoksa sırada.
+    fn state(&self, path: &Path, text: &str) -> AutoState {
+        let Some(stamp) = FileStamp::of(path) else {
+            return AutoState::Pending;
+        };
+        if self.shared.crashed.contains(&(path.to_path_buf(), stamp)) {
+            return AutoState::Failed {
+                reason: CRASHED_REASON.to_owned(),
+            };
+        }
+        let key = (path.to_path_buf(), stamp, text_sha256(text));
+        match self.shared.failures.lock() {
+            Ok(failures) => match failures.reason(&key) {
+                Some(reason) => AutoState::Failed {
+                    reason: reason.clone(),
+                },
+                None => AutoState::Pending,
+            },
+            Err(_) => AutoState::Pending,
+        }
     }
 
     /// Biten iş sayısı (başarılı ya da değil).
@@ -289,7 +325,8 @@ fn run(
         };
         shared.loaded.store(slot.is_loaded(), Ordering::Release);
         let key = || (request.path.clone(), stamp, text_sha256(&request.text));
-        let succeeded = outcome.is_ok();
+        // Arayüz başarıda (zamanlı söz) ve kalıcı başarısızlıkta (neden) sözleri yeniden okur.
+        let mut notify = outcome.is_ok();
         match outcome {
             Ok(()) => {}
             // Kapanış, ya da dosya kayboldu ya da iş sürerken değişti (sonraki gösterimde yeniden
@@ -304,8 +341,14 @@ fn run(
                     diagnostics::error(&format!("Söz paketi açılamadı: {e}"));
                 }
                 if let Ok(mut failures) = shared.failures.lock() {
-                    failures.no_package.insert(key());
+                    let reason = if matches!(e, ModelError::Unavailable) {
+                        "söz paketi kurulu değil ya da açılamadı".to_owned()
+                    } else {
+                        format!("söz paketi açılamadı ({e}); paketi yeniden ekleyin")
+                    };
+                    failures.no_package.insert(key(), reason);
                 }
+                notify = true;
             }
             Err(e) => {
                 diagnostics::error(&format!(
@@ -313,13 +356,14 @@ fn run(
                     request.path.display()
                 ));
                 if let Ok(mut failures) = shared.failures.lock() {
-                    failures.failed.insert(key());
+                    failures.failed.insert(key(), e.to_string());
                 }
+                notify = true;
             }
         }
         // Önce sayılır, sonra bildirilir: bildirimi alan iş bitmiş sayılır.
         shared.finished.fetch_add(1, Ordering::AcqRel);
-        if succeeded {
+        if notify {
             on_done(&request.path);
         }
     }
@@ -570,6 +614,25 @@ mod tests {
         assert_eq!(f.worker.finished(), 1, "aynı metin yeniden denenmez");
         f.worker.request(&path, LYRICS);
         assert_eq!(f.done.recv_timeout(Duration::from_secs(60)).unwrap(), path);
+    }
+
+    #[test]
+    fn basarisiz_is_bildirilir_ve_nedeniyle_gosterilir() {
+        // Sahibi (7 Kasım): panel başarısız işte sonsuza dek "oturtuluyor" diyordu. İş başarısız olunca
+        // da bildirilir (arayüz sözleri yeniden okur); sonraki gösterim nedeni taşır.
+        let f = start(CrashGuard::disabled(), IDLE_RELEASE);
+        let path = song("soz-isci-neden", 4);
+        let first = f.worker.show(&path, plain("♪ ♪"), raw("♪ ♪")).unwrap();
+        assert_eq!(first.auto_state, Some(AutoState::Pending));
+        assert_eq!(f.done.recv_timeout(Duration::from_secs(30)).unwrap(), path);
+        let again = f.worker.show(&path, plain("♪ ♪"), raw("♪ ♪")).unwrap();
+        match again.auto_state {
+            Some(AutoState::Failed { reason }) => assert!(reason.contains("kelime"), "{reason}"),
+            other => panic!("başarısız durum bekleniyordu: {other:?}"),
+        }
+        // Başarısız iş yinelenmez (gösterim yeniden istemez).
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(f.worker.finished(), 1);
     }
 
     #[test]
@@ -964,10 +1027,19 @@ mod inceleme_karsi_ornekler {
         let path = song("inceleme-cokme-z", 8);
         f.worker.request(&path, LYRICS);
         assert!(wait_until(|| f.worker.finished() == 1, 30));
+        // 7 Kasım'dan beri başarısız iş de bildirilir (arayüz nedeni gösterir); bu yüzden eskiden
+        // "bildirim gelmedi" diye dolaylı denetlenen şey doğrudan denetlenir: model açılmadı, şarkı
+        // zamanlanmadı ve neden "paket açılamadı".
         assert!(
-            f.done.try_recv().is_err() && !f.worker.model_loaded(),
+            !f.worker.model_loaded(),
             "iki çökmeden sonra model yine açıldı (üçüncü çökme)"
         );
+        let shown = f.worker.show(&path, plain(LYRICS), raw(LYRICS)).unwrap();
+        assert!(!shown.synced, "model açılmadan şarkı zamanlanmış görünüyor");
+        match shown.auto_state {
+            Some(AutoState::Failed { reason }) => assert!(reason.contains("paket"), "{reason}"),
+            other => panic!("paket açılamadı nedeni bekleniyordu: {other:?}"),
+        }
     }
 
     /// `request` ile `stop` yarışında (oynatıcının analizini beklerken de) iş parçacığı takılmaz.

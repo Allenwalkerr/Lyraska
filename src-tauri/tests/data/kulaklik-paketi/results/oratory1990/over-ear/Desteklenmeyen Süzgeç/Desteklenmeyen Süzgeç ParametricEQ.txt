@@ -1,0 +1,2 @@
+Preamp: -1 dB
+Filter 1: ON XX Fc 100 Hz Gain 1 dB Q 1

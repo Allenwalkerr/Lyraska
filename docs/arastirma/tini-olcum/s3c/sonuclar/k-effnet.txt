@@ -1,0 +1,16 @@
+dosya j-effnet-alt.jsonl: 216 parça, 152 sanatçı, 12 etiket; atlanan 0
+aynı etiketli en yakın komşu (sanatçı dışarıda) 0.5509 (%95 GA, sanatçı kümeli 0.4839–0.6161); şans 0.0792
+        hardrock 0.833 (18 parça)
+          techno 0.278 (18 parça)
+     darkambient 0.611 (18 parça)
+      futurebass 0.778 (18 parça)
+    neoclassical 0.111 (18 parça)
+       symphonic 0.611 (18 parça)
+      jazzfusion 0.722 (18 parça)
+            trap 0.278 (18 parça)
+            lofi 0.556 (18 parça)
+       synthwave 0.556 (18 parça)
+           house 0.778 (18 parça)
+         dubstep 0.500 (18 parça)
+
+OZET {"dosya":"j-effnet-alt.jsonl","etiket":{"darkambient":{"oran":0.6111111111111112,"parca":18},"dubstep":{"oran":0.5,"parca":18},"futurebass":{"oran":0.7777777777777778,"parca":18},"hardrock":{"oran":0.8333333333333334,"parca":18},"house":{"oran":0.7777777777777778,"parca":18},"jazzfusion":{"oran":0.7222222222222222,"parca":18},"lofi":{"oran":0.5555555555555556,"parca":18},"neoclassical":{"oran":0.1111111111111111,"parca":18},"symphonic":{"oran":0.6111111111111112,"parca":18},"synthwave":{"oran":0.5555555555555556,"parca":18},"techno":{"oran":0.2777777777777778,"parca":18},"trap":{"oran":0.2777777777777778,"parca":18}},"ga":[0.4838709677419355,0.6161137440758294],"oran":0.5509259259259259,"sans":0.07919254355002332}

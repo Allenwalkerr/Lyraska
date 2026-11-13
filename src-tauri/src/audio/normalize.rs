@@ -6,19 +6,33 @@
 //!   bitince oynatıcı ölçümü yazar. Hepsi atomiktir: ses iş parçacığı hiç beklemez.
 //! - [`Leveler`]: ses iş parçacığında kazancı uygular. Şarkı değişince yeni şarkı ilk
 //!   karesinden kendi seviyesinde çalar: kısılacaksa kazanç sınırdan önceki 10 ms'de iner,
-//!   yükselecekse sınırdan sonraki 10 ms'de çıkar (doğrusal; tık olmaz).
+//!   yükselecekse sınırdan sonraki 10 ms'de çıkar (doğrusal; tık olmaz). Akıllı geçişte
+//!   (iki şarkı üst üste) kazanç farkı çözme tarafında karışımın içine konur; ses iş parçacığı
+//!   sınırda kazancı tam o oranla değiştirir (bkz. `audio::crossfade`).
 //!
 //! Ekolayzer bir bandı yükseltince ses taşmasın diye kısılması gerekir. Eşitleme şarkıyı
 //! hedefe getirirken çoğu zaman yer açar (yüksek kaydedilmiş şarkılar kısılır): ön kazanç
 //! yalnızca bu boşluğun yetmediği kadar düşürülür. Böylece bas +6 dediğinizde bas gerçekten
 //! +6 dB artar, sesin geri kalanı kısılmaz.
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use super::bass::{BassBoost, BassPeaks, PEAK_STEPS_DB};
 use super::limiter::CEILING_DBTP;
 use super::loudness::{Loudness, TARGET_LUFS};
-use super::Sample;
+use super::{LoudnessScope, Sample};
+
+fn scope_code(scope: LoudnessScope) -> u8 {
+    match scope {
+        LoudnessScope::Track => 0,
+        LoudnessScope::Album => 1,
+        LoudnessScope::Smart => 2,
+    }
+}
 
 /// Ölçüm gelmeden önce varsayılan şarkı yüksekliği (LUFS): günümüz kayıtlarının tipik
 /// düzeyi. Ölçüm genellikle şarkı başlamadan biter; bitmezse kazanç ondan sonra yumuşakça
@@ -35,10 +49,52 @@ const UPDATE_SECONDS: f64 = 1.5;
 const PROTECT_ATTACK_SECONDS: f64 = 0.01;
 const PROTECT_RELEASE_SECONDS: f64 = 0.5;
 
-/// Kullanıcının eşitleme ayarı (arayüzden ses iş parçacığına kilitsiz).
+/// Albümü henüz bütünüyle ölçülmemiş (ya da albümsüz) şarkının albüm değeri en çok bu sıklıkla
+/// yeniden sorulur (arka plan analizi albümün öteki şarkılarını ölçtükçe).
+pub const ALBUM_RETRY: Duration = Duration::from_secs(30);
+
+/// Şarkıların bulunmuş albüm değerleri (oynatıcı boyunca; ses iş parçacığı kullanmaz). Yeni oturum
+/// (açma, sarma, aygıt değişimi) ilk şarkının albüm değerini buradan, ses başlamadan alır; böylece
+/// albüm kazancı ilk örnekten uygulanır (bağımsız inceleme: oturum her kurulduğunda kayboluyordu).
+#[derive(Debug, Default)]
+pub struct AlbumGains {
+    known: Mutex<HashMap<PathBuf, (Option<Loudness>, Instant)>>,
+}
+
+impl AlbumGains {
+    /// Şarkının bulunmuş albüm değeri.
+    pub fn get(&self, path: &Path) -> Option<Loudness> {
+        self.known
+            .lock()
+            .ok()?
+            .get(path)
+            .and_then(|(album, _)| *album)
+    }
+
+    /// Önbelleğe sorulmalı mı: hiç sorulmadıysa ya da bulunamadıysa ve [`ALBUM_RETRY`] geçtiyse.
+    pub fn due(&self, path: &Path, now: Instant) -> bool {
+        self.known.lock().is_ok_and(|known| match known.get(path) {
+            None => true,
+            Some((Some(_), _)) => false,
+            Some((None, at)) => now.saturating_duration_since(*at) >= ALBUM_RETRY,
+        })
+    }
+
+    /// Sorunun sonucu (`None`: albüm yok ya da henüz bütünüyle ölçülmedi).
+    pub fn put(&self, path: &Path, album: Option<Loudness>, now: Instant) {
+        if let Ok(mut known) = self.known.lock() {
+            known.insert(path.to_path_buf(), (album, now));
+        }
+    }
+}
+
+/// Kullanıcının eşitleme ayarı (arayüzden ses iş parçacığına kilitsiz): açık mı, kapsamı ve
+/// çalma sırasının albüm sırası olup olmadığı (akıllı kapsam için; arayüz bildirir).
 #[derive(Debug)]
 pub struct LoudnessControl {
     enabled: AtomicBool,
+    scope: AtomicU8,
+    album_in_order: AtomicBool,
 }
 
 impl Default for LoudnessControl {
@@ -51,6 +107,41 @@ impl LoudnessControl {
     pub fn new(enabled: bool) -> Self {
         Self {
             enabled: AtomicBool::new(enabled),
+            scope: AtomicU8::new(scope_code(LoudnessScope::default())),
+            album_in_order: AtomicBool::new(false),
+        }
+    }
+
+    pub fn set_scope(&self, scope: LoudnessScope) {
+        self.scope.store(scope_code(scope), Ordering::Relaxed);
+    }
+
+    pub fn scope(&self) -> LoudnessScope {
+        match self.scope.load(Ordering::Relaxed) {
+            0 => LoudnessScope::Track,
+            1 => LoudnessScope::Album,
+            _ => LoudnessScope::Smart,
+        }
+    }
+
+    /// Çalma sırası bir albümün sırası mı (karışık değil, hepsi aynı albümden, albüm sırasıyla)?
+    pub fn set_album_in_order(&self, on: bool) {
+        self.album_in_order.store(on, Ordering::Relaxed);
+    }
+
+    /// Arayüzün bildirdiği: çalma sırası bir albümün sırası mı? Akıllı geçiş de buna bakar
+    /// (albüm sırasında geçiş yapılmaz; `crossfade::album_order`).
+    pub fn album_in_order(&self) -> bool {
+        self.album_in_order.load(Ordering::Relaxed)
+    }
+
+    /// Şu an albüm kazancı mı uygulanmalı: albüm kapsamında her zaman, akıllıda albüm sırasıyla
+    /// çalınırken, şarkı kapsamında hiç.
+    pub fn album_active(&self) -> bool {
+        match self.scope() {
+            LoudnessScope::Track => false,
+            LoudnessScope::Album => true,
+            LoudnessScope::Smart => self.album_in_order.load(Ordering::Relaxed),
         }
     }
 
@@ -83,6 +174,16 @@ struct Slot {
     /// Bas tepeleri ölçüldü mü (tam analizden; ses yüksekliğinden sonra gelebilir).
     bass_known: AtomicBool,
     bass: [AtomicU64; BASS_VALUES],
+    /// Şarkının albümünün ses yüksekliği ve tepesi (albüm modu; albümün bütün şarkıları
+    /// ölçülmüşse).
+    album_known: AtomicBool,
+    album_lufs: AtomicU64,
+    album_peak: AtomicU64,
+    /// Akıllı geçiş: şarkı öncekiyle üst üste binerek başlar; sınırdaki kazanç farkı karışımın
+    /// içindedir ([`TrackLevels::begin_blend`]).
+    blended: AtomicBool,
+    /// Karışımda kullanılan kazanç oranı (bu şarkının kazancı / öncekinin; doğrusal, `f64` bitleri).
+    blend_ratio: AtomicU64,
 }
 
 impl Default for Slot {
@@ -94,6 +195,11 @@ impl Default for Slot {
             peak: AtomicU64::new(0),
             bass_known: AtomicBool::new(false),
             bass: std::array::from_fn(|_| AtomicU64::new(0)),
+            album_known: AtomicBool::new(false),
+            album_lufs: AtomicU64::new(0),
+            album_peak: AtomicU64::new(0),
+            blended: AtomicBool::new(false),
+            blend_ratio: AtomicU64::new(1f64.to_bits()),
         }
     }
 }
@@ -104,6 +210,8 @@ pub struct TrackLevels {
     slots: [Slot; SLOTS],
     /// Oturum başından beri eklenen şarkı sayısı.
     count: AtomicUsize,
+    /// Albüm modu: albümü bilinen şarkılar albümün kazancıyla çalar (oynatıcı yazar).
+    album_mode: AtomicBool,
 }
 
 /// Bir şarkının ses iş parçacığının kullandığı seviyesi.
@@ -128,12 +236,93 @@ impl TrackLevels {
 
     /// Yeni şarkı ses akışında `first_frame` karesinde başlıyor (çözme iş parçacığı).
     pub fn begin_track(&self, first_frame: u64) {
+        self.begin(first_frame, false);
+    }
+
+    /// Akıllı geçiş (çözme iş parçacığı): yeni şarkı öncekiyle üst üste binmiş olarak ses akışında
+    /// `first_frame` karesinde "çalan şarkı" olur. Karışımda giden şarkının payı bu kareden önce
+    /// gelenin kazanç oranıyla çarpılmış, sonra bu oranın tersiyle bölünmüştür; ses iş parçacığı
+    /// sınırda kazancı tam bu oranla değiştirir ([`Self::set_blend_ratio`]), iniş yapmaz.
+    pub fn begin_blend(&self, first_frame: u64) {
+        self.begin(first_frame, true);
+    }
+
+    fn begin(&self, first_frame: u64, blended: bool) {
         let index = self.count.load(Ordering::Acquire);
         let slot = &self.slots[index % SLOTS];
         slot.first_frame.store(first_frame, Ordering::Relaxed);
         slot.state.store(UNKNOWN, Ordering::Relaxed);
         slot.bass_known.store(false, Ordering::Relaxed);
+        slot.album_known.store(false, Ordering::Relaxed);
+        slot.blended.store(blended, Ordering::Relaxed);
+        slot.blend_ratio.store(1f64.to_bits(), Ordering::Relaxed);
         self.count.store(index + 1, Ordering::Release);
+    }
+
+    /// `index`. şarkı öncekiyle üst üste binerek mi başladı (akıllı geçiş)?
+    pub fn is_blended(&self, index: usize) -> bool {
+        self.slot(index)
+            .is_some_and(|s| s.blended.load(Ordering::Acquire))
+    }
+
+    /// Karışımda kullanılan kazanç oranı (çözme iş parçacığı yazar, sınırdaki kareler halka
+    /// tampona yazılmadan önce). Sıfır, eksi ya da geçersiz oran 1 sayılır.
+    pub fn set_blend_ratio(&self, index: usize, ratio: f64) {
+        if let Some(slot) = self.slot(index) {
+            let ratio = if ratio.is_finite() && ratio > 0.0 {
+                ratio
+            } else {
+                1.0
+            };
+            slot.blend_ratio.store(ratio.to_bits(), Ordering::Release);
+        }
+    }
+
+    /// `index`. şarkının karışımdaki kazanç oranı (geçiş yoksa 1).
+    pub fn blend_ratio(&self, index: usize) -> f64 {
+        self.slot(index).map_or(1.0, |s| {
+            f64::from_bits(s.blend_ratio.load(Ordering::Acquire))
+        })
+    }
+
+    /// Albüm modu açık mı (ses yüksekliğinin kapsamı ve albüm bağlamı; oynatıcı yazar). Değişince
+    /// kazanç yumuşakça yeni hedefe gider.
+    pub fn set_album_mode(&self, on: bool) {
+        self.album_mode.store(on, Ordering::Relaxed);
+    }
+
+    pub fn album_mode(&self) -> bool {
+        self.album_mode.load(Ordering::Relaxed)
+    }
+
+    /// `index`. şarkının albümünün ölçümü ([`super::loudness::album_loudness`]).
+    pub fn set_album_loudness(&self, index: usize, album: Loudness) {
+        let Some(slot) = self.slot(index) else {
+            return;
+        };
+        slot.album_lufs
+            .store(album.integrated_lufs.to_bits(), Ordering::Relaxed);
+        slot.album_peak
+            .store(album.true_peak_dbtp.to_bits(), Ordering::Relaxed);
+        slot.album_known.store(true, Ordering::Release);
+    }
+
+    /// `index`. şarkının albüm ölçümü yazıldı mı?
+    pub fn has_album_loudness(&self, index: usize) -> bool {
+        self.slot(index)
+            .is_some_and(|s| s.album_known.load(Ordering::Acquire))
+    }
+
+    /// Albüm modundaysa ve albüm biliniyorsa albümün ölçümü.
+    fn album(&self, index: usize) -> Option<Loudness> {
+        if !self.album_mode() {
+            return None;
+        }
+        let slot = self.slot(index)?;
+        slot.album_known.load(Ordering::Acquire).then(|| Loudness {
+            integrated_lufs: f64::from_bits(slot.album_lufs.load(Ordering::Relaxed)),
+            true_peak_dbtp: f64::from_bits(slot.album_peak.load(Ordering::Relaxed)),
+        })
     }
 
     /// `index`. şarkının bas tepeleri biliniyor mu?
@@ -234,8 +423,10 @@ impl TrackLevels {
         let bass_peaks = self.bass_peaks(index);
         match measured {
             Some(Some(loudness)) => {
+                // Albüm modunda albümün kazancı (şarkılar arasındaki fark korunur); boşluk yine
+                // şarkının kendi tepesinden.
                 let gain_db = if normalize {
-                    loudness.gain_db(TARGET_LUFS)
+                    self.album(index).unwrap_or(loudness).gain_db(TARGET_LUFS)
                 } else {
                     0.0
                 };
@@ -298,6 +489,8 @@ pub struct Leveler {
     /// Sıradaki şarkının (varsa) eşitleme kazancı ve koruması: sınırda bunlara geçilir.
     next_target: f64,
     next_protect: f64,
+    /// Sıradaki şarkı akıllı geçişle başlıyor: sınırda kazanç karışımın oranıyla değişir.
+    next_blended: bool,
     update_coef: f64,
     attack_coef: f64,
     release_coef: f64,
@@ -350,6 +543,7 @@ impl Leveler {
             protect_target: 1.0,
             next_target: gain,
             next_protect: 1.0,
+            next_blended: false,
             update_coef: coefficient(UPDATE_SECONDS, rate),
             attack_coef: coefficient(PROTECT_ATTACK_SECONDS, rate),
             release_coef: coefficient(PROTECT_RELEASE_SECONDS, rate),
@@ -393,6 +587,7 @@ impl Leveler {
             self.protect = self.protect_target;
             self.fresh = false;
         }
+        self.next_blended = self.next_start.is_some() && levels.is_blended(self.track + 1);
         if self.next_start.is_some() {
             let next = levels.level(self.track + 1, normalize);
             self.next_target = db_to_linear(next.gain_db);
@@ -404,19 +599,29 @@ impl Leveler {
     #[inline]
     pub fn next_gain(&mut self, levels: &TrackLevels, normalize: bool) -> Sample {
         if self.next_start.is_some_and(|start| self.frame >= start) {
-            // Boşluksuz geçiş: yeni şarkının ilk karesi. Daha kısık çalacaksa kazanç sınırdan
-            // önce inmiştir (aşağıda); daha yüksek çalacaksa (ya da sınır inişe yetecek kadar
-            // önce bilinmediyse) şimdi kısa bir doğrusal geçişle yeni seviyeye gider.
             self.track += 1;
             self.ramping_down = false;
-            self.begin_block(levels, normalize, self.eq_db, self.bass);
-            let total = self.gain * self.protect;
-            let target = self.target * self.protect_target;
-            self.ramp_left = if (total - target).abs() > 1e-12 {
-                self.ramp_frames
+            if self.next_blended {
+                // Akıllı geçiş: karışımda giden şarkının payı bu kareden sonra yeni şarkının
+                // kazancına göre ölçeklidir. Kazanç tam karışımın oranıyla değişir: duyulan ses
+                // sürekli kalır (iniş ya da doğrusal geçiş yok). Ölçüm karışımdan sonra değiştiyse
+                // kazanç yeni hedefe her zamanki gibi yumuşakça yaklaşır; koruma da öyle.
+                self.gain *= levels.blend_ratio(self.track);
+                self.ramp_left = 0;
+                self.begin_block(levels, normalize, self.eq_db, self.bass);
             } else {
-                0
-            };
+                // Boşluksuz geçiş: yeni şarkının ilk karesi. Daha kısık çalacaksa kazanç sınırdan
+                // önce inmiştir (aşağıda); daha yüksek çalacaksa (ya da sınır inişe yetecek kadar
+                // önce bilinmediyse) şimdi kısa bir doğrusal geçişle yeni seviyeye gider.
+                self.begin_block(levels, normalize, self.eq_db, self.bass);
+                let total = self.gain * self.protect;
+                let target = self.target * self.protect_target;
+                self.ramp_left = if (total - target).abs() > 1e-12 {
+                    self.ramp_frames
+                } else {
+                    0
+                };
+            }
         }
         let frame = self.frame;
         self.frame += 1;
@@ -427,6 +632,7 @@ impl Leveler {
         if let Some(start) = self.next_start {
             let left = start.saturating_sub(frame);
             if left == self.ramp_frames
+                && !self.next_blended
                 && self.next_target * self.next_protect < self.gain * self.protect
             {
                 self.ramping_down = true;
@@ -506,6 +712,90 @@ mod tests {
             gain = leveler.next_gain(levels, true);
         }
         gain
+    }
+
+    #[test]
+    fn album_degerleri_bulununca_saklanir_bulunamayinca_arayla_sorulur() {
+        let gains = AlbumGains::default();
+        let path = Path::new("C:/Müzik/a.flac");
+        let t0 = Instant::now();
+        assert!(gains.due(path, t0), "hiç sorulmadı");
+        gains.put(path, None, t0);
+        assert!(
+            !gains.due(path, t0 + ALBUM_RETRY / 2),
+            "yeni sorulanı hemen yinelemez"
+        );
+        assert!(
+            gains.due(path, t0 + ALBUM_RETRY),
+            "bulunamayan arayla yeniden sorulur"
+        );
+        assert_eq!(gains.get(path), None);
+        let album = Loudness {
+            integrated_lufs: -11.0,
+            true_peak_dbtp: -0.5,
+        };
+        gains.put(path, Some(album), t0 + ALBUM_RETRY);
+        assert_eq!(gains.get(path), Some(album));
+        assert!(
+            !gains.due(path, t0 + ALBUM_RETRY * 10),
+            "bulunan bir daha sorulmaz"
+        );
+    }
+
+    #[test]
+    fn kapsam_albumu_ne_zaman_acar() {
+        let control = LoudnessControl::new(true);
+        assert_eq!(control.scope(), LoudnessScope::Smart, "varsayılan akıllı");
+        assert!(
+            !control.album_active(),
+            "akıllı: albüm sırası bildirilmedikçe şarkı"
+        );
+        control.set_album_in_order(true);
+        assert!(control.album_active());
+        control.set_scope(LoudnessScope::Track);
+        assert!(
+            !control.album_active(),
+            "şarkı kapsamı albüm sırasında da şarkı"
+        );
+        control.set_scope(LoudnessScope::Album);
+        control.set_album_in_order(false);
+        assert!(control.album_active(), "albüm kapsamı karışıkta da albüm");
+        assert_eq!(control.scope(), LoudnessScope::Album);
+    }
+
+    #[test]
+    fn album_modunda_albumun_kazanci_sarkinin_tepesiyle() {
+        // Şarkı −8 LUFS (tepe −0 dBTP); albüm −11 LUFS (albüm tepesi −0 dBTP).
+        let levels = TrackLevels::new();
+        levels.set_loudness(0, Some(loud()));
+        let album = Loudness {
+            integrated_lufs: -11.0,
+            true_peak_dbtp: 0.0,
+        };
+        // Albüm değeri gelmeden ya da albüm modu kapalıyken şarkının kendi kazancı.
+        levels.set_album_mode(true);
+        assert_eq!(levels.level(0, true).gain_db, -6.0);
+        levels.set_album_loudness(0, album);
+        levels.set_album_mode(false);
+        assert_eq!(levels.level(0, true).gain_db, -6.0);
+        // Albüm modunda albümün kazancı: −14 − (−11) = −3 dB; boşluk şarkının kendi tepesinden.
+        levels.set_album_mode(true);
+        let level = levels.level(0, true);
+        assert_eq!(level.gain_db, -3.0);
+        assert_eq!(
+            level.headroom_db, 2.0,
+            "tepe 0 − 3 = −3 dBTP; tavana (−1) 2 dB"
+        );
+        // Eşitleme kapalıyken albüm modu kazanç vermez.
+        assert_eq!(levels.level(0, false).gain_db, 0.0);
+        // Yuvası yeniden kullanılan yeni şarkı (8 şarkı sonra aynı yuva) eski albüm değerini taşımaz.
+        for _ in 0..SLOTS {
+            levels.begin_track(0);
+        }
+        let newest = levels.count() - 1;
+        assert_eq!(newest % SLOTS, 0, "ilk şarkının yuvası");
+        levels.set_loudness(newest, Some(loud()));
+        assert_eq!(levels.level(newest, true).gain_db, -6.0);
     }
 
     #[test]
@@ -865,6 +1155,65 @@ mod tests {
         levels.set_loudness(19, Some(loud()));
         assert!(levels.is_known(19));
     }
+    /// Akıllı geçiş (Faz 6): karışımın içinde giden şarkının payı sınırdan önce gelenin kazanç
+    /// oranıyla, sonra bu oranın tersiyle çarpılmıştır. Ses iş parçacığı sınırda kazancı tam bu
+    /// oranla değiştirir: duyulan ses sürekli kalır, sınırdan önce kısılma (10 ms iniş) olmaz.
+    #[test]
+    fn gecis_sinirinda_kazanc_karisimin_oraniyla_atlamadan_degisir() {
+        let levels = TrackLevels::new();
+        levels.set_loudness(0, Some(loud())); // −6 dB
+        let mut leveler = Leveler::new(RATE, &levels, true);
+        levels.begin_blend(1000);
+        assert!(levels.is_blended(1));
+        assert!(!levels.is_blended(0));
+        levels.set_loudness(1, Some(quiet())); // +6 dB
+        let ratio = db_to_linear(12.0);
+        levels.set_blend_ratio(1, ratio);
+        leveler.begin_block(&levels, true, 0.0, BassBoost::default());
+        let gains: Vec<f64> = (0..1000 + RATE as usize)
+            .map(|_| to_db(leveler.next_gain(&levels, true)))
+            .collect();
+        assert!(
+            gains[..1000].iter().all(|&g| (g + 6.0).abs() < 1e-9),
+            "sınırdan önce iniş yok: karışım oranı zaten içinde"
+        );
+        assert!(
+            gains[1000..].iter().all(|&g| (g - 6.0).abs() < 1e-9),
+            "sınırda tam oranla (+12 dB), geçişsiz: {}",
+            gains[1000]
+        );
+        // Sıradan şarkı sınırı yine eskisi gibi: yeni şarkı başlayınca işaret kalkar.
+        levels.begin_track(5000);
+        assert!(!levels.is_blended(2));
+    }
+
+    #[test]
+    fn gecis_orani_sonradan_degisen_olcume_yumusakca_yaklasir() {
+        // Karıştırırken gelen şarkının ölçümü yoktu (varsayım, −4 dB); ölçüm sonradan geldi
+        // (+6 dB). Sınırda kazanç karışımın oranıyla değişir, sonra ölçüme yumuşakça yaklaşır.
+        let levels = TrackLevels::new();
+        levels.set_loudness(0, Some(loud())); // −6 dB
+        let mut leveler = Leveler::new(RATE, &levels, true);
+        levels.begin_blend(100);
+        levels.set_blend_ratio(1, db_to_linear(2.0)); // varsayımla −4 dB
+        levels.set_loudness(1, Some(quiet()));
+        leveler.begin_block(&levels, true, 0.0, BassBoost::default());
+        let mut gains = Vec::new();
+        for _ in 0..101 {
+            gains.push(to_db(leveler.next_gain(&levels, true)));
+        }
+        assert!((gains[99] + 6.0).abs() < 1e-9);
+        assert!((gains[100] + 4.0).abs() < 1e-3, "{}", gains[100]);
+        let settled = to_db(run(&mut leveler, &levels, RATE as usize * 15, 0.0));
+        assert!((settled - 6.0).abs() < 0.01, "{settled}");
+        // Geçersiz oran (sıfır, NaN) sesi susturmaz: 1 sayılır.
+        levels.begin_blend(RATE as u64 * 20);
+        levels.set_blend_ratio(2, f64::NAN);
+        assert_eq!(levels.blend_ratio(2), 1.0);
+        levels.set_blend_ratio(2, 0.0);
+        assert_eq!(levels.blend_ratio(2), 1.0);
+    }
+
     #[test]
     fn erken_tahmin_kesin_olcumun_ustune_yazmaz_ve_kesin_sayilmaz() {
         let levels = TrackLevels::new();

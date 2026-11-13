@@ -13,15 +13,27 @@ Sahneler v2 → Faz 8 (gerçek bilgisayar karnesi, en son). v1.0'ın ölçülebi
 | Görsel akıcılık        | 1080p, dahili GPU'da **60 fps**  |
 | Kararlılık             | 1 saat çalmada **sıfır takılma** |
 
-Senkron CI'da sınanır; F-ölçüsü, 60 fps ve takılmasızlık yalnızca yerel araçlarla (`examples/`) ölçülüyor, CI'ya
-bağlanması açık iş (test kalitesi denetimi, 6 Kasım 2026: `docs/arastirma/test-kalitesi/`). Testlerin kendisi
-mutasyonla ölçülür: kod bilerek bozulur, testler düşmeli.
+Bugünkü durum (plan taraması, 7 Kasım 2026: `docs/arastirma/plan-taramasi/yol-haritasi-kod.md` C):
+
+- **F-ölçüsü:** elle, `examples/ritim_olcum.rs` ile standart setlerde (GTZAN'da ritim modeliyle 0,883, modelsiz yol
+  0,748); CI'da yalnızca sentetik kayıtlar. Sahibinin işaretli şarkılarıyla hiç ölçülmedi.
+- **Ton isabeti (≥ %80):** sahibinin şarkılarıyla hiç ölçülmedi. Standart setlerde (Camelot komşuluğu; ton karnesi ve
+  ton v2, `docs/arastirma/ton-olcum/`): programın kendi yolu GiantSteps %56, GTZAN %62; "Ton paketi" (yerel, madmom
+  ağı; 13 Kasım 2026) GiantSteps %83, GTZAN %78.
+- **Senkron:** CI programın kendi payını sınar (sentetik vuruş hatası, gecikme telafisinin hesabı, `check:scenes` söz
+  saati p99 ≤ 20 ms); gerçek aygıtla uçtan uca **hiç ölçülmedi**.
+- **60 fps ve 1 saat sıfır takılma:** **ölçülmüyor**, bunu yapan araç yok (`ses_denemesi` birkaç saniye çalar). Faz 1
+  ve 2 bu hedefler ölçülmeden kapandı; ölçüm Faz 8'e devredildi (sahibinin bilgisayarında). Sahibinin işlemcisinin
+  (Ryzen 7 7435HS) dahili GPU'su olup olmadığı doğrulanmadı; değilse "dahili GPU'da 60 fps" o makinede bu tanımla
+  ölçülemez.
+
+Testlerin kendisi mutasyonla ölçülür: kod bilerek bozulur, testler düşmeli.
 
 ## Faz 0 — Temel (5–11 Ekim 2026)
 
 - [x] Tauri 2 + React + TypeScript iskeleti; Rust tarafı ses motoru, analiz ve görsel köprüsü modüllerine ayrılmış
 - [x] Karşılama ekranı (eski araba teybi ekranı havasında, özgün tasarım)
-- [x] CI: her push ve PR'da Rust + TypeScript testleri, lint, lisans denetimi
+- [x] CI: her PR'da, `main`'e her push'ta ve elle: Rust + TypeScript testleri, lint, lisans denetimi
 - [x] Windows kurulum dosyası ve sabit "test-surumu" indirme linki
 - [x] CLAUDE.md, README, Türkçe hata kaydı formu
 
@@ -102,6 +114,11 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
     bölüm.
   - Kalite hedefi: işaretli şarkılarda ton isabeti (aynı ton ya da Camelot komşusu) ≥ %80; işaretleme aracına ton
     girişi eklenir.
+  - **Ton paketi** (13 Kasım 2026; yerel paket, proje sahibinin kararı): madmom'un ton ağı (Korzeniowski–Widmer 2018;
+    ağırlıklar CC BY-NC-SA 4.0, programla gelmez) Ayarlar'dan kurulursa ton onunla bulunur; girişi Rust'ta, madmom'la
+    birebir (`analysis/key_features.rs`). Paket kurulunca yalnızca ton parçası yeniden hesaplanır. Ölçüm ve kabul:
+    `docs/arastirma/ton-olcum/v2/PAKET-ON-KAYIT.md`, `PAKET-SONUC.md`. Sırada: programın içindeki yolun Essentia
+    bgate aktarımıyla güçlenmesi (ton v2 öneri 1).
 - [x] **Aksak ölçü desteği** (0.0.43): 5/8, 7/8, 9/8 ve Türk müziğinin aksak usulleri (ör. 9/8 = 2+2+2+3, 7/8 =
       2+2+3); bilgi kartında "9/8 (2+2+2+3)". Gerçek aksak şarkılarda isabet proje sahibinin işaretleriyle
       ölçülecek.
@@ -113,10 +130,11 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
     8 ölçülük pencerelerde aynı ölçü başı konumunun kazanma payından.
   - Yalnızca ritim parçasının sürümü artar: kütüphane çözülmeden yenilenir.
   - Kalite hedefi: işaretli aksak şarkılarda ölçü başı isabeti; test verisi sentetik 9/8 ve 7/8 davul kayıtları.
-- [x] "Gece sürüşü" nostalji modu (0.0.44; proje sahibi onayladı): ön camdan gece otoyolu (aynı çizim), torpidoda
+- [x] "Gece sürüşü" nostalji modu (0.0.44): ön camdan gece otoyolu (aynı çizim), torpidoda
       özgün tasarım teyp: makaraları dönen kaset, kayan şarkı adı ve spektrumlu nokta matris ekran, ışık halkalı
       düğmeler, arkadan aydınlatmalı VU ibreleri. Işıklar Görsel Yönetmen'in sahne ışığından; sinema görünümünde
       tam belirir. Hiçbir markanın adı, logosu ya da yazı tipi kullanılmaz. Proje sahibinin görüşü bekleniyor
+      (DOGRULAMA D9; daha önceki "onayladı" notu kaynaksızdı)
 
 ## Faz 3 — Profesyonel ses, v0.3 (21 Aralık 2026 – 17 Ocak 2027)
 
@@ -128,14 +146,15 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
   - [x] Süzgeç çekirdeği (0.0.53; proje sahibi, 16 Ekim 2026: "en üst düzey mühendislik, en üst düzey matematik"):
         sekiz tür (tepe, raflar, alçak/yüksek/bant geçiren, çentik, tüm geçiren); RBJ'nin yanında analog eğriye
         eşlenmiş tasarım (44,1 kHz'te ortalama sapma tepe süzgecinde 0,70 → 0,16 dB, alçak geçirende 3,97 → 0,16 dB;
-        hiçbir ayarda RBJ'den uzak değil). Kulaklık profilleri Equalizer APO'nun kaynak kodundaki anlamlarla okunur
+        RBJ'den Q ≤ 8'de en çok 0,05 dB, Q 30'a kadar 0,1 dB kötü; yüksek Q'lu raflarda RBJ'ye düşer). Kulaklık profilleri Equalizer APO'nun kaynak kodundaki anlamlarla okunur
         (LS/HS köşe frekansı, Q'suz rafta S = 0,9, eğim, BW Oct, LP/HP/BP/NO/AP)
   - [x] Elle ayar arayüzü (0.0.53): Ekolayzer panelinde "Parametrik" görünümü; grafikte sürüklenen bantlar (Shift
         ince ayar, tekerlek Q, çift tıklama bant ekler), klavye, sayısal kutular, sekiz tür, bant aç/kapa, Equalizer
         APO dosyası yükleme/kaydetme, eşit ses yüksekliğinde A/B karşılaştırma, tasarım seçimi (analog eğriye sadık /
         Equalizer APO ile aynı)
-- [x] AutoEq kulaklık profilleri: ParametricEQ.txt içe aktarma (öne alındı: 0.0.13). Hazır profil listesi, ölçüm
-      kaynaklarının lisansı doğrulanınca
+- [x] AutoEq kulaklık profilleri: ParametricEQ.txt içe aktarma (öne alındı: 0.0.13). Hazır profil listesi (#26,
+      13 Kasım 2026): "Kulaklık paketi" yerel paket olarak (ölçüm verisinin lisansı belirsiz; depoya ve kurulum
+      dosyasına girmez), Ekolayzer'de ada göre arama, kaynak etiketi, tek tıkla uygulama
 - [x] EBU R128 loudness (0.0.28, öne alındı; proje sahibi, 8 Ekim 2026: "bas dedin mi gerçekten hissedilsin"):
       şarkılar −14 LUFS'e getirilir (varsayılan açık, yükseltme gerçek tepeyi −1 dBTP'de tutar); ekolayzer sesi
       kısmadan yükseltebilir (eşitlemenin açtığı boşluk kullanılır); yeni hazır ayarlar "Bas", "Derin bas",
@@ -185,7 +204,7 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
 
 ## Faz 4 — Görsel kütüphane, kütüphane ve şarkı sözleri (18 Ocak – 28 Şubat 2027)
 
-- [x] 15+ özgün sahne (0.0.57): beş klasik sahneye on sahnelik galeri eklendi: gece denizi, bulutsu, ışık tüneli,
+- [x] Özgün sahneler (0.0.57'de 15; bugün 13: beş klasik, galeride altı, "Kendi resmin" ve MilkDrop): beş klasik sahneye on sahnelik galeri eklendi: gece denizi, bulutsu, ışık tüneli,
       ateşböcekleri, kaleydoskop, ipek şeritler, sarmal gökada, kum tepeleri, yağmurlu cam, kristal ağ. Ortak
       gölgelendirici çatısı: sahne yalnızca biçimi çizer, parlaklık gece göğünün
       hız sınırlı hesabından tek çarpanla gelir; her sahne gerçek tarayıcıda parlama sınırıyla denetlenir.
@@ -199,13 +218,14 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
 - ~~**Işık Ustası**~~ (sahneler v2'nin ilk sahnesi, 0.0.96): proje sahibi beğenmedi ("sıkıcı"), 0.0.99'da kaldırıldı
   (30 Ekim 2026); kodu yedek dalda `claude/eloquent-shannon-0eigyf-yedek-isik-ustasi`
 - **Sahneler v2** Faz 7'den sonraya alındı (proje sahibinin kararı, 6 Kasım 2026): aşağıda kendi bölümünde.
-- [x] Butterchurn / MilkDrop desteği (0.0.60): galerinin 16. sahnesi **MilkDrop**, kullanıcının **kendi** `.milk`
+- [x] Butterchurn / MilkDrop desteği (0.0.60): galerinin sahnesi **MilkDrop**, kullanıcının **kendi** `.milk`
       görsellerini Butterchurn 3.0.0-beta.5 (MIT) ile çizer; **Lyraska hazır görsel içermez** (yaygın paketlerin
       yazarları lisans vermemiş). Klasör seçilir ve hatırlanır; `.milk` Rust'ta Butterchurn biçimine çevrilir
       (MilkDrop 1 ve 2 anahtarları, dalgalar, şekiller, denklemler; Türkçe/Batı Windows kodlaması; boyut ve satır
       sınırı). Denklemler yalnızca WebAssembly'ye derlenir (CSP'de yalnızca `'wasm-unsafe-eval'`, `'unsafe-eval'`
-      yok). Her kare **parlaklık freninden** geçer (saniyede ≤ 1,65 parlama, güvenli modda ≤ 1; ince desen
-      saniyede ≤ 2,96 kez tersine döner, güvenli modda ≤ 1,04; gerçek sahnede kare kare ölçülür); "animasyonları azalt"ta sahne çalışmaz. Görsel değişimi bölüm başında ya da drop'ta, en sık
+      yok). **Parlaklık freni** 24 Ekim 2026'dan beri (varsayılan modda parlama sınırı yok, sahibinin kararı)
+      **yalnızca güvenli modda** sınırlar: saniyede ≤ 1 parlama, ince desen ≤ 1,04 kez tersine döner, kırmızı freni
+      (6 Kasım); gerçek sahnede kare kare ölçülür; "animasyonları azalt"ta sahne çalışmaz. Görsel değişimi bölüm başında ya da drop'ta, en sık
       15 sn'de bir, en az 3 sn harmanlanarak; Önceki/Sonraki elle. **Donma koruması**: `loop` MilkDrop'un sınırına
       (1 048 576 tur) kırpılır, iç içe ya da piksel başına döngülü görsel açılmaz; çalarken program kapanan görsel
       kalıcı olarak atlanır. Temeli (0.0.59): Rust'ta ham dalga biçimi (`visual_waveform`) ve parlaklık freni
@@ -224,7 +244,10 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
   - [ ] İsteğe bağlı: lisansı tek tek doğrulanmış birkaç preset programla gelsin (ör. MIT lisanslı küçük setler;
         her biri parlama testinden geçerek) — proje sahibinin kararı
 - [x] Kinetik şarkı sözleri (0.0.56): sözler yalnızca kullanıcının kendi dosyalarından (şarkının yanındaki `.lrc` ya
-      da şarkıya gömülü sözler: ID3 USLT, Vorbis `LYRICS`, MP4 `©lyr`); program söz indirmez, saklamaz, dağıtmaz.
+      da şarkıya gömülü sözler: ID3 USLT, Vorbis `LYRICS`, MP4 `©lyr`); program söz dağıtmaz. ~~Program söz
+      indirmez~~: 7 Kasım 2026 kararıyla kullanıcı Sözler panelinde "Sözü internette ara"ya basınca söz LRCLIB'de
+      aranır (sanatçı ve ad, etiket yoksa temizlenmiş dosya adı; bağlantının IP adresi ve User-Agent'ı; Windows
+      sertifika iptal denetimi); bulunan taslağa konur, kullanıcı kaydeder (`library/lyrics_online.rs`).
       LRC: satır ve kelime zamanları ("enhanced LRC"), `[offset:]`, aynı zamandaki satır çeviri olarak; UTF-8, UTF-16 ve
       Windows-1254 (eski Türkçe `.lrc` dosyaları). Kelime zamanı yoksa hece sayısıyla tahmin. Sahnede söylenen satır
       kelime kelime belirir (parlaklık değişmez, "animasyonları azalt"ta hareket yok), sıradaki satır soluk; ses
@@ -236,15 +259,15 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
   - [ ] **Sözleri sese otomatik oturtma** (proje sahibinin isteği, 30 Ekim 2026; elle zamanlamanın yerine): iki
         irdeleme (biri bağımsız denetim) `docs/arastirma/soz-hizalama/`. Omnilingual ASR CTC 300M (Apache-2.0) ile
         zorlanmış hizalama, vokal ayrıştırmasız; model ayrı "Söz paketi" dosyası; emin olunmayan satır soluk ve
-        "tahmini". Altı parça: sözün hazırlığı ✅, hizalayıcı ✅, model çalıştırıcı, arka plan işi, arayüz, proje
-        sahibinin 5–10 Türkçe şarkıyla denemesi
+        "tahmini". Altı parça: sözün hazırlığı ✅, hizalayıcı ✅, model çalıştırıcı ✅, arka plan işi ✅, arayüz ✅
+        (#159–#167); kalan: proje sahibinin 5–10 Türkçe şarkıyla denemesi
 - [x] **Kütüphane sayfaları**: albüm ızgarası ve albüm sayfası, sanatçı levhaları ve sanatçı sayfası, gökyüzü
       görünümü (ton ve tempoya göre yıldızlar), çalma listeleri (kapak ya da kolaj; `.m3u8` ile taşıma); albüme,
       çalma listesine ve şarkıya kullanıcının seçtiği kapak; klasör izleme (yeni ve silinen şarkılar kendiliğinden)
 - [x] Preset sistemi (0.0.58): galerinin her sahnesinde **Görünüm**: hız (0,5–2×; yalnızca hareket, parlaklık
       değişmez) ve renk paleti (bölüm teması ya da özgün Buz, Kor, Orman, Gül paletleri; geçiş 1 saniyede karışarak,
       parlaklıkları temalardan yüksek değil). **Hazır ayarlar**: sahne ve görünümü tek tıkla kurar; altı hazır ayar
-      programla gelir (ör. "Sakin deniz"), kullanıcı kendi ayarını adıyla kaydedip siler (en fazla 50; tarayıcı
+      programla geliyordu; sahneler kaldırılınca bugün dört (Kor ateşi, Hızlı tünel, Gül bahçesi, Buzlu gökada), kullanıcı kendi ayarını adıyla kaydedip siler (en fazla 50; tarayıcı
       deposunda, okunurken doğrulanır). Her sahnenin son görünümü hatırlanır
 - ~~Kod imzalama~~ (Windows "bilinmeyen yayımcı" uyarısının kalkması): proje sahibinin kararı, **kod imzası
   olmayacak** (devir notu 23 Ekim 2026). Seçeneklerin araştırması (SignPath Foundation, Certum, Microsoft Store)
@@ -276,45 +299,106 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       kararıyla bütün modeller (ticari olmayan, araştırma lisanslı ya da lisansı belirsiz) yalnızca sahibinin
       bilgisayarında yerel paket olarak kullanılabilir ve harmanlanabilir. Ölçü aleti (#226, BSS Eval v4) hazır;
       MUSDB18-HQ'da HTDemucs, SCNet, BS-RoFormer karşılaştırması sürüyor. Klasik yedek: HRPS (#222).
+      **Davul karnesi** (13 Kasım 2026, `docs/arastirma/davul-olcum/`): davul öğelerinin vuruş anında `hpss.rs` yetersiz
+      (MDB-Drums tam karışım ±50 ms F: kick 0,31, snare 0,51, hi-hat 0,61; eşik 0,70); ADTOF (yerel paket) 0,85 / 0,71 /
+      0,85, HTDemucs + LarsNet kick 0,90. Sahibinin kararı (13 Kasım 2026): önce ADTOF yerel "Davul paketi" olarak bağlanır
+      (yapılıyor), ardından HTDemucs + ADTOF ve LarsNet'in kick gücünü birleştiren füzyon eğitimde görülmemiş sette ön
+      kayıtla ölçülür (yapılıyor); kabul çıkan "yüksek kalite" seçeneği olur.
       Sözlerin sese oturtulması buna bağlı değil (ölçüldü: ayrıştırma Türkçe setlerde fark getirmiyor)
+- [x] **Yedekle / geri yükle** (#298, 12 Kasım 2026): çalma listeleri, dinleme geçmişi, ayarlar, işaretler,
+      şarkı haritaları, `sozler/` ve `kapaklar/` tek dosyaya; geri yüklemeden önce mevcut verinin otomatik yedeği
+- [x] **Günlük kullanım** (sahibinin kararı, 11 Kasım 2026): "Sıradakine ekle" / "Sıranın sonuna ekle" (#281),
+      "Birlikte aç" (#297: yalnızca listeye girer, varsayılanı değiştirmez); medya tuşları ve kaldığı yerden sürdürme aşağıda
+- [x] Kapatıp açınca kaldığı yerden (çalma sırası, çalan şarkı, konum; şarkı duraklatılmış yüklenir): `oturum.json`
+- [x] Klavyedeki medya tuşları ve Windows sistem medya kontrolleri (SMTC: şarkı adı, kapak, düğmeler; `souvlaki`)
+- [ ] **Kulaklıkta uzamsal ses** (sahibinin isteği, 12 Kasım 2026; Otomatik DJ'den sonra). İnternette "7D / 8D ses"
+      diye geçen şey bir standart değil, kulaklıkta sesi kafanın etrafında döndüren bir efektin adı. İki ayrı iş:
+  - [ ] **Kulaklıkta 5.1 / 7.1 (binaural, HRTF):** çok kanallı dosyalar kulaklıkta her kanal kendi yönünden
+        (önden, yandan, arkadan) geliyormuş gibi çalar. Bunun için ölçülmüş kulak yanıtı (HRTF) verisi gerekir;
+        lisansı eklemeden önce doğrulanır ve `docs/LISANSLAR.md`'ye yazılır (adaylar ör. MIT KEMAR, SADIE II).
+        Ses yolunda `f64`, bellek ayırmadan; stereo dosyaya dokunmaz; bit-perfect modda kapalı. Kabul ölçütü
+        yazılmadan kod yazılmaz: kör testte (ABX) yön ayırt etme ve sahibinin tercihi.
+  - [ ] **"Dönen ses" efekti (8D benzeri):** isteğe bağlı, varsayılan kapalı eğlence modu; ses yavaşça kafanın
+        etrafında döner (hız ve genişlik ayarlı). Orta ses ve bas düzeyi korunur (bas tek kulağa kaymaz), taşma
+        koruması ve ses yüksekliği eşitlemesi geçerli. Bit-perfect modda kapalı.
 - [ ] Sistem sesi modu (bilgisayarda çalan her sesi görselleştirme)
 - [ ] Video dışa aktarma
 - [ ] Oda ışıkları entegrasyonu
-- [ ] Yapay zekâ destekli analiz
+- [ ] Yapay zekâ destekli analiz (kısmen: ritim modeli Beat This analizde, söz modeli söz oturtmada; kalan kaynak
+      ayrıştırma, Faz 5)
 
 ## Faz 6 — Akıllı Geçiş
 
-Şarkıları ve sırayı kullanıcı seçer; Lyraska yalnızca aralarındaki geçişi yapar.
+Şarkıları ve sırayı kullanıcı seçer; Lyraska yalnızca aralarındaki geçişi yapar. Ayrıntılı plan ve ölçütler:
+[`docs/dj/YOL-HARITASI-TASLAK.md`](dj/YOL-HARITASI-TASLAK.md) (görev kitabı Bölüm II, `docs/gorev/20-BOLUM-II-DJ.md`;
+DJ araştırması `docs/dj/`). Sahibinin kararları (7 Kasım 2026): **düz geçiş istenmiyor** (yalnızca motorun zemini,
+kullanıcıya özellik olarak sunulmaz); tempo farkı ≤ %2'de küçük tempo eşitleme serbest, büyükte perdeyi bozmayan
+germe; **bit-perfect modda geçiş yok** (sıra seçilir, şarkılar boşluksuz art arda).
 
-- [ ] İki desteli çalma: iki şarkı ayrı çözülür, çıkışta karıştırılır; tempo eşitleme ses iş parçacığında değil
-      çözme tarafında yapılır; boşluksuz çalma ayrı mod olarak bozulmadan kalır
-- [ ] Geçiş planlayıcı: giden şarkının son cümlesi ile gelenin ilk cümlesi (8/16/32 ölçü) hizalanır; geçiş
+- [x] Geçiş motoru, parça 1 (#255): iki şarkı çözme tarafında eşit güçle üst üste; geçiş kapalıyken boşluksuz çalma
+      bit bit aynı; albüm sırasında ve bit-perfect'te geçiş yok. ROADMAP'ten iki bilinçli sapma (karışım çıkışta
+      değil çözme tarafında; uzunluk şimdilik saniye): `docs/arastirma/akilli-gecis/TASARIM.md`. Arayüzde düğme yok.
+- [x] Geçiş ölçüm aracı (P2, #257–#266): vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık
+      (`examples/gecis_olcum.rs`, `audio/crossfade/`); sentetik çiftlerle.
+- [x] Vuruş ızgarası uydurma (P3a, `analysis/grid_fit.rs`): kod yapıldı; GTZAN AUC ölçümü (M1b) bekliyor.
+- [x] Planlayıcı (P4a) ve motora bağlanması (P4b, #264): cümle ve vuruş hizalı geçiş, varispeed, germesiz;
+      şüphede güvenli geçiş. Çekirdek boşluksuz geçilemeyen şarkı sonunda sıradakini kendisi açar (#263).
+- [x] Bas takası (P5, #265): planlı geçişte alçak raf takası. Gerçek şarkı çiftinde kör tercih ölçülmedi (sahibinin
+      bilgisayarında, en sonda). Ayarlar'da "Akıllı geçiş" düğmesi (#287, #289): açıkken plansız çift düz karışmaz,
+      boşluksuz çalar ("düz geçiş istemiyorum" kararı). Kör geçiş testi (M4a) yapıldı: çekirdek
+      (`audio/crossfade_abx.rs`) ve arayüzü (Kör test panelinde "Geçiş" sekmesi); sahibinin 20–30 çiftlik denemesi
+      bekliyor (DOGRULAMA I3). Sırada: P6 zaman germe (ön
+      çalışma #277, öneri Signalsmith Stretch), P7 yankı/süzgeç, P8 Görsel Yönetmen. Ayrıntılı durum:
+      [`docs/dj/DURUM-12-KASIM.md`](dj/DURUM-12-KASIM.md).
+
+- [x] (P1, #255) İki desteli çalma: iki şarkı ayrı çözülür ve karıştırılır (parça 1'de çözme tarafında); tempo eşitleme ses iş
+      parçacığında değil çözme tarafında yapılır; boşluksuz çalma ayrı mod olarak bozulmadan kalır
+- [x] (P4a/P4b, #264) Geçiş planlayıcı: giden şarkının son cümlesi ile gelenin ilk cümlesi (8/16/32 ölçü) hizalanır; geçiş
       uzunluğu ölçü cinsinden
-- [ ] Ses yüksekliği eşitleme (EBU R128) ve ton uyumu uyarısı (engellemez)
-- [ ] Güvenlik kuralı: tempo farkı varsayılan olarak %8'den büyükse, tempo şarkı içinde değişiyorsa ya da beat
-      güveni düşükse hizalama yapılmaz, kısa düz geçiş kullanılır
-- [ ] Perdeyi bozmadan tempo eşitleme (adaylar: Signalsmith Stretch, MIT; Rubber Band GPL-2.0-or-later, GPL-3.0
-      ile uyumlu; ikisi ölçülerek seçilir, lisans eklemeden önce doğrulanır)
+- [ ] Ses yüksekliği eşitleme (EBU R128; altyapı var: geçişte iki şarkı kendi Parça/Albüm/Akıllı kazancıyla, #253 ve
+      #255) ve ton uyumu uyarısı (engellemez)
+- [ ] Güvenlik kuralı (eşik DJ ölçümüyle belirlenir; Raveform'da DJ'ler tempoyu %93,4 durumda %5'ten az oynatıyor,
+      ardışık çiftlerin %93,8'inde fark %8'den az): tempo farkı eşikten büyükse, tempo şarkı içinde değişiyorsa ya da beat
+      güveni düşükse hizalama yapılmaz, kısa güvenli geçiş kullanılır
+- [ ] Perdeyi bozmadan tempo eşitleme: ölçüldü (P6, #323, `docs/arastirma/p6-germe/SONUC.md`): öneri Bungee
+      (MPL-2.0), yedek Signalsmith Stretch (MIT); Rubber Band ve `timestretch` ölçüde geride. Sırada: çözme iş
+      parçacığına bağlama (kabul: MSVC'de derleme ve bağlama CI'da; olmazsa Signalsmith) ve sahibinin iki kör testi
+      (DOGRULAMA H13)
 - [ ] Geçiş stilleri: crossfade, bas takası, yankılı çıkış
 - [ ] Kullanıcı kontrolü: şarkı çifti başına geçiş noktası, stil ve uzunluk ayarı; "geçişi dinle" önizlemesi
 - [ ] Görsel Yönetmen geçişi de koreografe eder
-- Kalite hedefi: üst üste binme boyunca iki şarkının vuruşları arasındaki fark en fazla 10 ms; şüphede düz
-  geçişe düşülür
+- Kalite hedefi: üst üste binme boyunca iki şarkının vuruşları arasındaki fark en fazla 10 ms (%95); bas çakışması,
+  ses yüksekliği sıçraması ve tık sınırlı (ölçüm aracı `examples/gecis_olcum.rs`, yol haritası P2); şüphede kısa
+  güvenli geçişe düşülür
 
 ## Faz 7 — Otomatik DJ (plan, 9 Ekim 2026)
 
-Faz 6'da sırayı kullanıcı seçer; burada **sırayı program seçer**, geçişi Akıllı Geçiş yapar.
+Faz 6'da sırayı kullanıcı seçer; burada **sırayı program seçer**, geçişi Akıllı Geçiş yapar. Sahibinin hedefi (7 Kasım
+2026): kütüphaneden kendi kendine, profesyonel DJ düzeyinde set. Araştırma ve mimari önerisi:
+[`docs/dj/SECIM-ARASTIRMASI.md`](dj/SECIM-ARASTIRMASI.md) (en güçlü kanıt tını/stil benzerliği; "ısınma → zirve → iniş"
+için ölçülmüş kanıt bulunamadı, kullanıcının seçtiği hedef olur).
+
+Durum (13 Kasım 2026): S1 dinleme günlüğü (#269: yerel, silinebilir; seçim kararları S-K1…S-K6,
+`docs/dj/SECIM-ARASTIRMASI.md` §8), S2 tür/yıl etiketi (#271), beğen düğmesi (#272), S4 sessiz seçici (#273), F6
+Otomatik DJ paneli v1 (#292; dinleme günlüğünde "Otomatik DJ" bağlamı #318, süreyle istenen sette 200 şarkı tavanı
+#314) ve seçici–motor tutarlılığı (S7 hafif) yapıldı. Ton: Ton paketi (madmom, yerel, #322) ve paketsiz yol için
+bgate'in Rust aktarımı (#326; ürüne bağlanmadı). Tını: S3b/S3c ölçüldü (#321, #327): CLAP sızıntısız sette %66,7,
+şarkının tamamıyla %75,6 → seçiciye bağlama dört koşulla (S3C-SONUC.md). Sırada: tını vektörünü seçiciye bağlama,
+M1b ölçümü, sahibinin kör testleri (M4a, M4b). Ölçülmeden varsayılan olan eşikler ve kod–plan sapmaları:
+[`docs/dj/DURUM-12-KASIM.md`](dj/DURUM-12-KASIM.md).
 
 - [ ] Kullanıcı bir başlangıç (şarkı, albüm, çalma listesi ya da kütüphanenin bir kısmı) ve isteğe bağlı süre ya da
-      ruh hâli seçer; program sıradaki şarkıyı seçmeye başlar.
-- [ ] Seçim ölçütleri, şarkı haritasından (çevrimdışı):
+      ruh hâli seçer; program sıradaki şarkıyı seçmeye başlar. (Kısmen: panelde çalan şarkıdan başlama, şarkı sayısı ya
+      da süre ve hedef enerji eğrisi var; albüm, çalma listesi ya da kütüphanenin bir kısmıyla başlama yok.)
+- [x] Seçim ölçütleri, şarkı haritasından (çevrimdışı; S4 #273, `library/selector/`):
   - **BPM:** sıradaki şarkının temposu yakın (varsayılan en fazla %6 fark; yarım/çift tempo da sayılır).
   - **Ton:** Camelot tekerleğinde aynı, komşu ya da paralel ton (Faz 2 ton tespiti; güveni düşük ton hesaba katılmaz).
   - **Enerji eğrisi:** set boyunca ısınma → zirve → iniş; ani enerji düşüşü ve tekrar eden sanatçı önlenir.
-- [ ] Açıklanabilir: her seçimin nedeni görünür ("124 BPM, 8A → 9A, enerji yükseliyor"); kullanıcı şarkıyı
+- [x] Açıklanabilir (F6 v1 #292: "Neden?", "Kilitle", "Buradan değiştir"): her seçimin nedeni görünür ("124 BPM, 8A → 9A, enerji yükseliyor"); kullanıcı şarkıyı
       atlatabilir, kilitleyebilir, sıradakini değiştirebilir.
-- [ ] Geçişler Faz 6'nın güvenlik kurallarıyla: şüphede düz geçiş. Drop güveni düşük şarkıda drop'a göre hizalama
-      yapılmaz.
+- [ ] Geçişler Faz 6'nın güvenlik kurallarıyla: şüphede kısa güvenli geçiş. Drop güveni düşük şarkıda drop'a göre hizalama
+      yapılmaz. (Kısmen: seçici çifti planlayıcının hizalama kuralıyla sınar, güvenli geçişe düşecek çifti cezalandırır
+      — S7 hafif; düğme açıkken planlanamayan çift boşluksuz çalar, sahibinin "düz geçiş istemiyorum" kararı.)
 - [ ] Kalite hedefi: proje sahibinin dinleme denemesinde "elle seçmiş gibi" bulunan geçiş oranı; ölçütler ve
       ağırlıklar ayarlanabilir, testlerde sentetik kütüphaneyle sınanır.
 
@@ -345,7 +429,8 @@ Kaynak taramasını proje sahibi yapıyor; iş, tarama ve Faz 7 bitince başlar.
   (22 Ekim 2026); 0.0.52'de yalnızca `output/wasapi.rs` içinde `// GÜVENLİK:` gerekçeli tek `unsafe` çağrıyla
   eklendi (DENETIM-2 bölüm 5.3).
 - **Ekolayzerde sıradaki iş** ([#26](https://github.com/lahmacunveayran/Lyraska/issues/26)): hazır kulaklık
-  listesi (önce ölçüm kaynaklarının lisansı); elle parametrik EQ arayüzü 0.0.53'te geldi.
+  listesi yerel "Kulaklık paketi" olarak geldi (13 Kasım 2026); sahibinin gerçek paketle denemesi bekleniyor
+  (DOGRULAMA C4b). Elle parametrik EQ arayüzü 0.0.53'te geldi.
 - **Retriever / Veritas** ([VERITAS.md](VERITAS.md)): yol haritasında kapandı (22 Ekim 2026; "araştırıldı, MP3 için
   kapıdan geçmedi"). Açık kalan tek seçenek: AAC için aynı deneyin yapılıp yapılmayacağı (öneri: şimdilik hayır;
   MP3 sonucu beklentiyi düşürüyor). Kör test (ABX) "320 kbps ile FLAC'ı ayırabiliyor muyum?" sorusunu kulakla
@@ -359,9 +444,11 @@ doğrulanır: kod GPL-3.0 ile uyumlu olmalı; ticari olmayan ya da araştırma l
 bilgisayarında yerel paket olarak kullanılır (6 Kasım 2026, `CLAUDE.md` "Yerel model paketleri").
 
 - ~~**Kaynak ayrıştırma**~~: proje sahibi seçti (22 Ekim 2026), Faz 5'e alındı.
-- **Yapay zekâ ile beat/bölüm tespiti**: klasik yöntemlerden daha isabetli. Beat This (JKU Linz, ISMIR 2024)
-  kod ve ağırlıklarıyla MIT. Lyraska'nın ilk standart set karnesi (#233, Ballroom): vuruş F 0,780, ölçü başı
-  0,514, hataların çoğu tempo oktavı. Beat This ile yan yana ölçüm (GTZAN) sürüyor; sonra "ritim paketi" önerilir.
+- ~~**Yapay zekâ ile beat tespiti**~~: sahibi seçti (7 Kasım 2026). Beat This (JKU Linz, ISMIR 2024; kod ve
+  ağırlıklar MIT) GTZAN'da Lyraska'dan belirgin iyi (vuruş F 0,748 → 0,883, ölçü başı 0,445 → 0,767;
+  `docs/arastirma/ritim-olcum/`). Küçük model (small0, 8 MB) **kurulum dosyasına gömülü** gelir: CI derlerken
+  indirir, SHA-256 ile denetler, programa koyar; depoya girmez, program onu indirmez. Giriş/çıkış Rust'ta
+  (#238), tract ile çalıştırma ve analize bağlama (#243–#245) bitti.
 - **Her özelliğe bir karne** (6 Kasım 2026, sahibi beğendi): ritim için Ballroom ve GTZAN, ayrıştırma için
   MUSDB18-HQ başladı; ton, bölüm ve sözler için de standart set ya da işaretli küçük set. Sayı yoksa "iyileşti"
   denmez.

@@ -147,6 +147,49 @@ pub fn f_measure(estimated: &[f64], truth: &[f64], tolerance: f64) -> f64 {
     2.0 * precision * recall / (precision + recall)
 }
 
+/// Eşleşen vuruşların işaretli zaman farkı (`tahmin − gerçek`, saniye): [`f_measure`]'nin eşleştirmesiyle
+/// aynı (her gerçek vuruşa penceresindeki henüz kullanılmamış en erken tahmin). İki liste de artan
+/// sırada olmalıdır. Modelin sistematik kaymasını (hep geç/erken) ve ızgara hatasını ölçer (M1).
+pub fn matched_errors(estimated: &[f64], truth: &[f64], tolerance: f64) -> Vec<f64> {
+    let mut next = 0usize;
+    let mut errors = Vec::new();
+    for &t in truth {
+        while next < estimated.len() && estimated[next] < t - tolerance {
+            next += 1;
+        }
+        if next < estimated.len() && estimated[next] <= t + tolerance {
+            errors.push(estimated[next] - t);
+            next += 1;
+        }
+    }
+    errors
+}
+
+/// ROC eğrisi altındaki alan (Mann–Whitney): `(puan, olumlu mu)` çiftlerinde rastgele bir olumlunun
+/// rastgele bir olumsuzdan yüksek puanlı olma olasılığı (eşitlik yarım sayılır). 0,5 şans, 1 kusursuz
+/// ayrım. Olumlu ya da olumsuz yoksa `None`. İkili bayrak için puan 0/1 verilir.
+pub fn roc_auc(scored: &[(f64, bool)]) -> Option<f64> {
+    let positives: Vec<f64> = scored.iter().filter(|s| s.1).map(|s| s.0).collect();
+    let negatives: Vec<f64> = scored.iter().filter(|s| !s.1).map(|s| s.0).collect();
+    if positives.is_empty() || negatives.is_empty() {
+        return None;
+    }
+    let wins: f64 = positives
+        .iter()
+        .map(|&p| {
+            negatives
+                .iter()
+                .map(|&n| match p.total_cmp(&n) {
+                    std::cmp::Ordering::Greater => 1.0,
+                    std::cmp::Ordering::Equal => 0.5,
+                    std::cmp::Ordering::Less => 0.0,
+                })
+                .sum::<f64>()
+        })
+        .sum();
+    Some(wins / (positives.len() * negatives.len()) as f64)
+}
+
 /// İşaretlerin en yakın bulunan vuruşa göre ortanca kayması (saniye).
 /// 100 ms'den uzaktaki işaretler (yanlış vuruş) hesaba katılmaz.
 pub fn tap_offset(detected: &[f64], marked: &[f64]) -> f64 {
@@ -297,5 +340,40 @@ mod tests {
         assert_eq!(interval_bpm(&grid(0.0, 0.4687, 10)), Some(128.0));
         assert_eq!(interval_bpm(&[1.0, 1.5]), None);
         assert_eq!(tap_offset(&[], &[1.0]), 0.0);
+    }
+
+    #[test]
+    fn eslesen_vuruslarin_isaretli_farki() {
+        let truth = grid(1.0, 0.5, 10);
+        // Hepsi 12 ms geç; bir vuruş kaçmış; bir tahmin pencere dışında.
+        let mut estimated: Vec<f64> = truth.iter().map(|t| t + 0.012).collect();
+        estimated.remove(3);
+        estimated[7] += 0.2;
+        let errors = matched_errors(&estimated, &truth, BEAT_TOLERANCE);
+        assert_eq!(errors.len(), 8);
+        assert!(
+            errors.iter().all(|e| (e - 0.012).abs() < 1e-12),
+            "{errors:?}"
+        );
+        assert!(matched_errors(&[], &truth, BEAT_TOLERANCE).is_empty());
+    }
+
+    #[test]
+    fn roc_auc_el_hesabiyla() {
+        // Olumlular 0,9 0,8 0,4; olumsuzlar 0,5 0,3: 6 çiftten 5'i doğru sıralı → 5/6.
+        let scored = [
+            (0.9, true),
+            (0.8, true),
+            (0.4, true),
+            (0.5, false),
+            (0.3, false),
+        ];
+        assert!((roc_auc(&scored).unwrap() - 5.0 / 6.0).abs() < 1e-12);
+        // Eşitlik yarım: ikili bayrak, olumlu 1'in 1'i, olumsuz 1'in 0'ı → (1 + 0,5 ...)
+        let flags = [(1.0, true), (0.0, true), (1.0, false), (0.0, false)];
+        // Çiftler: (1,1) .5; (1,0) 1; (0,1) 0; (0,0) .5 → 2/4.
+        assert!((roc_auc(&flags).unwrap() - 0.5).abs() < 1e-12);
+        assert_eq!(roc_auc(&[(1.0, true)]), None);
+        assert_eq!(roc_auc(&[]), None);
     }
 }

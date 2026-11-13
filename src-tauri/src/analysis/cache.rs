@@ -22,8 +22,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use thiserror::Error;
 
 use super::beats::BeatGrid;
-use super::key::{KeyAnalysis, MusicalKey, PITCH_CLASSES};
+use super::key::{KeyAnalysis, KeySource, MusicalKey, PITCH_CLASSES};
 use super::levels::VALUES_PER_FRAME;
+use super::net_rhythm::NetRhythm;
 use super::spectrogram::{SavedAnalysis, BANDS};
 use super::structure::SongMap;
 use crate::audio::bass::BassPeaks;
@@ -42,6 +43,13 @@ use crate::audio::loudness::Loudness;
 /// - `bass`: bas tepeleri (bas düğmesinin akıllı koruması). Şarkı yeniden çözülür (FFT'siz).
 /// - `key`: ton (kroma ve tahmin). Şarkı yeniden çözülür (uzun pencereli tek FFT); bant
 ///   kareleri ve ritim yeniden hesaplanmaz.
+/// - `key_net`: "Ton paketi" kuruluyken tonun hesabı (madmom ağı, [`super::key_net`]). Paketli ton parçası
+///   [`KEY_NET_BASE`]` + key_net` sürümüyle saklanır; beklenen sürüm paketin varlığına göre değişir
+///   ([`AnalysisCache::expected_key_version`]): paket kurulunca ya da kaldırılınca kütüphanede **yalnızca ton
+///   parçası** yeniden hesaplanır (şarkı çözülür; kareler, ritim, ses yüksekliği ve bas eskimez).
+/// - `net`: ritim modelinin vuruş ve ölçü başları (yalnızca model kurulumdaysa beklenir). Şarkı
+///   yeniden çözülür ve model çalışır; ritim de onunla yeniden hesaplanır. Ritmin kendi hesabı
+///   değişince model yeniden çalışmaz (sonucu saklıdır).
 ///
 /// Tek sürüm döneminin geçmişi (`ANALYSIS_VERSION`): 2 kareler her örnekleme hızında tam
 /// 1/60 sn, vuruş gecikmesi hıza göre düşülüyor; 3 ses yüksekliği; 4 bas tepeleri; 5 bas
@@ -53,6 +61,8 @@ pub struct PartVersions {
     pub loudness: i64,
     pub bass: i64,
     pub key: i64,
+    pub key_net: i64,
+    pub net: i64,
 }
 
 /// Parçaların şu anki sürümleri.
@@ -67,14 +77,61 @@ pub const VERSIONS: PartVersions = PartVersions {
     // 7: tempo oktavı (drum and bass 87 → 174, yarım tempolu trap 70 → 140, balad 132 → 66).
     // 8: eşit nabız (her vuruşta kick, iki katının araları dolu): hardstyle 80 → 160.
     // 9: üç vuruşta iki (80–100 bulunmuş, gerçek vuruşlar üçte birlerde): KUTE 87 → 130.
-    rhythm: 9,
+    // 10: şarkı haritasına ızgara uydurması (yuvarlanmamış tempo, artık, "DJ'e hazır" bayrağı;
+    // `grid_fit`). Yalnızca ritim: kareler ve modelin vuruşları saklıdır, şarkı çözülmez.
+    // Ritim modelinin gelişi sürümü artırmadı: model yokken hesap aynı; model varken `net` parçası
+    // eskiyse ritim de eski sayılır. Artırılsaydı güncellemeden sonra bütün kütüphanenin BPM'i model
+    // her şarkıda çalışana kadar (saatler) boş kalırdı (bağımsız inceleme).
+    rhythm: 10,
     // Çok kanallı seste kanal ağırlıkları kanalın yerine göre (BS.1770-5; 4.0, 5.0, 6.1, 7.1):
     // tek ve iki kanallıda sonuç aynı, sürüm artırılmadı; çok kanallılar göçle (storage V11)
     // yeniden ölçülür.
     loudness: 1,
     bass: 1,
     key: 1,
+    // Ton paketinin ağı (madmom 0.16.1 ton CNN'i, `key_net::MODEL_SHA256`) ve girişi (`key_features`). Model,
+    // giriş ya da güven ölçeği değişince artırılır; yalnızca paket kuruluyken beklenir.
+    key_net: 1,
+    // Ritim modelinin (Beat This small0, `rhythm_net::MODEL_SHA256`) vuruş ve ölçü başları. Model ya
+    // da çalıştırılışı değişince artırılır. Yalnızca model kurulumdaysa hesaplanır; ritim parçası
+    // bunu kullanır (model eskiyse ritim de yeniden hesaplanır).
+    net: 1,
 };
+
+/// Paketli ton parçasının sürümlerinin başladığı yer: paketsiz yolun sürümleriyle (`key`, küçük sayılar)
+/// karışmasın diye. Saklanan sürüm `KEY_NET_BASE + key_net`.
+pub const KEY_NET_BASE: i64 = 1_000;
+
+/// Ton parçasının, onu bulan yola göre sürümü (bkz. [`PartVersions`]). Paket kuruluyken ağın cevap veremediği
+/// şarkı ([`KeySource::NetSkipped`]) da paketli sürümle saklanır: her taramada yeniden denenmez.
+pub fn key_version(source: KeySource) -> i64 {
+    match source {
+        KeySource::Chroma => VERSIONS.key,
+        KeySource::Net | KeySource::NetSkipped => KEY_NET_BASE + VERSIONS.key_net,
+    }
+}
+
+/// Ton parçasının şu an beklenen sürümü: "Ton paketi" kurulu ve açılabiliyorsa paketli, değilse paketsiz
+/// ([`super::key_net::shared`]). Kütüphane listesi ve özellik kartı "analizi tamamen güncel mi" sorusunda bunu
+/// kullanır.
+pub fn current_key_version() -> i64 {
+    key_version(if super::key_net::shared().is_some() {
+        KeySource::Net
+    } else {
+        KeySource::Chroma
+    })
+}
+
+/// Gösterilebilir tonun SQL koşulu (`<sütun> IN (paketsiz, paketli)`): iki yolun da güncel sürümle bulduğu ton
+/// gösterilir. Paket kurulunca kütüphanenin tonları yeniden hesaplanırken (saatler sürebilir) eski ton görünmeye
+/// devam eder, yenisi gelince yerini alır; ikisinin güveni aynı ölçekte ([`super::key_net::confidence`]).
+pub fn shown_key_condition(column: &str) -> String {
+    format!(
+        "{column} IN ({}, {})",
+        VERSIONS.key,
+        KEY_NET_BASE + VERSIONS.key_net
+    )
+}
 
 /// Eski tek sürüm sütununa (`version`) yazılan değer. Parça sürümlerinden önceki program
 /// sürümleri bu kaydı geçersiz sayar (5 bekler) ve kendi kaydını yazar; onların yazdığı
@@ -88,16 +145,19 @@ pub struct StaleParts {
     pub loudness: bool,
     pub bass: bool,
     pub key: bool,
+    /// Ritim modelinin sonucu eski ya da yok (yalnızca model kurulumdaysa; o zaman ritim de eski).
+    pub net: bool,
 }
 
 impl StaleParts {
     pub fn any(self) -> bool {
-        self.rhythm || self.loudness || self.bass || self.key
+        self.rhythm || self.loudness || self.bass || self.key || self.net
     }
 
-    /// Şarkının yeniden çözülmesi gerekir mi (ses yüksekliği, bas tepeleri ya da ton eski)?
+    /// Şarkının yeniden çözülmesi gerekir mi (ses yüksekliği, bas tepeleri, ton ya da ritim
+    /// modeli eski)?
     pub fn needs_decoding(self) -> bool {
-        self.loudness || self.bass || self.key
+        self.loudness || self.bass || self.key || self.net
     }
 }
 
@@ -106,6 +166,9 @@ impl StaleParts {
 struct SavedKey {
     key: Option<MusicalKey>,
     tuning: f32,
+    /// Tonu bulan yol (eski kayıtlarda yok: kroma).
+    #[serde(default)]
+    source: KeySource,
 }
 
 /// Önbellekten okunan kayıt. Eskimiş parçalar `saved` içinde boştur (`None`) ve `stale`
@@ -114,6 +177,10 @@ struct SavedKey {
 pub struct CachedAnalysis {
     pub saved: SavedAnalysis,
     pub stale: StaleParts,
+    /// Kaydın çözülen sesi hangi zaman çizgisinde ([`crate::audio::decode::TIMELINE`]); alanı olmayan eski
+    /// kayıt ve göçten gelen 0. Kareler eski, kaymış sesten hesaplanmış olabilir: çağıran (`track_analysis`)
+    /// dosya gerçekten etkileniyorsa (MP3'ün LAME kırpması) yeniden analiz eder.
+    pub timeline: u32,
 }
 
 /// Sıkıştırma düzeyi (0–10): 6 hız ve boyut arasında iyi bir denge.
@@ -162,6 +229,13 @@ impl FileStamp {
 /// oynatıcının ve arka plan analizinin iş parçacıklarından kullanılır.
 pub struct AnalysisCache {
     conn: Mutex<Connection>,
+    /// Ritim modelinin sonucu bekleniyor mu (model kurulumda ve açılabiliyor; ilk soruda bir kez
+    /// [`super::rhythm_net::shared`]'dan). Beklenmiyorsa o parça hiç eski sayılmaz: model yokken
+    /// kütüphane boşuna yeniden analiz edilmez.
+    net_expected: std::sync::OnceLock<bool>,
+    /// Ton paketinin ağı bekleniyor mu (testler sabitler); `None`: o an kurulu paket ([`super::key_net::shared`]).
+    /// Paket program çalışırken kurulup kaldırılabildiği için her soruda bakılır.
+    key_net_expected: Option<bool>,
 }
 
 impl AnalysisCache {
@@ -186,7 +260,38 @@ impl AnalysisCache {
         crate::storage::migrate(&mut conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
+            net_expected: std::sync::OnceLock::new(),
+            key_net_expected: None,
         })
+    }
+
+    /// Ritim modelinin sonucunun beklenip beklenmediğini sabitler (testler; program kurulumdaki
+    /// modele bakar).
+    pub fn with_net_expected(self, expected: bool) -> Self {
+        let _ = self.net_expected.set(expected);
+        self
+    }
+
+    /// Ton paketinin ağının beklenip beklenmediğini sabitler (testler; program kurulu pakete bakar).
+    pub fn with_key_net_expected(mut self, expected: bool) -> Self {
+        self.key_net_expected = Some(expected);
+        self
+    }
+
+    /// Ton parçasının beklenen sürümü: paket kurulu ve açılabiliyorsa paketli sürüm, değilse paketsiz
+    /// ([`current_key_version`]; testler [`Self::with_key_net_expected`] ile sabitler).
+    pub fn expected_key_version(&self) -> i64 {
+        match self.key_net_expected {
+            Some(true) => key_version(KeySource::Net),
+            Some(false) => key_version(KeySource::Chroma),
+            None => current_key_version(),
+        }
+    }
+
+    fn net_expected(&self) -> bool {
+        *self
+            .net_expected
+            .get_or_init(|| super::rhythm_net::shared().is_some())
     }
 
     pub(super) fn lock(&self) -> Result<std::sync::MutexGuard<'_, Connection>, CacheError> {
@@ -199,6 +304,48 @@ impl AnalysisCache {
         self.conn.lock().unwrap()
     }
 
+    /// Şarkının albümünün ses yüksekliği (albüm modu; [`crate::audio::loudness::album_loudness`]).
+    /// Albüm, albüm sayfalarındaki gibi albüm adı ve albüm sanatçısı (yoksa sanatçı). Albümün
+    /// bütün şarkıları güncel sürümle ölçülmüş olmalı (sessiz şarkı sayılmaz); biri eksikse, şarkı
+    /// kütüphanede değilse ya da albüm adı yoksa `None`: şarkı kendi kazancıyla çalar.
+    pub fn album_loudness(&self, path: &Path) -> Result<Option<Loudness>, CacheError> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT t2.duration_secs, a.loudness_lufs, a.true_peak_dbtp, a.loudness_version
+             FROM tracks t1
+             JOIN tracks t2 ON t2.album = t1.album
+              AND COALESCE(t2.album_artist, t2.artist) IS COALESCE(t1.album_artist, t1.artist)
+             LEFT JOIN analyses a ON a.path = t2.path
+              AND a.file_size = t2.file_size AND a.modified = t2.modified
+             WHERE t1.path = ?1 AND t1.album IS NOT NULL AND t1.album <> ''",
+        )?;
+        let rows = stmt.query_map(params![path.to_string_lossy()], |r| {
+            Ok((
+                r.get::<_, Option<f64>>(0)?,
+                r.get::<_, Option<f64>>(1)?,
+                r.get::<_, Option<f64>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+            ))
+        })?;
+        let mut tracks = Vec::new();
+        for row in rows {
+            let (secs, lufs, peak, version) = row?;
+            if version != Some(VERSIONS.loudness) {
+                return Ok(None); // albümün bir şarkısı henüz ölçülmedi
+            }
+            if let (Some(secs), Some(lufs), Some(peak)) = (secs, lufs, peak) {
+                tracks.push((
+                    secs,
+                    Loudness {
+                        integrated_lufs: lufs,
+                        true_peak_dbtp: peak,
+                    },
+                ));
+            }
+        }
+        Ok(crate::audio::loudness::album_loudness(&tracks))
+    }
+
     /// Şarkının kaydı (dosya değişmemişse). Kareleri eski bir sürümle hesaplanmışsa, kayıt
     /// yoksa ya da bozuksa `None` (şarkı baştan analiz edilir). Diğer parçalardan eskimiş
     /// olanlar boş döner ve [`CachedAnalysis::stale`] içinde işaretlidir.
@@ -207,12 +354,14 @@ impl AnalysisCache {
         path: &Path,
         stamp: FileStamp,
     ) -> Result<Option<CachedAnalysis>, CacheError> {
+        let net_expected = self.net_expected();
+        let key_expected = self.expected_key_version();
         let conn = self.lock()?;
         let row = conn
             .query_row(
                 "SELECT frames, levels, meters, onset, beats, song_map, loudness_lufs, true_peak_dbtp,
                         bass_peaks, sample_rate, rhythm_version, loudness_version, bass_version,
-                        chroma, musical_key, key_version
+                        chroma, musical_key, key_version, net_beats, net_version, timeline
                  FROM analyses
                  WHERE path = ?1 AND file_size = ?2 AND modified = ?3 AND spectrum_version = ?4",
                 params![
@@ -235,11 +384,17 @@ impl AnalysisCache {
                         sample_rate: r.get(9)?,
                         chroma: r.get(13)?,
                         musical_key: r.get(14)?,
-                        stale: StaleParts {
-                            rhythm: r.get::<_, i64>(10)? != VERSIONS.rhythm,
-                            loudness: r.get::<_, i64>(11)? != VERSIONS.loudness,
-                            bass: r.get::<_, i64>(12)? != VERSIONS.bass,
-                            key: r.get::<_, i64>(15)? != VERSIONS.key,
+                        net: r.get(16)?,
+                        timeline: r.get::<_, i64>(18)? as u32,
+                        stale: {
+                            let net = net_expected && r.get::<_, i64>(17)? != VERSIONS.net;
+                            StaleParts {
+                                rhythm: net || r.get::<_, i64>(10)? != VERSIONS.rhythm,
+                                loudness: r.get::<_, i64>(11)? != VERSIONS.loudness,
+                                bass: r.get::<_, i64>(12)? != VERSIONS.bass,
+                                key: r.get::<_, i64>(15)? != key_expected,
+                                net,
+                            }
                         },
                     })
                 },
@@ -247,6 +402,22 @@ impl AnalysisCache {
             .optional()?;
         drop(conn);
         Ok(row.and_then(Row::into_cached))
+    }
+
+    /// Dosyanın etkilenmediği anlaşılınca (MP3'ün LAME kırpması yok) kaydın zaman çizgisini güncelleştirir:
+    /// kareler bugünkü sese göredir, bir daha denetlenmesin. Kayıt yoksa bir şey yapmaz.
+    pub fn touch_timeline(&self, path: &Path, stamp: FileStamp) -> Result<(), CacheError> {
+        self.lock()?.execute(
+            "UPDATE analyses SET timeline = ?4
+             WHERE path = ?1 AND file_size = ?2 AND modified = ?3 AND timeline < ?4",
+            params![
+                path.to_string_lossy(),
+                stamp.size as i64,
+                stamp.modified,
+                i64::from(crate::audio::decode::TIMELINE),
+            ],
+        )?;
+        Ok(())
     }
 
     /// Analiz sonucunu saklar (aynı yolun eski kaydının yerini alır).
@@ -276,6 +447,7 @@ impl AnalysisCache {
             serde_json::to_string(&SavedKey {
                 key: k.key,
                 tuning: k.tuning,
+                source: k.source,
             })
             .ok()
         });
@@ -283,7 +455,13 @@ impl AnalysisCache {
             .and_then(|k| k.key)
             .filter(MusicalKey::is_confident)
             .map(|k| k.camelot_code());
-        let key_version = if key.is_some() { VERSIONS.key } else { 0 };
+        let key_version = key.map_or(0, |k| key_version(k.source));
+        // Ritim modelinin sonucu yoksa (model yok ya da eski kayıt yenilenemedi) sürümü 0.
+        let net_beats = saved
+            .net
+            .as_ref()
+            .and_then(|n| serde_json::to_string(n).ok());
+        let net_version = if net_beats.is_some() { VERSIONS.net } else { 0 };
         let row = params![
             path.to_string_lossy(),
             stamp.size as i64,
@@ -308,15 +486,18 @@ impl AnalysisCache {
             musical_key,
             camelot,
             key_version,
+            net_beats,
+            net_version,
+            i64::from(crate::audio::decode::TIMELINE),
         ];
         self.lock()?.execute(
             "INSERT OR REPLACE INTO analyses
                  (path, file_size, modified, version, frames, bpm, levels, meters, onset, beats,
                   song_map, loudness_lufs, true_peak_dbtp, bass_peaks, sample_rate,
                   spectrum_version, rhythm_version, loudness_version, bass_version,
-                  chroma, musical_key, camelot, key_version)
+                  chroma, musical_key, camelot, key_version, net_beats, net_version, timeline)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-                     ?18, ?19, ?20, ?21, ?22, ?23)",
+                     ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
             row,
         )?;
         Ok(())
@@ -331,6 +512,8 @@ impl AnalysisCache {
         &self,
         limit: usize,
     ) -> Result<Vec<(PathBuf, FileStamp)>, CacheError> {
+        let net_expected = self.net_expected();
+        let key_expected = self.expected_key_version();
         let conn = self.lock()?;
         let has_tracks: bool = conn
             .query_row(
@@ -348,8 +531,10 @@ impl AnalysisCache {
                  AND a.modified = t.modified
              WHERE a.path IS NULL OR a.spectrum_version != ?1 OR a.rhythm_version != ?2
                  OR a.loudness_version != ?3 OR a.bass_version != ?4 OR a.key_version != ?5
+                 OR (?7 AND a.net_version != ?8)
              ORDER BY (a.path IS NULL OR a.spectrum_version != ?1 OR a.loudness_version != ?3
-                       OR a.bass_version != ?4 OR a.key_version != ?5),
+                       OR a.bass_version != ?4 OR a.key_version != ?5
+                       OR (?7 AND a.net_version != ?8)),
                       t.sort_key
              LIMIT ?6",
         )?;
@@ -359,8 +544,10 @@ impl AnalysisCache {
             v.rhythm,
             v.loudness,
             v.bass,
-            v.key,
-            limit as i64
+            key_expected,
+            limit as i64,
+            net_expected,
+            v.net
         ];
         let rows = stmt.query_map(values, |r| {
             Ok((
@@ -389,6 +576,8 @@ struct Row {
     sample_rate: Option<u32>,
     chroma: Option<Vec<u8>>,
     musical_key: Option<String>,
+    net: Option<String>,
+    timeline: u32,
     stale: StaleParts,
 }
 
@@ -430,9 +619,16 @@ impl Row {
                 )?)
             },
             sample_rate: self.sample_rate,
+            net: self
+                .net
+                .filter(|_| !stale.net)
+                .and_then(|j| serde_json::from_str::<NetRhythm>(&j).ok()),
         };
-        (saved.is_consistent() && saved.frames() as i64 == self.frames)
-            .then_some(CachedAnalysis { saved, stale })
+        (saved.is_consistent() && saved.frames() as i64 == self.frames).then_some(CachedAnalysis {
+            saved,
+            stale,
+            timeline: self.timeline,
+        })
     }
 }
 
@@ -450,6 +646,7 @@ fn decode_key(chroma: Option<&[u8]>, musical_key: Option<&str>) -> Option<KeyAna
             .collect(),
         key: saved.key,
         tuning: saved.tuning,
+        source: saved.source,
     })
 }
 
@@ -513,6 +710,7 @@ mod tests {
                 drops: vec![],
                 drop_confidence: vec![],
                 energy: vec![0.1, 0.9, 0.4],
+                grid_fit: Default::default(),
             }),
             loudness: Some(Loudness {
                 integrated_lufs: -9.25,
@@ -533,8 +731,10 @@ mod tests {
                     camelot: 8,
                 }),
                 tuning: -0.125,
+                source: KeySource::Chroma,
             }),
             sample_rate: Some(44_100),
+            net: None,
         }
     }
 
@@ -589,6 +789,35 @@ mod tests {
         // Kareleri eski sürümle hesaplanmış kayıt da geçersiz: şarkı baştan analiz edilir.
         age(&cache, "spectrum_version");
         assert_eq!(cache.load(path, STAMP).unwrap(), None);
+    }
+
+    #[test]
+    fn ritim_surumu_bir_geriden_gelince_yalniz_ritim_eskir_sarki_cozulmez() {
+        // Izgara uydurması (ritim sürümü 10): önceki sürümle yazılmış kayıtta yalnızca ritim eskir;
+        // kareler, ses yüksekliği, bas tepeleri ve ton olduğu gibi kalır, şarkı çözülmez.
+        let cache = AnalysisCache::open_in_memory().unwrap();
+        let path = Path::new("/muzik/a.mp3");
+        let saved = sample(60);
+        cache.store(path, STAMP, &saved).unwrap();
+        cache
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE analyses SET rhythm_version = ?1",
+                [VERSIONS.rhythm - 1],
+            )
+            .unwrap();
+        let cached = cache.load(path, STAMP).unwrap().unwrap();
+        assert_eq!(
+            cached.stale,
+            StaleParts {
+                rhythm: true,
+                ..StaleParts::default()
+            }
+        );
+        assert!(!cached.stale.needs_decoding());
+        assert_eq!(cached.saved.levels, saved.levels);
+        assert_eq!(cached.saved.loudness, saved.loudness);
     }
 
     #[test]
@@ -688,6 +917,198 @@ mod tests {
         );
     }
 
+    /// Ton paketi kurulunca paketsiz tonlu şarkılar bekleyen listesine girer; paketle ölçülen (ağ cevap vermese de,
+    /// `NetSkipped`) bir daha girmez: sonsuz yeniden analiz yok. Paket kaldırılınca paketli olanlar yeniden girer.
+    #[test]
+    fn ton_paketi_bekleyen_listesini_yalniz_tonla_degistirir_dongu_yok() {
+        use crate::library::Library;
+        let db = crate::audio::test_util::temp_path("ton-paketi-bekleyen.sqlite3");
+        let mut library = Library::open(&db).unwrap();
+        let folder = library.add_folder("/muzik").unwrap();
+        let names = ["kroma", "ag", "cevapsiz"];
+        let tracks: Vec<_> = names
+            .iter()
+            .map(|name| {
+                let mut info = crate::audio::test_util::track_info(&format!("/muzik/{name}.flac"));
+                info.title = Some((*name).to_owned());
+                (info, STAMP)
+            })
+            .collect();
+        library.apply_changes(folder.id, &tracks, &[]).unwrap();
+        let plain = AnalysisCache::open(&db)
+            .unwrap()
+            .with_key_net_expected(false);
+        for (name, source) in
+            names
+                .iter()
+                .zip([KeySource::Chroma, KeySource::Net, KeySource::NetSkipped])
+        {
+            let mut saved = sample(10);
+            if let Some(key) = saved.key.as_mut() {
+                key.source = source;
+            }
+            plain
+                .store(Path::new(&format!("/muzik/{name}.flac")), STAMP, &saved)
+                .unwrap();
+        }
+        let pending = |cache: &AnalysisCache| -> Vec<String> {
+            let mut p: Vec<String> = cache
+                .pending_library_tracks(10)
+                .unwrap()
+                .into_iter()
+                .map(|(p, _)| p.to_string_lossy().into_owned())
+                .collect();
+            p.sort();
+            p
+        };
+        let packaged = AnalysisCache::open(&db)
+            .unwrap()
+            .with_key_net_expected(true);
+        assert_eq!(pending(&packaged), ["/muzik/kroma.flac"]);
+        let loaded = packaged
+            .load(Path::new("/muzik/cevapsiz.flac"), STAMP)
+            .unwrap()
+            .unwrap();
+        assert!(!loaded.stale.any());
+        assert_eq!(loaded.saved.key.unwrap().source, KeySource::NetSkipped);
+        assert_eq!(pending(&plain), ["/muzik/ag.flac", "/muzik/cevapsiz.flac"]);
+        // Eski kayıt (`source` alanı yok) kroma sayılır.
+        plain
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE analyses SET musical_key = '{\"key\":null,\"tuning\":0.0}', key_version = 1
+                 WHERE path = '/muzik/kroma.flac'",
+                [],
+            )
+            .unwrap();
+        let old = plain
+            .load(Path::new("/muzik/kroma.flac"), STAMP)
+            .unwrap()
+            .unwrap();
+        assert_eq!(old.saved.key.unwrap().source, KeySource::Chroma);
+    }
+
+    fn with_net(frames: usize) -> SavedAnalysis {
+        SavedAnalysis {
+            net: Some(NetRhythm {
+                beats: vec![0.5, 1.0, 1.5],
+                downbeats: vec![0.5],
+            }),
+            ..sample(frames)
+        }
+    }
+
+    #[test]
+    fn ritim_modelinin_sonucu_saklanir_ve_yalnizca_model_varsa_beklenir() {
+        let path = Path::new("/muzik/a.mp3");
+        // Model kurulumda: sonucu olan kayıt güncel, aynen geri okunur.
+        let cache = AnalysisCache::open_in_memory()
+            .unwrap()
+            .with_net_expected(true);
+        let saved = with_net(30);
+        cache.store(path, STAMP, &saved).unwrap();
+        assert_eq!(fresh(&cache, path, STAMP), Some(saved.clone()));
+
+        // Modelsiz analiz edilmiş kayıt: model gelince model ve ritim eski, şarkı çözülür; diğer
+        // parçalar kullanılır.
+        cache.store(path, STAMP, &sample(30)).unwrap();
+        let cached = cache.load(path, STAMP).unwrap().unwrap();
+        assert_eq!(
+            cached.stale,
+            StaleParts {
+                rhythm: true,
+                net: true,
+                ..StaleParts::default()
+            }
+        );
+        assert!(cached.stale.needs_decoding());
+        assert_eq!((cached.saved.beats, cached.saved.net), (None, None));
+        assert_eq!(cached.saved.loudness, saved.loudness);
+
+        // Modelin sürümü artınca da eski.
+        cache.store(path, STAMP, &saved).unwrap();
+        age(&cache, "net_version");
+        let cached = cache.load(path, STAMP).unwrap().unwrap();
+        assert!(cached.stale.net && cached.stale.rhythm);
+        assert_eq!(cached.saved.net, None);
+
+        // Model yok: modelsiz kayıt güncel; modelli kaydın sonucu yine kullanılır.
+        let cache = AnalysisCache::open_in_memory()
+            .unwrap()
+            .with_net_expected(false);
+        cache.store(path, STAMP, &sample(30)).unwrap();
+        assert_eq!(fresh(&cache, path, STAMP), Some(sample(30)));
+        cache.store(path, STAMP, &saved).unwrap();
+        assert_eq!(fresh(&cache, path, STAMP), Some(saved));
+    }
+
+    #[test]
+    fn model_varsa_sonucu_olmayanlar_cozulecekler_arasinda_bekler() {
+        use crate::library::Library;
+        for expected in [true, false] {
+            let db =
+                crate::audio::test_util::temp_path(&format!("model-bekler-{expected}.sqlite3"));
+            let mut library = Library::open(&db).unwrap();
+            let folder = library.add_folder("/muzik").unwrap();
+            let cache = AnalysisCache::open(&db)
+                .unwrap()
+                .with_net_expected(expected);
+            // "d-calismadi": model bu şarkıda çalışamadı (çok uzun); boş sonuç saklandı, bir daha
+            // beklenmez (arka planda döngü olmaz).
+            let names = ["a-modelsiz", "b-ritim", "c-modelli", "d-calismadi"];
+            let tracks: Vec<_> = names
+                .iter()
+                .map(|name| {
+                    let mut info =
+                        crate::audio::test_util::track_info(&format!("/muzik/{name}.flac"));
+                    info.title = Some((*name).to_owned());
+                    (info, STAMP)
+                })
+                .collect();
+            library.apply_changes(folder.id, &tracks, &[]).unwrap();
+            let file = |name: &str| format!("/muzik/{name}.flac");
+            cache
+                .store(Path::new(&file("a-modelsiz")), STAMP, &sample(10))
+                .unwrap();
+            cache
+                .store(Path::new(&file("b-ritim")), STAMP, &with_net(10))
+                .unwrap();
+            cache
+                .store(Path::new(&file("c-modelli")), STAMP, &with_net(10))
+                .unwrap();
+            let failed = SavedAnalysis {
+                net: Some(NetRhythm::default()),
+                ..sample(10)
+            };
+            cache
+                .store(Path::new(&file("d-calismadi")), STAMP, &failed)
+                .unwrap();
+            cache
+                .lock()
+                .unwrap()
+                .execute(
+                    "UPDATE analyses SET rhythm_version = 0 WHERE path = ?1",
+                    [file("b-ritim")],
+                )
+                .unwrap();
+            let pending: Vec<String> = cache
+                .pending_library_tracks(10)
+                .unwrap()
+                .into_iter()
+                .map(|(p, _)| p.to_string_lossy().into_owned())
+                .collect();
+            // Ritmi eskiyen önce (çözülmez); modelin sonucu çözme gerektirir, sona.
+            let want: Vec<String> = if expected {
+                vec![file("b-ritim"), file("a-modelsiz")]
+            } else {
+                vec![file("b-ritim")]
+            };
+            assert_eq!(pending, want, "model bekleniyor: {expected}");
+            std::fs::remove_file(&db).ok();
+        }
+    }
+
     #[test]
     fn bozuk_kayit_yok_sayilir() {
         let cache = AnalysisCache::open_in_memory().unwrap();
@@ -714,6 +1135,7 @@ mod tests {
                 chroma: vec![[0; 12]],
                 key: None,
                 tuning: 0.0,
+                source: KeySource::Chroma,
             }),
             ..sample(30)
         };
@@ -756,5 +1178,83 @@ mod tests {
     fn kutuphane_tablosu_yoksa_bekleyen_sarki_yok() {
         let cache = AnalysisCache::open_in_memory().unwrap();
         assert!(cache.pending_library_tracks(10).unwrap().is_empty());
+    }
+
+    /// Albüm testleri için: şarkının ses yüksekliği kaydı (`lufs`: `None` sessiz).
+    fn measure_loudness(cache: &AnalysisCache, path: &str, lufs: Option<f64>, version: i64) {
+        cache
+            .lock_for_test()
+            .execute(
+                "INSERT OR REPLACE INTO analyses (path, file_size, modified, version, frames, levels,
+                     meters, onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version, loudness_lufs, true_peak_dbtp)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', ?2, ?3, ?4, ?5, ?6, ?7, -1.0)",
+                params![
+                    path,
+                    VERSIONS.spectrum,
+                    VERSIONS.rhythm,
+                    version,
+                    VERSIONS.bass,
+                    VERSIONS.key,
+                    lufs
+                ],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn albumun_yuksekligi_butun_sarkilari_olculunce_ve_ayni_albumden() {
+        let cache = AnalysisCache::open_in_memory().unwrap();
+        {
+            let conn = cache.lock_for_test();
+            conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+                .unwrap();
+            // (yol, albüm, albüm sanatçısı, sanatçı, süre)
+            for (path, album, album_artist, artist, secs) in [
+                ("a1", Some("Gece"), None, Some("Kuş"), 10.0),
+                ("a2", Some("Gece"), None, Some("Kuş"), 30.0),
+                ("b1", Some("Gece"), None, Some("Başka"), 60.0), // aynı adlı başka sanatçının albümü
+                ("c1", Some("Derleme"), Some("Çeşitli"), Some("X"), 60.0),
+                ("c2", Some("Derleme"), Some("Çeşitli"), Some("Y"), 60.0),
+                ("d1", None, None, Some("Kuş"), 60.0),
+            ] {
+                conn.execute(
+                    "INSERT INTO tracks (folder_id, path, file_name, album, album_artist, artist,
+                         duration_secs, codec, sample_rate, channels, file_size, modified, sort_key,
+                         search)
+                     VALUES (1, ?1, ?1, ?2, ?3, ?4, ?5, 'flac', 48000, 2, 1, 1, '', '')",
+                    params![path, album, album_artist, artist, secs],
+                )
+                .unwrap();
+            }
+        }
+        let now = VERSIONS.loudness;
+        measure_loudness(&cache, "a1", Some(-18.0), now);
+        // a2 ölçülmedi: albüm bilinmez.
+        assert_eq!(cache.album_loudness(Path::new("a1")).unwrap(), None);
+        // Eski sürümle ölçülmüş de sayılmaz.
+        measure_loudness(&cache, "a2", Some(-14.0), now - 1);
+        assert_eq!(cache.album_loudness(Path::new("a1")).unwrap(), None);
+        measure_loudness(&cache, "a2", Some(-14.0), now);
+        measure_loudness(&cache, "b1", Some(-30.0), now); // aynı adlı başka albüm karışmaz
+        measure_loudness(&cache, "c1", Some(-10.0), now);
+        measure_loudness(&cache, "c2", None, now); // sessiz şarkı sayılmaz
+        measure_loudness(&cache, "d1", Some(-10.0), now);
+        let album = cache.album_loudness(Path::new("a2")).unwrap().unwrap();
+        let expected = 10.0 * ((10.0 * 10f64.powf(-1.8) + 30.0 * 10f64.powf(-1.4)) / 40.0).log10();
+        assert!((album.integrated_lufs - expected).abs() < 1e-9);
+        assert_eq!(album.true_peak_dbtp, -1.0);
+        // Albüm sanatçısı olan derleme: sanatçıları farklı şarkılar bir albüm; sessiz sayılmaz.
+        let compilation = cache.album_loudness(Path::new("c1")).unwrap().unwrap();
+        assert!((compilation.integrated_lufs + 10.0).abs() < 1e-9);
+        // Dosyası değişmiş şarkının (boyut ya da zaman tutmuyor) eski ölçümü sayılmaz.
+        cache
+            .lock_for_test()
+            .execute("UPDATE tracks SET modified = 2 WHERE path = 'a2'", [])
+            .unwrap();
+        assert_eq!(cache.album_loudness(Path::new("a1")).unwrap(), None);
+        // Albümsüz ya da kütüphanede olmayan şarkı.
+        assert_eq!(cache.album_loudness(Path::new("d1")).unwrap(), None);
+        assert_eq!(cache.album_loudness(Path::new("yok")).unwrap(), None);
     }
 }

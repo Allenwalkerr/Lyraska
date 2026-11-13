@@ -43,6 +43,40 @@ env:
   PACKAGE_SHA256: e3042b2f3b3ef0af2211bf99d2b4bf94a21f5ac0e9898827e7dd6d003a860e91
 
 jobs:
+  # Ritim modeli (Beat This small0, MIT): ağırlıklar yazarların sunucusundan indirilir, SHA-256 denetlenir,
+  # sabit paketlerle ONNX'e çevrilir, çıkan dosyanın özeti denetlenir (CI'daki işin aynısı). Depoya girmez;
+  # kurulum dosyasına gömülür.
+  ritim-modeli:
+    name: Ritim modeli (indir, çevir, SHA-256)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # Olayın taşıdığı commit (workflow_run.head_sha) değil, deponun varsayılan dalı (main) alınır:
+      # Scorecard "Dangerous-Workflow" (#15, 10 Kasım 2026). Yukarıdaki if zaten yalnızca bu deponun main
+      # push'una izin veriyordu; bu iş yalnızca modeli hazırlar ve çıkan dosyanın SHA-256'sı hem burada
+      # hem derlemede (scripts/ritim-modeli-denetle.sh) denetlenir, main bu arada ilerlese de yanlış model
+      # kuruluma giremez.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Modeli hazırla
+        run: scripts/ritim-modeli.sh "$RUNNER_TEMP/ritim-modeli/ritim-modeli.onnx"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ritim-modeli
+          path: ${{ runner.temp }}/ritim-modeli/ritim-modeli.onnx
+          if-no-files-found: error
+          retention-days: 7
+
   derle:
     name: Kurulum dosyasını derle
     # Elle başlatma yalnızca main'den. Otomatik başlatma yalnızca bu deponun main'ine yapılan
@@ -54,6 +88,7 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
+    needs: ritim-modeli
     runs-on: windows-2025
     timeout-minutes: 60
     permissions:
@@ -88,6 +123,8 @@ jobs:
         with:
           ref: ${{ steps.kaynak.outputs.sha }}
           persist-credentials: false
+          # Sürüm numarası commit sayısından türetilir: tam geçmiş gerekir.
+          fetch-depth: 0
       # Önbellek yok (npm ve Rust): bkz. dosya başı.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -101,16 +138,32 @@ jobs:
           rustup toolchain install "$toolchain" --profile minimal
           rustc --version
       - run: npm ci
+      # Ritim modeli kurulum dosyasına gömülür (ritim-modeli işinin çıktısı; özeti yeniden denetlenir).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ritim-modeli
+          path: src-tauri/ritim-modeli
+      - name: Ritim modelinin özeti
+        shell: bash
+        run: scripts/ritim-modeli-denetle.sh src-tauri/ritim-modeli/ritim-modeli.onnx
+      # Depodaki sürüm bir tabandır (0.1.0); yama numarası main'deki commit sayısıdır (0.1.944 gibi):
+      # her yeni main commit'i daha büyük sürüm alır, aynı commit hep aynısını. package.json,
+      # package-lock.json, Cargo.toml ve Cargo.lock yalnızca bu çalışma kopyasında değişir (commit
+      # edilmez); program sürümü CARGO_PKG_VERSION ve vite üzerinden buradan okur. Betik: surum-yaz.mjs.
       - name: Sürüm numarası
         id: surum
         shell: bash
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(node scripts/surum-yaz.mjs)" >> "$GITHUB_OUTPUT"
       - name: Kurulum dosyasını derle
         # Tauri CLI doğrudan: üçüncü taraf eylem ve token gerekmez. `--locked`: Cargo.lock aynen.
         # LYRASKA_COMMIT: programın Ayarlar > Program'da gösterdiği derleme kodu (derlenen commit).
+        # tauri.ritim.conf.json ritim modelini kaynak olarak ekler.
         env:
           LYRASKA_COMMIT: ${{ steps.kaynak.outputs.sha }}
-        run: npm run tauri build -- --ci -- --locked
+        run: npm run tauri build -- --ci --config src-tauri/tauri.ritim.conf.json -- --locked
+      - name: Ritim modeli kurulumda mı
+        shell: bash
+        run: scripts/ritim-modeli-denetle.sh src-tauri/target/release/ritim-modeli.onnx
       # Kuruluma gömülen ve karmasız indirilen Microsoft dosyası: imzası doğrulanmadan yayımlanmaz.
       - name: WebView2 önyükleyicisi Microsoft imzalı mı
         shell: pwsh
@@ -186,7 +239,7 @@ jobs:
           date=$(TZ=Europe/Istanbul date +'%d.%m.%Y %H:%M')
           sha256=$(sha256sum "$ASSET_NAME" | cut -d' ' -f1)
           cat > notlar.md <<NOTES
-          **En güncel test sürümü** — \`main\`'de CI yeşil bittiğinde otomatik yenilenir.
+          **En güncel test sürümü $VERSION** — \`main\`'de CI yeşil bittiğinde otomatik yenilenir.
 
           - Sürüm: \`$VERSION\` · derleme kodu \`$short_sha\` (programda **Ayarlar → Program**'da yazar)
           - Commit: [\`$short_sha\`](https://github.com/$GH_REPO/commit/$SHA)
@@ -204,11 +257,17 @@ jobs:
           3. Kurulum yönetici izni istemez; program Başlat menüsüne "Lyraska" adıyla eklenir.
 
           ### Söz paketi (isteğe bağlı, 349 MB)
-          Zamansız sözleri şarkının sesine kendiliğinden oturtur. Bir kez eklenir; program internete bağlanmaz.
+          Zamansız sözleri şarkının sesine kendiliğinden oturtur. Bir kez eklenir; eklerken internete bağlanılmaz.
           1. **$PACKAGE_NAME** dosyasını indirin.
           2. Lyraska'da **Sözler** panelinde **Söz paketini ekle…** düğmesine basıp bu dosyayı seçin.
           - SHA-256: \`$PACKAGE_SHA256\` (program eklerken denetler)
           - Model: Omnilingual ASR (Meta), Apache-2.0; lisans metni programın içinde.
+
+          ### İnternet
+          Program internete yalnızca **Sözler** panelinde **Sözü internette ara**'ya bastığınızda bağlanır: LRCLIB
+          söz arşivine (lrclib.net) sanatçı ve şarkı adı (etiket yoksa temizlenmiş dosya adı) gider; her bağlantıda
+          olduğu gibi IP adresiniz ve program sürümü de görünür. Windows sertifikayı doğrularken iptal durumunu
+          sertifika yetkilisine sorabilir. Bulunan söz kendiliğinden kaydedilmez. Telemetri yoktur.
           NOTES
       - name: Dosyayı yükle, sonra etiketi ve notları yenile
         if: steps.guncel.outputs.yayinla == 'true'
@@ -218,7 +277,7 @@ jobs:
           # Yükleme yarıda kalırsa Release eski dosyası, eski etiketi ve eski notlarıyla tutarlı kalır.
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$SHA" >/dev/null
-            gh release create "$RELEASE_TAG" --verify-tag --title "Test sürümü (en güncel)" \
+            gh release create "$RELEASE_TAG" --verify-tag --title "Test sürümü $VERSION (en güncel)" \
               --notes-file notlar.md --prerelease
           fi
 
@@ -242,5 +301,5 @@ jobs:
           # Etiketi bu commit'e taşı (Release aynı kalır, böylece link değişmez); git kimlik bilgisi
           # yok, API ile. Sonra notlar.
           gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$RELEASE_TAG" -f sha="$SHA" -F force=true >/dev/null
-          gh release edit "$RELEASE_TAG" --title "Test sürümü (en güncel)" --notes-file notlar.md --prerelease
+          gh release edit "$RELEASE_TAG" --title "Test sürümü $VERSION (en güncel)" --notes-file notlar.md --prerelease
           echo "İndirme linki: https://github.com/$GH_REPO/releases/download/$RELEASE_TAG/$ASSET_NAME"

@@ -30,8 +30,7 @@ const allowedDev = new Set([...allowed, ...DEV_ONLY]);
 const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
 
 const problems = forbiddenLicenses(allowedDev).map(
-  (id) =>
-    `izin listesinde yasaklı lisans: ${id} (AGPL ve ticari kullanımı yasaklayan lisanslar giremez)`,
+  (id) => `izin listesinde yasaklı lisans: ${id} (ticari kullanımı yasaklayan lisanslar giremez)`,
 );
 let count = 0;
 let shipped = 0;

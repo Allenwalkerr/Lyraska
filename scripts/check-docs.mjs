@@ -10,7 +10,8 @@
 //   birinin dosyasına gider.
 // - package.json'daki her `check:*` betiği CI'da çalışır.
 // - Programın içinde gösterilen GPL metni LICENSE'ın kendisidir.
-// - Her oturumda okunan "ikinci beyin" belgeleri sınırlı kalır: büyüdükçe her oturum daha çok
+// - Her oturumda okunan belgeler (CLAUDE.md, ikinci beyin, açık konular) boş/kısa/başlıksız olamaz
+//   (içerik kaybı); ikinci beyin ayrıca sınırlı kalır: büyüdükçe her oturum daha çok
 //   kullanım payı harcar. Sınır aşılınca eski maddeler kısaltılır ya da devir notlarına taşınır.
 // Kullanım: npm run check:docs
 
@@ -18,6 +19,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 // Depo içi yollar "/" ile (Windows'ta da ağaçtaki adlarla eşleşsin).
 import { basename, dirname, join } from "node:path/posix";
+import { SESSION_DOCS, checkSessionDoc } from "./lib/sessionDocs.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
@@ -36,9 +38,6 @@ const LIVE_DOCS = [
   "docs/BILGI-BIRIKIMI.md",
   "docs/ACIK-KONULAR.md",
 ];
-/** Her oturumun başında okunan belgeler ve satır sınırları. */
-// İkinci beynin sınırı 2048 satır (proje sahibinin kararı, 31 Ekim 2026; önce 640).
-const SESSION_DOCS = { "docs/BILGI-BIRIKIMI.md": 2048, "docs/ACIK-KONULAR.md": 60 };
 
 function* walk(dir) {
   for (const entry of readdirSync(join(ROOT, dir))) {
@@ -114,7 +113,7 @@ const allFiles = new Set(
 );
 /** Programın çalışırken yazdığı dosyalar (depoda olmaz). */
 const RUNTIME_FILES = new Set(["settings.json", "lyraska.log", "library.sqlite3"]);
-const ROOT_FILES = new Set(["Cargo.toml", "tauri.conf.json", "deny.toml"]);
+const ROOT_FILES = new Set(["Cargo.toml", "tauri.conf.json", "tauri.ritim.conf.json", "deny.toml"]);
 for (const m of treeBlock.matchAll(
   /(?<![\w.-])([\w-][\w.-]*\.(?:rs|ts|tsx|mjs|md|toml|json))\b/g,
 )) {
@@ -173,14 +172,15 @@ if (read("public/lisanslar/GPL-3.0.txt") !== read("LICENSE")) {
   );
 }
 
-// 6. Her oturumda okunan belgeler sınırı aşmaz.
-for (const [doc, limit] of Object.entries(SESSION_DOCS)) {
-  const lines = read(doc).split("\n").length;
-  if (lines > limit) {
-    problems.push(
-      `${doc}: ${lines} satır (sınır ${limit}); eski maddeleri kısaltın ya da devir notlarına taşıyın`,
-    );
+// 6. Her oturumda okunan belgeler ne şişer ne de içeriği kaybolur (üst ve alt sınır, beklenen başlıklar).
+for (const [doc, rule] of Object.entries(SESSION_DOCS)) {
+  let text = null;
+  try {
+    text = read(doc);
+  } catch {
+    // dosya yok: checkSessionDoc bildirir
   }
+  problems.push(...checkSessionDoc(doc, text, rule));
 }
 
 if (problems.length > 0) {

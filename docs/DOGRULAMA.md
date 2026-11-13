@@ -4,14 +4,15 @@ Bu liste, **proje sahibinin bilgisayarında henüz denenmemiş** her özelliği 
 sanal ses aygıtıyla ve ekran kartsız tarayıcıyla sınıyor; gerçek kulaklık, hoparlör, ekran kartı ve gerçek
 şarkılarla nasıl davrandığını yalnızca siz görebilirsiniz.
 
-**Doğrulama haftası:** bu listedeki sonuçlar bildirilene kadar yeni özellik eklenmez; yalnızca bulunan hatalar
-düzeltilir.
+**Doğrulama haftası kapandı** (22 Ekim 2026, proje sahibinin kararı): yeni özellik eklemek artık sonuç beklemez.
+Liste, gerçek cihazda denenecekler için kılavuz olarak kalır; yeni özellikler son bölümde (H) toplanır. Sahibinin
+bilgisayarında yapılacak denemeler en sona bırakılır.
 
 ## Nasıl kullanılır
 
 1. Test sürümünü kurun: https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
    Windows "bilinmeyen yayımcı" derse **Ek bilgi → Yine de çalıştır**.
-2. **Ayarlar** (sağ üstteki dişli) → **Program** bölümünde sürüm **0.0.46 ya da sonrası** yazmalı.
+2. **Ayarlar** (sağ üstteki dişli) → **Program** bölümünde sürüm yazar (`0.1.N`; N, main'deki commit sayısıdır ve her test sürümünde artar; indirme sayfasının başlığında da aynı sürüm vardır). Maddelerdeki "0.0.x" sürümleri eski numaralamadır (0.0.99 son eskiydi); `0.1.N` hepsinden yenidir.
 3. Maddeleri sırayla deneyin. Her madde için bana yalnızca şunu yazmanız yeterli:
    - madde numarası ve **✅ oldu** ya da **❌ olmadı**,
    - olmadıysa ne gördüğünüzü bir cümleyle (ekran görüntüsü varsa çok iyi).
@@ -143,8 +144,9 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Nasıl: YouTube'dan indirdiğiniz (ör. yt-dlp ile) bir `.webm` ya da `.opus` dosyasını pencereye sürükleyin; bir
   tane de **Dosya aç** ile açın. Şarkının ortasına tıklayıp sarın.
 - Neye bakılır: şarkı çalar, süresi görünür, sarınca tıkladığınız yerden devam eder; birkaç saniye içinde BPM ve
-  şarkı haritası gelir. `.webm`'de şarkı adı yerine dosya adı görünebilir (bilinen sınır); sanatçı ve albüm
-  etiketleri varsa görünür.
+  şarkı haritası gelir. `.webm`'de şarkı adı etiketi yoksa dosyanın içindeki başlık (Segment başlığı) şarkı adı olur
+  (0.0.65'te dosya adı görünürdü; #267'den sonra düzeldi, bu sürümde denenmedi); sanatçı ve albüm etiketleri varsa
+  görünür.
 - Olmadıysa: dosyanın adını, ekrandaki mesajı ve hata günlüğünü gönderin.
 
 **A13. Klasöre sonradan eklenen şarkı kendiliğinden görünüyor (0.0.72)**
@@ -182,6 +184,21 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   dakika sürebilir).
 - Neye bakılır: BPM şarkının hissettirdiği hızda; DnB 87, dubstep 70 ya da Türkçe pop 190 gibi yarısı/iki katı yok.
 - Olmadıysa: şarkının adını ve görünen BPM'i yazın ("dubstep 128" çıkan şarkının adı da istenir).
+
+**A17. Sıradakine ekle / Sıranın sonuna ekle (bu sürüm)**
+
+- Nasıl: Kütüphanede bir albümü çalmaya başlayın, çekmeceyi yeniden açın (Kütüphane düğmesi). Şarkı satırının
+  üstüne gelin: adın sonunda iki küçük düğme çıkar (üç satırlı simgeler). Birincisi **Sıradakine ekle**, ikincisi
+  **Sıranın sonuna ekle**. Satırı seçip `Q` (sıradakine) ve `Shift+Q` (sona) tuşlarını da deneyin. Albüm, sanatçı ve
+  çalma listesi sayfalarındaki **+ Sıraya ekle** menüsü sayfadaki bütün şarkıları ekler. Aynı şarkıyı iki kez
+  ekleyebilirsiniz. **Karışık çal** açıkken de deneyin.
+- Neye bakılır: eklenince listenin üstünde kısa bir yazı çıkar ("Sıradakine eklendi: …"). Çalan şarkı kesilmez.
+  **Sıradakine ekle** denen şarkı çalandan hemen sonra, karışık çal açıkken de, çalar (alttaki sıra sayacı 1 büyür);
+  **Sona ekle** denen şarkı sıranın en sonunda çalar. Şarkılar arasında boşluksuz geçiş bozulmaz. Hiçbir şey çalmıyorken
+  eklerseniz eklenen şarkı(lar) hemen çalmaya başlar.
+  Akıllı geçiş açıkken şarkının son saniyelerinde de ekleyin. Karışık çal kapalıyken eklenen şarkılar, sonra karışık
+  çal açılırsa yeniden karışır (eklediğiniz sıra korunmaz).
+- Olmadıysa: hangi düğmeye bastığınızı, karışık çal açık mıydı ve ne çaldığını yazın.
 
 ## B. Çalma ve ses
 
@@ -278,6 +295,44 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Neye bakılır: program özel modu açmaz; "şarkı 24 bit, aygıt özel modda en çok 16 bit kabul ediyor; bit-perfect
   yerine paylaşımlı yol kullanıldı" benzeri bir açıklama yazar. Ses normal çalar.
 
+**B12b. Küçültülmüş pencerede şarkılar arası sessizlik (DENETIM U2)**
+
+- Önce: farklı örnekleme hızlı iki FLAC (ör. 44,1 kHz ve 96 kHz) ya da kanal sayısı farklı iki şarkı; ikisi de
+  kısa olabilir ama her biri en az 1 dk olsun. **Ayarlar → Bit-perfect** açık.
+- Nasıl: iki şarkıyı art arda sıraya koyup ilkini çalın, hemen **pencereyi küçültün** ve en az 5 dk bekleyin
+  (tek şarkı 5 dk'dan kısaysa listeyi tekrarlayan 3-4 şarkıyla uzatın). Bir şarkıdan ötekine geçişte ses aralarını
+  telefon kronometresiyle ölçün; sonra pencereyi açıp sıranın doğru yerde olduğuna ve "Sıradaki"nin güncellendiğine
+  bakın.
+- Neye bakılır: şarkılar arasındaki sessizlik **yaklaşık 2 saniye** (bitiş + 1,5 sn bekleme + aygıt açılışı) olmalı,
+  eskisi gibi 1 dakikaya varmamalı. Pencere açıkken (küçültülmeden) geçiş eskisi gibi hızlı kalmalı ve şarkı iki kez
+  başlamamalı. Süreyi ve (varsa) şarkının başında tekrar/kesinti duyup duymadığınızı yazın.
+
+**B12c. Bit-perfect'te aygıt meşgulken şarkı geçişi (DENETIM U2)**
+
+- Önce: B12b'deki gibi farklı örnekleme hızlı iki FLAC, art arda sırada; **Bit-perfect** açık. İlk şarkı bitmeden
+  başka bir programı (ör. özel modu isteyen bir çalar) aygıtı özel modda tutacak biçimde açın.
+- Nasıl: ilk şarkının bitmesini bekleyin; pencere açık da olsun, küçültülmüş de olsun deneyin.
+- Neye bakılır: ses bir kesinti sonrası paylaşımlı yoldan sürer ("başka bir program" açıklaması Sesin yolu'nda
+  yazar). Aygıt hiç açılamıyorsa program takılmaz: açılamayan şarkıyı atlayıp sıradakini dener, hata yazısı çıkar,
+  "Sonraki" ve **Çal** çalışmaya devam eder. Ne olduğunu ve kaç saniye sessizlik olduğunu yazın.
+
+**B12d. Dinleme geçmişi (otomatik DJ seçimi S1)**
+
+- Nasıl: birkaç şarkıyı farklı biçimde dinleyin: biri sonuna kadar, biri ilk 10 saniyede **Sonraki**, biri ortada
+  **Durdur**; bir kez de pencereyi küçültüp şarkının kendiliğinden bir sonrakine geçmesini bekleyin. Sonra
+  **Ayarlar → Dinleme geçmişi**'ne bakın; **Dinleme geçmişini sil**'e basıp onay sorusunu görün ve onaylayın.
+- Neye bakılır: kayıt sayısı dinlediğiniz şarkı sayısı kadar artar (0,5 sn'den kısa açılışlar sayılmaz); silince
+  sayı 0 olur ve program çalmaya devam eder. Geçmiş yalnızca bilgisayarınızda durur, hiçbir yere gönderilmez.
+  Sayının doğru olup olmadığını ve silmenin çalışıp çalışmadığını yazın.
+
+**B12e. Beğen / beğenme düğmesi (S1; B12d'deki dinleme geçmişi maddesine ek)**
+
+- Nasıl: bir şarkı çalarken çalma düğmelerinin yanındaki başparmak düğmelerinden **Beğen**'e basın; düğme renklenir.
+  Aynı düğmeye tekrar basın (geri alınır), sonra **Beğenme**'ye basın, başka şarkıya geçip geri dönün. Sinema
+  görünümünde (boşta) düğmeler diğer düğmelerle birlikte gizlenir.
+- Neye bakılır: yalnızca seçilen düğme renkli kalır; şarkıya geri dönünce son seçiminiz görünür; başka şarkıya
+  taşınmaz. Şimdilik yalnızca kaydedilir (otomatik DJ henüz yok). **Dinleme geçmişini sil** seçimleri de siler.
+
 **B13. Kulaklık takınca ses kulaklığa geçer (SES-01, 0.0.52)**
 
 - Nasıl: hoparlörden şarkı çalarken 3,5 mm kulaklık takın (ya da Bluetooth kulaklık bağlayın). Sonra kulaklığı
@@ -316,6 +371,18 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   iyileştirmeleri açıkken de kapalıyken de aynı duyulur. Günlükte "sürücü Raw modu desteklemiyor" yazıyorsa ses
   kartı sürücüsü bu modu sunmuyor demektir; o zaman iyileştirmeleri Windows'tan kapatmak gerekir.
 
+**B18. Akıllı geçiş: planlı geçiş ve bas takası (düğme, K9 kör testi)**
+
+- Önce: kütüphanede tempoları birbirine yakın (en çok %8 fark) dans/elektronik iki üç şarkı; analizleri bitmiş olsun
+  (kütüphane ilerlemesi sönmüş). **Ayarlar → Ses → Akıllı geçiş** başta **Kapalı** görünür; **Açık** yapın.
+- Nasıl: o şarkıları karışık sırada çalın, şarkı kendiliğinden bitsin (elle "Sonraki" geçiş yapmaz). Sonra aynı
+  şarkıları **Kapalı** ile bir kez daha çalın. Ayrıca: bir albümü sırasıyla ve **Bit-perfect** açıkken çalın.
+- Neye bakılır: Açıkken hizalanabilen çiftlerde şarkılar vuruşu tutturup birbirine geçer; geçişin ortasında bas bir
+  şarkıdan ötekine devrilir (iki bas üst üste binmez), ses zıplamaz. Hizalanamayan çiftte (tempo çok farklı, ritmi
+  belirsiz) karışım olmaz, şarkılar boşluksuz art arda çalar; hiçbir yerde düz eşit güçlü solma duyulmaz. Albüm sırasında
+  ve bit-perfect'te geçiş yok. Kapalıyken eskisi gibi boşluksuz. Hangisini beğendiğinizi (Açık / Kapalı) yazın:
+  varsayılan buna göre belirlenecek.
+
 ## C. Ekolayzer ve bas
 
 **C1. Bas ve Derinlik (0.0.29)**
@@ -343,6 +410,30 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - 0.0.53'ten beri Equalizer APO'nun bütün süzgeç türleri okunur (REW gibi programların dosyaları da): LS/HS, eğimli
   raflar ("LSC 6 dB"), "BW Oct", LP, HP, BP, NO, AP. Elinizde böyle bir dosya varsa yükleyin; Equalizer APO'da
   nasıl duyuluyorsa Lyraska'da da öyle duyulmalı. Okunamayan satır olursa hangi satır olduğu yazar.
+
+**C4b. Hazır kulaklık listesi (kulaklık paketi, 13 Kasım 2026)**
+
+- Önce paketi hazırlayın (bir kez; başka program gerekmez): tarayıcıda
+  <https://github.com/lahmacunveayran/Lyraska/raw/main/src-tauri/kulaklik-paketi/hazirla.ps1> adresini açın,
+  **Ctrl+S** ile kaydedin. Kaydettiğiniz `hazirla.ps1`'e sağ tıklayın → **PowerShell ile çalıştır** (Windows 11'de bu
+  seçenek sağ tık menüsünde **Daha fazla seçenek göster**'in altında olabilir). Betik AutoEq'in yalnızca hazır
+  profillerini indirir (8 850 dosya, ~4,3 MB; Claude'un makinesinde curl ile 16 paralel indirmede 51 sn sürdü,
+  PowerShell'de ve sizin bağlantınızda süre farklı olabilir), her dosyayı denetler ve sonunda yeşil **Bitti** ile
+  `D:\Lyraska-calisma\kulaklik-paketi\AutoEq` klasörünü gösterir (D: yoksa İndirilenler\Lyraska-kulaklik-paketi;
+  Ton paketiyle aynı düzen). Kırmızı **HATA** çıkarsa paket hazır değildir; ne yapılacağı altında yazar (ör. "GitHub'ın
+  saatlik sınırı doldu; bir saat sonra yeniden çalıştırın"). Yeniden çalıştırınca kaldığı yerden sürer: inen dosyalar ve
+  dosya listesi (`liste.json`) yeniden istenmez. İsterseniz bilgisayarınızdaki Claude oturumuna "kulaklık paketini
+  hazırla" demeniz yeter. (AutoEq'in tamamını ZIP olarak indirmek gerekmez: o sürümde depo açılınca 1,15 GB.)
+- Nasıl: Lyraska → **Ekolayzer → Kulaklık düzeltmesi** → **AutoEq klasöründen kur** → betiğin gösterdiği `AutoEq`
+  klasörünü seçin. "Kulaklık paketi kuruldu: 8.850 profil" yazar. **Kulaklığını ara** kutusuna modelinizi yazın (ör.
+  "hd650", "Sennheiser HD 650", "beyer dt 770", "b&o"), listeden seçin (fare ya da ↓ ve Enter).
+- Neye bakılır: aynı kulaklığın birden çok ölçümü kaynağıyla ayrı satırda ("oratory1990 / Harman kulak üstü 2018 ·
+  önerilen"); seçince profil adı görünür, düzeltme açılır ve ses C4'te elle yüklediğinizle aynıdır. **Paketi yenile**
+  aynı kurulumu yeniden yapar; **Paketi kaldır** onay ister, aramayı kapatır, uygulanmış düzeltme kalır. Paket kurulu
+  değilken elle yükleme eskisi gibi çalışır. Program internete bağlanmaz (indirmeyi betik yapar).
+- **Bu paket test-surumu Release'ine ya da herhangi bir herkese açık yere asla konmaz** (ölçüm verisinin lisansı
+  belirsiz; yalnızca bu bilgisayarda kullanılır). `npm run check:rules` iş akışlarında ve kurulum ayarlarında paketin
+  adı geçerse durdurur.
 
 **C5. Parametrik ekolayzer (0.0.53)**
 
@@ -462,6 +553,23 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   yüksek yerde ekranın ortasını aşmıyor; bas ağırlıklı şarkıda (trap, rap) bas çubukları tepede donmuyor. Çubuk rengi
   saf ve canlı (kızıl-pembe resimde saf kırmızı); mavi ya da yeşil bir resimle de bir kez bakın.
 - Bildirin: fazla mı uzun, hâlâ pasif mi.
+
+**D14. Otomatik DJ paneli, ilk sürüm (F6 v1)**
+
+- Nasıl: kütüphanenizde şarkıların analizi bitmişken sağ çekmecede "Otomatik DJ" sekmesini açın; "Set öner"e basın
+  (önce varsayılanlarla: 12 şarkı, yükselen tek tepe, keşif %15), sonra "Seti çal". Bir de bir şarkı çalarken
+  "Çalan şarkıdan başla"yı deneyin; ayrıca bir adımı "Kilitle" deyip "Yeniden öner"e, başka bir adımda "Buradan değiştir"e basın.
+- Neye bakılır: (1) her şarkının "Neden?" açıklaması anlaşılır ve doğru mu (tempo, ton, enerji, keşif sözleri
+  duyduğunuzla uyuşuyor mu); (2) geçişler hoş mu (tempo ve ton yakışıyor mu, "zor geçiş" rozetli çiftler gerçekten
+  zor mu); (3) aynı sanatçı art arda ya da çok yakın geliyor mu; (4) kilitli şarkı yerinden oynamıyor, "Buradan değiştir"
+  o adımı ve sonraki kilitsiz adımları yeniden kuruyor mu; (5) büyük kütüphanede "Hazırlanıyor…" kısa sürüyor, pencere
+  donmuyor mu; (6) analizi bitmemiş kütüphanede mesaj anlaşılır mı; (7) "Seti çal" setin sırasıyla çalıyor, ilk
+  şarkıyı açıyor, çekmece kapanıyor mu. Tını henüz karşılaştırılmıyor: set notunda yazar, eksiklik sayılmaz.
+  Gerekçede "hizalanabilir tempo" (fark ≤ %2) ile "yakın tempo, geçiş vuruşa hizalanmaz" (%2–6) ayrımı duyduğunuzla
+  uyuşuyor mu.
+  Kısa şarkılı bir klasörünüz varsa (ör. 1,5 dakikalık şarkılar) "Süre"yi 360 dk yapıp "Set öner"e basın: set 200
+  şarkıda durmalı, notta istenen dakika ve setin gerçek süresi yazmalı; o sette "Buradan değiştir" hata vermemeli.
+- Bildirin: hangi açıklama anlaşılmadı, hangi geçiş kötüydü, sanatçı tekrarı oldu mu, kaç saniye beklediniz.
 
 ## E. Senkron ve işaretleme
 
@@ -620,6 +728,35 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 
 ---
 
+**F3. Yedek ve geri yükleme (11 Kasım 2026; sürüm numarası yayınlanınca yazılır)**
+
+- Nasıl: **Ayarlar → Yedek → Yedekle**'ye basın, masaüstüne kaydedin (ad `Lyraska-yedek-<bugünün tarihi>.lyraska-yedek`).
+  Sonra Lyraska'da bir çalma listesini silin ve bir şarkının sözünü değiştirin. **Yedekten geri yükle**'ye basıp
+  dosyayı seçin; çıkan özeti (kaç çalma listesi, dinleme kaydı, söz, kapak) okuyup "Evet, geri yükle" deyin.
+- Neye bakılır: Lyraska kendiliğinden kapanıp yeniden açılır (birkaç saniye); silinen çalma listesi geri gelmiş,
+  söz yedekteki haline dönmüş; açılışta ekranın üstünde "Yedek geri yüklendi: …" kartı ve "Otomatik yedekler
+  klasörünü aç" düğmesi çıkar. Ayarlar (ekolayzer, güvenli mod) yedekteki gibi.
+- Ek deneme: yedek dosyasının adını `.zip` yapıp ya da Not Defteri'yle açıp kaydetmek dosyayı bozar; geri yüklemeyi
+  denerseniz Lyraska "bozuk ya da elle değiştirilmiş" demeli ve hiçbir şey değiştirmemeli.
+- Başka bilgisayar (varsa): yedeği oraya taşıyın, müzik klasörlerini ekleyin, geri yükleyin. Çalma listelerindeki
+  şarkılar sanatçı ve adla bulunmalı; bulunamayanlar listede kalmalı, klasörü sonradan ekleyince eşleşmeli.
+- Kesilme denemesi: geri yüklemeyi başlatıp Lyraska kapanıp yeniden açılırken (birkaç saniye) **Görev
+  Yöneticisi'nden Lyraska'yı sonlandırın** (ya da bilgisayarın fişini çekmeden önce yedeğinizi başka yere kopyalayın).
+  Sonra Lyraska'yı açın. Beklenen: ekranın üstünde ya "geri yükleme tamamlandı" ya da "geri alındı, hiçbir şey
+  kaybolmadı" kartı; çalma listeleriniz, sözleriniz ve ayarlarınız ya hep eski ya hep yeni (yarısı eski yarısı yeni
+  değil). `...\io.github.gozlemesevdalisi.lyraska` klasörlerinde `.onceki` ile biten bir şey kaldıysa kartta adı yazar.
+- Yeniden başlatma: "Evet, geri yükle"den sonra Lyraska kapanıp açılırken ekranda bir şey görünmeyebilir (yeni kopya
+  eskisinin kapanmasını en çok 30 sn bekler). Birkaç saniyeden uzun sürerse ve açılmazsa söyleyin; kapanış takılırsa
+  Lyraska "kapanıyor, yedek açılışta uygulanacak" der ve kendiliğinden kapanır, siz yeniden açarsınız.
+- Ağ yolu: yedek dosyası bir ağ paylaşımındaysa (`\\sunucu\paylasim\...`) seçip geri yüklemeyi deneyin; Lyraska
+  dosyayı okuyabilir, ama yedeğin içindeki şarkı yolları ağ yolu ise bu yollar hiç denenmez (bulunamayan sayılır,
+  listede kalır). Ağ yolu yüzünden pencere donmamalı.
+- Güvenli mod: Epilepsi güvenli modunu açıp, kapalıyken alınmış eski bir yedeği geri yükleyin; mod açık kalmalı.
+- Kör geçiş testi (12 Kasım 2026): birkaç çift yanıtladıktan sonra **Yedekle**; onay özetinde "kör geçiş testi
+  sonuçları" yazmalı. Birkaç çift daha yanıtlayıp yedeği geri yükleyin: **Kör test → Geçiş**'te çift sayısı yedeği
+  aldığınız andaki sayıya dönmeli. Bu işten önce alınmış bir yedeği geri yüklemek geçiş testi sonuçlarını silmemeli.
+- Bildirin: yedek alma/geri yükleme ne kadar sürdü, eksik kalan bir şey oldu mu.
+
 ## G. Geliştirme bilgisayarında Claude'un ölçtükleri
 
 31 Ekim 2026'dan beri Claude proje sahibinin bilgisayarında da çalışıyor (AMD Ryzen 7 7435HS, 8 çekirdek / 16 iş
@@ -633,10 +770,9 @@ parçacığı, 32 GB, RTX 4050, Windows 11 Pro). Burada sizden bir şey beklenme
 - `cargo test`: 718 test geçti (4'ü gerekçeli atlanan). `npm run check`: biçim, lint, tür, `check:*` temiz;
   `check:rules` ve `check:docs` Windows yollarında (`\`) yanlış alarm veriyordu, `check:notices` Git Bash'in tar'ıyla
   çalışmıyordu; düzeltildi.
-- 776 arayüz testinden biri Windows'ta her seferinde düşüyor: `usePlayer.test.ts` "çekirdek ölçüm anını
-  bildirince…" (fark 3,9 ms, sınır 3 ms). Neden: Windows'ta Node'un zamanlayıcısı 2 ms istenen beklemeyi ~15,6 ms'de
-  yapıyor (ölçüldü); test "kısa sorgu 2 ms" varsayıyor. Programın hatası değil; Linux CI'da geçiyor. Mevcut teste
-  dokunulmadı (karar sahibinin).
+- 776 arayüz testinden biri Windows'ta her seferinde düşüyordu (düzeldi: 5 Kasım, `90986d7`, kısa sorgular sahte
+  saatle): `usePlayer.test.ts` "çekirdek ölçüm anını bildirince…" (fark 3,9 ms, sınır 3 ms). Neden: Windows'ta Node'un zamanlayıcısı 2 ms istenen beklemeyi ~15,6 ms'de
+  yapıyor (ölçüldü); test "kısa sorgu 2 ms" varsayıyordu. Programın hatası değildi; Linux CI'da geçiyordu.
 
 **G2. Söz modelinin hızı (31 Ekim)**
 
@@ -645,6 +781,223 @@ parçacığı, 32 GB, RTX 4050, Windows 11 Pro). Burada sizden bir şey beklenme
   `docs/arastirma/soz-hizalama/README.md` ("Windows'ta hız").
 - Düzeltmeden sonra: aynı ses **91 sn** (4 iş parçacığı), açılışta en çok 2,8 GB bellek.
 - Doğruluk: eski yolla aynı konuşma kaydında harflerin %98,96'sı aynı, 6 satırın başlangıcı birebir aynı.
+
+---
+
+## H. Son haftalarda eklenenler (11 Kasım 2026'da yazıldı)
+
+Bu maddeler koddaki düğme ve yazılara bakılarak yazıldı; henüz hiçbiri gerçek cihazda denenmedi. Sürüm numarası uzun süre
+0.0.99'da kaldığı için "hangi sürümde" yazılmadı: **en son test sürümünü** kurun. Bu bölüm de "sahibinin
+bilgisayarında denenecekler, en sona" grubundadır; acele gerekmez.
+
+**H1. Albümler, Sanatçılar ve Listeler sayfaları**
+
+- Nasıl: **Kütüphane**'yi açın; üstteki **Şarkılar / Albümler / Sanatçılar / Gökyüzü / Listeler** düğmelerinden
+  (Ctrl+1…5) Albümler'e geçin, bir albüme tıklayın. Sonra Sanatçılar'da bir sanatçıya tıklayın.
+- Neye bakılır: albüm sayfasında büyük kapak, ad, sanatçı, **Çal** (albüm sırasıyla) ve **Karışık çal**; şarkıya çift
+  tıklayınca o şarkıdan başlar. Sanatçı sayfasında yıldız atlası levhası, albümleri ve şarkıları görünür. Bir şarkı
+  satırındaki dosya simgesi (**Dosya konumunu aç**) Dosya Gezgini'nde o dosyayı seçili gösterir. "← " düğmesi ızgaraya
+  döner, **Esc** önce aramayı sonra açık sayfayı kapatır.
+- Olmadıysa: hangi sayfada, ne yazdığını (ekran görüntüsüyle) yazın.
+
+**H2. Gökyüzü görünümü**
+
+- Nasıl: Kütüphane → **Gökyüzü**.
+- Neye bakılır: şarkılar yıldız olarak görünür (konum ve renk şarkının tonuna ve temposuna göre); üzerine gelince
+  künye çıkar, tıklayınca şarkı çalar. Hareket ve parlama yoktur. Henüz analizi bitmemiş şarkılar eksik olabilir.
+- Olmadıysa: kaç şarkınız olduğunu ve neyin görünmediğini yazın.
+
+**H3. Çalma listeleri ve .m3u8**
+
+- Nasıl: Kütüphane → **Listeler** → **Yeni liste**, adını yazın. Bir albüm/sanatçı sayfasında ya da şarkı listesinde
+  **+ Listeye ekle** ile şarkı ekleyin (aynı şarkı iki kez eklenebilir). Listenin sayfasında **Çal** ve **Karışık çal**'ı
+  deneyin; menüden **Başka bilgisayara aktar (.m3u8)…** ile dosya kaydedin, sonra **Listeler → İçe aktar** ile aynı
+  dosyayı geri alın.
+- Neye bakılır: liste kapanıp açılınca ve program yeniden başlayınca duruyor. İçe aktarmada "12 şarkının 10 tanesi
+  bulundu" gibi bir özet çıkar; bulunamayanlar listelenir. Başka bilgisayara götürdüyseniz şarkılar o bilgisayarın
+  kütüphanesinde varsa bulunur.
+- Olmadıysa: özet yazısını ve hata günlüğünü gönderin.
+
+**H4. Kapak seçme (albüm, liste, şarkı)**
+
+- Nasıl: Bir albüm ya da liste sayfasında menüden **Kapak seç…**; bir resim seçin. Şarkı satırındaki kapak menüsünden
+  bir şarkıya özel kapak seçin, sonra aynı menüden kaldırın.
+- Neye bakılır: seçtiğiniz kapak ızgarada ve sayfada görünür, program yeniden başlayınca durur; kaldırınca şarkının
+  kendi kapağına dönülür. Müzik dosyasına dokunulmaz (kapak Lyraska'nın klasöründe saklanır). Kapağı olmayan albüm için
+  baskı kapak çizilir.
+- Olmadıysa: resmin türünü (jpg/png) ve ne gördüğünüzü yazın.
+
+**H5. Söz paketi ve sözlerin sese kendiliğinden oturması**
+
+- Nasıl: önce test sürümü sayfasından **Söz paketi** dosyasını (366 MB) indirin. Sözler panelinde zamansız bir söz
+  yapıştırıp **Kaydet**'e basın (ya da zamansız sözlü bir şarkı açın); panelde **Söz paketini ekle…** düğmesi çıkarsa
+  dosyayı seçin.
+- Neye bakılır: "Söz paketi eklendi" yazar; sözler şarkıya oturtulurken panelde "arka planda; birkaç dakika sürebilir"
+  yazar, bitince "kendiliğinden oturtuldu". Emin olunmayan satırlar **soluk ve tahmini** gösterilir. Sözlerin çoğu
+  şarkıya uymuyorsa (başka şarkının sözü) panel bunu söyler. Sözü düzeltip kaydedince yeniden denenir. Kaç şarkıda,
+  kaç satırın yanlış kaydığını yazın (en az 5–10 Türkçe şarkı).
+- Olmadıysa: panelin yazdığı mesajı ve hata günlüğünü gönderin. Paket olmadan program çalışmaya devam etmeli.
+
+**H6. Sözü internette ara**
+
+- Nasıl: bir şarkı çalarken Sözler panelinde **Sözü internette ara**'ya basın (düğmenin üstüne gelince ne gönderildiği
+  yazar).
+- Neye bakılır: yalnızca bu düğmeye basınca internete çıkılır (LRCLIB). Bulunursa söz kutuya **kaydedilmeden**
+  konur ve "LRCLIB'de bulundu … Doğruysa Kaydet'e basın" yazar; bulunamazsa "Bu şarkının sözü bulunamadı". Kutuda
+  değişiklik varsa önce onay sorar. Bağlantı olmadan basarsanız anlaşılır bir hata çıkmalı.
+- Olmadıysa: şarkının adını ve çıkan yazıyı gönderin.
+
+**H7. Ritim modeli (Beat This) ve Türk aksağı**
+
+- Nasıl: kurulum dosyasıyla gelen ritim modeli, şarkılar yeniden analiz edilince kullanılır (kütüphaneyi bir kez
+  yeniden analiz ettirmeniz gerekebilir). 9/8, 7/8 gibi Türk aksak ölçülü ve maksum şarkılar açın.
+- Neye bakılır: BPM sütunu ve şeritteki ölçü başları şarkıyla uyumlu mu; aksak şarkıda ölçü sayısı tutarlı mı. Bu
+  madde bilgisayarınızın hızını da ölçer: kütüphane analizi çok yavaşladıysa yazın.
+- Olmadıysa: şarkı adı ve gördüğünüz BPM ile gerçek tempoyu yazın. (Modelin açıkça kullanıldığını gösteren bir yazı
+  arayüzde aramadım; doğrulamadım.)
+
+**H8. Ses yüksekliği kapsamı: Akıllı / Albüm / Parça**
+
+- Nasıl: **Ayarlar → Ses yüksekliği eşitleme** açıkken Akıllı, Albüm ve Parça seçeneklerini deneyin; önce bir albümü
+  sırasıyla, sonra karışık çalın.
+- Neye bakılır: **Akıllı** albümü sırasıyla çalarken albümün şarkıları arasındaki ses farkını korur (tek kazanç),
+  karışık çalarken her şarkıyı ayrı ayarlar. **Albüm** karışık çalarken de albüm kazancını kullanır. **Parça** her
+  şarkıyı aynı yüksekliğe getirir. Şarkı geçerken yükseklik sıçramamalı.
+- Olmadıysa: hangi kapsamda hangi iki şarkı arasında fark duyduğunuzu yazın.
+
+**H9. "Kendi resmin" sözlerinin ayarları**
+
+- Nasıl: sahne olarak **Kendi resmin**'i seçin, bir resim verin, sözlü bir şarkı çalın. Sahne ayarlarında **Boyut**,
+  **Yer** (Başlığın altında / Üstte; üstteyse yükseklik), **Renk** (hazır renkler ve özel renk) ve **Zemin**
+  (Otomatik / Kapalı) seçeneklerini deneyin.
+- Neye bakılır: söz yazısı ayarlara göre değişir; Otomatik zemin yazının arkasını resmin o bölgesine göre
+  koyulaştırır, açık renkli resimde de okunur. Ayarlar program yeniden açılınca durur.
+- Olmadıysa: resmi (açık/koyu) ve hangi ayarda okunmadığını yazın.
+
+**H10. Planlı geçiş ve bas takası (arayüzde düğmesi yok)**
+
+- Durum: sahibinin kararıyla (7 Kasım) "düz geçiş" kullanıcıya sunulmaz; planlı geçiş ve bas takası motorda var ama
+  Ayarlar'da açan bir düğme **bulamadım** (geçiş süresi ayarı kodda var, varsayılan 0 = kapalı). Bu yüzden elle denemek
+  mümkün değil; doğrulamadım.
+- Ne zaman denenecek: gerçek şarkı çiftlerinde `examples/gecis_olcum.rs` ile ve kör tercihle (20 çiftte 12'den azsa
+  bas takası varsayılan olmaz); `docs/dj/YEREL-OTURUM.md` ve `ACIK-KONULAR.md`'ye bakın.
+
+**H11. Tür ve yıl etiketi**
+
+- Durum: şarkıların tür ve yıl etiketi kütüphane veritabanına okunuyor (Otomatik DJ'in seçimi için), ama arayüzde
+  görünmüyor (şarkı listesinde sütun aramadım). Şu an elle denenecek bir şey yok; kütüphaneyi yeniden tarayınca
+  program hata vermeden çalışmalı, hepsi bu. Doğrulamadım.
+
+**H12. Birlikte aç (dosyayla açılış)**
+
+Bu madde yalnızca Windows'ta kurulum dosyasıyla denenir. `.mp4` ve `.webm` dosyalarının "Birlikte aç" listesinde
+Lyraska **olmaması** doğrudur (video kapları bilerek kayıtta yok; sürükle-bırak ve Dosya aç yine çalar). Geliştirme
+bilgisayarında (Linux) kurulum kancaları (`hooks.nsh`) makensis 3.09 ile derlendi (Tauri şablonunun tanımları elle verilerek); kayıt defteri
+yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sınandı. Hiçbiri gerçek Windows'ta denenmedi.
+
+1. Test sürümünü kurun. Bir `.flac` ya da `.mp3` dosyasına sağ tıklayın → "Birlikte aç": listede **Lyraska** görünmeli
+   (başka çaların listesi ve varsayılan çalar değişmemiş olmalı: çift tıklayınca eski çaları açmaya devam etmeli).
+2. Listeden Lyraska'yı seçin: program açılıp o şarkıyı çalmalı (önceki oturumdan kalan sıra ya da şarkı değil).
+3. "Birlikte aç → Başka uygulama seç → Lyraska → Her zaman" derseniz çift tıklama da Lyraska'da açmalı.
+4. Lyraska açıkken (hatta küçültülmüşken) başka bir şarkıya "Birlikte aç → Lyraska" yapın: yeni pencere açılmamalı,
+   çalışan Lyraska şarkıyı çalmalı ve pencere öne gelmeli. **Bilinen sınır:** Windows'un ön plan kilidi yüzünden
+   pencere bazen öne gelmez, yalnızca görev çubuğunda yanıp söner (`unsafe` açılmadığı için bunu aşan çağrı yok);
+   bu hata sayılmaz ama ne sıklıkla olduğunu yazın.
+   **Çoklu seçim:** Explorer'da 10 dosyayı birlikte seçip "Birlikte aç → Lyraska" yapın. Windows her dosya için ayrı
+   bir Lyraska süreci başlatır. Beklenen: ilk gelen dosya çalar, yaklaşık 1,5 sn içinde gelen diğerleri sıranın
+   SONUNA eklenir (sıra "1 / 10" gibi görünür); yalnızca sonuncusu çalıyorsa hata. Birkaç saniye sonra başka bir
+   dosya açarsanız o sırayı değiştirir. Lyraska kapalıyken aynı 10 dosyayla açmak da aynı sonucu vermeli.
+   Kaldığı yerden sürdürme kaydı varken dosyayla açarsanız eski oturum DEĞİL, açtığınız dosya çalmalı.
+5. Ağ yolundaki bir dosyayla (`\\sunucu\paylaşım\a.flac`) açmayı deneyin: hiçbir şey çalmamalı, program takılmamalı.
+6. "Birlikte aç" listesinde Lyraska **iki kez** görünmemeli (ProgID ve Applications kaydı tek girdi vermeli).
+   Windows Ayarlar → Uygulamalar → Varsayılan uygulamalar'da Lyraska görünmeli.
+7. Lyraska'yı kaldırın (Ayarlar → Uygulamalar). Sonra aynı dosyada sağ tık → "Birlikte aç": Lyraska listede
+   **olmamalı**; `regedit`te `HKCU\Software\Classes\Lyraska.Audio` ve `HKCU\Software\RegisteredApplications\Lyraska`
+   kalmamalı. Yeni sürüme güncellemede de ilişkilendirme bozulmamalı.
+
+---
+
+**H13. Zaman germe (P6): iki kör tercih ve işlemci (henüz programda yok)**
+
+- Durum: bulutta ölçülüp **Bungee** önerildi, Signalsmith Stretch ikinci aday (`docs/arastirma/p6-germe/SONUC.md`);
+  hiçbiri kulakla dinlenmedi. Germe programa girince (sonraki PR) denenir; şimdi denenecek bir şey yok. İki test de
+  **zorunlu**; ikisi de ±%4 tempoda (T = 0,96 ve 1,04), kendi şarkılarınızla.
+- **Test 1, Bungee ↔ Signalsmith (hangisi programda kalacak):** size gizli adlı dosya çiftleri verilir (`cift-01-1.wav`,
+  `cift-01-2.wav` …; hangisinin hangisi olduğu ayrı, kapalı bir dosyada). 10 şarkı × 2 tempo = 20 çift; her çiftte
+  hangisini daha temiz bulduğunuzu "1" ya da "2" diye yazarsınız. Lyraska'nın ABX'i bu iş için kullanılamaz: iki germe
+  çıktısını "aynı kayıt değil" diye reddeder (ölçüldü).
+- **Test 2, germe ↔ varispeed (germe ürüne girecek mi):** **Kör test → Geçiş** sekmesinde yeni karşılaştırma türüyle,
+  tempoları yaklaşık %4 farklı 20 şarkı çiftinde "1" ya da "2" (biri germeli hizalı geçiş, öbürü aynı yerde varispeed'li
+  hizalı geçiş).
+- Neye bakılır: bir yöntem 20'de 15 ve üstü yeğlenirse "yeğleniyor" sayılır (rastlantıyla olasılığı %2). Test 1'de
+  Signalsmith yeğlenirse programa o girer; Test 2'de varispeed yeğlenirse germe ürüne girmez (yol haritası P6 öldürme
+  maddesi). 15'in altı "fark gösterilemedi" demektir, "fark yok" değil: gerçek tercih %70 olsa bile 20 çiftte 15'e
+  ulaşma şansı yalnızca %42'dir. O durumda bulutta ölçülen seçim kalır. Aynı oturumda program günlüğündeki germe süresi
+  (Ryzen'de gerçek zamanın ≤ 0,2 katı olmalı).
+- Olmadıysa: sonucu ve duyduğunuz bozulmayı (ör. "zil sesleri bulanık", "vokal yankılı", "bas zayıfladı") yazın.
+
+## I. Günlük kullanım
+
+**I1. Kapatıp açınca kaldığı yerden**
+
+- Nasıl: bir albümü ya da listeyi çalın (karışık da deneyin), şarkının ortasına sarın, programı kapatıp yeniden açın.
+- Neye bakılır: aynı şarkı **duraklatılmış** olarak yaklaşık kaldığı saniyede yüklenir (kendiliğinden çalmaz); "3 / 10"
+  gibi sıra yerinde; Sonraki ve Önceki sıradan devam eder; karışık çalıyorsanız sıra aynı. Çal'a basınca kaldığı yerden çalar.
+- Ayrıca: harici diskteki bir albümle kapatıp diski çıkararak açın: program açılır, sürdürmez, başlıkta "Kayıt korundu"
+  yazar. Başka şarkı açmadan diski takıp programı yeniden açarsanız kaldığı yerden sürer; başka bir şarkı açarsanız
+  kayıt yenisiyle değişir (beklenen).
+- Ayrıca: kapatmadan önce o albümden bir dosyayı başka klasöre taşıyıp açın: program açılır, o şarkı bu açılışta
+  sıradan çıkar ve başlıkta tek satır bilgi görünür. Sırayı değiştirmeden (yalnızca Sonraki/Önceki) kapatın, dosyayı geri
+  taşıyıp açın: şarkı yeniden sırada olmalı. Sırayı kendiniz değiştirirseniz (başka liste, ekleme) eksik şarkı kayıttan
+  düşer (beklenen).
+- Ayrıca: program açılırken (sürdürme yüklenirken) hemen başka bir şarkıya tıklayın: tıkladığınız şarkı çalmalı, sıra da
+  onunki olmalı (eski şarkı ya da eski sıra geri gelmemeli). Görev yöneticisinden programı sonlandırırsanız en çok son 15 sn kaybolur.
+- Bildirin: kaldığı konum ne kadar şaştı; açılış yavaşladı mı.
+
+**I2. Medya tuşları ve Windows ses paneli**
+
+- Nasıl: bir şarkı çalarken başka bir programa geçin (Lyraska arka planda), klavyedeki Çal/Duraklat, Sonraki, Önceki
+  tuşlarına basın. Sonra Windows'un ses düzeyi paneline (hoparlör simgesine tıklayınca) ya da kilit ekranına bakın.
+- Neye bakılır: tuşlar Lyraska'yı yönetir (başka bir programın çalmasını değil); panelde şarkı adı, sanatçı ve kapak
+  görünür, panelin düğmeleri de çalışır; şarkı değişince panel güncellenir. Küçültülmüşken Sonraki'ye basınca
+  sıradaki şarkıya geçer.
+- Ayrıca: Lyraska küçültülmüşken tuşlar çalışıyor mu; sanatçısı ya da kapağı olmayan bir şarkıya geçince panelde
+  önceki şarkının sanatçısı/kapağı kalıyor mu (kalmamalı, kapak boş görünür); panelin ilerleme çubuğundan sarma ve
+  hızlı ileri/geri (5 sn) çalışıyor mu; programda duraklatıp hemen panelin Çal düğmesine basınca çalıyor mu (tek basış
+  yetmeli).
+- Bildirin: panelde kapak ya da ad eksik mi; başka bir müzik programı açıksa tuş hangisine gidiyor.
+
+**I3. Kör geçiş testi (M4a; yol haritasında Y5)**
+
+- Önce: kütüphanenin analizi bitmiş olsun (aynı türden, temposu yakın şarkılar en iyisi: ör. EDM). Kulaklıkla, sessiz
+  bir yerde; bir oturumda en çok 10–15 çift, sonra ara verin.
+- Nasıl: çekmecede **Kör test** → **Geçiş** sekmesi. **Karşılaştırma**'dan önce **Akıllı ↔ düz**'ü seçin. Önerilen
+  çiftlerden birine (çalma sırasındaki ardışık iki şarkı) ya da **Giden** / **Gelen** listelerinden iki şarkıya basın;
+  "hizalanabiliyor" yazınca **Çifti hazırla**. **1** ve **2**'yi istediğiniz kadar dinleyin (ikisi de aynı yerde
+  geçer), isterseniz "tanıyor muydunuz"u işaretleyin, beğendiğinizi seçin, **Sonraki çift**.
+- Hedef: bu türde **20–30 çift**; sonra aynısını **Bas takaslı ↔ takassız** ile **20 çift**. Sonuç ancak bir türde
+  20 çift dolunca ve **Testi bitir**'e basınca görünür (test sürerken bilerek gösterilmez; "Sonuç hazır" yazar).
+- Neye bakılır: "1" ile "2" arasında yazı, renk ya da süre farkı görünmemeli; çiftin hazırlanması birkaç saniye
+  sürer, program donmamalı; **Testi bitir** ile çalan şarkı kaldığı yerde duraklatılmış geri gelmeli. Hizalanamayan
+  çiftte nedeni (ör. "tempo farkı %10") yazmalı ve çift kurulmamalı.
+- Bildirin: her tür için sonuç ekranındaki sayıları (çift, tercih, olasılık, düzey ipucu, tekrar); sonuç dosyası
+  `%APPDATA%\io.github.gozlemesevdalisi.lyraska\gecis-testi.json` (yalnızca sayılar depoya girer).
+
+**I4. Ton paketi (13 Kasım 2026)**
+
+- Önce paketi hazırlayın (bir kez; Python 3.12 gerekir): depodaki `src-tauri\ton-modeli\hazirla.ps1` dosyasına sağ
+  tıklayın → **PowerShell ile çalıştır** (Windows 11'de sağ tık menüsünde **Daha fazla seçenek göster**'in altında
+  olabilir). Betik `D:\Lyraska-calisma\ton-paketi\` altına `ton-modeli.onnx` (2,7 MB)
+  yazar ve yolunu gösterir. İsterseniz bilgisayarınızdaki Claude oturumuna "ton paketini hazırla" demeniz yeter.
+- Nasıl: Lyraska → **Ayarlar** → **Ton paketi** → **Ton paketini ekle…** → o dosyayı seçin. "Durum: kurulu" yazmalı.
+  Başka bir dosya seçerseniz "ton paketi değil" demeli ve hiçbir şey değişmemeli.
+- Neye bakılır: (1) Kurulumdan sonra kütüphane arka planda tonları yeniden bulur (yalnızca ton; BPM, görseller,
+  ses yüksekliği değişmez); bitene kadar eski tonlar görünür. (2) Tonunu bildiğiniz 5–10 şarkının tonu (Kütüphane
+  listesindeki Camelot kodu ya da çalan şarkının bilgisi) öncekinden daha doğru mu. (3) **Otomatik DJ**: önerilen
+  setteki ardışık şarkıların tonları uyumlu mu ("Neden?"de ton satırı). (4) **Ton paketini kaldır** → tonlar
+  yeniden eski yolla bulunur.
+- Bildirin: hangi şarkılarda tonun değiştiği ve hangisinin doğru olduğu (şarkı adı, eski ton, yeni ton);
+  kütüphanenin yeniden ton bulması yaklaşık ne kadar sürdü.
 
 ---
 

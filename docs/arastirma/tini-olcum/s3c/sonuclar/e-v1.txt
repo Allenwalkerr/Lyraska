@@ -1,0 +1,8 @@
+A eşli: j-clap-ana.jsonl tam oklid (k 3) 0.6667  ↔  j-v1-ana.jsonl tam oklid (k 9) 0.3333; 180 parça
+fark +0.3333 (eşli bootstrap %95 GA +0.2444…+0.4222); yalnız a doğru 75, yalnız b doğru 15; McNemar kesin p = 9.18e-11
+A eşli: j-panns-ana.jsonl tam oklid (k 21) 0.5944  ↔  j-v1-ana.jsonl tam oklid (k 9) 0.3333; 180 parça
+fark +0.2611 (eşli bootstrap %95 GA +0.1778…+0.3444); yalnız a doğru 60, yalnız b doğru 13; McNemar kesin p = 2.31e-8
+A eşli: j-effnet-ana.jsonl tam oklid (k 5) 0.4944  ↔  j-v1-ana.jsonl tam oklid (k 9) 0.3333; 180 parça
+fark +0.1611 (eşli bootstrap %95 GA +0.0722…+0.2500); yalnız a doğru 52, yalnız b doğru 23; McNemar kesin p = 1.08e-3
+A eşli: j-mert-katman-07-ana.jsonl tam oklid (k 15) 0.4722  ↔  j-v1-ana.jsonl tam oklid (k 9) 0.3333; 180 parça
+fark +0.1389 (eşli bootstrap %95 GA +0.0556…+0.2222); yalnız a doğru 43, yalnız b doğru 18; McNemar kesin p = 1.87e-3

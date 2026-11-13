@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { errorMessage, openLog, type AppInfo, type PlaybackStatus } from "../lib/backend";
+import {
+  errorMessage,
+  openLog,
+  type AppInfo,
+  type LoudnessScope,
+  type PlaybackStatus,
+} from "../lib/backend";
 import { signalPathText } from "../lib/format";
 import {
   LYRICS_SOURCE_TEXT,
@@ -8,6 +14,9 @@ import {
   formatLyricShift,
 } from "../lib/lyrics";
 import { LYRIC_EFFECTS } from "../lib/lyricMotion";
+import { BackupSettings } from "./BackupSettings";
+import { KeyPackageSettings } from "./KeyPackageSettings";
+import { ListeningSettings } from "./ListeningSettings";
 import { SKY_LOOKS } from "../lib/sky";
 import type { PlaybackOptionsControls } from "../hooks/usePlaybackOptions";
 import type { SkyLookControls } from "../hooks/useSkyLook";
@@ -38,7 +47,24 @@ const SHORTCUTS: [string, string][] = [
   ["Esc", "Paneli kapat"],
 ];
 
-/** Ayarlar: gece göğünün görünümü, görsel güvenlik, ses, sesin yolu, kısayollar, program bilgisi, hata günlüğü, lisanslar. */
+/** Eşitlemenin kapsamı (proje sahibinin seçimi, 7 Kasım 2026: varsayılan akıllı). */
+const LOUDNESS_SCOPES: readonly { id: LoudnessScope; name: string }[] = [
+  { id: "smart", name: "Akıllı" },
+  { id: "album", name: "Albüm" },
+  { id: "track", name: "Parça" },
+];
+
+const LOUDNESS_SCOPE_HINT: Record<LoudnessScope, string> = {
+  smart:
+    "Bir albümü sırasıyla çalarken albümün sesi tek kazançla ayarlanır (sessiz ve gürültülü " +
+    "şarkılar arasındaki fark korunur); karışık çalarken ya da listeden her şarkı ayrı ayarlanır.",
+  album:
+    "Albümün bütün şarkıları albümün kazancıyla çalar, karışık çalarken de. Albümü olmayan ya da " +
+    "albümünün bütün şarkıları henüz ölçülmemiş şarkı kendi kazancıyla çalar.",
+  track: "Her şarkı ayrı ayarlanır: hepsi aynı yükseklikte çalar.",
+};
+
+/** Ayarlar: gece göğünün görünümü, görsel güvenlik, ses, sesin yolu, kısayollar, dinleme geçmişi, program bilgisi, hata günlüğü, lisanslar. */
 export function SettingsPanel({
   info,
   status,
@@ -116,9 +142,10 @@ export function SettingsPanel({
             </>
           )}
           <p className="settings__hint">
-            Sözler yalnızca sizin dosyalarınızdan okunur: şarkının yanındaki aynı adlı{" "}
-            <code>.lrc</code> dosyası ya da şarkının içine gömülü sözler. Zamanlı sözler kelime
-            kelime akar; Lyraska söz indirmez, saklamaz.
+            Sözler sizin dosyalarınızdan okunur: şarkının yanındaki aynı adlı <code>.lrc</code>{" "}
+            dosyası, şarkının içine gömülü sözler ya da Sözler panelinde kaydettikleriniz. Zamanlı
+            sözler kelime kelime akar. Lyraska kendiliğinden söz indirmez; yalnızca siz Sözler
+            panelinde "Sözü internette ara"ya basınca LRCLIB'de arar.
             {lyrics.lyrics &&
               (lyrics.lyrics.synced
                 ? ` Çalan şarkının sözleri: ${LYRICS_SOURCE_TEXT[lyrics.lyrics.source]}.`
@@ -205,6 +232,24 @@ export function SettingsPanel({
           yükseltebilir: bas dediğinizde bas gerçekten artar. Diğer programlardan biraz kısık
           gelirse Windows sesini açın.
         </p>
+        {playback.options.normalize && (
+          <>
+            <div className="settings__looks" role="group" aria-label="Eşitlemenin kapsamı">
+              {LOUDNESS_SCOPES.map(({ id, name }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`settings__look${playback.options.loudnessScope === id ? " is-on" : ""}`}
+                  aria-pressed={playback.options.loudnessScope === id}
+                  onClick={() => void playback.setLoudnessScope(id)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <p className="settings__hint">{LOUDNESS_SCOPE_HINT[playback.options.loudnessScope]}</p>
+          </>
+        )}
         <button
           type="button"
           className={`settings__toggle${playback.options.bitPerfect ? " is-on" : ""}`}
@@ -230,6 +275,20 @@ export function SettingsPanel({
             Bit-perfect açılamadı: {notice}. Ses normal yoldan çalıyor.
           </p>
         )}
+        <button
+          type="button"
+          className={`settings__toggle${playback.options.smartTransition ? " is-on" : ""}`}
+          aria-pressed={playback.options.smartTransition}
+          onClick={() => void playback.setSmartTransition(!playback.options.smartTransition)}
+        >
+          <span className="settings__switch" aria-hidden />
+          Akıllı geçiş: {playback.options.smartTransition ? "Açık" : "Kapalı"}
+        </button>
+        <p className="settings__hint">
+          Açıkken şarkılar tempo ve cümle hizalanabiliyorsa DJ gibi birbirine geçer (bas takasıyla);
+          hizalanamazsa boşluksuz art arda çalar. Albüm sırasıyla çalarken ve bit-perfect'te geçiş
+          yapılmaz.
+        </p>
         {playback.error && <p className="settings__warn">{playback.error}</p>}
       </div>
 
@@ -263,6 +322,12 @@ export function SettingsPanel({
           ))}
         </dl>
       </div>
+
+      {available && <ListeningSettings />}
+
+      {available && <KeyPackageSettings />}
+
+      {available && <BackupSettings />}
 
       <div className="settings__group">
         <h2 className="settings__title">Program</h2>

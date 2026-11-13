@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -11,6 +12,7 @@ import { createPortal } from "react-dom";
 import { Dock } from "./Dock";
 import { DropOverlay } from "./DropOverlay";
 import { FlashWarning } from "./FlashWarning";
+import { RestoreNotice } from "./RestoreNotice";
 import { EqualizerPanel } from "./EqualizerPanel";
 import { InfoStack, type UpNext } from "./InfoStack";
 import { LibraryPanel } from "./LibraryPanel";
@@ -22,10 +24,14 @@ import { SceneStage } from "./SceneStage";
 import { SettingsPanel } from "./SettingsPanel";
 import { SyncPanel } from "./SyncPanel";
 import { AbxPanel } from "./AbxPanel";
+import { AutoDjPanel } from "./AutoDjPanel";
 import { CloseIcon, LibraryIcon, LyraMark, SettingsIcon, SlidersIcon } from "./icons";
 import {
   BROWSER_FALLBACK,
+  errorMessage,
   getAppInfo,
+  logFrontendError,
+  setAlbumOrder,
   type AppInfo,
   type LibraryTrack,
   type KeyMap,
@@ -39,6 +45,7 @@ import { readStripStyle, stripDetail, type StripDetail, type StripStyle } from "
 import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion";
 import { useDrawer, type Panel } from "../hooks/useDrawer";
 import { useDropToLibrary } from "../hooks/useDropToLibrary";
+import { useLaunchFiles } from "../hooks/useLaunchFiles";
 import { useEqualizer } from "../hooks/useEqualizer";
 import { useParametric } from "../hooks/useParametric";
 import { useHeadphone } from "../hooks/useHeadphone";
@@ -50,6 +57,7 @@ import { LyricsPanel } from "./LyricsPanel";
 import { hasTimedLyrics, lyricTime } from "../lib/lyrics";
 import type { LyricEffect } from "../lib/lyricMotion";
 import { PhotoLyrics } from "./PhotoLyrics";
+import { isAlbumOrder } from "../lib/queue";
 import type { Lyrics } from "../lib/backend";
 import { useIdle } from "../hooks/useIdle";
 import { useKeyboardFocusWithin } from "../hooks/useKeyboardFocus";
@@ -61,6 +69,8 @@ import { useScenePresets } from "../hooks/useScenePresets";
 import { useLyricEffect } from "../hooks/useLyricEffect";
 import { useBackgroundImage } from "../hooks/useBackgroundImage";
 import { usePhotoParticles } from "../hooks/usePhotoParticles";
+import { usePhotoLyricLook } from "../hooks/usePhotoLyricLook";
+import { lookVars, type LyricPlace } from "../lib/photoLyricLook";
 import { useMilkdrop } from "../hooks/useMilkdrop";
 import { useSkyLook } from "../hooks/useSkyLook";
 import { useCover, type CoverAlbum } from "../hooks/useCover";
@@ -71,6 +81,8 @@ import { useVisualSafe } from "../hooks/useVisualSafe";
 import { useMarker } from "../hooks/useMarker";
 import { useLibrary } from "../hooks/useLibrary";
 import { useAbx } from "../hooks/useAbx";
+import { useCrossfadeAbx } from "../hooks/useCrossfadeAbx";
+import { useAutoDj } from "../hooks/useAutoDj";
 
 const PANELS: [Panel, string][] = [
   ["library", "Kütüphane"],
@@ -78,6 +90,7 @@ const PANELS: [Panel, string][] = [
   ["marker", "İşaretle"],
   ["sync", "Senkron"],
   ["lyrics", "Sözler"],
+  ["autodj", "Otomatik DJ"],
   ["abx", "Kör test"],
   ["settings", "Ayarlar"],
 ];
@@ -116,6 +129,7 @@ export function PlayerScreen() {
   const milkdrop = useMilkdrop(scene === "milkdrop");
   const background = useBackgroundImage(scene === "photo");
   const photoParticles = usePhotoParticles();
+  const photoLyricLook = usePhotoLyricLook();
   const skyLook = useSkyLook();
 
   const playback = usePlayback(info.supportedExtensions);
@@ -136,7 +150,8 @@ export function PlayerScreen() {
   const playing = status.state === "playing";
   const credits = status.track ? sceneCredits(status.track) : null;
   const mapFile = useMapFile(statusPath, status.track ? trackTitle(status.track) : null);
-  const songMap = useSongMap(statusPath, mapFile.revision);
+  // Harita içe aktarılınca ya da ritim modeli ritmi yenileyince yeniden istenir (ikisi de yalnızca artar).
+  const songMap = useSongMap(statusPath, mapFile.revision + (status.rhythmRevision ?? 0));
   const songKey = useSongKey(statusPath, songMap?.sections.length ?? 0, mapFile.revision);
   const sync = useSync(
     player.openPath,
@@ -171,6 +186,7 @@ export function PlayerScreen() {
     drawer.open && drawer.panel === "abx",
     player.refresh,
   );
+  const crossfadeAbx = useCrossfadeAbx(drawer.open && drawer.panel === "abx", player.refresh);
 
   // Çalmaya başlayınca sahne ortaya çıksın; kütüphane düğmesiyle geri açılır.
   const { close: closeDrawer } = drawer;
@@ -189,9 +205,29 @@ export function PlayerScreen() {
       list.map((t) => t.path),
       track.path,
     );
+  // Otomatik DJ: seti sırayla çalar (karışık çalma kapanır; sıra setin sırasıdır).
+  const autoDj = useAutoDj(statusPath);
+  const playSet = (paths: string[]) => {
+    playback.playSet(paths);
+    closeDrawer();
+  };
   const drop = useDropToLibrary(
     library.addDropped,
     useCallback((tracks: string[]) => playAndReveal(tracks, tracks[0]!), [playAndReveal]),
+  );
+
+  // "Birlikte aç" (çalışırken gelen dosyalar; açılıştakileri usePlayback karşılar): ilk parti sırayı
+  // değiştirip çalar, toplama penceresindeki sonrakiler sona eklenir.
+  const { playLaunched, launchReady } = playback;
+  useLaunchFiles(
+    useCallback(
+      (paths: string[]) => {
+        playLaunched(paths);
+        closeDrawer();
+      },
+      [playLaunched, closeDrawer],
+    ),
+    launchReady,
   );
 
   useEffect(() => {
@@ -239,15 +275,33 @@ export function PlayerScreen() {
     return detail ? { style: stripStyle, detail } : null;
   }, [stripStyle, songMap, durationSecs]);
   const reducedMotion = usePrefersReducedMotion();
-  // Büyük kütüphanede aramayı her çizimde yapmamak için.
+  // Büyük kütüphanede aramayı her çizimde yapmamak için. Aramadan bağımsız listeden: arama süzgeci çalan ya da
+  // sıradaki şarkıyı dışarıda bıraksa da etiketleri ve kapağın albümü bilinsin.
   const current = useMemo(
-    () => libraryTrack(library.tracks, statusPath),
-    [library.tracks, statusPath],
+    () => libraryTrack(library.allTracks, statusPath),
+    [library.allTracks, statusPath],
   );
   const upcomingTrack = useMemo(
-    () => libraryTrack(library.tracks, upcoming),
-    [library.tracks, upcoming],
+    () => libraryTrack(library.allTracks, upcoming),
+    [library.allTracks, upcoming],
   );
+  // Akıllı ses yüksekliği: çalma sırası bir albümün sırasıysa çekirdek albüm kazancını uygular
+  // (albümdeki sessiz ve gürültülü şarkıların farkı korunur). Yalnızca değişince bildirilir.
+  const tracksByPath = useMemo(
+    () => new Map(library.allTracks.map((t) => [t.path, t])),
+    [library.allTracks],
+  );
+  const albumOrder = useMemo(
+    () => isAlbumOrder(playback.queue, (path) => tracksByPath.get(path) ?? null),
+    [tracksByPath, playback.queue],
+  );
+  useEffect(() => {
+    setAlbumOrder(albumOrder).catch((e) => {
+      logFrontendError(`Albüm sırası bildirilemedi: ${errorMessage(e)}`).catch(() => {
+        /* Günlüğe yazılamazsa yapılacak bir şey yok. */
+      });
+    });
+  }, [albumOrder]);
   const cover = useCover(statusPath, coverAlbum(status.track));
   const upcomingCover = useCover(upcoming, coverAlbum(upcomingTrack ?? null));
   const upNext: UpNext | null = upcoming
@@ -338,6 +392,7 @@ export function PlayerScreen() {
         libraryFull ? " has-full-drawer" : ""
       }${status.state === "error" || player.error ? " is-error" : ""}`}
       data-theme={theme}
+      style={lookVars(photoLyricLook.look) as CSSProperties}
     >
       {/* Sahne çizilemezse yalnızca sahne yerine durgun gök kalır; başka sahne seçilince yeniden denenir. */}
       <ErrorBoundary
@@ -362,8 +417,10 @@ export function PlayerScreen() {
           background={background}
           particles={photoParticles.style}
           particleDensity={photoParticles.density}
-          hasLyrics={photoLyrics}
+          // Söz başlık bloğunda mı (yeri ayrılır) yoksa üstte mi (kullanıcının seçimi).
+          hasLyrics={photoLyrics && photoLyricLook.look.place === "title"}
           lyricsSlot={setLyricsSlot}
+          lyricLook={photoLyricLook.look}
           // Başlık etiketi yoksa (ör. yt-dlp'nin .webm'leri) dosya adı: "Lyraska" yazmasın.
           songTitle={credits?.title ?? null}
           songArtist={credits?.artist ?? null}
@@ -416,6 +473,7 @@ export function PlayerScreen() {
               milkdrop={milkdrop}
               background={background}
               particles={photoParticles}
+              lyricLook={photoLyricLook}
             />
           </nav>
           <div className="topbar__actions">
@@ -459,6 +517,7 @@ export function PlayerScreen() {
           player={player}
           album={status.track?.album ?? current?.album ?? null}
           queueLabel={playback.queueLabel}
+          notice={playback.notice}
           cover={cover}
           songMap={songMap}
           songKey={songKey}
@@ -468,6 +527,7 @@ export function PlayerScreen() {
           lyricEffect={lyricEffect.effect}
           // Sahnenin başlık bloğu çizilemediyse (yer henüz yok, sahne hatası) söz gösterilmez.
           lyricsSlot={photoLyrics ? lyricsSlot : undefined}
+          photoPlace={photoLyricLook.look.place}
           cinema={cinema}
           audioDelaySecs={sync.delayMs / 1000}
           soundShaped={soundShaped}
@@ -550,6 +610,7 @@ export function PlayerScreen() {
               playing={playing}
               onPlay={playFromLibrary}
               onPlayPaths={playPaths}
+              onEnqueue={playback.enqueue}
             />
           </ErrorBoundary>
         </div>
@@ -622,12 +683,37 @@ export function PlayerScreen() {
         <div
           className="drawer__panel"
           role="tabpanel"
+          id="drawer-panel-autodj"
+          aria-labelledby="drawer-tab-autodj"
+          hidden={drawer.panel !== "autodj"}
+        >
+          <ErrorBoundary name="Otomatik DJ">
+            <AutoDjPanel
+              autoDj={autoDj}
+              available={player.available}
+              hasCurrent={statusPath !== null}
+              onPlay={playSet}
+            />
+          </ErrorBoundary>
+        </div>
+        <div
+          className="drawer__panel"
+          role="tabpanel"
           id="drawer-panel-abx"
           aria-labelledby="drawer-tab-abx"
           hidden={drawer.panel !== "abx"}
         >
           <ErrorBoundary name="Kör test">
-            <AbxPanel abx={abx} available={player.available} />
+            <AbxPanel
+              abx={abx}
+              available={player.available}
+              crossfade={{
+                test: crossfadeAbx,
+                tracks: library.allTracks,
+                queue: playback.queue.paths,
+                queueIndex: playback.queue.index,
+              }}
+            />
           </ErrorBoundary>
         </div>
         <div
@@ -653,6 +739,7 @@ export function PlayerScreen() {
       </aside>
 
       <DropOverlay dragging={drop.dragging} notice={drop.notice} />
+      <RestoreNotice />
       <FlashWarning
         safe={visualSafe.safe}
         ready={visualSafe.loaded}
@@ -666,6 +753,8 @@ interface LiveChromeProps {
   player: PlayerControls;
   album: string | null;
   queueLabel: string | null;
+  /** Kaldığı yerden sürdürmenin bilgi satırı (hata değil). */
+  notice: string | null;
   cover: string | null;
   songMap: SongMap | null;
   songKey: KeyMap | null;
@@ -680,6 +769,8 @@ interface LiveChromeProps {
    * yer henüz hazır değil (söz gösterilmez, genel katman da çizilmez).
    */
   lyricsSlot?: HTMLElement | null;
+  /** "Kendi resmin" sözlerinin yeri: başlık bloğunda (sinema görünümünde) ya da hep üstte. */
+  photoPlace?: LyricPlace;
   /** Sözlerin görünümü (takımyıldız, lir, sade). */
   lyricEffect: LyricEffect;
   /**
@@ -712,6 +803,7 @@ function LiveChrome({
   player,
   album,
   queueLabel,
+  notice,
   cover,
   songMap,
   songKey,
@@ -719,6 +811,7 @@ function LiveChrome({
   lyricShiftSecs,
   lyricNotice,
   lyricsSlot,
+  photoPlace = "title",
   lyricEffect,
   cinema,
   audioDelaySecs,
@@ -750,7 +843,7 @@ function LiveChrome({
         <>
           {/* Kaydırma notu "Kendi resmin"de de görünür. */}
           <LyricsOverlay lyrics={null} positionSecs={0} notice={lyricNotice} />
-          {cinema ? (
+          {cinema && photoPlace === "title" ? (
             lyricsSlot &&
             createPortal(
               <PhotoLyrics
@@ -761,7 +854,10 @@ function LiveChrome({
               lyricsSlot,
             )
           ) : (
-            <div className="photo-lyrics-top" aria-hidden>
+            <div
+              className={`photo-lyrics-top${photoPlace === "top" ? " is-placed" : ""}`}
+              aria-hidden
+            >
               <PhotoLyrics
                 lyrics={lyrics}
                 positionSecs={lyricTime(position, audioDelaySecs, lyricShiftSecs)}
@@ -778,6 +874,7 @@ function LiveChrome({
             album={album}
             queueLabel={queueLabel}
             error={player.error}
+            notice={notice}
             available={player.available}
             cover={cover}
           />

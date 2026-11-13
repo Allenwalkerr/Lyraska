@@ -363,3 +363,188 @@ fn webm_opus_kabin_yazdigi_hizdan_bagimsiz_48_khz_cozulur() {
     );
     std::fs::remove_file(path).ok();
 }
+
+#[test]
+fn webm_sondaki_opus_dolgusu_discard_padding_ile_atilir() {
+    // ffmpeg son pakete DiscardPadding yazar (648 örnek): 151 paket × 960 − 312 (ön boşluk) − 648
+    // = tam 144 000. Dolgu atılmayınca 648 örnek (13,5 ms) fazla ses kalıyordu.
+    let mut decoder = Decoder::open(&fixture("webm")).unwrap();
+    let duration = decoder.info().duration_secs.unwrap();
+    assert!((duration - 3.0).abs() < 1e-9, "süre {duration}");
+    assert_eq!(decode_all(&mut decoder).len(), 144_000);
+
+    // Çok kümeli, Cues'lu 40 sn'lik dosya da tam uzunlukta; sarmadan sonra da aynı yerde biter.
+    let mut long = Decoder::open(&long_fixture("webm")).unwrap();
+    assert!((long.info().duration_secs.unwrap() - 40.0).abs() < 1e-9);
+    assert_eq!(decode_all(&mut long).len(), 1_920_000);
+    long.seek(39.0).unwrap();
+    assert_eq!(decode_all(&mut long).len(), 48_000);
+}
+
+#[test]
+fn webm_segment_basligi_etiket_yoksa_sarki_adi_olur() {
+    // Fixture'daki "Üç Ton" Segment Info/Title'dır (ffmpeg -metadata title=); Tags'ta başlık yok.
+    let decoder = Decoder::open(&fixture("webm")).unwrap();
+    assert_eq!(decoder.info().title.as_deref(), Some("Üç Ton"));
+}
+
+fn genre_fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name)
+}
+
+/// Dosyanın okunan türü ve yılı.
+fn genre_and_year(name: &str) -> (Option<String>, Option<u16>) {
+    let decoder = Decoder::open(&genre_fixture(name)).unwrap();
+    let info = decoder.info();
+    (info.genre.clone(), info.year)
+}
+
+#[test]
+fn tur_ve_yil_her_bicimde_okunur() {
+    // ID3v2.3: "(13)" numarası "Pop" olur; TYER 2019 yıl.
+    assert_eq!(
+        genre_and_year("tur-yil.mp3"),
+        (Some("Pop".to_owned()), Some(2019))
+    );
+    // Gerçek TCON "(13)(17)": symphonia ham değeri "(17)"ye indirir; ham değer okunur, iki tür de kalır.
+    assert_eq!(
+        genre_and_year("tur-yil-cok.mp3"),
+        (Some("Pop; Rock".to_owned()), None)
+    );
+    // TDAT tarih değil GGAA'dır ("1503" = 15 Mart): TYER'den önce gelse de yıl 1503 olmaz.
+    assert_eq!(genre_and_year("tur-yil-tdat.mp3"), (None, Some(2019)));
+    // FLAC / Vorbis yorumu: ";" ile iki tür; DATE 2011 (yeniden basım), ORIGINALDATE 1971: özgün
+    // çıkış yılı kazanır.
+    assert_eq!(
+        genre_and_year("tur-yil.flac"),
+        (Some("Pop; Rock".to_owned()), Some(1971))
+    );
+    // MP4: "/" ile iki tür; ©day tam tarih.
+    assert_eq!(
+        genre_and_year("tur-yil.m4a"),
+        (Some("Hip-Hop; Rap".to_owned()), Some(2005))
+    );
+    // Ogg Vorbis: küçük harfli Türkçe tür baş harfleri büyür; "05.03.1987" gün.ay.yıl yazımı.
+    assert_eq!(
+        genre_and_year("tur-yil.ogg"),
+        (Some("Türk Halk Müziği".to_owned()), Some(1987))
+    );
+    // Matroska/WebM: düz GENRE ve DATE (symphonia DATE'i tanımaz).
+    assert_eq!(
+        genre_and_year("tur-yil.webm"),
+        (Some("Electronic".to_owned()), Some(2020))
+    );
+}
+
+#[test]
+fn eski_tip_id3v1_tur_numarasi_ve_yili_okunur() {
+    // Yalnızca ID3v1 etiketi: tür numarası 13 ("Pop"), yıl "1999".
+    assert_eq!(
+        genre_and_year("tur-yil-v1.mp3"),
+        (Some("Pop".to_owned()), Some(1999))
+    );
+}
+
+#[test]
+fn etiketsiz_dosyada_tur_ve_yil_yoktur() {
+    for ext in FORMATS {
+        let decoder = Decoder::open(&fixture(ext)).unwrap();
+        let info = decoder.info();
+        assert_eq!((info.genre.clone(), info.year), (None, None), "{ext}");
+    }
+}
+
+/// LAME gecikme testlerinin dosyaları (README: `lame-gecikme*.mp3`): 44,1 kHz mono, 0,1 sn sessizlik + 0,4 sn
+/// 440 Hz. Beklenen değerler FFmpeg 6.1'in aynı dosyalardan çözdüğü sestir (`ffmpeg -i … -f f32le`).
+fn lame_fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(format!("{name}.mp3"))
+}
+
+/// FFmpeg'in çözdüğü örnek sayısı: sağlam ya da CRC'si bozuk LAME etiketiyle 0,5 sn = 22 050.
+const LAME_FFMPEG_FRAMES: usize = 22_050;
+/// FFmpeg'de ilk |x| > 0,05 örneği: sinüs 0,1 sn'de (4 410) başlar.
+const LAME_FFMPEG_FIRST: usize = 4_412;
+/// Etiketsiz dosyada FFmpeg de dolguyu bilemez: 21 çerçeve × 1 152, ilk ses 1 105 örnek geç.
+const BARE_FFMPEG_FRAMES: usize = 24_192;
+const BARE_FFMPEG_FIRST: usize = 5_517;
+
+fn first_loud(samples: &[f64]) -> Option<usize> {
+    samples.iter().position(|s| s.abs() > 0.05)
+}
+
+#[test]
+fn lame_etiketi_crc_tutmasa_da_mp3_gecikmesi_ve_dolgusu_ffmpeg_gibi_atilir() {
+    let mut sound = Decoder::open(&lame_fixture("lame-gecikme")).unwrap();
+    let expected = decode_all(&mut sound);
+    assert_eq!(expected.len(), LAME_FFMPEG_FRAMES);
+    assert_eq!(first_loud(&expected), Some(LAME_FFMPEG_FIRST));
+
+    // Aynı dosya, yalnızca LAME etiketinin CRC'si bozuk: symphonia etiketi bütünüyle yok sayar.
+    let mut broken = Decoder::open(&lame_fixture("lame-gecikme-crc-bozuk")).unwrap();
+    let duration = broken.info().duration_secs.unwrap();
+    assert!((duration - 0.5).abs() < 1e-9, "süre {duration}");
+    let samples = decode_all(&mut broken);
+    assert_eq!(samples.len(), LAME_FFMPEG_FRAMES);
+    assert_eq!(first_loud(&samples), Some(LAME_FFMPEG_FIRST));
+    assert_eq!(samples, expected, "ses sağlam etiketliyle örnek örnek aynı");
+}
+
+#[test]
+fn info_cercevesinin_yan_bilgisi_bos_degilse_de_ffmpeg_gibi_kirpilir() {
+    // symphonia yan bilgisi sıfır olmayan Info çerçevesini etiket saymaz, ses paketi diye çözer (paket zamanları
+    // onu da sayar); FFmpeg yan bilgiye bakmaz, çerçeveyi atar ve LAME gecikmesini uygular.
+    let mut decoder = Decoder::open(&lame_fixture("lame-gecikme-yan-bilgi")).unwrap();
+    let duration = decoder.info().duration_secs.unwrap();
+    assert!((duration - 0.5).abs() < 1e-9, "süre {duration}");
+    let samples = decode_all(&mut decoder);
+    assert_eq!(samples.len(), LAME_FFMPEG_FRAMES);
+    assert_eq!(first_loud(&samples), Some(LAME_FFMPEG_FIRST));
+    let at = decoder.seek(0.3).unwrap() as usize;
+    assert_eq!(decode_all(&mut decoder).len(), LAME_FFMPEG_FRAMES - at);
+}
+
+#[test]
+fn etiketsiz_mp3_dolgusu_bilinmez_ve_degismez() {
+    let mut decoder = Decoder::open(&lame_fixture("lame-gecikme-etiketsiz")).unwrap();
+    let samples = decode_all(&mut decoder);
+    assert_eq!(samples.len(), BARE_FFMPEG_FRAMES);
+    assert_eq!(first_loud(&samples), Some(BARE_FFMPEG_FIRST));
+}
+
+#[test]
+fn crc_si_bozuk_lame_etiketli_mp3te_sarma_dogru_ornege_gider() {
+    let mut whole = Decoder::open(&lame_fixture("lame-gecikme")).unwrap();
+    let whole = decode_all(&mut whole);
+    // Sağlam etiketi symphonia kendisi kırpar: CRC'si bozuk dosyada sarma ondan ayırt edilmemeli.
+    let mut sound = Decoder::open(&lame_fixture("lame-gecikme")).unwrap();
+    let mut broken = Decoder::open(&lame_fixture("lame-gecikme-crc-bozuk")).unwrap();
+    for target in [0.3, 0.05, 0.0, 0.45, 0.2] {
+        let at = broken.seek(target).unwrap() as usize;
+        assert_eq!(at, (target * 44_100.0_f64).round() as usize);
+        assert_eq!(sound.seek(target).unwrap() as usize, at);
+        let part = decode_all(&mut broken);
+        assert_eq!(part.len(), LAME_FFMPEG_FRAMES - at, "{target} sn");
+        let reference = decode_all(&mut sound);
+        let error = part
+            .iter()
+            .zip(&reference)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        eprintln!("{target}: sağlamla en büyük fark {error:e}");
+        assert_eq!(part, reference, "{target} sn");
+        // Sarmadan sonraki ilk çerçeve çözücünün belleği ısınırken biraz farklıdır; sonrası
+        // baştan çözülenle aynı yerde (kayma 0). Sessiz pencerede ilinti tanımsız: denetlenmez.
+        let window = &part[part.len().min(1_152)..part.len().min(3_200)];
+        if window.iter().any(|s| s.abs() > 0.01) {
+            let (lag, corr) = best_lag(&whole, window, at + 1_152, 64);
+            assert!(
+                lag == 0 && corr > 0.999,
+                "{target}: kayma {lag}, ilinti {corr}"
+            );
+        }
+    }
+}

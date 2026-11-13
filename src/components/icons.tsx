@@ -60,6 +60,42 @@ export function NextIcon() {
   );
 }
 
+/** Beğen: yukarı bakan başparmak. */
+export function ThumbUpIcon() {
+  return (
+    <svg
+      {...base}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Z" />
+      <path d="M7 10l4-7a2 2 0 0 1 2.2 2.6L12.4 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7" />
+    </svg>
+  );
+}
+
+/** Beğenme: aşağı bakan başparmak. */
+export function ThumbDownIcon() {
+  return (
+    <svg
+      {...base}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <g transform="translate(0 24) scale(1 -1)">
+        <path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Z" />
+        <path d="M7 10l4-7a2 2 0 0 1 2.2 2.6L12.4 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7" />
+      </g>
+    </svg>
+  );
+}
+
 /** Karışık çal: kesişen iki ok. */
 export function ShuffleIcon() {
   return (
@@ -99,6 +135,26 @@ export function MusicPlusIcon() {
     <svg {...base}>
       <path d="M14 3v10.55A3.5 3.5 0 1 0 16 16.5V7h4V3h-6Z" />
       <path d="M3 6h8v2H3zM3 10h8v2H3zM3 14h6v2H3z" />
+    </svg>
+  );
+}
+
+/** Sıradakine ekle: üç satır, üstte çalma oku (çalandan hemen sonra). */
+export function QueueNextIcon() {
+  return (
+    <svg {...base}>
+      <path d="M3 5l5 3-5 3V5Z" />
+      <path d="M11 6h10v2H11zM3 14h18v2H3zM3 18h12v2H3z" />
+    </svg>
+  );
+}
+
+/** Sıranın sonuna ekle: üç satır, altta artı. */
+export function QueueEndIcon() {
+  return (
+    <svg {...base}>
+      <path d="M3 5h18v2H3zM3 9h18v2H3zM3 13h10v2H3z" />
+      <path d="M17 13h2v3h3v2h-3v3h-2v-3h-3v-2h3v-3Z" />
     </svg>
   );
 }

@@ -1,0 +1,71 @@
+# Dal temizliği: işi bitmiş dalları siler. Yalnızca elle başlatılır (Actions → Dal temizliği → Run
+# workflow) ve yalnızca main'den. Oturumların git vekili dal silemediği için silme burada, GitHub'ın
+# kendisinde yapılır. Kabuk işi scripts/dal-temizligi.sh'te (testi scripts/dal-temizligi.test.mjs):
+# her ad doğrulanır; main, arşiv, varsayılan ve korumalı dallar silinmez; ucu arşivin ya da main'in
+# atası olmayan dal silinmez ve iş kırmızı biter. Varsayılan "deneme": yalnızca ne silineceğini yazar.
+#
+# Girdiler kabuğa metin olarak gömülmez; yalnızca env: üzerinden geçer (komut enjeksiyonu olmaz).
+# Üçüncü taraf eylemler commit SHA'sıyla sabitlenir (yorumdaki etiket bilgi içindir).
+name: Dal temizliği
+
+on:
+  workflow_dispatch:
+    inputs:
+      dallar:
+        description: "Silinecek dallar (boşluk ya da satırla ayrılmış)"
+        required: true
+        type: string
+      arsiv:
+        description: "Arşiv dalı (silinen her dalın ucu bunun ya da main'in atası olmalı)"
+        required: true
+        type: string
+        default: claude/intelligent-pascal-u6jw89-arsiv
+      deneme:
+        description: "Deneme: yalnızca ne silineceğini yaz, silme"
+        required: true
+        type: boolean
+        default: true
+
+concurrency:
+  group: dal-temizligi
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  temizle:
+    name: Dalları sil
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # dal silmek için (git push --delete)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Varsayılan ve korumalı dallar
+        id: korunan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          varsayilan="$(gh api "repos/$GH_REPO" --jq .default_branch)"
+          gh api --paginate "repos/$GH_REPO/branches?protected=true&per_page=100" --jq '.[].name' \
+            >"$RUNNER_TEMP/korunan.txt"
+          echo "varsayilan=$varsayilan" >>"$GITHUB_OUTPUT"
+          echo "Varsayılan dal: $varsayilan; korumalı dallar:"
+          cat "$RUNNER_TEMP/korunan.txt"
+      - name: Dalları denetle ve sil
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DALLAR: ${{ inputs.dallar }}
+          ARSIV: ${{ inputs.arsiv }}
+          DENEME: ${{ inputs.deneme }}
+          VARSAYILAN_DAL: ${{ steps.korunan.outputs.varsayilan }}
+        run: |
+          gh auth setup-git
+          KORUNAN_DALLAR="$(cat "$RUNNER_TEMP/korunan.txt")"
+          export KORUNAN_DALLAR
+          bash scripts/dal-temizligi.sh

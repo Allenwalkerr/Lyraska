@@ -75,6 +75,12 @@ pub enum LockError {
     Io(io::Error),
 }
 
+/// Açılışta bekleyen geri yükleme uygulanabilir mi? Yalnızca tek örnek kilidi alınmışsa: kilit
+/// dosyası açılamadıysa başka bir kopyanın açık olmadığı bilinmez.
+pub fn restore_allowed<T>(lock: Option<&Result<T, LockError>>) -> bool {
+    matches!(lock, Some(Ok(_)))
+}
+
 /// `dir/lyraska.lock` üzerinde tek örnek kilidini alır.
 pub fn acquire_instance_lock(dir: &Path) -> Result<InstanceLock, LockError> {
     std::fs::create_dir_all(dir).map_err(LockError::Io)?;
@@ -88,6 +94,23 @@ pub fn acquire_instance_lock(dir: &Path) -> Result<InstanceLock, LockError> {
         Ok(()) => Ok(InstanceLock { _file: file }),
         Err(std::fs::TryLockError::WouldBlock) => Err(LockError::AlreadyRunning),
         Err(std::fs::TryLockError::Error(e)) => Err(LockError::Io(e)),
+    }
+}
+
+/// [`acquire_instance_lock`]; program zaten açıksa `wait` süresince 100 ms arayla yeniden dener
+/// (yedekten geri yüklemede eski kopya kapanırken yenisi açılır).
+pub fn acquire_instance_lock_waiting(
+    dir: &Path,
+    wait: std::time::Duration,
+) -> Result<InstanceLock, LockError> {
+    let start = std::time::Instant::now();
+    loop {
+        match acquire_instance_lock(dir) {
+            Err(LockError::AlreadyRunning) if start.elapsed() < wait => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            other => return other,
+        }
     }
 }
 
@@ -224,6 +247,19 @@ pub fn big_data_dir(roaming: &Path, local: &Path) -> (PathBuf, Migration) {
 mod tests {
     use super::*;
     use crate::audio::test_util::temp_path;
+
+    #[test]
+    fn geri_yukleme_yalnizca_kilit_alininca_uygulanir() {
+        // Kilit alınamadıysa (G/Ç hatası) başka bir kopya açık olabilir: veri dosyaları onun
+        // altından değiştirilmez.
+        assert!(restore_allowed(Some(&Ok::<(), LockError>(()))));
+        let io = LockError::Io(io::Error::other("kilit dosyası açılamadı"));
+        assert!(!restore_allowed(Some(&Err::<(), _>(io))));
+        assert!(!restore_allowed(Some(&Err::<(), _>(
+            LockError::AlreadyRunning
+        ))));
+        assert!(!restore_allowed::<()>(None));
+    }
 
     #[test]
     fn eski_kutuphane_bir_kez_local_klasore_tasinir() {
@@ -371,6 +407,25 @@ mod tests {
         ));
         drop(first);
         assert!(acquire_instance_lock(&dir).is_ok());
+    }
+
+    #[test]
+    fn yeniden_baslatmada_kilit_beklenir() {
+        use std::time::Duration;
+        let dir = temp_path("kilit-bekle");
+        let first = acquire_instance_lock(&dir).unwrap();
+        // Bekleme yoksa hemen reddedilir.
+        assert!(matches!(
+            acquire_instance_lock_waiting(&dir, Duration::ZERO),
+            Err(LockError::AlreadyRunning)
+        ));
+        // Eski kopya kısa süre sonra kapanır: yenisi kilidi alır.
+        let closer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(first);
+        });
+        assert!(acquire_instance_lock_waiting(&dir, Duration::from_secs(10)).is_ok());
+        closer.join().unwrap();
     }
 
     #[test]

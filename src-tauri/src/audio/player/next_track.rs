@@ -1,42 +1,213 @@
 //! Boşluksuz geçiş: sıradaki şarkının bildirilmesi (analizi şimdiden başlar), çözme iş
 //! parçacığının şarkı bitince onu açması ve aynı oturuma yeni bir şarkı ([`Segment`]) olarak
-//! eklemesi. Ses akışı kesilmez; eşitleme kazancı tam şarkı sınırında değişir.
+//! eklemesi. Ses akışı kesilmez; eşitleme kazancı tam şarkı sınırında değişir. Akıllı geçişte
+//! ([`attach_blend`]) gelen şarkı öncekiyle üst üste biner; çalan şarkı geçişin ortasında değişir.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use super::session::{Segment, SharedState};
+use super::session::{NextAnalysis, NextPlan, Segment, SharedState};
 use super::{Analysis, Player};
+use crate::analysis::spectrogram::{Spectrogram, FRAMES_PER_SECOND};
+use crate::audio::crossfade::planned::{scale_for_speed, EnginePlan};
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::output::{OutputMode, OutputSpec};
 use crate::audio::resample::Converter;
+use crate::audio::transition_plan::{plan_transition, PlanConfig, PlanInput};
 
 impl Player {
     /// Boşluksuz geçiş için sıradaki şarkıyı bildirir (`None`: sıra yok).
     /// Çalan şarkı bitince ses akışı kesilmeden bu şarkıyla devam eder; analizi de
     /// şimdiden başlar.
     pub fn set_next(&mut self, path: Option<PathBuf>) {
+        self.set_next_from(path, false);
+    }
+
+    /// [`Self::set_next`]; `auto_dj`: sıradaki şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı.
+    /// Dinleme günlüğü o şarkı duyulunca başlangıcını `AutoDj` yazar (bkz. `listening` modül başı).
+    pub fn set_next_from(&mut self, path: Option<PathBuf>, auto_dj: bool) {
+        // Önceki bildirimle akışa girmiş ve duyulmuş şarkı varsa bayrak değişmeden önce yazılır.
+        self.sync_listening();
+        self.listen.note_next(path.as_deref(), auto_dj);
         // Oturuma her zaman yazılır: boşluksuz geçişte çözme iş parçacığı sıradakini aldı
         // (`take_next`); aynı şarkı yeniden bildirilince yine sıraya girmeli (hata avı A4).
+        // Ancak çözme onu aldıysa ve henüz duyulmadıysa (geçiş açıkken bu pencere N + 2 sn) şarkı
+        // akışta zaten var: yeniden bildirmek onu iki kez çaldırırdı. Sıradakini arayüz o şarkı
+        // duyulunca (`gaplessCount`) yeniden bildirir.
         if let Some(session) = &self.session {
-            session.shared.set_next(path.clone());
+            let shared = &session.shared;
+            let in_stream = path.as_deref().is_some_and(|p| shared.taken_unheard(p));
+            shared.set_next(if in_stream { None } else { path.clone() });
         }
-        if self.next_path == path {
+        if self.next_path != path {
+            self.next_path = path.clone();
+            self.next_analysis = match &path {
+                Some(p) if self.next_analysis.as_ref().is_some_and(|a| &a.path == p) => {
+                    self.next_analysis.take()
+                }
+                Some(p) if self.analysis.as_ref().is_none_or(|a| &a.path != p) => {
+                    // Sıradaki şarkı, çalanın analizi bitince analiz edilir.
+                    let current = self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram));
+                    Analysis::start(p, &self.analysis_context, current)
+                }
+                _ => None,
+            };
+        }
+        self.share_next_analysis();
+    }
+
+    /// Sıradaki şarkının analizini oturuma verir: akıllı geçişte çözme iş parçacığı gelen şarkının
+    /// ses yüksekliğini karışıma buradan katar (aynı şarkı art arda çalınıyorsa çalanınki).
+    pub(super) fn share_next_analysis(&self) {
+        let Some(session) = &self.session else {
+            return;
+        };
+        let next = self.next_path.as_ref().and_then(|path| {
+            self.analysis_for(path)
+                .map(|a| (path.clone(), Arc::clone(&a.spectrogram)))
+        });
+        session.shared.set_next_analysis(next);
+    }
+
+    /// Planlı geçiş (P4b): çalan (çözülen) şarkıyla sıradaki şarkının analizi hazırsa geçiş planını
+    /// yapar ve çözme iş parçacığına verir; hazır değilse ya da geçiş kapalıysa plan yoktur
+    /// (bekletmeli düz geçiş). Durum sorgusunda çağrılır; girdiler değişmedikçe iş yapmaz.
+    pub(super) fn refresh_plan(&mut self) {
+        // Girdiler değişmediyse (çoğu çağrı) hiçbir şey kopyalanmaz.
+        let key = self.plan_parts(|parts| match parts {
+            None => Some(None),
+            Some(parts) if self.planned_for.as_ref().is_some_and(|k| k.matches(&parts)) => None,
+            Some(parts) => Some(Some(parts.to_key())),
+        });
+        let Some(key) = key else {
+            return;
+        };
+        if key == self.planned_for {
             return;
         }
-        self.next_path = path.clone();
-        self.next_analysis = match &path {
-            Some(p) if self.next_analysis.as_ref().is_some_and(|a| &a.path == p) => {
-                self.next_analysis.take()
-            }
-            Some(p) if self.analysis.as_ref().is_none_or(|a| &a.path != p) => {
-                // Sıradaki şarkı, çalanın analizi bitince analiz edilir.
-                let current = self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram));
-                Analysis::start(p, &self.analysis_context, current)
-            }
-            _ => None,
+        self.planned_for = key.clone();
+        let Some(session) = &self.session else {
+            return;
         };
+        let plan = key.and_then(|key| self.make_plan(&key));
+        session.shared.set_next_plan(plan);
+    }
+
+    /// Planın girdileri (ödünç, kopyasız): şarkı çifti, giden şarkının hızı ve iki analizin
+    /// sürümleri. Geçiş kapalıyken, bit-perfect'te ya da analiz bitmediyse `None`.
+    fn plan_parts<R>(&self, f: impl FnOnce(Option<PlanParts<'_>>) -> R) -> R {
+        let Some(session) = self.session.as_ref() else {
+            return f(None);
+        };
+        if !self.crossfade.active() || session.path.bit_perfect {
+            return f(None);
+        }
+        let Ok(segments) = session.shared.segments.lock() else {
+            return f(None);
+        };
+        let (Some(last), Some(to)) = (segments.last(), self.next_path.as_deref()) else {
+            return f(None);
+        };
+        let from = last.info.path.as_path();
+        let (Some(a), Some(b)) = (self.analysis_for(from), self.analysis_for(to)) else {
+            return f(None);
+        };
+        let ready = |a: &Analysis| {
+            let s = &a.spectrogram;
+            s.is_settled()
+                && !s.is_truncated()
+                && s.song_map().is_some()
+                && s.beat_grid().is_some()
+                && s.measured_loudness().is_some()
+        };
+        if !ready(a) || !ready(b) {
+            return f(None);
+        }
+        let revisions = |a: &Analysis| {
+            (
+                a.spectrogram.rhythm_revision(),
+                a.spectrogram.imported_revision(),
+            )
+        };
+        f(Some(PlanParts {
+            from,
+            to,
+            from_speed_bits: last.speed.to_bits(),
+            from_duration_bits: last.info.duration_secs.map(f64::to_bits),
+            revisions: (revisions(a), revisions(b)),
+        }))
+    }
+
+    fn make_plan(&self, key: &PlanKey) -> Option<NextPlan> {
+        let (a, b) = (
+            &self.analysis_for(&key.from)?.spectrogram,
+            &self.analysis_for(&key.to)?.spectrogram,
+        );
+        let speed = f64::from_bits(key.from_speed_bits);
+        let input = |s: &Spectrogram, duration: Option<f64>| {
+            let loudness = s.measured_loudness().flatten();
+            let (map, grid) = (s.song_map()?, s.beat_grid()?);
+            Some(PlanInput::from_analysis(
+                &map,
+                &grid,
+                duration.unwrap_or(s.ready_frames() as f64 / FRAMES_PER_SECOND),
+                loudness.map(|l| l.integrated_lufs),
+            ))
+        };
+        let out = scale_for_speed(
+            &input(a, key.from_duration_bits.map(f64::from_bits))?,
+            speed,
+        );
+        let inc = input(b, None)?;
+        let plan = plan_transition(&out, &inc, PlanConfig::default());
+        Some(NextPlan {
+            from: key.from.clone(),
+            to: key.to.clone(),
+            plan: EnginePlan::from_plan(&plan, speed)?,
+        })
+    }
+}
+
+/// [`Player::refresh_plan`]'in girdileri: aynıysa plan yeniden yapılmaz.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct PlanKey {
+    from: PathBuf,
+    to: PathBuf,
+    from_speed_bits: u64,
+    from_duration_bits: Option<u64>,
+    /// Her analiz için (ritim sürümü, içe aktarılan harita sürümü).
+    revisions: ((u64, u64), (u64, u64)),
+}
+
+/// [`PlanKey`]'in ödünç hali (her durum sorgusunda kopyasız karşılaştırmak için).
+struct PlanParts<'a> {
+    from: &'a Path,
+    to: &'a Path,
+    from_speed_bits: u64,
+    from_duration_bits: Option<u64>,
+    revisions: ((u64, u64), (u64, u64)),
+}
+
+impl PlanParts<'_> {
+    fn to_key(&self) -> PlanKey {
+        PlanKey {
+            from: self.from.to_path_buf(),
+            to: self.to.to_path_buf(),
+            from_speed_bits: self.from_speed_bits,
+            from_duration_bits: self.from_duration_bits,
+            revisions: self.revisions,
+        }
+    }
+}
+
+impl PlanKey {
+    fn matches(&self, parts: &PlanParts<'_>) -> bool {
+        self.from == parts.from
+            && self.to == parts.to
+            && self.from_speed_bits == parts.from_speed_bits
+            && self.from_duration_bits == parts.from_duration_bits
+            && self.revisions == parts.revisions
     }
 }
 
@@ -47,8 +218,55 @@ impl SharedState {
         }
     }
 
+    /// Planlı geçiş için şarkı çiftinin planı (`None`: plan yok, bekletmeli düz geçiş).
+    pub(super) fn set_next_plan(&self, plan: Option<NextPlan>) {
+        if let Ok(mut slot) = self.next_plan.lock() {
+            *slot = plan;
+        }
+    }
+
+    /// `from` → `to` çiftinin planı; oynatıcı başka bir çift için yazdıysa `None`.
+    pub(super) fn next_plan_for(&self, from: &Path, to: &Path) -> Option<EnginePlan> {
+        let slot = self.next_plan.lock().ok()?;
+        slot.as_ref()
+            .filter(|p| p.from == from && p.to == to)
+            .map(|p| p.plan)
+    }
+
+    /// Sıradaki şarkının yolu (almadan).
+    pub(super) fn peek_next(&self) -> Option<PathBuf> {
+        self.next_path.lock().ok().and_then(|next| next.clone())
+    }
+
+    /// Alınmış ama akışa eklenmemiş sıradakini geri koyar (planlı geçiş başlayamadı).
+    pub(super) fn give_back_next(&self, path: PathBuf) {
+        self.set_next(Some(path));
+        self.next_attaching.store(false, Ordering::Release);
+    }
+
+    pub(super) fn set_next_analysis(&self, analysis: Option<(PathBuf, Arc<Spectrogram>)>) {
+        if let Ok(mut next) = self.next_analysis.lock() {
+            *next = NextAnalysis(analysis);
+        }
+    }
+
+    /// `path`'in (sıradaki şarkının) analizi; oynatıcı başka bir şarkıyı bildirdiyse `None`.
+    pub(super) fn next_analysis_for(&self, path: &Path) -> Option<Arc<Spectrogram>> {
+        let next = self.next_analysis.lock().ok()?;
+        next.0
+            .as_ref()
+            .filter(|(p, _)| p == path)
+            .map(|(_, analysis)| Arc::clone(analysis))
+    }
+
     pub(super) fn take_next(&self) -> Option<PathBuf> {
-        self.next_path.lock().ok().and_then(|mut n| n.take())
+        let taken = self.next_path.lock().ok().and_then(|mut n| n.take());
+        if taken.is_some() {
+            if let Ok(mut last) = self.last_taken.lock() {
+                last.clone_from(&taken);
+            }
+        }
+        taken
     }
 
     /// Sıradaki şarkı çözme iş parçacığınca alındı ve o an duyuluyor (ya da açılamadı): oynatıcının
@@ -61,6 +279,46 @@ impl SharedState {
             && self
                 .now_playing_index()
                 .is_some_and(|index| index + 1 >= segments)
+    }
+
+    /// Çözme iş parçacığının en son aldığı şarkı, henüz duyulmadıysa (açılıyor ya da akışa eklendi
+    /// ama "çalan şarkı" olmadı). `last_taken` duyulduktan sonra da durur; duyulup duyulmadığına
+    /// `next_attaching` (henüz akışa eklenmedi) ve çalan bölümün sırası bakar.
+    pub(super) fn unheard_taken(&self) -> Option<PathBuf> {
+        let taken = self
+            .last_taken
+            .lock()
+            .ok()
+            .and_then(|taken| taken.clone())?;
+        // `take_next` önce `last_taken`ı yazar, sonra `next_attaching`i kurar; sonra çözme şarkıyı
+        // `segments`e ekler. Okuma sırası yazmanın tersidir: `next_attaching` ÖNCE okunur. Önce
+        // `segments` okunsaydı eski uzunluk + kalkmış bayrak birleşip alınmış şarkı mikrosaniyelik
+        // bir aralıkta "duyulmuş" sayılırdı.
+        let attaching = self.next_attaching.load(Ordering::Acquire);
+        let segments = self.segments.lock().map_or(0, |segments| segments.len());
+        let unheard = attaching
+            || self
+                .now_playing_index()
+                .is_some_and(|index| index + 1 < segments);
+        unheard.then_some(taken)
+    }
+
+    /// `path` çözme iş parçacığının en son aldığı şarkı mı ve henüz duyulmadı mı?
+    pub(super) fn taken_unheard(&self, path: &Path) -> bool {
+        self.unheard_taken().as_deref() == Some(path)
+    }
+
+    /// `path` oturumun son şarkısı mı ve boşluksuz geçişle akışa eklenip (çözme iş parçacığının son
+    /// aldığı) çalınmış mı? Oturumun ilk şarkısı değil: o hep `last_taken` dışındadır.
+    pub(super) fn attached_last(&self, path: &Path) -> bool {
+        let taken = self
+            .last_taken
+            .lock()
+            .is_ok_and(|taken| taken.as_deref() == Some(path));
+        taken
+            && self.segments.lock().is_ok_and(|segments| {
+                segments.len() > 1 && segments.last().is_some_and(|s| s.info.path == path)
+            })
     }
 
     pub(super) fn push_segment(&self, segment: Segment) {
@@ -120,8 +378,41 @@ pub(super) fn attach_next(
         info,
         first_output_frame,
         start_frame: 0,
+        speed: 1.0,
     });
     shared.next_attaching.store(false, Ordering::Release);
     // Eşitleme kazancı tam bu karede yeni şarkınınkine geçer (ölçümünü oynatıcı yazar).
     shared.controls.levels.begin_track(first_output_frame);
+}
+
+/// Akıllı geçiş: sıradaki şarkıyı oturuma üst üste binmiş olarak ekler. Gelen şarkı çıkış akışında
+/// `overlap_start` karesinde başlar ama "çalan şarkı" `switch_frame` karesinde (geçişin ortasında)
+/// olur: konum, durum ve görseller oradan itibaren gelen şarkıyı gösterir. Eşitleme kazancı da o
+/// karede, karışımın oranıyla değişir ([`crate::audio::normalize::TrackLevels::begin_blend`]).
+///
+/// Planlı geçişte gelen şarkı kendi giriş noktasından (`seek_frame`, şarkı karesi) ve `speed` kat
+/// hızla çalınır: konum `seek_frame + (kare − başlangıç) · şarkı hızı · speed / aygıt hızı`
+/// (şarkı zamanı; hızlı çalınan şarkıda da süre ve konum şarkının kendi zamanıdır). Düz geçişte
+/// `seek_frame` 0, `speed` 1.
+pub(super) fn attach_blend(
+    shared: &SharedState,
+    spec: OutputSpec,
+    info: TrackInfo,
+    overlap_start: u64,
+    switch_frame: u64,
+    seek_frame: u64,
+    speed: f64,
+) {
+    let rate_ratio = f64::from(info.sample_rate) * speed / f64::from(spec.sample_rate);
+    let start_frame = seek_frame
+        + (switch_frame.saturating_sub(overlap_start) as f64 * rate_ratio).round() as u64;
+    shared.push_segment(Segment {
+        rate_ratio,
+        info,
+        first_output_frame: switch_frame,
+        start_frame,
+        speed,
+    });
+    shared.next_attaching.store(false, Ordering::Release);
+    shared.controls.levels.begin_blend(switch_frame);
 }

@@ -19,6 +19,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::beats::BeatGrid;
+use super::grid_fit::GridFit;
 use super::meter::Aksak;
 
 /// Bas sayılan spektrum bantları (32 bandın ilk 8'i: ~30–150 Hz).
@@ -100,6 +101,10 @@ pub struct SongMap {
     pub drop_confidence: Vec<f32>,
     /// Saniyede bir enerji değeri (0..1).
     pub energy: Vec<f32>,
+    /// Vuruş ızgarasının uydurulmuş hâli: yuvarlanmamış tempo, artık, "DJ'e hazır" bayrağı
+    /// ([`super::grid_fit`]). `map_song` boş bırakır; ritim hesabı ([`super::spectrogram`]) doldurur.
+    #[serde(default)]
+    pub grid_fit: GridFit,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -180,6 +185,45 @@ pub fn map_song(
     fps: f64,
     aksak: Option<&Aksak>,
 ) -> Option<SongMap> {
+    let given = aksak.map(|a| {
+        (
+            a.grouping.len(),
+            a.downbeat_phase % a.grouping.len().max(1),
+            a.confidence,
+            a.grouping.clone(),
+        )
+    });
+    map_song_given(bands, bands_per_frame, loudness_db, beats, fps, given)
+}
+
+/// [`map_song`]; ölçü ritim modelinden ([`super::net_rhythm::NetRhythm::meter`]): ölçüdeki vuruş,
+/// ilk ölçü başının yeri ve güven verilir, bölümler, droplar ve enerji aynı hesaplanır.
+pub fn map_song_with_meter(
+    bands: &[u8],
+    bands_per_frame: usize,
+    loudness_db: &[f32],
+    beats: &BeatGrid,
+    fps: f64,
+    meter: super::net_rhythm::NetMeter,
+) -> Option<SongMap> {
+    let given = (
+        meter.meter.max(1),
+        meter.downbeat_phase % meter.meter.max(1),
+        meter.confidence,
+        Vec::new(),
+    );
+    map_song_given(bands, bands_per_frame, loudness_db, beats, fps, Some(given))
+}
+
+/// Ölçü verilmişse (ölçüdeki vuruş, ilk ölçü başı, güven, gruplama) o, yoksa vuruşlardan seçilir.
+fn map_song_given(
+    bands: &[u8],
+    bands_per_frame: usize,
+    loudness_db: &[f32],
+    beats: &BeatGrid,
+    fps: f64,
+    given: Option<(usize, usize, f32, Vec<u8>)>,
+) -> Option<SongMap> {
     let frames = loudness_db.len().min(bands.len() / bands_per_frame.max(1));
     if beats.beats.len() < 8 || frames == 0 || bands_per_frame < BASS_BANDS {
         return None;
@@ -236,13 +280,8 @@ pub fn map_song(
     let kick_z = zscores(&kicks);
     let change_z = zscores(&changes);
     let score: Vec<f64> = kick_z.iter().zip(&change_z).map(|(k, c)| k + c).collect();
-    let (meter, downbeat_phase, meter_confidence, grouping) = match aksak {
-        Some(aksak) => (
-            aksak.grouping.len(),
-            aksak.downbeat_phase % aksak.grouping.len().max(1),
-            aksak.confidence,
-            aksak.grouping.clone(),
-        ),
+    let (meter, downbeat_phase, meter_confidence, grouping) = match given {
+        Some(given) => given,
         None => {
             let (meter, phase, contrast) = choose_meter(&score);
             let confidence = if contrast < METER_CONTRAST_MIN {
@@ -433,6 +472,7 @@ pub fn map_song(
         drops,
         drop_confidence,
         energy,
+        grid_fit: GridFit::default(),
     })
 }
 
@@ -1141,6 +1181,7 @@ mod tests {
             drops: vec![],
             drop_confidence: vec![],
             energy: vec![0.1, 0.9],
+            grid_fit: Default::default(),
         };
         assert_eq!(
             (0..7).map(|i| map.bar_beat(i)).collect::<Vec<_>>(),
@@ -1502,6 +1543,7 @@ mod tests {
             // Güveni eksik olan son drop da sayılmaz (eski kayıt).
             drop_confidence: vec![0.2, 0.6, 0.95],
             energy: vec![],
+            grid_fit: Default::default(),
         };
         assert_eq!(map.confident_drops().collect::<Vec<_>>(), [60.0, 90.0]);
     }
@@ -1625,5 +1667,103 @@ mod tests {
         let map = analyze_samples(&samples, rate).song_map().unwrap();
         assert!(map.drops.is_empty(), "{:?}", map.drops);
         assert_eq!(map.section_at(-1.0), None);
+    }
+
+    fn plain_map(meter: usize, downbeat_phase: usize) -> SongMap {
+        SongMap {
+            meter,
+            downbeat_phase,
+            grouping: Vec::new(),
+            meter_confidence: 1.0,
+            downbeats: Vec::new(),
+            sections: vec![
+                Section {
+                    start: 0.0,
+                    end: 10.0,
+                    energy: 0.2,
+                    label: 0,
+                },
+                Section {
+                    start: 10.0,
+                    end: 25.0,
+                    energy: 0.8,
+                    label: 1,
+                },
+            ],
+            drops: Vec::new(),
+            drop_confidence: Vec::new(),
+            energy: vec![0.1, 0.4, 0.9],
+            grid_fit: Default::default(),
+        }
+    }
+
+    /// Bozma taramasında kaçan yardımcılar (6 Kasım), el hesabıyla: ölçüdeki yer, saniyedeki enerji,
+    /// bölüm sınırı.
+    #[test]
+    fn olcudeki_yer_enerji_ve_bolum_el_hesabiyla() {
+        // 4/4, ilk ölçü başı 2. vuruşta: vuruş 0 → 3, 1 → 4, 2 → 1, 5 → 4, 6 → 1.
+        let map = plain_map(4, 2);
+        let places: Vec<usize> = (0..7).map(|i| map.bar_beat(i)).collect();
+        assert_eq!(places, [3, 4, 1, 2, 3, 4, 1]);
+        assert_eq!(plain_map(3, 1).bar_beat(0), 3);
+        assert_eq!(plain_map(3, 1).bar_beat(1), 1);
+        // Saniye başına enerji; negatif, sonlu olmayan ve sonrası yok.
+        assert_eq!(map.energy_at(0.0), Some(0.1));
+        assert_eq!(map.energy_at(1.99), Some(0.4));
+        assert_eq!(map.energy_at(2.5), Some(0.9));
+        assert_eq!(map.energy_at(3.0), None);
+        assert_eq!(map.energy_at(-0.5), None);
+        assert_eq!(map.energy_at(f64::NAN), None);
+        assert_eq!(map.energy_at(f64::INFINITY), None);
+        // Bölüm [başlangıç, bitiş): sınır sonraki bölüme ait.
+        assert_eq!(map.section_at(0.0), Some(0));
+        assert_eq!(map.section_at(9.999), Some(0));
+        assert_eq!(map.section_at(10.0), Some(1));
+        assert_eq!(map.section_at(25.0), None);
+        assert_eq!(map.section_at(-1.0), None);
+    }
+
+    /// Küçük sayısal yardımcılar, el hesabıyla.
+    #[test]
+    fn sayisal_yardimcilar_el_hesabiyla() {
+        let close = |got: f64, want: f64| assert!((got - want).abs() < 1e-12, "{got} != {want}");
+        // gauss(x, w) = exp(−½·(x / (w/2))²): x = 0 → 1; x = w/2 → e^−½; x = w → e^−2.
+        close(gauss(0.0, 4.0), 1.0);
+        close(gauss(2.0, 4.0), (-0.5f64).exp());
+        close(gauss(-4.0, 4.0), (-2.0f64).exp());
+        close(gauss(3.0, 6.0), (-0.5f64).exp());
+        // Ortalama 5, sapmalar −3, −1, 1, 3: varyans (9+1+1+9)/4 = 5.
+        let v = [2.0, 4.0, 6.0, 8.0];
+        close(std_dev(&v), 5f64.sqrt());
+        let z = zscores(&v);
+        for (got, want) in z.iter().zip([-3.0, -1.0, 1.0, 3.0]) {
+            close(*got, want / 5f64.sqrt());
+        }
+        // Sabit dizide sapma 0, z-skor 0 (sıfıra bölünmez).
+        assert!(zscores(&[3.0, 3.0, 3.0]).iter().all(|&x| x == 0.0));
+        // Yüzdelik: sıralı [1, 2, …, 11]; %10 → sıra round(10·0,1) = 1 → 2; %95 → round(9,5) = 10 → 11.
+        let values: Vec<f32> = (1..=11).rev().map(|v| v as f32).collect();
+        assert_eq!(percentile_range(&values, 0.1, 0.95), (2.0, 11.0));
+        assert_eq!(percentile_range(&values, 0.0, 1.0), (1.0, 11.0));
+        assert_eq!(percentile_range(&[], 0.1, 0.9), (0.0, 1.0));
+        // Sütun ortalaması.
+        assert_eq!(
+            average(&[vec![1.0, 10.0], vec![3.0, 20.0], vec![5.0, 60.0]]),
+            [3.0, 30.0]
+        );
+        assert!(average(&[]).is_empty());
+    }
+
+    #[test]
+    fn eski_kayitta_izgara_uydurmasi_yoksa_varsayilan_okunur() {
+        let mut map = plain_map(4, 0);
+        map.grid_fit.bpm_exact = 128.37;
+        map.grid_fit.dj_ready = true;
+        let mut json: serde_json::Value = serde_json::to_value(&map).unwrap();
+        // Ritim sürümü 10'dan önceki kayıt: gridFit alanı yok.
+        assert!(json.as_object_mut().unwrap().remove("gridFit").is_some());
+        let old: SongMap = serde_json::from_value(json).unwrap();
+        assert_eq!(old.grid_fit, GridFit::default());
+        assert!(!old.grid_fit.dj_ready);
     }
 }
