@@ -24,7 +24,7 @@ def tracks_from(source: Path):
                 name, path = line.split("\t")
                 yield name, Path(path)
     else:
-        for d in sorted(p for p in source.iterdir() if p.is_dir()):
+        for d in sorted(p for p in source.iterdir() if p.is_dir() and not p.name.startswith("_")):  # _gecici: Demucs
             yield d.name, d / "drums.wav"
 
 
