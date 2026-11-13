@@ -26,10 +26,10 @@
 
 use lyraska_lib::analysis::key::{key_relation, ChromaAnalyzer, MarkedKey, KEY_CONFIDENCE_MIN};
 use lyraska_lib::analysis::key_bgate::{self, BgateKey};
-use lyraska_lib::audio::resample::Converter;
-use lyraska_lib::audio::Sample;
 use lyraska_lib::analysis::spectrogram::{analyze, Spectrogram};
 use lyraska_lib::audio::decode::Decoder;
+use lyraska_lib::audio::resample::Converter;
+use lyraska_lib::audio::Sample;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{BufRead, Write};
@@ -541,7 +541,10 @@ fn decode_mono(path: &Path) -> Result<(Vec<Sample>, u32), String> {
     let rate = decoder.info().sample_rate;
     let channels = decoder.info().channels.max(1);
     let mut mono = Vec::new();
-    while let Some(chunk) = decoder.next_chunk().map_err(|e| format!("çözülemedi: {e}"))? {
+    while let Some(chunk) = decoder
+        .next_chunk()
+        .map_err(|e| format!("çözülemedi: {e}"))?
+    {
         mono.extend(
             chunk
                 .chunks_exact(channels)

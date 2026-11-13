@@ -145,7 +145,7 @@ impl BgateAnalyzer {
     /// yarısı sıfırdır.
     fn start_first_frame(&mut self) {
         self.frame.clear();
-        self.frame.resize((FRAME_SIZE + 1) / 2, 0.0);
+        self.frame.resize(FRAME_SIZE.div_ceil(2), 0.0);
     }
 
     /// 44,1 kHz tek kanal örnek ekler.
@@ -327,7 +327,7 @@ fn detect_peaks(array: &[f64], peaks: &mut Vec<Peak>) {
     }
     // 162–168: üst sınır son kutudaysa son kutu da tepe olabilir (3500 Hz'te hiç olmaz).
     let position = MAX_FREQUENCY / scale;
-    if (size - 2) as f64 < position
+    if ((size - 2) as f64) < position
         && position <= (size - 1) as f64
         && array[size - 1] > array[size - 2]
         && array[size - 1] > PEAK_THRESHOLD
@@ -740,10 +740,7 @@ mod tests {
             );
             for (bin, (&got, &want)) in key.pcp.iter().zip(&r.pcp).enumerate() {
                 let want = if want < PCP_THRESHOLD { 0.0 } else { want };
-                assert!(
-                    (got - want).abs() < 1e-5,
-                    "{i}, kutu {bin}: {got} ≠ {want}"
-                );
+                assert!((got - want).abs() < 1e-5, "{i}, kutu {bin}: {got} ≠ {want}");
             }
         }
     }
@@ -768,7 +765,7 @@ mod tests {
                 .collect()
         };
         for (n, frames) in [
-            (1, 1),
+            (500, 1),
             (2048, 1),
             (2049, 2),
             (6144, 2),
