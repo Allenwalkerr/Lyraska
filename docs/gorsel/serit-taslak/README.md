@@ -128,24 +128,31 @@ Fikirlerin bir kısmı ödüllü işlerin taramasından: [`docs/arastirma/serit-
 (45 kaynak; fitil, vuruş donması, "akor" gibi birlikte ateşlenen tepkiler; beş yeni yön önerisi). Hiçbir marka ya da
 varlık kopyalanmadı.
 
-**Görsel güvenlik:** Epilepsi güvenli modunda parlaklık tek, hız sınırlı bir çarpandan gelir (`SAFE_GLOW_RATE` = 0,12/sn:
-0,1'lik değişim ≥ 0,8 sn), nabız ve patlama ışığa yansımaz, fitil çıtırdamaz, süpernovanın çöküşü ve Dock darbesi yoktur;
-drop'un açılımı yavaş bir aydınlanmadır. "Animasyonları azalt"ta ve duraklatınca akış durur, patlama ve darbe olmaz.
-Denetimler: `stripLight.test.ts` (güvenli modda en kötü girdiyle — saniyede 8 nabız, 0,5 sn'de bir drop — saniyede ≤ 1
-parlama, kare kare değişim ≤ hız sınırı; varsayılan modda aynı girdi sınırsız parlar: ölçüm çalışıyor) ve tarayıcıda
-`check:scenes` (`SCENE_ONLY=serit`): dört görünüm, güvenli ve varsayılan mod, şerit iki drop'un üstünden geçerken Yönetmen'in
-notu bilerek en kötü desende; tuval kare kare okunur, WCAG penceresinde parlaklık sayılır.
+**Görsel güvenlik:** Epilepsi güvenli modunda parlaklık iki hız sınırlı değerden gelir: genel çarpan (`SAFE_GLOW_RATE`
+0,04/sn) ve drop'a gerilim (`SAFE_TENSION_RATE` 0,055/sn; drop işaretini ve fitili parlatır). Parlaklık modeli
+(`stripBrightness`: `glow · (1 + 0,6·nabız + 1,2·patlama) · (1 + 1,6·gerilim)`) en çok 0,2/sn değişir: 0,1'lik iki zıt
+değişim (bir parlama) en az 1 sn sürer, girdi ne olursa olsun saniyede ≤ 1 parlama. Gerilim drop başınadır: drop geçilince
+onun gerilimi hız sınırlı söner, sıradaki drop'a ancak sıfırdan geçilir (inceleme bulgusu Ö1: fitil ve işaret tek karede
+70 sn uzaktaki drop'a atlıyordu). Drop işaretinin "çalındı" parlaklığı 2 sn'de yumuşakça geçer. Nabız ve patlama ışığa
+yansımaz, fitil çıtırdamaz, süpernovanın çöküşü ve Dock darbesi yoktur; drop'un açılımı yavaş bir aydınlanmadır.
+"Animasyonları azalt"ta ve duraklatınca akış durur, patlama ve darbe olmaz. Varsayılan modda drop patlamasının ışığı
+şeridin üstündeki başlık ve bilgi kartlarının bölgesinde %40'a kısılır (yazı okunur kalsın).
 
-Yerel sonuç (`SCENE_ONLY=serit`, yazılımla çizen Chromium; 13 Kasım 2026):
+Denetimler:
 
-| Görünüm (drop efekti) | Güvenli mod: parlama/sn | Güvenli mod: patlama | Varsayılan: parlama/sn | Varsayılan: patlama |
-| --------------------- | ----------------------- | -------------------- | ---------------------- | ------------------- |
-| D Neon (ışık)         | 0,00                    | yok                  | 7,0                    | 1,00                |
-| E 3B dalga (ışık)     | 0,00                    | yok                  | 7,0                    | 1,00                |
-| F Yıldız tozu (ışık)  | 0,00                    | yok                  | 7,5                    | 1,00                |
-| G Aurora (ışık)       | 0,00                    | yok                  | 6,5                    | 1,00                |
-| D Neon (şimşek)       | 0,00                    | yok                  | —                      | —                   |
-| D Neon (süpernova)    | 0,00                    | yok                  | —                      | —                   |
+- `stripLight.test.ts`: güvenli modda en kötü girdiyle (saniyede 8 nabız, beklenti ve açılım açık-kapalı, 0,5 sn'de bir drop)
+  saniyede ≤ 1 parlama, kare kare değişim ≤ 0,2/60; hız sınırlarının toplamı ≤ 0,2/sn; drop geçilince gerilim sıradakine
+  atlamaz; varsayılan modda aynı girdi sınırsız parlar (ölçüm çalışıyor).
+- Tarayıcıda `check:scenes` (`SCENE_ONLY=serit`): güvenli modda 4 görünüm × 3 drop efekti, varsayılan modda 4 görünüm
+  (ışık patlaması) ile şimşek ve süpernova birer görünümde. Şerit iki drop'un üstünden geçer, ardından güvenilir bir drop
+  daha gelir; Yönetmen'in notu bilerek en kötü desende. Tuval kare kare okunur: WCAG penceresinde ve 16 px bloklarda
+  saniyede ≤ 1 parlama, hiçbir blok tek karede 0,02'den çok değişmez, patlama başlamaz. Bağlam kaybı (WEBGL_lose_context):
+  Klasik şerit ve konum çizgisi görünür, bağlam geri gelince WebGL2 şeridi yeniden kurulur.
+- Bozmalar yeni testte düşüyor (13 Kasım 2026, yerel, D güvenli mod): M1 güvenli modda nabız ışığa (16 px blokta 8,0
+  parlama/sn, blok sıçraması 0,189), M2 `SAFE_GLOW_RATE` = 1000 (blok sıçraması 0,039), M4 güvenli modda gerilim sınırsız
+  (3,67 parlama/sn, 0,332), eski Ö1 davranışı (0,051). Temiz kodda blok sıçraması 0,004. Birim testinde de M1, M2, M4 düşer.
+
+_Son koşunun sonuç tablosu: ölçüm sürüyor._
 
 Varsayılan moddaki parlamalar, Yönetmen'in notunun bilerek saniyede 8 kez açılıp kapandığı en kötü desenden gelir (gerçek
 müzikte vuruşla gelen nabız); varsayılan modda sınır yoktur (sahibinin kararı, 24 Ekim 2026).
