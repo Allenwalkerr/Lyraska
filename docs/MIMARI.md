@@ -92,6 +92,12 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
 ```
 
 - İç işlem 64-bit kayan noktadır; dönüşüm yalnızca çözme girişinde ve aygıt çıkışında yapılır.
+- **Boşluksuz kırpma** (`audio/decode.rs`, `audio/gapless.rs`): baştaki kodlayıcı gecikmesi ve sondaki dolgu atılır;
+  sarma ve şarkı süresi kırpılmış zamana göredir. Vorbis'te ve sağlam LAME etiketli MP3'te symphonia kırpar; MP4'te
+  (iTunSMPB, elst), Opus'ta (ön boşluk, Matroska'nın DiscardPadding'i) ve LAME etiketinin CRC'si tutmayan MP3'te
+  (symphonia etiketi bütünüyle atlar; FFmpeg gecikmeyi ve dolguyu CRC'ye bakmadan kullanır) değerleri biz okuruz.
+  Analizler aynı çözücüyü kullandığı için kırpma onlara da yansır; MP3 düzeltmesinden etkilenen dosyaların analizi göç
+  19'un yeniden okumasıyla eskitilir (`TrackInfo::own_mp3_trim`; testler `formats.rs` `lame_…`, `crc_si_bozuk_…`).
 - **Oturum geçişi** (`player/transition.rs`: yeni şarkı, sarma, durdurma, aygıt değişimi): kilit altında başlar,
   hazırlık (dosya, ön dolum, aygıt) kilit dışında, takma kilit altında. Üst üste gelen geçişler (ör. "Önceki"ye
   iki hızlı basış) tek sırada hazırlanır: ses aygıtında aynı anda tek akış vardır, eskimiş hazırlık aygıtı

@@ -3,14 +3,21 @@
 //! Kayıplı kodlayıcılar sesin başına birkaç yüz–bin örnek sessizlik ekler,
 //! sonunu da tam bloğa tamamlar. Bu dolgular atılmazsa ard arda çalınan
 //! parçalar arasında (canlı albümler, kesintisiz DJ setleri) kısa bir boşluk
-//! duyulur. MP3 (LAME etiketi) ve Ogg Vorbis için bunu çözücü zaten yapar;
-//! MP4/M4A (AAC) için gereken bilgi dosyada durur ama çözücü kullanmaz. Burada
-//! iki yerden okunur:
+//! duyulur. Ogg Vorbis için bunu çözücü zaten yapar; MP3'te de çoğu zaman
+//! (LAME etiketi), ama her zaman değil. MP4/M4A (AAC) için gereken bilgi dosyada
+//! durur ama çözücü kullanmaz. MP4'te iki yerden okunur:
 //!
 //! - iTunes'un `iTunSMPB` etiketi: `" 00000000 00000840 000001CA 00000000003F31F6 ..."`
 //!   (başlangıç dolgusu, son dolgu, gerçek örnek sayısı; onaltılık).
 //! - Düzenleme listesi (`moov/trak/edts/elst`): ilk oynatılan kesimin başlangıcı
 //!   (ses zaman ölçeğinde) ve süresi (film zaman ölçeğinde).
+//!
+//! MP3 ([`mp3_lame_trim`]): symphonia (0.6.1) gecikmeyi ve dolguyu ilk çerçevedeki Xing/Info
+//! etiketinin LAME uzantısından alır, ama uzantının CRC'si tutmazsa uzantıyı **bütünüyle** yok sayar:
+//! şarkı başta ~25 ms sessizlik ve sonda dolguyla çalar (boşluksuz albümde şarkı arası boşluk, dışarıdan
+//! zamanlanmış sözlerde kayma). FFmpeg (`libavformat/mp3dec.c`, `mp3_parse_info_tag`) gecikmeyi ve dolguyu
+//! CRC'ye bakmadan kullanır; CRC yalnızca ReplayGain'i ve kodlayıcı adını onaylar. Burada FFmpeg'in kuralı
+//! uygulanır, yalnızca symphonia'nın atladığı dosyada (sağlam etiketi symphonia zaten uygular).
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -50,6 +57,177 @@ pub fn mp4_trim(path: &Path, sample_rate: u32) -> Option<Trim> {
         .filter(|&t| t > 0 && segment > 0)
         .map(|t| (u128::from(segment) * u128::from(rate) / u128::from(t)) as u64);
     (delay > 0 || frames.is_some()).then_some(Trim { delay, frames })
+}
+
+/// MP3'ün başından okunacak en çok bayt (ID3v2 etiketinden sonra): ilk çerçeve ve ardındakinin başlığı.
+const MP3_HEAD_READ: usize = 16 * 1024;
+/// Art arda en çok kaç ID3v2 etiketi atlanır (bozuk dosyada sonsuz döngü olmasın).
+const MAX_ID3V2_TAGS: usize = 4;
+/// MP3 çözücüsünün kendi gecikmesi (örnek): LAME etiketindeki başlangıç dolgusuna eklenir, sondaki
+/// dolgudan düşülür (symphonia ve FFmpeg aynı sayıyı kullanır: 528 + 1).
+const MP3_DECODER_DELAY: u32 = 528 + 1;
+
+/// symphonia'nın uygulamadığı LAME etiketinden MP3 dolgusu. Yalnızca symphonia etiketi atladığında
+/// (izin gecikmesi bilinmiyorsa) çağrılır. `total`: symphonia'nın Xing çerçeve sayısından bulduğu
+/// örnek sayısı (dolgular dahil; etiket atlandığı için hiçbir şey düşülmemiş). Etiket yoksa `None`.
+pub fn mp3_lame_trim(path: &Path, total: Option<u64>) -> Option<Trim> {
+    let head = read_mp3_head(path)?;
+    let (delay, padding) = lame_delay_padding(&head)?;
+    Some(Trim {
+        delay: u64::from(delay),
+        // symphonia'nın sağlam etiketteki hesabı: toplam − gecikme − dolgu (taşmada 0).
+        frames: total.map(|t| t.saturating_sub(u64::from(delay) + u64::from(padding))),
+    })
+}
+
+/// Dosyanın ID3v2 etiket(ler)inden sonraki ilk [`MP3_HEAD_READ`] baytı.
+fn read_mp3_head(path: &Path) -> Option<Vec<u8>> {
+    let mut file = File::open(path).ok()?;
+    let mut start = 0u64;
+    for _ in 0..MAX_ID3V2_TAGS {
+        let mut header = [0u8; 10];
+        file.seek(SeekFrom::Start(start)).ok()?;
+        if file.read_exact(&mut header).is_err() || &header[..3] != b"ID3" {
+            break;
+        }
+        start += id3v2_len(&header)?;
+    }
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut head = Vec::with_capacity(MP3_HEAD_READ);
+    file.take(MP3_HEAD_READ as u64)
+        .read_to_end(&mut head)
+        .ok()?;
+    Some(head)
+}
+
+/// ID3v2 etiketinin başlıkla (ve varsa altbilgiyle) birlikte uzunluğu; boyut "syncsafe" değilse `None`.
+fn id3v2_len(header: &[u8; 10]) -> Option<u64> {
+    if header[6..10].iter().any(|&b| b >= 0x80) {
+        return None;
+    }
+    let size = header[6..10]
+        .iter()
+        .fold(0u64, |acc, &b| (acc << 7) | u64::from(b));
+    let footer = if header[5] & 0x10 != 0 { 10 } else { 0 };
+    Some(10 + size + footer)
+}
+
+/// MPEG ses çerçevesi başlığının gereken kısmı.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MpegHeader {
+    /// 3: MPEG-1, 2: MPEG-2, 0: MPEG-2.5.
+    version: u8,
+    mono: bool,
+    sample_rate: u32,
+    /// Çerçevenin bayt uzunluğu (başlık dahil).
+    frame_len: usize,
+}
+
+/// Dört baytlık MPEG-1/2/2.5 Layer III başlığı; başka katman ya da geçersiz alan `None`.
+fn mpeg_layer3_header(bytes: &[u8]) -> Option<MpegHeader> {
+    let b = bytes.get(..4)?;
+    if b[0] != 0xFF || b[1] & 0xE0 != 0xE0 {
+        return None;
+    }
+    let version = (b[1] >> 3) & 3;
+    // Layer III'ün kodu 01.
+    if version == 1 || (b[1] >> 1) & 3 != 1 {
+        return None;
+    }
+    let bitrate_index = usize::from(b[2] >> 4);
+    let rate_index = usize::from((b[2] >> 2) & 3);
+    if bitrate_index == 0 || bitrate_index == 15 || rate_index == 3 {
+        return None;
+    }
+    const MPEG1_KBPS: [u32; 15] = [
+        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+    ];
+    const MPEG2_KBPS: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+    const RATES: [u32; 3] = [44_100, 48_000, 32_000];
+    let (kbps, sample_rate, coefficient) = match version {
+        3 => (MPEG1_KBPS[bitrate_index], RATES[rate_index], 144),
+        2 => (MPEG2_KBPS[bitrate_index], RATES[rate_index] / 2, 72),
+        _ => (MPEG2_KBPS[bitrate_index], RATES[rate_index] / 4, 72),
+    };
+    let padding = usize::from((b[2] >> 1) & 1);
+    let frame_len = (coefficient * kbps * 1000 / sample_rate) as usize + padding;
+    Some(MpegHeader {
+        version,
+        mono: b[3] >> 6 == 3,
+        sample_rate,
+        frame_len,
+    })
+}
+
+/// Dosyanın başındaki (ID3v2'den sonraki) baytlardan LAME etiketinin gecikmesi ve dolgusu, symphonia'nın
+/// biriminde: (baştan atılacak, sondan atılacak) örnek.
+///
+/// İlk çerçeve symphonia'nın yaptığı gibi bulunur: ilk geçerli Layer III başlığı, ardından gelen çerçevenin
+/// başlığı ona benziyorsa (sürüm, hız, kanal; dosya orada bitiyorsa denetlenmez). İlk çerçeve Xing/Info
+/// etiketi değilse ya da uzantının kodlayıcı adı "LAME", "Lavf", "Lavc" değilse `None` (FFmpeg'in kuralı).
+/// Alanların yeri ve hesap FFmpeg'le ve symphonia'yla aynı: başlangıç dolgusu + 529, sondaki dolgu − 529.
+fn lame_delay_padding(head: &[u8]) -> Option<(u32, u32)> {
+    let (at, header) = first_layer3_frame(head)?;
+    let frame = head.get(at..)?;
+    let frame = &frame[..header.frame_len.min(frame.len())];
+    // Etiket yan bilginin hemen ardından başlar (başlıktaki CRC hesaba katılmaz; symphonia ve FFmpeg de).
+    let side_info = match (header.version == 3, header.mono) {
+        (true, true) => 17,
+        (true, false) => 32,
+        (false, true) => 9,
+        (false, false) => 17,
+    };
+    let tag = frame.get(4 + side_info..)?;
+    let id = tag.get(..4)?;
+    if id != b"Xing" && id != b"Info" {
+        return None;
+    }
+    let flags = u32::from_be_bytes(tag.get(4..8)?.try_into().ok()?);
+    // Çerçeve sayısı (4), bayt sayısı (4), içindekiler tablosu (100), nitelik (4): bayrağı olan yazılır.
+    let skipped: usize = [(1, 4), (2, 4), (4, 100), (8, 4)]
+        .iter()
+        .filter(|(bit, _)| flags & bit != 0)
+        .map(|(_, len)| len)
+        .sum();
+    // LAME uzantısı: kodlayıcı adı (9), sürüm (1), alçak geçiren (1), tepe (4), iki kazanç (2 + 2),
+    // bayraklar (1), bit hızı (1), sonra 24 bitlik gecikme (12) ve dolgu (12).
+    let ext = tag.get(8 + skipped..)?;
+    let encoder = ext.get(..4)?;
+    if encoder != b"LAME" && encoder != b"Lavf" && encoder != b"Lavc" {
+        return None;
+    }
+    let field = ext.get(21..24)?;
+    let value = u32::from_be_bytes([0, field[0], field[1], field[2]]);
+    let delay = (value >> 12) + MP3_DECODER_DELAY;
+    let padding = (value & 0xFFF).saturating_sub(MP3_DECODER_DELAY);
+    Some((delay, padding))
+}
+
+/// İlk geçerli Layer III çerçevesi (yeri ve başlığı): ardından gelen çerçevenin başlığı da ona benzemeli
+/// (symphonia'nın `read_mpeg_frame_strict` kuralı). Arada kalan çöp baytlar atlanır.
+fn first_layer3_frame(head: &[u8]) -> Option<(usize, MpegHeader)> {
+    let mut at = 0;
+    while at + 4 <= head.len() {
+        if head[at] == 0xFF && head[at + 1] & 0xE0 == 0xE0 {
+            if let Some(header) = mpeg_layer3_header(&head[at..]) {
+                let next = at + header.frame_len;
+                let similar = match head.get(next..next + 4) {
+                    Some(bytes) => mpeg_layer3_header(bytes).is_some_and(|n| {
+                        n.version == header.version
+                            && n.sample_rate == header.sample_rate
+                            && n.mono == header.mono
+                    }),
+                    // Dosya (ya da okunan baş) orada bitiyor: symphonia da denetleyemez.
+                    None => next >= head.len(),
+                };
+                if similar {
+                    return Some((at, header));
+                }
+            }
+        }
+        at += 1;
+    }
+    None
 }
 
 /// `iTunSMPB` metnini okur: (başlangıç dolgusu, gerçek örnek sayısı).
@@ -472,5 +650,181 @@ mod tests {
         assert!(trim_of(&nested(6), 44_100).is_some());
         assert_eq!(trim_of(&nested(7), 44_100), None);
         assert_eq!(trim_of(&nested(20), 44_100), None);
+    }
+
+    /// Bir MPEG-1 Layer III Info çerçevesi (44,1 kHz, `kbps`) ve ardından aynı türden ikinci çerçevenin
+    /// başlığı. LAME uzantısının kodlayıcı adı `encoder`, gecikme/dolgu alanı `start`/`end` (12'şer bit).
+    fn info_frame(
+        kbps_index: u8,
+        mono: bool,
+        flags: u32,
+        encoder: &[u8; 4],
+        start: u32,
+        end: u32,
+    ) -> Vec<u8> {
+        let header = [0xFF, 0xFB, kbps_index << 4, if mono { 0xC0 } else { 0x00 }];
+        let len = mpeg_layer3_header(&header).unwrap().frame_len;
+        let mut frame = header.to_vec();
+        frame.resize(4 + if mono { 17 } else { 32 }, 0);
+        frame.extend_from_slice(b"Info");
+        frame.extend_from_slice(&flags.to_be_bytes());
+        for (bit, n) in [(1, 4), (2, 4), (4, 100), (8, 4)] {
+            if flags & bit != 0 {
+                frame.extend(std::iter::repeat_n(0x11, n));
+            }
+        }
+        frame.extend_from_slice(encoder);
+        frame.extend_from_slice(b"3.100");
+        frame.extend_from_slice(&[0; 12]);
+        let value = (start << 12) | end;
+        frame.extend_from_slice(&value.to_be_bytes()[1..]);
+        // CRC'si bilerek yanlış: bu yol yalnızca symphonia'nın atladığı etiketleri okur.
+        frame.extend_from_slice(&[0xAB; 12]);
+        frame.resize(len, 0);
+        frame.extend_from_slice(&header);
+        frame
+    }
+
+    const ALL: u32 = 0xF;
+
+    #[test]
+    fn lame_etiketinden_gecikme_ve_dolgu_ffmpeg_gibi_okunur() {
+        // FFmpeg: başlangıç = 576 + 529; son = toplam − 1 566 + 529 (symphonia'nın biriminde dolgu 1 037).
+        let head = info_frame(9, true, ALL, b"LAME", 576, 1566);
+        assert_eq!(lame_delay_padding(&head), Some((1_105, 1_037)));
+        // Stereo (yan bilgi 32 bayt) ve FFmpeg'in kodlayıcı adları.
+        for encoder in [b"LAME", b"Lavf", b"Lavc"] {
+            let head = info_frame(9, false, ALL, encoder, 576, 1566);
+            assert_eq!(lame_delay_padding(&head), Some((1_105, 1_037)));
+        }
+    }
+
+    #[test]
+    fn lame_uc_degerleri() {
+        // Gecikme 0: yalnızca çözücünün 529 örneği. Dolgu 529'dan küçükse sondan bir şey atılmaz.
+        assert_eq!(
+            lame_delay_padding(&info_frame(9, true, ALL, b"LAME", 0, 100)),
+            Some((529, 0))
+        );
+        // En büyük alanlar (12 bit).
+        assert_eq!(
+            lame_delay_padding(&info_frame(9, true, ALL, b"LAME", 4095, 4095)),
+            Some((4_624, 3_566))
+        );
+    }
+
+    #[test]
+    fn xing_alanlari_eksikse_uzanti_dogru_yerden_okunur() {
+        // Yalnızca çerçeve sayısı (içindekiler tablosu yok): uzantı 100 bayt önde başlar.
+        let head = info_frame(9, true, 0x1, b"LAME", 576, 1566);
+        assert_eq!(lame_delay_padding(&head), Some((1_105, 1_037)));
+        let head = info_frame(9, true, 0x0, b"LAME", 10, 600);
+        assert_eq!(lame_delay_padding(&head), Some((539, 71)));
+    }
+
+    #[test]
+    fn lame_olmayan_ya_da_sigmayan_etiket_okunmaz() {
+        // Başka kodlayıcının uzantısı (FFmpeg de kullanmaz).
+        assert_eq!(
+            lame_delay_padding(&info_frame(9, true, ALL, b"GOGO", 576, 1566)),
+            None
+        );
+        // 32 kb/sn'lik çerçeve (104 bayt) uzantıyı taşıyamaz: çerçevenin dışı okunmaz.
+        assert_eq!(
+            lame_delay_padding(&info_frame(1, true, ALL, b"LAME", 576, 1566)),
+            None
+        );
+        // Etiketsiz ilk çerçeve.
+        let mut plain = info_frame(9, true, ALL, b"LAME", 576, 1566);
+        plain[21..25].copy_from_slice(b"Abcd");
+        assert_eq!(lame_delay_padding(&plain), None);
+        // Boş, kısa ya da MPEG olmayan baş.
+        assert_eq!(lame_delay_padding(&[]), None);
+        assert_eq!(lame_delay_padding(&[0xFF, 0xFB]), None);
+        assert_eq!(lame_delay_padding(b"RIFF....WAVEfmt "), None);
+    }
+
+    #[test]
+    fn ilk_cerceveden_once_cop_atlanir_benzemeyen_sahte_baslik_atlanir() {
+        // Çöp + sahte başlık (ardından benzer başlık gelmiyor) + gerçek Info çerçevesi.
+        let mut head = vec![0x00, 0x12, 0xFF, 0xFB, 0x90, 0xC0, 0x55, 0x66];
+        head.extend(std::iter::repeat_n(0x00, 500));
+        head.extend(info_frame(9, true, ALL, b"LAME", 576, 1566));
+        assert_eq!(lame_delay_padding(&head), Some((1_105, 1_037)));
+    }
+
+    #[test]
+    fn id3v2_atlanip_dosyadan_okunur_ve_uzunluk_toplamdan_dusulur() {
+        let path = crate::audio::test_util::temp_path("lame.mp3");
+        // İki ID3v2 etiketi (biri altbilgili) ve ardından Info çerçevesi.
+        let mut data = b"ID3\x04\x00\x00\x00\x00\x01\x00".to_vec();
+        data.extend(std::iter::repeat_n(0, 128));
+        data.extend_from_slice(b"ID3\x04\x00\x10\x00\x00\x00\x05");
+        data.extend_from_slice(&[0; 5]);
+        data.extend_from_slice(b"3DI\x04\x00\x10\x00\x00\x00\x05");
+        data.extend(info_frame(9, true, ALL, b"LAME", 576, 1566));
+        std::fs::write(&path, &data).unwrap();
+        assert_eq!(
+            mp3_lame_trim(&path, Some(24_192)),
+            Some(Trim {
+                delay: 1_105,
+                frames: Some(22_050)
+            })
+        );
+        // Çerçeve sayısı yoksa sona kadar çalınır (FFmpeg de sondaki dolguyu bilemez).
+        assert_eq!(
+            mp3_lame_trim(&path, None),
+            Some(Trim {
+                delay: 1_105,
+                frames: None
+            })
+        );
+        // Gecikme + dolgu (2 142) dosyadan uzun (birkaç çerçevelik dosya): symphonia gibi 0, taşma yok.
+        assert_eq!(
+            mp3_lame_trim(&path, Some(2_000)).and_then(|t| t.frames),
+            Some(0)
+        );
+        assert_eq!(
+            mp3_lame_trim(&path, Some(2_304)).and_then(|t| t.frames),
+            Some(162)
+        );
+        // "syncsafe" olmayan boyut: dosya okunmaz.
+        data[6] = 0x80;
+        std::fs::write(&path, &data).unwrap();
+        assert_eq!(mp3_lame_trim(&path, Some(24_192)), None);
+        assert_eq!(mp3_lame_trim(&path.with_extension("yok"), None), None);
+    }
+
+    #[test]
+    fn mpeg_basligi_cerceve_uzunlugu() {
+        // MPEG-1 128 kb/sn 44,1 kHz: 144 × 128 000 / 44 100 = 417 (+1 dolgu biti).
+        assert_eq!(
+            mpeg_layer3_header(&[0xFF, 0xFB, 0x90, 0xC0])
+                .unwrap()
+                .frame_len,
+            417
+        );
+        assert_eq!(
+            mpeg_layer3_header(&[0xFF, 0xFB, 0x92, 0xC0])
+                .unwrap()
+                .frame_len,
+            418
+        );
+        // MPEG-2 64 kb/sn 22,05 kHz: 72 × 64 000 / 22 050 = 208.
+        let mpeg2 = mpeg_layer3_header(&[0xFF, 0xF3, 0x80, 0x00]).unwrap();
+        assert_eq!(
+            (mpeg2.version, mpeg2.sample_rate, mpeg2.frame_len),
+            (2, 22_050, 208)
+        );
+        // Layer II, ayrılmış sürüm, geçersiz hız ve bit hızı reddedilir.
+        for bad in [
+            [0xFF, 0xFD, 0x90, 0],
+            [0xFF, 0xEB, 0x90, 0],
+            [0xFF, 0xFB, 0x9C, 0],
+            [0xFF, 0xFB, 0xF0, 0],
+            [0xFF, 0xFB, 0x00, 0],
+        ] {
+            assert_eq!(mpeg_layer3_header(&bad), None, "{bad:x?}");
+        }
     }
 }

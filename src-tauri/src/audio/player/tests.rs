@@ -39,6 +39,7 @@ fn test_segment() -> Segment {
             sample_rate: 8_000,
             channels: 2,
             channel_layout: None,
+            own_mp3_trim: false,
             duration_secs: None,
         },
         first_output_frame: 0,
@@ -295,6 +296,53 @@ fn bosluksuz_geciste_ornekler_ara_vermeden_surer() {
     assert_eq!(shared.playing_at(-0.2).unwrap().1, 0.0);
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn crc_si_bozuk_lame_etiketli_mp3ler_bosluksuz_art_arda_calar() {
+    // symphonia bu dosyanın LAME etiketini yok sayar; gecikme ve dolgu atılmasaydı ikinci şarkı
+    // 24 192. karede başlar, sesi de 1 105 kare geç gelirdi (şarkı arasında ~38 ms boşluk).
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/lame-gecikme-crc-bozuk.mp3");
+    let decoder = Decoder::open(&path).unwrap();
+    let (producer, mut consumer) = RingBuffer::<Sample>::new(4_096);
+    let shared = Arc::new(SharedState::new(
+        false,
+        test_segment(),
+        RenderControls::default(),
+    ));
+    shared.set_next(Some(path.clone()));
+    let thread_shared = Arc::clone(&shared);
+    let converter = Converter::new(44_100, 1, 44_100, 2).unwrap();
+    let spec = OutputSpec {
+        sample_rate: 44_100,
+        channels: 2,
+        mode: OutputMode::Shared,
+    };
+    let handle = std::thread::spawn(move || {
+        decode_loop(decoder, converter, spec, producer, &thread_shared, None)
+    });
+    let mut received = Vec::new();
+    while !(shared.decode_done.load(Ordering::Acquire) && consumer.is_empty()) {
+        match consumer.pop() {
+            Ok(sample) => received.push(sample),
+            Err(_) => std::thread::yield_now(),
+        }
+    }
+    handle.join().unwrap();
+    // FFmpeg'in çözdüğü gibi şarkı başına 22 050 kare; ses her şarkıda 4 412. karede başlar.
+    assert_eq!(received.len(), 2 * 22_050 * 2);
+    let loud: Vec<usize> = received
+        .chunks(2)
+        .enumerate()
+        .filter(|(_, pair)| pair[0].abs() > 0.05)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(loud.first(), Some(&4_412));
+    assert_eq!(loud.iter().find(|&&i| i >= 22_050), Some(&(22_050 + 4_412)));
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments.len(), 2);
+    assert_eq!(segments[1].first_output_frame, 22_050);
 }
 
 #[test]

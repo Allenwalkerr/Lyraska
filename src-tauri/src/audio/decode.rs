@@ -8,7 +8,9 @@ use std::sync::LazyLock;
 
 use serde::Serialize;
 use symphonia::core::audio::Channels;
-use symphonia::core::codecs::audio::well_known::{CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_OPUS};
+use symphonia::core::codecs::audio::well_known::{
+    CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS,
+};
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as SymphoniaError;
@@ -90,6 +92,12 @@ pub struct TrackInfo {
     /// çekirdekte kullanılır (ses yüksekliğinin kanal ağırlıkları), arayüze gitmez.
     #[serde(skip)]
     pub channel_layout: Option<u64>,
+    /// MP3'te symphonia'nın atladığı (CRC'si tutmayan) LAME etiketinin gecikmesi ve dolgusu çözücüde
+    /// uygulanıyor ([`gapless::mp3_lame_trim`]). Önceki sürümler bu dosyanın sesini baştan ~25 ms geç,
+    /// sondaki dolguyla çözüyordu: kütüphane taraması bu dosyanın eski analizini eskitir
+    /// (`library::db::Library::apply_changes`). Yalnızca çekirdekte, arayüze gitmez.
+    #[serde(skip)]
+    pub own_mp3_trim: bool,
     /// Süre (saniye); dosya bildirmiyorsa `None`.
     pub duration_secs: Option<f64>,
 }
@@ -422,6 +430,8 @@ impl Decoder {
             .ok_or(AudioError::NoAudioTrack)?;
         let track_id = track.id;
         let num_frames = track.num_frames;
+        // MP3'te symphonia LAME etiketinin gecikmesini bulduysa onu kendisi uygular (bkz. `trim`).
+        let delay_known = track.delay.is_some();
         let start_ts = track.start_ts.get().max(0) as u64;
         let time_base = track.time_base;
         let mut params = track
@@ -515,8 +525,18 @@ impl Decoder {
             _ => params.bits_per_sample,
         };
 
-        // MP3 ve Vorbis'te dolguyu çözücü atar; MP4'te bilgiyi dosyadan biz okuruz.
-        let trim = if has_extension(path, MP4_EXTENSIONS) {
+        // Vorbis'te dolguyu çözücü atar, MP3'te de LAME etiketi sağlamsa; MP4'te bilgiyi dosyadan biz
+        // okuruz. MP3'te symphonia CRC'si tutmayan LAME etiketini bütünüyle yok sayar: gecikmeyi ve dolguyu
+        // FFmpeg gibi etiketten biz alırız (`gapless::mp3_lame_trim`). Etiket atlandığında symphonia'nın
+        // paket zamanları 0'dan başlar ve hiçbir şey kırpılmaz; `trim` Ogg Opus'taki gibi uygulanır.
+        // Yalnızca MPEG ses kabında (MP4'ün ya da Matroska'nın içindeki MP3'te dosyanın başı MPEG değil).
+        let mpeg_audio = format.format_info().short_name == "mp3";
+        let own_mp3_trim = (mpeg_audio && params.codec == CODEC_ID_MP3 && !delay_known)
+            .then(|| gapless::mp3_lame_trim(path, num_frames))
+            .flatten();
+        let trim = if own_mp3_trim.is_some() {
+            own_mp3_trim
+        } else if has_extension(path, MP4_EXTENSIONS) {
             gapless::mp4_trim(path, sample_rate)
         } else if opus && is_matroska {
             matroska_opus_trim(path, track_id, &params)
@@ -568,6 +588,7 @@ impl Decoder {
             sample_rate,
             channels,
             channel_layout,
+            own_mp3_trim: own_mp3_trim.is_some(),
             duration_secs: playable_frames.map(|n| n as f64 / f64::from(sample_rate)),
         };
 

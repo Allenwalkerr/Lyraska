@@ -408,6 +408,22 @@ impl Library {
                     info.year,
                 ])?;
             }
+            // Çözücünün bu dosyada sesi değişti (MP3'ün LAME dolgusu, `TrackInfo::own_mp3_trim`): eski
+            // analiz ve söz zamanlaması kaymış sesten hesaplanmıştı, yeniden yapılır. Dosya değiştiyse kayıt
+            // zaten eskidir; burada yalnızca damgası aynı kalanlar etkilenir (göç 19'un yeniden okuması).
+            let mut stale_analysis = tx.prepare_cached(
+                "UPDATE analyses SET spectrum_version = 0 WHERE path = ?1 AND spectrum_version != 0",
+            )?;
+            let mut stale_emissions =
+                tx.prepare_cached("DELETE FROM lyrics_emissions WHERE path = ?1")?;
+            let mut stale_alignment =
+                tx.prepare_cached("DELETE FROM lyrics_alignments WHERE path = ?1")?;
+            for (info, _) in upserts.iter().filter(|(info, _)| info.own_mp3_trim) {
+                let path = info.path.to_string_lossy();
+                stale_analysis.execute([&path])?;
+                stale_emissions.execute([&path])?;
+                stale_alignment.execute([&path])?;
+            }
             let mut delete = tx.prepare_cached("DELETE FROM tracks WHERE path = ?1")?;
             for path in removed {
                 delete.execute([path])?;
@@ -842,6 +858,7 @@ mod tests {
             sample_rate: 44_100,
             channels: 2,
             channel_layout: None,
+            own_mp3_trim: false,
             duration_secs: Some(200.0),
         }
     }
@@ -850,6 +867,64 @@ mod tests {
         size: 1000,
         modified: 1,
     };
+
+    #[test]
+    fn cozulen_sesi_degisen_mp3un_analizi_ve_soz_zamanlamasi_eskir() {
+        let mut lib = Library::open_in_memory().unwrap();
+        let folder = lib.add_folder("C:/Müzik").unwrap();
+        let songs = ["C:/Müzik/a.mp3", "C:/Müzik/b.mp3"];
+        let infos: Vec<_> = songs
+            .iter()
+            .map(|p| (track(p, None, None, None, None), STAMP))
+            .collect();
+        lib.apply_changes(folder.id, &infos, &[]).unwrap();
+        for path in songs {
+            lib.conn
+                .execute(
+                    "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                         onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                         key_version)
+                     VALUES (?1, 1000, 1, 6, 0, x'', x'', x'', 2, 10, 1, 1, 1)",
+                    [path],
+                )
+                .unwrap();
+            lib.conn
+                .execute(
+                    "INSERT INTO lyrics_emissions (path, file_size, modified, model_sha256, version,
+                         frames, frame_secs, columns, model_letters, data)
+                     VALUES (?1, 1000, 1, 'x', 1, 0, 0.02, '', '', x'')",
+                    [path],
+                )
+                .unwrap();
+            lib.conn
+                .execute(
+                    "INSERT INTO lyrics_alignments (path, file_size, modified, model_sha256, version,
+                         text_sha256, result)
+                     VALUES (?1, 1000, 1, 'x', 1, 'y', '{}')",
+                    [path],
+                )
+                .unwrap();
+        }
+        // Yeniden okuma: a.mp3'te çözücü LAME dolgusunu artık kendisi uyguluyor, b.mp3'te değişen yok.
+        let mut changed = track(songs[0], None, None, None, None);
+        changed.own_mp3_trim = true;
+        let same = track(songs[1], None, None, None, None);
+        lib.apply_changes(folder.id, &[(changed, STAMP), (same, STAMP)], &[])
+            .unwrap();
+        let state = |path: &str| -> (i64, i64, i64) {
+            lib.conn
+                .query_row(
+                    "SELECT (SELECT spectrum_version FROM analyses WHERE path = ?1),
+                            (SELECT COUNT(*) FROM lyrics_emissions WHERE path = ?1),
+                            (SELECT COUNT(*) FROM lyrics_alignments WHERE path = ?1)",
+                    [path],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .unwrap()
+        };
+        assert_eq!(state(songs[0]), (0, 0, 0));
+        assert_eq!(state(songs[1]), (2, 1, 1));
+    }
 
     #[test]
     fn klasorun_altinda_sarki_olup_olmadigi_bilinir() {
