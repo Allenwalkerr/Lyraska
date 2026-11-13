@@ -11,12 +11,16 @@
 //   30 Ekim'deki "programa ağ kodu girmez" kararının yerine): kullanıcı "Sözü internette ara"ya basınca
 //   LRCLIB'e giden istek. Arayüz yine ağa çıkmaz; isteği çekirdek yapar.
 // - Tauri izinleri (capabilities) bilinen en dar listededir.
+// - Yerel model paketleri (ton, davul; ticari olmayan ağırlıklar) iş akışlarına, kurulum dosyasına ve depoya girmez
+//   (scripts/lib/localPackages.mjs).
 // - CI iş akışları gevşetilmez (scripts/lib/workflows.mjs): `continue-on-error`, `|| true`, `if: false`,
 //   Clippy'de `-D warnings` eksikliği, süzülen testler, silinen iş/komut, fork/PR'a açık yayın kapısı.
 // Kullanım: npm run check:rules
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { execFileSync } from "node:child_process";
+import { localPackageProblems } from "./lib/localPackages.mjs";
 import { networkProblems } from "./lib/network.mjs";
 import { workflowProblems } from "./lib/workflows.mjs";
 
@@ -203,11 +207,24 @@ problems.push(
   ),
 );
 
+// Yerel model paketleri (ton, davul) iş akışlarına, kurulum dosyasına ve depoya girmez.
+const readAll = (dir, filter) =>
+  readdirSync(join(ROOT, dir))
+    .filter(filter)
+    .map((file) => ({ path: `${dir}/${file}`, text: readFileSync(join(ROOT, dir, file), "utf8") }));
+problems.push(
+  ...localPackageProblems(
+    readAll(".github/workflows", (file) => file.endsWith(".yml")),
+    readAll("src-tauri", (file) => /^tauri.*\.json$/.test(file)),
+    execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean),
+  ),
+);
+
 if (problems.length > 0) {
   console.error(`Kural ihlali:\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
 console.log(
   "Kural denetimi tamam: unsafe yalnızca WASAPI'de, atlanan test yok, test adları doğru, " +
-    "arayüzde uzak adres yok, ağ kodu yalnızca söz aramasında, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda, CI iş akışları gevşetilmemiş.",
+    "arayüzde uzak adres yok, ağ kodu yalnızca söz aramasında, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda, yerel paketler dağıtımda yok, CI iş akışları gevşetilmemiş.",
 );
