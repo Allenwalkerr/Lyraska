@@ -22,7 +22,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use thiserror::Error;
 
 use super::beats::BeatGrid;
-use super::key::{KeyAnalysis, MusicalKey, PITCH_CLASSES};
+use super::key::{KeyAnalysis, KeySource, MusicalKey, PITCH_CLASSES};
 use super::levels::VALUES_PER_FRAME;
 use super::net_rhythm::NetRhythm;
 use super::spectrogram::{SavedAnalysis, BANDS};
@@ -43,6 +43,10 @@ use crate::audio::loudness::Loudness;
 /// - `bass`: bas tepeleri (bas düğmesinin akıllı koruması). Şarkı yeniden çözülür (FFT'siz).
 /// - `key`: ton (kroma ve tahmin). Şarkı yeniden çözülür (uzun pencereli tek FFT); bant
 ///   kareleri ve ritim yeniden hesaplanmaz.
+/// - `key_net`: "Ton paketi" kuruluyken tonun hesabı (madmom ağı, [`super::key_net`]). Paketli ton parçası
+///   [`KEY_NET_BASE`]` + key_net` sürümüyle saklanır; beklenen sürüm paketin varlığına göre değişir
+///   ([`AnalysisCache::expected_key_version`]): paket kurulunca ya da kaldırılınca kütüphanede **yalnızca ton
+///   parçası** yeniden hesaplanır (şarkı çözülür; kareler, ritim, ses yüksekliği ve bas eskimez).
 /// - `net`: ritim modelinin vuruş ve ölçü başları (yalnızca model kurulumdaysa beklenir). Şarkı
 ///   yeniden çözülür ve model çalışır; ritim de onunla yeniden hesaplanır. Ritmin kendi hesabı
 ///   değişince model yeniden çalışmaz (sonucu saklıdır).
@@ -57,6 +61,7 @@ pub struct PartVersions {
     pub loudness: i64,
     pub bass: i64,
     pub key: i64,
+    pub key_net: i64,
     pub net: i64,
 }
 
@@ -84,11 +89,49 @@ pub const VERSIONS: PartVersions = PartVersions {
     loudness: 1,
     bass: 1,
     key: 1,
+    // Ton paketinin ağı (madmom 0.16.1 ton CNN'i, `key_net::MODEL_SHA256`) ve girişi (`key_features`). Model,
+    // giriş ya da güven ölçeği değişince artırılır; yalnızca paket kuruluyken beklenir.
+    key_net: 1,
     // Ritim modelinin (Beat This small0, `rhythm_net::MODEL_SHA256`) vuruş ve ölçü başları. Model ya
     // da çalıştırılışı değişince artırılır. Yalnızca model kurulumdaysa hesaplanır; ritim parçası
     // bunu kullanır (model eskiyse ritim de yeniden hesaplanır).
     net: 1,
 };
+
+/// Paketli ton parçasının sürümlerinin başladığı yer: paketsiz yolun sürümleriyle (`key`, küçük sayılar)
+/// karışmasın diye. Saklanan sürüm `KEY_NET_BASE + key_net`.
+pub const KEY_NET_BASE: i64 = 1_000;
+
+/// Ton parçasının, onu bulan yola göre sürümü (bkz. [`PartVersions`]). Paket kuruluyken ağın cevap veremediği
+/// şarkı ([`KeySource::NetSkipped`]) da paketli sürümle saklanır: her taramada yeniden denenmez.
+pub fn key_version(source: KeySource) -> i64 {
+    match source {
+        KeySource::Chroma => VERSIONS.key,
+        KeySource::Net | KeySource::NetSkipped => KEY_NET_BASE + VERSIONS.key_net,
+    }
+}
+
+/// Ton parçasının şu an beklenen sürümü: "Ton paketi" kurulu ve açılabiliyorsa paketli, değilse paketsiz
+/// ([`super::key_net::shared`]). Kütüphane listesi ve özellik kartı "analizi tamamen güncel mi" sorusunda bunu
+/// kullanır.
+pub fn current_key_version() -> i64 {
+    key_version(if super::key_net::shared().is_some() {
+        KeySource::Net
+    } else {
+        KeySource::Chroma
+    })
+}
+
+/// Gösterilebilir tonun SQL koşulu (`<sütun> IN (paketsiz, paketli)`): iki yolun da güncel sürümle bulduğu ton
+/// gösterilir. Paket kurulunca kütüphanenin tonları yeniden hesaplanırken (saatler sürebilir) eski ton görünmeye
+/// devam eder, yenisi gelince yerini alır; ikisinin güveni aynı ölçekte ([`super::key_net::confidence`]).
+pub fn shown_key_condition(column: &str) -> String {
+    format!(
+        "{column} IN ({}, {})",
+        VERSIONS.key,
+        KEY_NET_BASE + VERSIONS.key_net
+    )
+}
 
 /// Eski tek sürüm sütununa (`version`) yazılan değer. Parça sürümlerinden önceki program
 /// sürümleri bu kaydı geçersiz sayar (5 bekler) ve kendi kaydını yazar; onların yazdığı
@@ -123,6 +166,9 @@ impl StaleParts {
 struct SavedKey {
     key: Option<MusicalKey>,
     tuning: f32,
+    /// Tonu bulan yol (eski kayıtlarda yok: kroma).
+    #[serde(default)]
+    source: KeySource,
 }
 
 /// Önbellekten okunan kayıt. Eskimiş parçalar `saved` içinde boştur (`None`) ve `stale`
@@ -183,6 +229,9 @@ pub struct AnalysisCache {
     /// [`super::rhythm_net::shared`]'dan). Beklenmiyorsa o parça hiç eski sayılmaz: model yokken
     /// kütüphane boşuna yeniden analiz edilmez.
     net_expected: std::sync::OnceLock<bool>,
+    /// Ton paketinin ağı bekleniyor mu (testler sabitler); `None`: o an kurulu paket ([`super::key_net::shared`]).
+    /// Paket program çalışırken kurulup kaldırılabildiği için her soruda bakılır.
+    key_net_expected: Option<bool>,
 }
 
 impl AnalysisCache {
@@ -208,6 +257,7 @@ impl AnalysisCache {
         Ok(Self {
             conn: Mutex::new(conn),
             net_expected: std::sync::OnceLock::new(),
+            key_net_expected: None,
         })
     }
 
@@ -216,6 +266,22 @@ impl AnalysisCache {
     pub fn with_net_expected(self, expected: bool) -> Self {
         let _ = self.net_expected.set(expected);
         self
+    }
+
+    /// Ton paketinin ağının beklenip beklenmediğini sabitler (testler; program kurulu pakete bakar).
+    pub fn with_key_net_expected(mut self, expected: bool) -> Self {
+        self.key_net_expected = Some(expected);
+        self
+    }
+
+    /// Ton parçasının beklenen sürümü: paket kurulu ve açılabiliyorsa paketli sürüm, değilse paketsiz
+    /// ([`current_key_version`]; testler [`Self::with_key_net_expected`] ile sabitler).
+    pub fn expected_key_version(&self) -> i64 {
+        match self.key_net_expected {
+            Some(true) => key_version(KeySource::Net),
+            Some(false) => key_version(KeySource::Chroma),
+            None => current_key_version(),
+        }
     }
 
     fn net_expected(&self) -> bool {
@@ -285,6 +351,7 @@ impl AnalysisCache {
         stamp: FileStamp,
     ) -> Result<Option<CachedAnalysis>, CacheError> {
         let net_expected = self.net_expected();
+        let key_expected = self.expected_key_version();
         let conn = self.lock()?;
         let row = conn
             .query_row(
@@ -320,7 +387,7 @@ impl AnalysisCache {
                                 rhythm: net || r.get::<_, i64>(10)? != VERSIONS.rhythm,
                                 loudness: r.get::<_, i64>(11)? != VERSIONS.loudness,
                                 bass: r.get::<_, i64>(12)? != VERSIONS.bass,
-                                key: r.get::<_, i64>(15)? != VERSIONS.key,
+                                key: r.get::<_, i64>(15)? != key_expected,
                                 net,
                             }
                         },
@@ -359,6 +426,7 @@ impl AnalysisCache {
             serde_json::to_string(&SavedKey {
                 key: k.key,
                 tuning: k.tuning,
+                source: k.source,
             })
             .ok()
         });
@@ -366,7 +434,7 @@ impl AnalysisCache {
             .and_then(|k| k.key)
             .filter(MusicalKey::is_confident)
             .map(|k| k.camelot_code());
-        let key_version = if key.is_some() { VERSIONS.key } else { 0 };
+        let key_version = key.map_or(0, |k| key_version(k.source));
         // Ritim modelinin sonucu yoksa (model yok ya da eski kayıt yenilenemedi) sürümü 0.
         let net_beats = saved
             .net
@@ -423,6 +491,7 @@ impl AnalysisCache {
         limit: usize,
     ) -> Result<Vec<(PathBuf, FileStamp)>, CacheError> {
         let net_expected = self.net_expected();
+        let key_expected = self.expected_key_version();
         let conn = self.lock()?;
         let has_tracks: bool = conn
             .query_row(
@@ -453,7 +522,7 @@ impl AnalysisCache {
             v.rhythm,
             v.loudness,
             v.bass,
-            v.key,
+            key_expected,
             limit as i64,
             net_expected,
             v.net
@@ -551,6 +620,7 @@ fn decode_key(chroma: Option<&[u8]>, musical_key: Option<&str>) -> Option<KeyAna
             .collect(),
         key: saved.key,
         tuning: saved.tuning,
+        source: saved.source,
     })
 }
 
@@ -635,6 +705,7 @@ mod tests {
                     camelot: 8,
                 }),
                 tuning: -0.125,
+                source: KeySource::Chroma,
             }),
             sample_rate: Some(44_100),
             net: None,
@@ -966,6 +1037,7 @@ mod tests {
                 chroma: vec![[0; 12]],
                 key: None,
                 tuning: 0.0,
+                source: KeySource::Chroma,
             }),
             ..sample(30)
         };

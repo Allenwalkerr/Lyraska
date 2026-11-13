@@ -438,13 +438,14 @@ impl Library {
             .map(|w| format!("%{}%", escape_like(w)))
             .collect();
         // Analizle: ?1–?5 analiz parçalarının sürümleri, arama kelimeleri ?6'dan başlar.
+        let shown_key = crate::analysis::cache::shown_key_condition("a.key_version");
         let (mut sql, mut values): (String, Vec<rusqlite::types::Value>) = if with_analysis {
             (
                 format!(
                     "SELECT t.id, t.path, COALESCE(t.title, t.file_name), t.artist, t.album,
                             t.album_artist, t.track_number, t.duration_secs, t.codec, a.bpm,
                             a.path IS NOT NULL AND {FULLY_CURRENT},
-                            CASE WHEN a.key_version = ?5 THEN a.camelot END, t.disc_number
+                            CASE WHEN {shown_key} THEN a.camelot END, t.disc_number
                      FROM tracks t LEFT {VALID_ANALYSIS_JOIN}"
                 ),
                 analysis_versions().into_iter().map(Into::into).collect(),
@@ -525,10 +526,11 @@ impl Library {
              ORDER BY first LIMIT {}",
             limit.min(MAX_RESULTS)
         );
+        let shown_key = crate::analysis::cache::shown_key_condition("a.key_version");
         let sql = if with_analysis {
             format!(
                 "SELECT g.album, g.who, g.n, g.dur, g.path, a.bpm,
-                        CASE WHEN a.key_version = ?5 THEN a.camelot END
+                        CASE WHEN {shown_key} THEN a.camelot END
                  FROM ({grouped}) g JOIN tracks t ON t.path = g.path LEFT {VALID_ANALYSIS_JOIN}
                  ORDER BY g.first"
             )
@@ -630,14 +632,15 @@ const VALID_ANALYSIS_JOIN: &str = "JOIN analyses a ON a.path = t.path
 const FULLY_CURRENT: &str =
     "a.loudness_version = ?3 AND a.bass_version = ?4 AND a.key_version = ?5";
 
-/// Sorgulardaki `?1`–`?5`: spektrum, ritim, ses yüksekliği, bas tepeleri ve ton sürümleri.
+/// Sorgulardaki `?1`–`?5`: spektrum, ritim, ses yüksekliği, bas tepeleri ve ton sürümleri. Tonun sürümü kurulu
+/// "Ton paketi"ne göre ([`crate::analysis::cache::current_key_version`]).
 fn analysis_versions() -> [i64; 5] {
     [
         VERSIONS.spectrum,
         VERSIONS.rhythm,
         VERSIONS.loudness,
         VERSIONS.bass,
-        VERSIONS.key,
+        crate::analysis::cache::current_key_version(),
     ]
 }
 
