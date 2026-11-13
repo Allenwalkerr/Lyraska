@@ -1,0 +1,8 @@
+A eşli: j-pen-w0-orta30-ana.jsonl tam oklid (k 3) 0.6611  ↔  j-pen-w1-tam-ana.jsonl tam oklid (k 5) 0.7556; 180 parça
+fark -0.0944 (eşli bootstrap %95 GA -0.1556…-0.0333); yalnız a doğru 8, yalnız b doğru 25; McNemar kesin p = 4.55e-3
+A eşli: j-pen-w2-bolum-ana.jsonl tam oklid (k 3) 0.6944  ↔  j-pen-w1-tam-ana.jsonl tam oklid (k 5) 0.7556; 180 parça
+fark -0.0611 (eşli bootstrap %95 GA -0.1167…-0.0056); yalnız a doğru 7, yalnız b doğru 18; McNemar kesin p = 4.33e-2
+A eşli: j-pen-w3-rastgele3-ana.jsonl tam oklid (k 9) 0.7056  ↔  j-pen-w1-tam-ana.jsonl tam oklid (k 5) 0.7556; 180 parça
+fark -0.0500 (eşli bootstrap %95 GA -0.0944…-0.0111); yalnız a doğru 3, yalnız b doğru 12; McNemar kesin p = 3.52e-2
+A eşli: j-pen-w4-orta1-ana.jsonl tam oklid (k 5) 0.6278  ↔  j-pen-w1-tam-ana.jsonl tam oklid (k 5) 0.7556; 180 parça
+fark -0.1278 (eşli bootstrap %95 GA -0.1944…-0.0611); yalnız a doğru 8, yalnız b doğru 31; McNemar kesin p = 2.94e-4

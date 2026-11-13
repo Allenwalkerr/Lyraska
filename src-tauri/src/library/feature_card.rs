@@ -610,6 +610,7 @@ mod tests {
             info("/m/ritim-eski.flac"),
             info("/m/ses-eski.flac"),
             info("/m/ton-eski.flac"),
+            info("/m/ton-keyrs.flac"),
             info("/m/degismis.flac"),
         ]);
         let map = serde_json::to_string(&sample_map()).unwrap();
@@ -626,11 +627,16 @@ mod tests {
         old_rhythm[1] -= 1;
         let mut old_loudness = current();
         old_loudness[2] -= 1;
+        // Gösterilmeyen ton sürümü (0: ton parçası hesaplanamadı).
         let mut old_key = current();
-        old_key[4] -= 1;
+        old_key[4] = 0;
+        // Bgate'ten önceki paketsiz ton (key.rs, sürüm 1): yenilenene kadar gösterilir.
+        let mut keyrs = current();
+        keyrs[4] = crate::analysis::cache::LEGACY_SHOWN_KEY_VERSIONS[0];
         analyze(&lib, "/m/ritim-eski.flac", &base(old_rhythm, 1000));
         analyze(&lib, "/m/ses-eski.flac", &base(old_loudness, 1000));
         analyze(&lib, "/m/ton-eski.flac", &base(old_key, 1000));
+        analyze(&lib, "/m/ton-keyrs.flac", &base(keyrs, 1000));
         analyze(&lib, "/m/degismis.flac", &base(current(), 999));
 
         let cards = lib.feature_cards().unwrap();
@@ -649,6 +655,9 @@ mod tests {
         let t = card(&cards, "/m/ton-eski.flac");
         assert!(t.analyzed && t.bpm.is_some() && t.loudness_lufs.is_some());
         assert_eq!(t.key, None);
+        // Eski paketsiz ton: seçici güncellemeden önceki gibi onu (kendi güveniyle) görür.
+        let k = card(&cards, "/m/ton-keyrs.flac");
+        assert_eq!(k.key.map(|k| (k.tonic, k.minor)), Some((9, true)));
         // Dosya değişmiş (boyut tutmuyor): hiçbir analiz alanı yok.
         let d = card(&cards, "/m/degismis.flac");
         assert!(!d.analyzed);

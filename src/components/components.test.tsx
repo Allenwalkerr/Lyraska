@@ -2270,24 +2270,33 @@ describe("kütüphane", () => {
     }
   });
 
-  it("kütüphane ortada cam sayfa; dışındaki sahneye tıklayınca kapanır", async () => {
+  it("kütüphane de öteki paneller gibi sağdaki çekmecede açılır; Esc ve kapat düğmesi kapatır", async () => {
     backend.desktop = true;
     backend.library = library;
     backend.tracks = [song(1, "Mayın Tarlası")];
     render(<App />);
     await screen.findByText("Mayın Tarlası");
     const drawer = document.getElementById("drawer")!;
-    expect(drawer).toHaveClass("is-full");
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Kütüphaneyi kapat, sahneye dön" })),
-    );
-    expect(drawer).toHaveAttribute("aria-hidden", "true");
-    // Öteki paneller (ör. Ekolayzer) sağdaki çekmecede kalır; sahneye tıklama yakalanmaz.
+    const app = document.querySelector("main.app")!;
+    // Kütüphane açıkken çekmecenin sınıfı Ekolayzer'dekiyle aynıdır: tam ekran sayfa yok.
+    expect(drawer).toHaveClass("drawer", "is-open");
+    const libraryClass = drawer.className;
+    expect(libraryClass).not.toMatch(/is-full/);
+    expect(app.className).not.toMatch(/has-full-drawer/);
+    expect(document.querySelector(".library-backdrop")).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Ekolayzer" })));
-    expect(drawer).not.toHaveClass("is-full");
-    expect(
-      screen.queryByRole("button", { name: "Kütüphaneyi kapat, sahneye dön" }),
-    ).not.toBeInTheDocument();
+    expect(drawer.className).toBe(libraryClass);
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Kütüphane" })));
+    expect(drawer.className).toBe(libraryClass);
+    // Esc (arama boşken) kütüphaneyi kapatır.
+    await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
+    expect(drawer).toHaveAttribute("aria-hidden", "true");
+    expect(drawer).not.toHaveClass("is-open");
+    // Yeniden açılır; çekmecenin kapat düğmesi de kapatır.
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Kütüphane" })));
+    expect(drawer).toHaveClass("is-open");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Paneli kapat" })));
+    expect(drawer).toHaveAttribute("aria-hidden", "true");
   });
 
   it("kütüphane kısayolları: Ctrl+F arama, Ctrl+2 albümler; Esc önce aramayı temizler", async () => {
@@ -4154,6 +4163,58 @@ describe("gece göğünün manzarası", () => {
     expect(screen.getByRole("button", { name: "Korona" })).toHaveAttribute("aria-pressed", "true");
     expect(lake).toHaveAttribute("aria-pressed", "false");
     expect(window.localStorage.getItem("lyraska.skyLook")).toBe("corona");
+  });
+});
+
+describe("şarkı haritası şeridinin görünümü", () => {
+  afterEach(() => window.localStorage.clear());
+
+  it("WebGL2 görünümü seçiliyken ←/→ sarar, şerit sürgü olarak kalır", async () => {
+    window.localStorage.setItem("lyraska.serit", "d");
+    backend.desktop = true;
+    backend.status = { ...playing, state: "paused" };
+    backend.songMap = {
+      meter: 4,
+      downbeatPhase: 0,
+      grouping: [],
+      meterConfidence: 0.9,
+      downbeats: [],
+      sections: [{ start: 0, end: 225, energy: 0.6, label: 0 }],
+      drops: [100],
+      dropConfidence: [0.9],
+      energy: [],
+      gridFit: { bpmExact: 0, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] },
+    };
+    const { container } = render(<App />);
+    await act(async () => fireEvent.keyDown(window, { code: "Space", key: " " }));
+    await waitFor(() => expect(container.querySelector(".seekbar--gl")).not.toBeNull());
+    expect(screen.getByRole("slider", { name: "Şarkıda konum" })).toBeInTheDocument();
+    await act(async () => fireEvent.keyDown(window, { key: "ArrowRight", code: "ArrowRight" }));
+    expect(backend.seek).toHaveBeenLastCalledWith(88.4);
+    await act(async () => fireEvent.keyDown(window, { key: "ArrowLeft", code: "ArrowLeft" }));
+    expect(backend.seek).toHaveBeenLastCalledWith(83.4);
+    backend.songMap = null;
+    backend.desktop = false;
+    backend.status = null;
+  });
+
+  it("ayarlardan seçilir ve hatırlanır; drop efekti yalnızca WebGL2 görünümlerinde", async () => {
+    render(<App />);
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Ayarlar" })));
+    const group = screen.getByRole("group", { name: "Şarkı haritası şeridinin görünümü" });
+    const classic = within(group).getByRole("button", { name: "Klasik" });
+    expect(classic).toHaveAttribute("aria-pressed", "true");
+    expect(within(group).getAllByRole("button")).toHaveLength(8);
+    expect(screen.queryByRole("group", { name: "Drop efekti" })).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Aurora" })));
+    expect(window.localStorage.getItem("lyraska.serit")).toBe("g");
+    const drop = screen.getByRole("group", { name: "Drop efekti" });
+    await act(async () =>
+      fireEvent.click(within(drop).getByRole("button", { name: "Drop efekti: Süpernova" })),
+    );
+    expect(window.localStorage.getItem("lyraska.seritDrop")).toBe("supernova");
+    await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Lir teli" })));
+    expect(screen.queryByRole("group", { name: "Drop efekti" })).not.toBeInTheDocument();
   });
 });
 

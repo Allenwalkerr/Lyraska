@@ -64,6 +64,7 @@ import {
 import { parseShard, pickShard } from "./lib/shard.mjs";
 import { runWithNetworkRetry } from "./lib/netRetry.mjs";
 import { startKeepAwake, stopKeepAwake } from "./lib/keepAwake.mjs";
+import { describeClickProbe, PROBE_EVENTS } from "./lib/clickProbe.mjs";
 
 const PORT = 4179;
 /** Programın içerik güvenlik politikası (Tauri penceresindekiyle aynı). */
@@ -107,15 +108,30 @@ const fakeCore = (level = null, theme = 1, safe = false, milk = "parlama", image
   const track = { path: "C:/Müzik/deneme.flac", fileName: "deneme", title: "Deneme", artist: "Lyraska",
     codec: "flac", sampleRate: 44100, channels: 2, durationSecs: 240 };
   const status = { state: "playing", track, positionSecs: 60, underruns: 0, error: null, bpm: 128, output: null };
-  window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (cmd) => {
+  window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (cmd, args) => {
     const t = (performance.now() - started) / 1000;
     const beats = t * 128 / 60;
     switch (cmd) {
       case "app_info": return { name: "Lyraska", version: "denetim", phase: "", audioEngine: "", analysis: "",
         visualBridge: "", supportedExtensions: ["flac"] };
-      case "library_status": return { folders: [], trackCount: 0, analyzed: 0,
-        scan: { scanning: false, found: 0, processed: 0, current: null }, problems: [] };
-      case "library_search": return [];
+      // Kütüphane: boş; yalnızca kütüphane denetiminde (\`window.__fakeLibrary\`) şarkılı.
+      case "library_status": return window.__fakeLibrary?.status ?? { folders: [], trackCount: 0,
+        analyzed: 0, scan: { scanning: false, found: 0, processed: 0, current: null }, problems: [] };
+      case "library_search": return window.__fakeLibrary?.tracks ?? [];
+      case "library_albums": return window.__fakeLibrary?.albums ?? [];
+      case "library_artists": return window.__fakeLibrary?.artists ?? [];
+      case "library_artist_tracks": return (window.__fakeLibrary?.tracks ?? [])
+        .filter((t) => (t.albumArtist ?? t.artist) === args?.artist).map((t) => t.path);
+      // Kütüphane denetimi: önceki oturumun ve geri yüklemenin bildirimleri görünümü kapatmasın.
+      case "session_load": case "backup_restore_report":
+        if (window.__quietNotices) return null;
+        return status;
+      case "library_album_tracks": return (window.__fakeLibrary?.tracks ?? [])
+        .filter((t) => t.album === args?.album).map((t) => t.path);
+      case "album_cover_get": case "playlist_cover_get": case "track_cover":
+        if (window.__fakeLibrary) return null;
+        return status;
+      case "playlist_tracks": return (window.__fakeLibrary?.tracks ?? []).slice(0, 12).map((t) => t.path);
       // EqState'in bütün alanları (src/lib/bindings/EqState.ts): eksik alan arayüzü çökertir.
       case "equalizer_get": return { enabled: true, gainsDb: Array(10).fill(0), bassDb: 0,
         smallSpeaker: false, bassDepth: 0, bassPunch: 0, maxBassDb: 18,
@@ -166,7 +182,7 @@ const fakeCore = (level = null, theme = 1, safe = false, milk = "parlama", image
       // Şarkıya seçilmiş kapak yok (çalan şarkının kapağı şarkının kendisinden).
       case "song_cover_get": return null;
       // Çalma listeleri: denetimde liste yok (kütüphane panelindeki "Listeye ekle" menüsü boş).
-      case "playlists_list": return [];
+      case "playlists_list": return window.__fakeLibrary?.playlists ?? [];
       // Dosya seçme penceresi: açıldığı kaydedilir (kullanıcı vazgeçmiş gibi boş döner).
       case "plugin:dialog|open": window.__dialogOpened = true; return null;
       // Ham dalga biçimi (karışım, sol, sağ; 128 = sessizlik): 441 Hz sinüs, LEVEL verilirse o genlikte.
@@ -1906,6 +1922,56 @@ async function checkLyricsTiming(
 }
 
 /**
+ * Tıklama kaydı (scripts/lib/clickProbe.mjs): `armClickProbe`'dan sonra sayfaya gelen güvenilir fare
+ * olaylarının hedefi, hedef kaydedilen düğmenin içinde mi, o an sinema görünümü müydü; ve sonraki
+ * gerçek karelerin sayısı. Yakalama evresinde, pencerede: ürünün dinleyicilerinden önce, onlara dokunmadan.
+ */
+const clickProbeScript = `
+  (() => {
+    const probe = { armed: false, button: null, events: [], frames: 0 };
+    window.__clickProbe = probe;
+    const name = (el) => el instanceof Element
+      ? el.tagName + [...el.classList].slice(0, 2).map((c) => "." + c).join("")
+      : String(el && el.nodeName);
+    for (const type of ${JSON.stringify(PROBE_EVENTS)}) {
+      window.addEventListener(type, (e) => {
+        if (!probe.armed || !e.isTrusted || probe.events.length >= 20) return;
+        probe.events.push({ type, target: name(e.target),
+          onButton: !!probe.button && e.target instanceof Node && probe.button.contains(e.target),
+          cinema: !!document.querySelector(".app.is-cinema") });
+      }, true);
+    }
+    const tick = () => { if (probe.armed) probe.frames += 1; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  })();
+`;
+
+/** Kaydı tıklanacak düğmeyle başlatır (önceki olaylar silinir). */
+async function armClickProbe(button) {
+  await button.evaluate((b) => {
+    const probe = window.__clickProbe;
+    Object.assign(probe, { armed: true, button: b, events: [], frames: 0 });
+  });
+}
+
+/** Kaydı okur (`describeClickProbe`'un girdisi); sayfa yeniden yüklendiyse `armed` yanlıştır. */
+async function readClickProbe(page, navigations) {
+  const record = await page.evaluate(() => {
+    const probe = window.__clickProbe;
+    const now = [...document.querySelectorAll("button")].find((b) => b === probe?.button);
+    return {
+      armed: !!probe?.armed,
+      events: probe?.events ?? [],
+      buttonConnected: !!probe?.button?.isConnected,
+      sameButton: !!now,
+      dialogOpened: window.__dialogOpened === true,
+      frames: probe?.frames ?? 0,
+    };
+  });
+  return { ...record, navigations };
+}
+
+/**
  * Resim seçilmemişken sahnenin ortasındaki "Resim seç…" düğmesi gerçekten tıklanabilmeli: tam
  * ekran çubuk tuvali (ya da başka bir katman) üstünü örtüp tıklamayı yutmamalı. Gerçek fareyle
  * tıklanır (Playwright önce düğmenin o noktada en üstte olduğunu denetler); dosya penceresi açılmalı.
@@ -1916,6 +1982,13 @@ async function checkPhotoChooseButton(browser) {
   const problems = [];
   watchErrors(page, (e) => problems.push(`${label}: ${e}`));
   await page.addInitScript(initScript("photo", {}));
+  await page.addInitScript(clickProbeScript);
+  // Tıklamadan sonra sayfa yeniden yüklenirse (Playwright tıklamayı yine "tamam" sayar) iletide yazar.
+  let navigations = 0;
+  let armed = false;
+  page.on("framenavigated", (frame) => {
+    if (armed && frame === page.mainFrame()) navigations += 1;
+  });
   await startPlaying(page, 1500);
   // Kütüphane boşken çekmece açık başlar: kullanıcı gibi kapatılır (sahne görünür).
   if (await page.locator("#drawer.is-open").count()) {
@@ -1976,6 +2049,10 @@ async function checkPhotoChooseButton(browser) {
     before = await responseMs();
   }
   const settleMs = Date.now() - hoverStarted;
+  // Playwright'ın "tıklandı" demesi `click`'in düğmeye ulaştığını kanıtlamaz (bkz. clickProbe.mjs): sayfada
+  // olayların gerçekte nereye gittiği kaydedilir, düşerse iletide yazar.
+  await armClickProbe(button);
+  armed = true;
   try {
     try {
       await button.click({ timeout: 5000 });
@@ -1990,10 +2067,15 @@ async function checkPhotoChooseButton(browser) {
       );
       await button.click({ timeout: 5000 });
     }
-    await page.waitForFunction(() => window.__dialogOpened === true, null, { timeout: 5000 });
+    // Yoklama zamanlayıcıyla (varsayılan her karede): ekran kartı işi takılıp kare gelmese de koşul okunur.
+    await page.waitForFunction(() => window.__dialogOpened === true, null, {
+      timeout: 5000,
+      polling: 100,
+    });
+    const cinema = (await readClickProbe(page, navigations)).events.some((e) => e.cinema);
     console.log(
       `${label}: tıklanınca dosya seçme penceresi açılıyor (fare geldikten sonra sayfa ${settleMs} ms'de ` +
-        `sakinleşti)`,
+        `sakinleşti; ${cinema ? "sinema görünümünden" : "denetimler görünürken"} tıklandı)`,
     );
   } catch (e) {
     const after = await responseMs().catch(() => "-");
@@ -2003,9 +2085,13 @@ async function checkPhotoChooseButton(browser) {
       .filter((l, i) => i === 0 || /intercepts|element is|waiting for|retrying/.test(l))
       .slice(0, 6)
       .join(" · ");
+    const clicked = await readClickProbe(page, navigations)
+      .then(describeClickProbe)
+      .catch((err) => `tıklama kaydı okunamadı (${String(err).split("\n")[0]})`);
     problems.push(
       `${label}: tıklanamıyor ya da pencere açılmıyor (${reason}) · sayfa yanıtı: tıklamadan önce ` +
-        `${before} ms (sakin ${quiet} ms; fare geldikten ${settleMs} ms sonra), sonra ${after} ms`,
+        `${before} ms (sakin ${quiet} ms; fare geldikten ${settleMs} ms sonra), sonra ${after} ms · ` +
+        `sayfada: ${clicked}`,
     );
   }
   await page.close();
@@ -2463,6 +2549,229 @@ async function checkMilkdropLoop(browser) {
   return problems;
 }
 
+/**
+ * Sahte kütüphane: 400 şarkı (sanal kaydırma devrede), uzun adlar, 40 albüm, 12 sanatçı, 3 liste.
+ * Adlar bilerek uzun: dar çekmecede taşan bir şey varsa görünür.
+ */
+function fakeLibrary() {
+  const artists = Array.from({ length: 12 }, (_, i) =>
+    i === 0
+      ? "Çok Uzun Adlı Bir Sanatçı ve Orkestrası (Canlı Kayıt Topluluğu)"
+      : `Sanatçı ${i + 1}`,
+  );
+  const keys = ["8A", "9B", "11A", "4B", "1A", "12B"];
+  const tracks = Array.from({ length: 400 }, (_, i) => {
+    const artist = artists[i % artists.length];
+    const album =
+      i % 10 === 0 ? "Gerçekten Uzun Bir Albüm Adı: Bütün Kayıtlar 1998–2026" : `Albüm ${i % 40}`;
+    return {
+      id: i + 1,
+      path: `C:/Müzik/${artist}/${album}/${i + 1}.flac`,
+      title:
+        i % 7 === 0
+          ? `Çok Uzun Bir Şarkı Adı Ki Dar Çekmeceye Sığmasın Diye Yazıldı ${i}`
+          : `Şarkı ${i + 1}`,
+      artist,
+      album,
+      albumArtist: artist,
+      trackNumber: (i % 12) + 1,
+      durationSecs: 180 + (i % 120),
+      codec: "flac",
+      bpm: 90 + (i % 60),
+      analyzed: true,
+      key: keys[i % keys.length],
+    };
+  });
+  const albums = Array.from({ length: 40 }, (_, i) => ({
+    name: tracks[i].album,
+    artist: tracks[i].artist,
+    trackCount: 10,
+    durationSecs: 2400,
+    coverPath: tracks[i].path,
+    bpm: tracks[i].bpm,
+    key: tracks[i].key,
+  }));
+  return {
+    status: {
+      folders: [{ id: 1, path: "C:/Müzik", trackCount: tracks.length, single: false }],
+      trackCount: tracks.length,
+      analyzed: tracks.length,
+      scan: { scanning: false, found: 0, processed: 0, current: null },
+      problems: [],
+    },
+    tracks,
+    albums,
+    artists: artists.map((name) => ({
+      name,
+      albumCount: 3,
+      trackCount: 33,
+      coverPath: tracks[0].path,
+    })),
+    playlists: [
+      "Akşam",
+      "Çok uzun adlı bir çalma listesi, yolculuk için seçilmiş şarkılar",
+      "Koşu",
+    ].map((name, i) => ({ id: i + 1, name, trackCount: 12, durationSecs: 2600, collagePaths: [] })),
+  };
+}
+
+/**
+ * Kütüphane de öteki paneller gibi sağdaki çekmecede açılır (proje sahibinin isteği, 13 Kasım 2026):
+ * çekmece Ekolayzer'dekiyle aynı yerde ve genişlikte; içinde hiçbir görünüm yatay taşmaz (kaydırılan
+ * kutunun scrollWidth'i clientWidth'ini aşmaz, hiçbir öğe çekmecenin dışına çıkmaz; başlıktaki açılır
+ * menüler açıkken de). Boş ve şarkılı kütüphanede, 1280×720 ve 1920×1080'de; uzun listede sanal
+ * kaydırma dar çekmecede de satır çizer. Esc çekmeceyi kapatır.
+ */
+async function checkLibraryDrawer(browser) {
+  const problems = [];
+  // Geliştirirken görünümlerin ekran görüntüsü: `SCENE_LIBRARY_SHOTS=klasör` (depoya girmez).
+  const shots = process.env.SCENE_LIBRARY_SHOTS;
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1920, height: 1080 },
+  ]) {
+    for (const filled of [false, true]) {
+      const label = `kütüphane çekmecesi ${viewport.width}×${viewport.height} ${filled ? "şarkılı" : "boş"}`;
+      const page = await openPage(browser, { viewport, scale: 1 });
+      page.setDefaultTimeout(30_000);
+      watchErrors(page, (p) => problems.push(`${label}: ${p}`));
+      await page.addInitScript(
+        initScript("sky") +
+          "window.__quietNotices = true;\n" +
+          (filled ? `window.__fakeLibrary = ${JSON.stringify(fakeLibrary())};` : ""),
+      );
+      await page.goto(APP_URL);
+      await advance(page, 500);
+      await page.waitForSelector("#drawer.is-open");
+      const shot = async (name) => {
+        const file = `${viewport.width}-${filled ? "dolu" : "bos"}-${name}`;
+        if (shots) await page.screenshot({ path: `${shots}/${file}.png` });
+      };
+      const rect = () =>
+        page.locator("#drawer").evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.x, r.y, r.width, r.height].map(Math.round).join(",");
+        });
+      const overflow = async (view) => {
+        const found = await page.evaluate(() => {
+          const box = document.getElementById("drawer").getBoundingClientRect();
+          const out = [];
+          const name = (el) =>
+            el.tagName.toLowerCase() +
+            (typeof el.className === "string" && el.className.trim()
+              ? "." + el.className.trim().split(/\s+/).join(".")
+              : "");
+          for (const el of document.querySelectorAll("#drawer *")) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0 || el.closest("[hidden]")) continue;
+            // Kapalı açılır menünün içi görünmez (yerleşimi yine de ölçülebilir).
+            const menu = el.closest("details");
+            if (menu && !menu.open && !el.closest("summary")) continue;
+            const style = getComputedStyle(el);
+            if (style.visibility === "hidden") continue;
+            // Dikey kaydırılan listenin görünmeyen satırları sayılmaz.
+            if (r.bottom < box.top || r.top > box.bottom) continue;
+            if (r.left < box.left - 1 || r.right > box.right + 1) {
+              const from = Math.round(r.left - box.left);
+              const to = Math.round(r.right - box.left);
+              out.push(
+                `${name(el)} çekmeceden taşıyor (${from}…${to} / ${Math.round(box.width)} px)`,
+              );
+            }
+            if (/(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1) {
+              out.push(`${name(el)} yatay kayıyor (${el.scrollWidth} > ${el.clientWidth})`);
+            }
+          }
+          return [...new Set(out)].slice(0, 6);
+        });
+        problems.push(...found.map((p) => `${label}: ${view}: ${p}`));
+      };
+      // Görünümü ve başlıktaki her açılır menüyü (açıkken) ölçer.
+      const measureView = async (view) => {
+        await overflow(view);
+        await shot(view);
+        const menus = page.locator("#drawer .library__header details > summary");
+        for (let i = 0; i < (await menus.count()); i++) {
+          await menus.nth(i).click();
+          await advance(page, 100);
+          await overflow(`${view}, ${i + 1}. menü açık`);
+          await menus.nth(i).click(); // kapatır (Esc çekmeceyi de kapatırdı)
+          await advance(page, 100);
+        }
+      };
+      const libraryRect = await rect();
+      if (!filled) await measureView("boş kütüphane");
+      for (const view of filled
+        ? ["Şarkılar", "Albümler", "Sanatçılar", "Gökyüzü", "Listeler"]
+        : []) {
+        await page
+          .locator(".library__views")
+          .getByRole("button", { name: view, exact: true })
+          .click();
+        await advance(page, 300);
+        await measureView(view);
+        if (view === "Şarkılar") {
+          const rows = await page.locator("#drawer .library__list .library__row").count();
+          if (rows < 5) problems.push(`${label}: uzun listede yalnızca ${rows} satır çizildi`);
+          // Sanal kaydırma: listenin sonuna inince görünen alan yine satırlarla dolu.
+          const list = page.locator("#drawer .library__list");
+          await list.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+            el.dispatchEvent(new Event("scroll"));
+          });
+          await advance(page, 200);
+          const shown = await list.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return [...el.querySelectorAll(".library__row")].filter((row) => {
+              const r = row.getBoundingClientRect();
+              return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+            }).length;
+          });
+          if (shown < 5) {
+            problems.push(`${label}: listenin sonunda yalnızca ${shown} satır görünüyor`);
+          }
+          await overflow("Şarkılar, listenin sonu");
+          const dj = page.getByRole("button", { name: "DJ görünümü" });
+          await dj.click();
+          await advance(page, 200);
+          await measureView("DJ görünümü");
+          await dj.click();
+        }
+        const pages = {
+          Albümler: ["Albüm 1", "Albümlere dön"],
+          Sanatçılar: ["Sanatçı 2", "Sanatçılara dön"],
+          Listeler: ["Akşam", "Listelere dön"],
+        };
+        if (pages[view]) {
+          const [open, back] = pages[view];
+          await page.locator("#drawer .library button").filter({ hasText: open }).first().click();
+          await advance(page, 300);
+          await measureView(`${view} sayfası`);
+          await page.getByRole("button", { name: back, exact: true }).click();
+          await advance(page, 200);
+        }
+      }
+      // Öteki paneller: aynı yer, aynı genişlik.
+      await page.getByRole("tab", { name: "Ekolayzer", exact: true }).click();
+      await advance(page, 300);
+      await shot("Ekolayzer");
+      const eqRect = await rect();
+      if (eqRect !== libraryRect) {
+        problems.push(`${label}: kütüphane çekmecesi ${libraryRect}, Ekolayzer ${eqRect}`);
+      }
+      // Esc kapatır (odak listede değilken; ilk Esc aramayı temizler, burada arama boş).
+      await page.getByRole("tab", { name: "Kütüphane", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await advance(page, 600);
+      if (await page.locator("#drawer.is-open").count()) {
+        problems.push(`${label}: Esc çekmeceyi kapatmadı`);
+      }
+      await page.close();
+    }
+  }
+  return problems;
+}
+
 const server = await preview({
   preview: { host: HOST, port: PORT, strictPort: true },
   logLevel: "warn",
@@ -2475,6 +2784,249 @@ console.log(`Tarayıcı: ${browser.version()} ${args.length ? `(${args.join(" ")
 // Denetimler önce sırayla listelenir, sonra bu parçanınkiler koşar (`SCENE_SHARD`, CI'da üç paralel
 // iş). Sıra eskisiyle aynı; tek parçada (yerelde) hepsi koşar.
 const tasks = [];
+/**
+ * Şarkı haritası şeridinin WebGL2 görünümleri (D neon, E 3B dalga, F yıldız tozu, G aurora; Ayarlar'dan,
+ * `lyraska.serit`; drop efekti `lyraska.seritDrop`): şerit iki drop'un (güçlü, normal) üstünden geçerken Görsel Yönetmen'in notu bilerek
+ * en kötü desende (saniyede 8 nabız, açılım ve beklenti açık-kapalı); geçilen drop'tan sonra güvenilir bir
+ * drop daha gelir (gerilim ona tek karede atlamasın). Şeridin tuvali kare kare okunur; parlaklık hem WCAG
+ * penceresi büyüklüğünde (yüksekliği tuvali aşarsa tuvalin tamamı) hem de 16 piksellik bloklarda (ince ve
+ * küçük işaretler: drop işareti, fitil; flashGuard'ın blok kuralı gibi) sayılır. Güvenli modda: her ikisinde
+ * saniyede ≤ 1 parlama, hiçbir blok tek karede `STRIP_BLOCK_JUMP`'tan çok değişmez, patlama hiç başlamaz.
+ * Varsayılan modda drop patlaması görülmeli (ölçüm çalışıyor) ve sınır yoktur.
+ */
+const STRIP_FLASH_SECONDS = { safe: 3, normal: 2 };
+/** Güvenli modda bir 16 px bloğun bir karede en çok değişimi (bağıl parlaklık). */
+const STRIP_BLOCK_JUMP = 0.02;
+const STRIP_BLOCK = 16;
+async function checkStripFlashes(browser, style, safe, drop = "isik") {
+  const label = `Şerit taslağı ${style.toUpperCase()}${drop === "isik" ? "" : ` · ${drop}`}${safe ? " (güvenli mod)" : ""}`;
+  const seconds = safe ? STRIP_FLASH_SECONDS.safe : STRIP_FLASH_SECONDS.normal;
+  const step = 1000 / 60;
+  const page = await openPage(browser, {
+    stepMs: step,
+    viewport: { width: 1280, height: 720 },
+    scale: 1,
+  });
+  const problems = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(`${label}: konsol: ${consoleText(m)}`);
+  });
+  page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
+  await page.addInitScript(PRESERVE_DRAWING_BUFFER);
+  // Oynatıcının konum tahmini de sanal saatle (yoksa gerçek saatle tahmin edilen konum her durum yanıtında
+  // birkaç piksel geri sıçrar; çalma noktasının ışığı bloğu tek karede değiştirir: düzeneğin hatası, ürünün değil).
+  await page.addInitScript(`performance.now = () => window.__sceneTime?.now ?? 0;`);
+  await page.addInitScript(initScript("vu", { safe }));
+  await page.addInitScript(`
+    try {
+      localStorage.setItem("lyraska.serit", "${style}");
+      localStorage.setItem("lyraska.seritDrop", "${drop}");
+    } catch {}
+    (() => {
+      const base = window.__TAURI_INTERNALS__.invoke;
+      const pos = () => 62.5 + (window.__sceneTime?.now ?? 0) / 1000;
+      const sections = [
+        { start: 0, end: 63, energy: 0.4, label: 0 },
+        { start: 63, end: 120, energy: 0.9, label: 1 },
+        { start: 120, end: 240, energy: 0.5, label: 2 },
+      ];
+      const energy = Array.from({ length: 240 }, (_, t) => (t < 63 ? 0.35 + 0.05 * (t % 3) : 0.9));
+      window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+        if (cmd === "song_map") {
+          return { meter: 4, downbeatPhase: 0, grouping: [], meterConfidence: 1,
+            downbeats: Array.from({ length: 128 }, (_, i) => i * 1.875), sections,
+            drops: [63.4, 64.4, 70, 100], dropConfidence: [0.95, 0.7, 0.95, 0.2], energy,
+            gridFit: { bpmExact: 128, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] } };
+        }
+        const r = await base(cmd, args);
+        if (cmd === "visual_frame" && r) {
+          const t = (window.__sceneTime?.now ?? 0) / 1000;
+          const on = Math.floor(t * 16) % 2 === 0;
+          return { ...r, positionSecs: pos(), director: { ...r.director, rhythm: { ...r.director.rhythm,
+            pulse: on ? 1 : 0, anticipation: on ? 1 : 0, release: on ? 1 : 0 } } };
+        }
+        if (r && typeof r === "object" && "state" in r && "track" in r) return { ...r, positionSecs: pos() };
+        return r;
+      };
+    })();
+  `);
+  const started = Date.now();
+  await startPlaying(page, 300, step);
+  await page.waitForFunction(
+    () =>
+      !!document.querySelector(
+        ".strip-gl__canvas[data-webgl='on'], .strip-gl__canvas[data-webgl-error]",
+      ),
+  );
+  const webgl = await page.evaluate(
+    () => document.querySelector(".strip-gl__canvas")?.dataset.webgl,
+  );
+  if (webgl !== "on") {
+    await page.close();
+    return [`${label}: şerit WebGL2 ile çizilmiyor`];
+  }
+  await page.evaluate(`
+    (() => {
+      const lin = new Float64Array(256).map((_, i) => {
+        const v = i / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      const out = { means: [], blocks: [], jump: 0, burst: 0, glow: [] };
+      let prevBlocks = null;
+      window.__stripFrames = out;
+      window.__frameProbe = () => {
+        const c = document.querySelector(".strip-gl__canvas");
+        const gl = c?.getContext("webgl2");
+        if (!gl) return;
+        const W = c.width;
+        const H = c.height;
+        const px = new Uint8Array(W * H * 4);
+        gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const scale = W / c.clientWidth;
+        const ww = Math.min(W, Math.round(((341 * innerWidth) / 1024) * scale));
+        const wh = Math.min(H, Math.round(((256 * innerWidth) / 1024) * scale));
+        const col = new Float64Array(W);
+        const means = [];
+        // Satırlar 0..H: pencere yüksekliği tuvali aşarsa tuvalin tamamı (en sıkı).
+        for (let y0 = 0; y0 + wh <= H; y0 += 16) {
+          col.fill(0);
+          for (let y = y0; y < y0 + wh; y++) {
+            for (let x = 0; x < W; x++) {
+              const i = (y * W + x) * 4;
+              col[x] += 0.2126 * lin[px[i]] + 0.7152 * lin[px[i + 1]] + 0.0722 * lin[px[i + 2]];
+            }
+          }
+          for (let x0 = 0; x0 + ww <= W; x0 += 16) {
+            let sum = 0;
+            for (let x = x0; x < x0 + ww; x++) sum += col[x];
+            means.push(sum / (ww * wh));
+          }
+        }
+        out.means.push(means);
+        // 16 px bloklar: ortalama parlaklık; bir önceki kareye göre en büyük değişim.
+        const B = ${STRIP_BLOCK};
+        const bw = Math.floor(W / B);
+        const bh = Math.floor(H / B);
+        const blocks = new Float64Array(bw * bh);
+        for (let y = 0; y < bh * B; y++) {
+          for (let x = 0; x < bw * B; x++) {
+            const i = (y * W + x) * 4;
+            blocks[Math.floor(y / B) * bw + Math.floor(x / B)] +=
+              0.2126 * lin[px[i]] + 0.7152 * lin[px[i + 1]] + 0.0722 * lin[px[i + 2]];
+          }
+        }
+        for (let k = 0; k < blocks.length; k++) blocks[k] /= B * B;
+        if (prevBlocks) {
+          for (let k = 0; k < blocks.length; k++) {
+            const d = Math.abs(blocks[k] - prevBlocks[k]);
+            if (d > out.jump) {
+              out.jump = d;
+              // Yer (CSS pikseli, tuvalin sol üstünden), kare ve o anki çalma konumu (tanı için).
+              const sc = W / c.clientWidth;
+              out.jumpAt = { x: Math.round(((k % bw) * B) / sc), y: Math.round((H - Math.floor(k / bw) * B) / sc),
+                frame: out.means.length, from: prevBlocks[k].toFixed(3), to: blocks[k].toFixed(3),
+                head: document.querySelector(".seekbar")?.getAttribute("aria-valuenow") };
+            }
+          }
+        }
+        prevBlocks = blocks;
+        out.blocks.push(Array.from(blocks));
+        out.burst = Math.max(out.burst, Number(c.dataset.burst ?? 0));
+        out.glow.push(Number(c.dataset.glow ?? 0));
+      };
+    })();
+  `);
+  await advance(page, seconds * 1000, step);
+  const result = await page.evaluate(() => {
+    window.__frameProbe = null;
+    return { ...window.__stripFrames, error: window.__probeError ?? null };
+  });
+  await page.close();
+  if (result.error) problems.push(`${label}: ölçüm hatası: ${result.error}`);
+  const count = result.means.length;
+  const flashes = worstWindowFlashCount(result.means, FLASH_DELTA) / seconds;
+  const blockFlashes = worstWindowFlashCount(result.blocks, FLASH_DELTA) / seconds;
+  let motion = 0;
+  for (let w = 0; w < (result.means[0]?.length ?? 0); w++) {
+    const series = result.means.map((f) => f[w]);
+    motion = Math.max(motion, Math.max(...series) - Math.min(...series));
+  }
+  console.log(
+    `${label}: saniyede ${flashes.toFixed(2)} parlama (16 px blokta ${blockFlashes.toFixed(2)}) · ` +
+      `karede en büyük blok değişimi ${result.jump.toFixed(3)} · en büyük patlama ${result.burst.toFixed(2)} · ` +
+      `değişim ${motion.toFixed(3)} · ${count} kare · ${((Date.now() - started) / 1000).toFixed(1)} sn`,
+  );
+  if (count < seconds * 60 * 0.9) problems.push(`${label}: yalnızca ${count} kare ölçüldü`);
+  if (safe) {
+    if (flashes > 1) problems.push(`${label}: saniyede ${flashes.toFixed(2)} parlama > 1`);
+    if (blockFlashes > 1) {
+      problems.push(`${label}: 16 px blokta saniyede ${blockFlashes.toFixed(2)} parlama > 1`);
+    }
+    if (result.jump > STRIP_BLOCK_JUMP) {
+      problems.push(
+        `${label}: bir blok tek karede ${result.jump.toFixed(3)} değişti > ${STRIP_BLOCK_JUMP} ` +
+          `(${JSON.stringify(result.jumpAt)})`,
+      );
+    }
+    if (result.burst > 0) problems.push(`${label}: güvenli modda drop patlaması başladı`);
+  } else if (result.burst < 0.3) {
+    problems.push(`${label}: drop patlaması görülmedi (${result.burst}): ölçüm drop'u kaçırdı`);
+  }
+  if (motion < 0.0005) problems.push(`${label}: şerit değişmiyor (${motion.toFixed(4)})`);
+  return problems;
+}
+
+/**
+ * Ekran kartı bağlamı düşünce (WEBGL_lose_context) şerit Klasik şeride düşer ve konum çizgisi görünür;
+ * bağlam geri gelince WebGL2 şeridi yeniden kurulur.
+ */
+async function checkStripContextLoss(browser) {
+  const label = "Şerit taslağı D · bağlam kaybı";
+  const step = 1000 / 60;
+  const page = await openPage(browser, {
+    stepMs: step,
+    viewport: { width: 1280, height: 720 },
+    scale: 1,
+  });
+  const problems = [];
+  page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
+  await page.addInitScript(initScript("vu", {}));
+  await page.addInitScript(`try { localStorage.setItem("lyraska.serit", "d"); } catch {}`);
+  await startPlaying(page, 300, step);
+  await page.waitForFunction(
+    () => document.querySelector(".strip-gl__canvas")?.dataset.webgl === "on",
+  );
+  await page.evaluate(() => {
+    const gl = document.querySelector(".strip-gl__canvas").getContext("webgl2");
+    window.__stripLoseExt = gl.getExtension("WEBGL_lose_context");
+    window.__stripLoseExt.loseContext();
+  });
+  await page.waitForFunction(() => !!document.querySelector(".strip-gl.is-lost"));
+  await advance(page, 200, step);
+  const lost = await page.evaluate(() => {
+    const thumb = document.querySelector(".seekbar__thumb");
+    return {
+      sections: document.querySelectorAll(".strip-gl__fallback .songmap__section").length,
+      thumb: thumb ? getComputedStyle(thumb).opacity : null,
+    };
+  });
+  if (lost.sections === 0) problems.push(`${label}: bağlam düşünce Klasik şerit çizilmedi`);
+  if (lost.thumb !== "1")
+    problems.push(`${label}: bağlam düşünce konum çizgisi görünmüyor (${lost.thumb})`);
+  await page.evaluate(() => window.__stripLoseExt.restoreContext());
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".strip-gl__canvas")?.dataset.webgl === "on" &&
+      !document.querySelector(".strip-gl.is-lost"),
+  );
+  await advance(page, 200, step);
+  console.log(
+    `${label}: yedek şerit ${lost.sections} bölüm, konum çizgisi ${lost.thumb}; geri geldi`,
+  );
+  await page.close();
+  return problems;
+}
+
 const add = (run) => tasks.push(run);
 let bundle;
 const guardBundle = () => (bundle ??= flashGuardBundle());
@@ -2497,6 +3049,19 @@ if (EXPECT_FALLBACK) {
     add(async () => checkMilkdropFlashes(browser, await guardBundle(), true, "kirmizi"));
     add(() => checkMilkdropLoop(browser));
   }
+  if (!ONLY || ONLY.includes("serit")) {
+    // Güvenli modda bütün görünümler × bütün drop efektleri; varsayılan modda her görünüm ışık patlamasıyla,
+    // şimşek ve süpernova birer görünümde (patlama görüldü mü).
+    for (const style of ["d", "e", "f", "g"]) {
+      for (const drop of ["isik", "simsek", "supernova"]) {
+        add(() => checkStripFlashes(browser, style, true, drop));
+      }
+      add(() => checkStripFlashes(browser, style, false));
+    }
+    add(() => checkStripFlashes(browser, "f", false, "simsek"));
+    add(() => checkStripFlashes(browser, "g", false, "supernova"));
+    add(() => checkStripContextLoss(browser));
+  }
   if (!ONLY || ONLY.includes("photo")) {
     for (const safe of [false, true]) add(() => checkPhotoMotion(browser, safe));
     add(() => checkPhotoGlowScale(browser));
@@ -2505,6 +3070,7 @@ if (EXPECT_FALLBACK) {
     add(() => checkPhotoLyrics(browser));
     add(() => checkLyricsOverlap(browser));
   }
+  if (!ONLY || ONLY.includes("library")) add(() => checkLibraryDrawer(browser));
   if (!ONLY || ONLY.includes("lyrics")) {
     for (const delayMs of [0, 100]) add(() => checkLyricsTiming(browser, { delayMs }));
     // Ağır sahne: kare bütçesine sığan (10 ms) ve sığmayan (22 ms; ana iş parçacığı dolu, yanıtlar

@@ -41,6 +41,9 @@ import { CLASSIC_SCENES } from "../lib/scene";
 import { fileStem, sceneCredits, trackTitle } from "../lib/format";
 import { confidentDrops, themeAt } from "../lib/songMap";
 import { timelineLayout, type TimelineLayout } from "../lib/timeline";
+import { stripDetail, type DropEffect, type StripDetail, type StripStyle } from "../lib/stripDraft";
+import { useStripLook } from "../hooks/useStripLook";
+import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion";
 import { useDrawer, type Panel } from "../hooks/useDrawer";
 import { useDropToLibrary } from "../hooks/useDropToLibrary";
 import { useLaunchFiles } from "../hooks/useLaunchFiles";
@@ -265,6 +268,16 @@ export function PlayerScreen() {
         : null,
     [songMap, durationSecs],
   );
+  // Şeridin görünümü ve drop efekti (Ayarlar; varsayılan "Klasik": bugünkü şerit).
+  const stripLook = useStripLook();
+  const stripStyle = stripLook.style;
+  const stripDrop = stripLook.drop;
+  const stripDraft = useMemo(() => {
+    if (stripStyle === "klasik" || !songMap || !durationSecs) return null;
+    const detail = stripDetail(songMap, durationSecs);
+    return detail ? { style: stripStyle, detail, drop: stripDrop } : null;
+  }, [stripStyle, stripDrop, songMap, durationSecs]);
+  const reducedMotion = usePrefersReducedMotion();
   // Büyük kütüphanede aramayı her çizimde yapmamak için. Aramadan bağımsız listeden: arama süzgeci çalan ya da
   // sıradaki şarkıyı dışarıda bıraksa da etiketleri ve kapağın albümü bilinsin.
   const current = useMemo(
@@ -305,30 +318,6 @@ export function PlayerScreen() {
 
   // Odak yönetimi (ARA-06): çekmece açılınca odak seçili sekmeye gider; kapanınca onu açan
   // düğmeye döner (yoksa klavye kullanıcısı belgenin başından Tab'lamaya başlardı).
-  // Kütüphane sekmesi tam ekran açılır; öteki paneller sağdaki çekmecede kalır.
-  const libraryFull = drawer.open && drawer.panel === "library";
-  // Tam ekran kütüphane alttaki çalma çubuğunun hemen üstünde biter. Çubuğun boyu değişir (şarkı
-  // haritası şeridi, dar pencere): üst kenarı ölçülür, CSS değişkenine yazılır.
-  const mainRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const main = mainRef.current;
-    const dock = main?.querySelector<HTMLElement>(".dock");
-    if (!main || !dock || !libraryFull) return;
-    const update = () => {
-      const space = main.getBoundingClientRect().bottom - dock.getBoundingClientRect().top;
-      main.style.setProperty("--dock-space", `${Math.max(0, Math.round(space))}px`);
-    };
-    update();
-    window.addEventListener("resize", update);
-    if (typeof ResizeObserver === "undefined")
-      return () => window.removeEventListener("resize", update);
-    const observer = new ResizeObserver(update);
-    observer.observe(dock);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-    };
-  }, [libraryFull]);
   const drawerTrigger = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(drawer.open);
   useEffect(() => {
@@ -377,10 +366,7 @@ export function PlayerScreen() {
 
   return (
     <main
-      ref={mainRef}
-      className={`app${cinema ? " is-cinema" : ""}${drawer.open ? " has-drawer" : ""}${
-        libraryFull ? " has-full-drawer" : ""
-      }${status.state === "error" || player.error ? " is-error" : ""}`}
+      className={`app${cinema ? " is-cinema" : ""}${drawer.open ? " has-drawer" : ""}${status.state === "error" || player.error ? " is-error" : ""}`}
       data-theme={theme}
       style={lookVars(photoLyricLook.look) as CSSProperties}
     >
@@ -524,6 +510,8 @@ export function PlayerScreen() {
           safe={visualSafe.safe}
           next={upNext}
           layout={layout}
+          stripDraft={stripDraft}
+          reducedMotion={reducedMotion}
           canNext={playback.canNext}
           onPrevious={playback.previous}
           onNext={playback.next}
@@ -532,20 +520,9 @@ export function PlayerScreen() {
         />
       </ErrorBoundary>
 
-      {libraryFull && (
-        <button
-          type="button"
-          className="library-backdrop"
-          aria-label="Kütüphaneyi kapat, sahneye dön"
-          tabIndex={-1}
-          onClick={drawer.close}
-        />
-      )}
       <aside
         id="drawer"
-        className={`drawer${drawer.open ? " is-open" : ""}${
-          drawer.panel === "library" ? " is-full" : ""
-        }`}
+        className={`drawer${drawer.open ? " is-open" : ""}`}
         aria-label="Paneller"
         aria-hidden={!drawer.open}
         inert={!drawer.open}
@@ -719,6 +696,7 @@ export function PlayerScreen() {
               visualSafe={visualSafe}
               playback={playbackOptions}
               skyLook={skyLook}
+              stripLook={stripLook}
               lyrics={lyrics}
               lyricEffect={lyricEffect}
             />
@@ -772,6 +750,10 @@ interface LiveChromeProps {
   safe: boolean;
   next: UpNext | null;
   layout: TimelineLayout | null;
+  /** Şeridin görünümü (Ayarlar → Şarkı haritası şeridi); `null` Klasik şerit. */
+  stripDraft: { style: StripStyle; detail: StripDetail; drop: DropEffect } | null;
+  /** "Animasyonları azalt" (şerit taslakları durgun). */
+  reducedMotion: boolean;
   canNext: boolean;
   onPrevious: () => void;
   onNext: () => void;
@@ -803,6 +785,8 @@ function LiveChrome({
   safe,
   next,
   layout,
+  stripDraft,
+  reducedMotion,
   canNext,
   onPrevious,
   onNext,
@@ -875,6 +859,9 @@ function LiveChrome({
           player={player}
           position={position}
           layout={layout}
+          draft={stripDraft}
+          safe={safe}
+          reducedMotion={reducedMotion}
           canNext={canNext}
           onPrevious={onPrevious}
           onNext={onNext}

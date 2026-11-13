@@ -74,29 +74,29 @@ lyraska/
 ├── src/                      # Arayüz (React + TypeScript)
 │   ├── components/           # React bileşenleri: PlayerScreen (sahne tüm pencere; üstünde cam katmanlar:
 │   │                         # NowPlaying büyük başlık, InfoStack drop sayacı ve sıradaki, SeekBar şarkı haritası
-│   │                         # şeridi, LyricsOverlay kinetik sözler (LyricSky: satırın lir teli ve takımyıldızı), PhotoLyrics "Kendi resmin" başlığının altındaki söz satırı; sahneler SceneStage'de, galeri ShaderScene + SceneGallery, MilkDropScene kullanıcının .milk görselleri, PhotoScene kullanıcının resmi ve ışık çizgisi, PhotoLyricSettings onun sözlerinin boyutu, yeri, rengi ve zemini; sağdan açılan çekmecede kütüphane, ekolayzer, işaretleme, senkron, kör test,
+│   │                         # şeridi (görünümü Ayarlar'dan: Klasik, SeekBarDrafts DOM ile A–C, SeekBarGl WebGL2 ile D–G ve drop efekti), LyricsOverlay kinetik sözler (LyricSky: satırın lir teli ve takımyıldızı), PhotoLyrics "Kendi resmin" başlığının altındaki söz satırı; sahneler SceneStage'de, galeri ShaderScene + SceneGallery, MilkDropScene kullanıcının .milk görselleri, PhotoScene kullanıcının resmi ve ışık çizgisi, PhotoLyricSettings onun sözlerinin boyutu, yeri, rengi ve zemini; sağdan açılan çekmecede kütüphane, ekolayzer, işaretleme, senkron, kör test,
 │   │                         # ayarlar; her panel ve sahne bir ErrorBoundary içinde: hata yalnızca o bölümü kapatır).
 │   │                         # Klasik sahneler SkyScene, HighwayScene, DriveScene, VuScene (VuMeter), SpectrumView
 │   │                         # (DotMatrix, SpectrumDemo karşılama gösterisi); paneller LibraryPanel (AlbumGrid albüm ızgarası, AlbumPage albüm sayfası: kapak, Çal, albüm sırasıyla şarkılar, ArtistGrid sanatçı levhaları, ArtistPage sanatçı sayfası: levha, albümler, şarkılar, TrackTable sayfaların şarkı listesi, SkyView gökyüzü: ton ve tempoya göre yıldızlar, PlaylistGrid ve PlaylistPage çalma listeleri, PlaylistCover kapak ya da kolaj, AddToPlaylist "Listeye ekle" menüsü, RevealButton şarkı satırında "dosya konumunu aç", QueueAdd şarkı satırında ve albüm, sanatçı, liste sayfalarında "Sıradakine ekle" / "Sıranın sonuna ekle" (queueContext: işlemleri; kısayol Q, Shift+Q), SongCoverMenu şarkı satırında kapak seçme, songCoverContext onun işlemleri), EqualizerPanel
-│   │                         # (CrossfeedStrip, ParametricEq), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AutoDjPanel (Otomatik DJ v1: seçenekler, eğri önizlemesi, önerilen sıra, "Neden?", kilit, değiştir, "Seti çal"), AbxPanel (sekmeler: ABX ve Geçiş; CrossfadeAbxPanel kör geçiş testi: tür, önerilen çift, "1"/"2", tercih; sonuç 20 çiftte ve yalnızca test bitince), SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme; KeyPackageSettings: "Ton paketi"ni kurma ve kaldırma; BackupSettings: yedekle ve yedekten geri yükle; RestoreNotice: geri yüklemenin sonucu ana ekranda);
+│   │                         # (CrossfeedStrip, ParametricEq, HeadphoneSearch kulaklık paketinde ad araması), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AutoDjPanel (Otomatik DJ v1: seçenekler, eğri önizlemesi, önerilen sıra, "Neden?", kilit, değiştir, "Seti çal"), AbxPanel (sekmeler: ABX ve Geçiş; CrossfadeAbxPanel kör geçiş testi: tür, önerilen çift, "1"/"2", tercih; sonuç 20 çiftte ve yalnızca test bitince), SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme; KeyPackageSettings: "Ton paketi"ni kurma ve kaldırma; DrumPackageSettings: "Davul paketi"ni kurma ve kaldırma; BackupSettings: yedekle ve yedekten geri yükle; RestoreNotice: geri yüklemenin sonucu ana ekranda);
 │   │                         # Dock alttaki cam (şerit, süre, çalma düğmeleri), DropOverlay sürükle-bırak, FlashWarning ilk açılışta ışığa duyarlılık uyarısı, Marquee kayan
 │   │                         # yazı, icons simgeler
 │   ├── hooks/                # usePlayer (oynatıcı: aç, çal, sar), usePlayback (oynatıcı + çalma sırası), useLibrary,
-│   │                         # useEqualizer, useHeadphone, useMarker (işaretleme), useSync (ses–görüntü senkronu),
+│   │                         # useEqualizer, useHeadphone (kulaklık düzeltmesi ve kulaklık paketi: kurma, arama, uygulama), useMarker (işaretleme), useSync (ses–görüntü senkronu),
 │   │                         # useVisualFeed (görsel verisi), useSongMap (çalan şarkının haritası), useDrawer
 │   │                         # (çekmece), useScene (sahne, 1–9 ve 0, PageDown/PageUp), useDropToLibrary (sürükle-bırak),
 │   │                         # useIdle (sinema görünümü), useKeyboardFocus (klavye odağı sinema görünümünü tutar),
 │   │                         # useVisualSafe (epilepsi güvenli modu), useTrackFeedback (beğen / beğenme düğmeleri; Dock'ta), usePlaybackOptions (ses yüksekliği eşitleme),
-│   │                         # useSkyLook (gece göğünün manzarası: göl, korona, karlı vadi), useCover (kapak),
+│   │                         # useSkyLook (gece göğünün manzarası: göl, korona, karlı vadi), useStripLook (şarkı haritası şeridinin görünümü ve drop efekti), useCover (kapak),
 │   │                         # useAutoDj (Otomatik DJ paneli: seçenekler, önerilen set, kilit), useAbx (kör test), useCrossfadeAbx (kör geçiş testi), useSongKey (çalan şarkının tonu), useParametric (elle
 │   │                         # parametrik EQ), useCrossfeed (crossfeed), useMapFile (şarkı haritası dosyası),
 │   │                         # useLyrics (şarkı sözleri, şarkı başına söz kaydırma: Alt+←/→), useLyricEffect (sözlerin görünümü), useScenePresets (galeri sahnelerinin görünümü ve
 │   │                         # hazır ayarlar), useMilkdrop (MilkDrop klasörü, görseller, önceki/sonraki), useBackgroundImage ("Kendi resmin" sahnesinin resmi), useBackgroundSource (resim sabit mi hareketli mi; hareketlinin kareleri), usePhotoParticles ("Kendi resmin" parçacıkları: Kıvılcım, Kar, Kapalı), usePhotoLyricLook ("Kendi resmin" sözlerinin görünümü), useLaunchFiles ("Birlikte aç": çalışırken gelen dosyalar; açılıştakileri usePlayback karşılar), useAlbums (albüm listesi), useArtists (sanatçı listesi), usePlaylists (çalma listeleri)
 │   ├── lib/                  # Saf yardımcılar (format, meter, dotFont, vu, sky, highway, queue, sync, songMap,
-│   │                         # analysis: BPM sütunu, drop: bırakma bildirimi, eq: ekolayzer bantları,
+│   │                         # analysis: BPM sütunu, drop: bırakma bildirimi, stripDraft: şerit görünümlerinin seçimi ve saf hesapları (enerji eğrisi, ölçüler, drop güven kademesi, bölüm adı tahmini), stripLight: WebGL2 şeritlerinin ışığı (güvenli modda hız sınırlı; drop patlaması, gerilim, vuruş donması, Dock darbesi), stripShaders: onların gölgelendiricileri (neon, 3B dalga, yıldız tozu, aurora; ışık patlaması, şimşek, süpernova), stripRenderer: çizici, eq: ekolayzer bantları,
 │   │                         # timeline, cover, abx, stageLight, musicalKey, parametric, crossfeed, mapFile, lyrics, lyricMotion: sözlerin hareketi (yay, ışık cephesi, lir teli, meteor, takımyıldız),
 │   │                         # clock: akıcı oynatma saati, crossfadeAbx: kör geçiş testinin metinleri, yansız adlar ve sıradan önerilen çiftler, onlineLyrics: internette arama sonucunun notu, marks: işaret hesapları, autoDj: Otomatik DJ seçenekleri, eğri önizlemesi, çekirdeğe giden istek, scene: sahne listesi,
-│   │                         # sceneClock: sahne iç saatleri, virtual: uzun listede görünen satırlar, menuSide: açılır menünün panele sığdığı yan, librarySort: kütüphane sıralaması ve ton adı, printCover: kapağı olmayan albümün baskı kapağı, albumCovers: kapak sırası ve önbelleği, artistPlate: sanatçı adından yıldız atlası levhası, skyMap: gökyüzünde şarkının yeri, photoScene: "Kendi resmin" sahnesinin çubukları ve parlama sınırı (parlaklık ve kırmızı; hareketli arka planın zarfı ve payları), photoMeasure: onun ölçümü ayrı iş parçacığında (photoMeasure.worker.ts, işi photoMeasureJob.ts), photoLyricLook: "Kendi resmin" sözlerinin görünümü ve yazıyla 7:1 karşıtlık için zemin, photoParticles: çizgiden doğan parçacıklar (Kıvılcım yukarı, Kar aşağı; tohumlu, sabit havuz), animatedImage: hareketli arka planı tanıma, WebView'da çözme, kare zamanı, spectrumBars: ham dalgadan ince spektrum, listeningEvents: dinleme geçmişi silinince gönderilen olay, launchBatch: "Birlikte aç" toplama penceresi (ilk parti sırayı değiştirir, sonrakiler sona eklenir), mediaKeys: medya düğmesinin işi (Çal çalarken iş yapmaz), sessionResume: oturum kaydı ile çalma sırası arasında dönüşüm),
+│   │                         # sceneClock: sahne iç saatleri, virtual: uzun listede görünen satırlar, menuSide: açılır menünün panele sığdığı yan, librarySort: kütüphane sıralaması ve ton adı, printCover: kapağı olmayan albümün baskı kapağı, albumCovers: kapak sırası ve önbelleği, artistPlate: sanatçı adından yıldız atlası levhası, skyMap: gökyüzünde şarkının yeri, photoScene: "Kendi resmin" sahnesinin çubukları ve parlama sınırı (parlaklık ve kırmızı; hareketli arka planın zarfı ve payları), photoMeasure: onun ölçümü ayrı iş parçacığında (photoMeasure.worker.ts, işi photoMeasureJob.ts), photoLyricLook: "Kendi resmin" sözlerinin görünümü ve yazıyla 7:1 karşıtlık için zemin, photoParticles: çizgiden doğan parçacıklar (Kıvılcım yukarı, Kar aşağı; tohumlu, sabit havuz), animatedImage: hareketli arka planı tanıma, WebView'da çözme, kare zamanı, spectrumBars: ham dalgadan ince spektrum, listeningEvents: dinleme geçmişi silinince gönderilen olay, launchBatch: "Birlikte aç" toplama penceresi (ilk parti sırayı değiştirir, sonrakiler sona eklenir), mediaKeys: medya düğmesinin işi (Çal çalarken iş yapmaz), sessionResume: oturum kaydı ile çalma sırası arasında dönüşüm, headphonePackage: kulaklık paketinin kaynak etiketi ve kurulum bilgisi),
 │   │                         # usePrefersReducedMotion ("animasyonları azalt"), browserGuard (sürümde F5, sağ tık
 │   │                         # menüsü, geri gibi tarayıcı davranışlarını kapatır), Rust köprüsü (backend.ts; veri tipleri
 │   │                         # bindings/ altında Rust'tan üretilir, elle düzenlenmez), arayüz hatalarını günlüğe yazma
@@ -120,7 +120,7 @@ lyraska/
 │   │   │   ├── lyrics.rs     #   şarkı sözleri: kullanıcının düzenlediği, yan .lrc ya da gömülü; LRC, kelime zamanları, Türkçe kodlamalar
 │   │   │   ├── tag_meta.rs   #   etiketten tür ve yıl (saf metin): ID3v1 tür numaraları, "(13)", çok türlü değerler (";", "/", NUL), büyük-küçük harf ve boşluk temizliği, "2019-03-05" / "05.03.2019" gibi tarihlerden yıl
 │   │   │   ├── matroska.rs   #   Matroska/WebM'den symphonia'nın vermediği iki bilgi: Segment başlığı ve son bloğun DiscardPadding'i (dosya yalnızca gereken yerlerden okunur)
-│   │   │   ├── gapless.rs    #   boşluksuz çalma: MP4/AAC kodlayıcı dolgusu (iTunSMPB, elst)
+│   │   │   ├── gapless.rs    #   boşluksuz çalma: MP4/AAC kodlayıcı dolgusu (iTunSMPB, elst); MP3'te symphonia'nın CRC'si tutmayınca atladığı LAME gecikmesi ve dolgusu (FFmpeg'in kuralı, yalnızca dosyanın başı okunur)
 │   │   │   ├── eq.rs         #   10 bant ekolayzer: taşma düzeltmeli tasarım, kilitsiz ayar, yumuşak geçiş
 │   │   │   ├── bass.rs       #   bas düğmesi (raf, 0–18 dB), derinlik (alt oktav), küçük hoparlör bası, bas tepesi ölçümü
 │   │   │   ├── punch.rs      #   vuruş: davulun ilk anını güçlendiren dinamik bas rafı (sürekli bas aynen kalır)
@@ -173,6 +173,7 @@ lyraska/
 │   │   ├── backup/           # Kullanıcı verisinin yedeği ve geri yüklemesi (Ayarlar → Yedek): mod.rs yedek alma ve doğrulama; restore.rs açılışta geri yükleme (`apply_pending`: ya tamamen ya hiç, günlük, kesilme kurtarması, öncesinde otomatik yedek), ayrıntı MIMARI.md; container.rs tek dosya kabı (girdi başına deflate + SHA-256, sonda manifest, boyut sınırları, yol kaçışı ve zip bombası reddi); userdata.rs çalma listeleri ve dinleme geçmişi (tek okuma işleminde dışa, tek işlemde içe; yollar etiketle eşlenir, eşlenemeyen kalır ve kütüphane taranınca yeniden denenir); tests.rs ve restore_tests.rs (kesilme ve hata enjeksiyonu)
 │   │   ├── launch.rs         # "Birlikte aç": komut satırındaki dosyanın doğrulanması, çalışan kopyaya iletme (yerel dosya kutusu `acma-kutusu/`), arayüzün alacağı gelen kutusu
 │   │   ├── file_manager.rs   # dosya gezginini açma (günlük, işaret klasörü); Windows'ta dosyayı seçili gösterir
+│   │   ├── headphone_package.rs # "Kulaklık paketi": AutoEq'in hazır profilleri (yerel paket; lisansı belirsiz veri, depoya ve kurulum dosyasına girmez, program indirmez): AutoEq klasöründen ya da JSON paketten kurulum (sürüm, sınırlar, profil denetimi), Türkçe duyarlı ad araması, AutoEq'in kaynak önceliği ve hedef eğrisi, `peq`'in içe aktarma yoluyla uygulama
 │   │   ├── milkdrop/         # MilkDrop sahnesi: kullanıcının .milk klasörü (listeleme, yalnızca o klasörden açma);
 │   │   │                     # parse.rs: .milk → Butterchurn JSON (program preset içermez); shader.rs: HLSL → GLSL
 │   │   │                     # (hlslparser.wasm, wasmi kum havuzu: yakıt + bellek sınırı); shader_loops.rs: GLSL
@@ -208,12 +209,18 @@ lyraska/
 │   │   │   ├── rhythm_model.rs # ritim modelinin (Beat This, MIT) girişi ve çıkışı: log-mel (22 050 Hz, 50 kare/sn, 128 Slaney mel), 30 sn parçalar, logitten vuruş ve ölçü başı; Python koduyla birebir
 │   │   │   ├── rhythm_net.rs #   ritim modelini tract ile çalıştırma: SHA-256 denetimli dosya, 30 sn parçalar kısa ömürlü iş parçacıklarında, vuruş ve ölçü başı zamanları
 │   │   │   ├── net_rhythm.rs #   modelin sonucundan vuruş ızgarası (tempo, değişken tempo) ve ölçü (modelin ölçü başlarıyla en çok uyuşan düzenli ölçü, güven)
-│   │   │   ├── key.rs        #   ton tespiti: kroma, akort, Krumhansl–Kessler, Camelot, bölüm bölüm; tonu bulan yol (kroma / ton paketi)
+│   │   │   ├── key.rs        #   ton tespiti: kroma (hep saklanır: parmak izi, bölüm tonları), akort, Krumhansl–Kessler, Camelot; şarkının tonunu bulan yol (paketsiz = bgate, paket = ton paketi, kroma = yedek)
+│   │   │   ├── key_bgate.rs  #   paketsiz yolun şarkı tonu: Essentia KeyExtractor'ın (HPCP, bgate profili; AGPL-3.0) saf Rust aktarımı: 4096'lık çerçeveler, tayf tepeleri, beyazlatma, 12 kutulu HPCP, profil ilintisi; güven ürün ölçeğine eşlenir (strength 0,85 ↔ 0,35); ölçüm `ton_olcum bgate`
 │   │   │   ├── key_features.rs # "Ton paketi"nin girişi, madmom 0.16.1'le birebir (saf hesap): 44,1 kHz mono int16, 8192 Hann, 5 kare/sn, 105 bantlık log üçgen süzgeç (24/oktav, 65–2100 Hz), log10(1 + x); akan
 │   │   │   ├── key_net.rs    #   ton paketinin ağı (madmom ton CNN'i, ONNX + tract, SHA-256 denetimli): 24 olasılık → ton, güven ölçeği (p 0,30 ↔ 0,35); paket klasörü, çalışırken yeniden açma
 │   │   │   ├── key_package.rs #  "Ton paketi"nin kurulumu ve kaldırılması (Söz paketi kalıbı; boyut + SHA-256, veri klasöründe `ton-paketi/`; ağırlıklar CC BY-NC-SA, yalnızca kullanıcının bilgisayarında)
+│   │   │   ├── drum_features.rs # "Davul paketi"nin girişi, madmom'la birebir (saf hesap): 44,1 kHz mono int16, 2048 Hann, 100 kare/sn, 84 bantlık log üçgen süzgeç (12/oktav, 20 Hz – 20 kHz), log10(1 + x); akan
+│   │   │   ├── drum_net.rs   #   davul paketinin ağı (ADTOF Frame_RNN, ONNX + tract, SHA-256 denetimli): 5 sınıfın etkinliği, 4 000 karelik örtüşen pencereler (ısınma 412; GRU sabit uzunluk ister), kısa ömürlü iş parçacığı
+│   │   │   ├── drum_peaks.rs #   ADTOF'un tepe seçicisi (madmom NotePeakPickingProcessor birebir; eşikler bas davul 0,22, trampet 0,24, hi-hat 0,22)
+│   │   │   ├── drums.rs      #   analizin "davul" parçası: bas davul, trampet, hi-hat vuruş anı + güç; kendi tablosu (`drum_hits`, göç 21) ve sürümü; Görsel Yönetmen'e henüz bağlı değil
+│   │   │   ├── drum_package.rs # "Davul paketi"nin kurulumu ve kaldırılması (ton paketi kalıbı; boyut + SHA-256, `sync_all`, veri klasöründe `davul-paketi/`; ağırlıklar CC BY-NC-SA, yalnızca kullanıcının bilgisayarında, yedeğe girmez)
 │   │   │   ├── cache.rs      #   analiz önbelleği (SQLite; yol + boyut + değişme zamanı; parça sürümleri; ton sürümü ton paketine göre)
-│   │   │   └── background.rs #   kütüphanenin arka plan analizi (düşük öncelik; çalan → sıradaki → geri kalan)
+│   │   │   └── background.rs #   kütüphanenin arka plan analizi (düşük öncelik; çalan → sıradaki → geri kalan; davul paketi kuruluysa en son davul parçası)
 │   │   ├── director/         # Görsel Yönetmen: şarkı haritasından koreografi (atmosfer, ritim, doku),
 │   │   │                     # drop beklentisi/açılımı; nabız: varsayılan modda her vuruş, güvenli modda ≤ 1/sn
 │   │   └── visual_bridge/    # Çalma zamanı + analiz → görseller (VisualFrame); gecikme telafisi (ekran +
@@ -223,21 +230,29 @@ lyraska/
 │   │                         # oturtmayı uçtan uca deneme ve model hız ölçümü; koy_isi.rs: kütüphanenin
 │   │                         # gözetimsiz ölçümü (analiz, ses yolu, sözler; şarkı başına ayrı süreç, kaldığı yerden);
 │   │                         # ritim_olcum.rs: ritim analizinin standart setlerde ölçümü (vuruş, ölçü başı, tempo)
+│   │                         # kulaklik_paketi.rs: AutoEq klasöründen tek JSON kulaklık paketi üretme (geliştirici aracı; paket depoya ve herkese açık yere girmez)
 │   │                         # gecis_olcum.rs: akıllı geçişin ölçümü (M2: vuruş farkı, bas, LUFS, dBTP, tık, zaman tabanı)
-│   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu; ton paketinin girişi ve ürün yolu)
+│   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu; ton paketinin girişi ve ürün yolu; bgate aktarımının ölçümü)
 │   │                         # tini_olcum.rs: tını vektörünün GTZAN karnesi (k-NN tür isabeti, fault-filtered bölme, bootstrap)
 │   │                         # gomme_tract.rs: ses gömme modelinin (ONNX) tract'la çalıştırılması (S3b: Python ile eşitlik, hız)
 │   │                         # davul_olcum.rs: davul karnesi (HPSS ve modellerin kick/snare/hi-hat vuruş anı F-ölçüsü; mir_eval.onset birebir)
+│   │                         # davul_paket.rs: davul paketinin eşdeğerlik ölçümü (madmom'un sinyaliyle port, ürünün yolu, 48 kHz)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
 │   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli
-│   │                         # çalıştırıcısının küçük, özgün deneme modelleri; data/ton-modeli/ ton ağının deneme modeli)
+│   │                         # çalıştırıcısının küçük, özgün deneme modelleri; data/ton-modeli/ ton ağının deneme modeli;
+│   │                         # data/davul-modeli/ davul ağının deneme modeli)
 │   ├── hlsl/                 # MilkDrop gölgelendirici çeviricisi: shim.cpp köprüsü, build.sh (wasi-sdk 30.0;
 │   │                         # CI baytı baytına aynı derlendiğini denetler), hlslparser.wasm, lisanslar/
+│   ├── kulaklik-paketi/      # hazirla.ps1: kulaklık paketini sahibinin bilgisayarında hazırlar (AutoEq'in sabit commit'inden
+│   │                         # yalnızca ParametricEQ.txt, git özetiyle; programa girmez, paket herkese açık yere konmaz)
 │   ├── ritim-modeli/         # ritim modelinin (Beat This small0, MIT) ONNX'e çevrilmesi: onnx_cevir.py, karmalı
 │   │                         # gereksinim.txt, LICENSE; model dosyası depoya girmez (CI scripts/ritim-modeli.sh ile üretir)
 │   ├── ton-modeli/           # ton paketinin hazırlanması: onnx_cevir.py (madmom key_cnn.pkl → ONNX, kısıtlı pickle okuyucu,
 │   │                         # iki SHA-256), hazirla.py / hazirla.ps1 (madmom 0.16.1'i PyPI'dan indirip çevirir; kullanıcının
 │   │                         # bilgisayarında), karmalı gereksinim.txt, LICENSE; model dosyası depoya ve kuruluma asla girmez
+│   ├── davul-modeli/         # davul paketinin hazırlanması: onnx_cevir.py (ADTOF'un Keras ağırlıkları, TensorFlow'suz tensor bundle
+│   │                         # okuyucusu → elle kurulan ONNX, üç SHA-256), hazirla.py / hazirla.ps1 (ağırlıkları sabit commit'ten
+│   │                         # indirip çevirir; kullanıcının bilgisayarında), karmalı gereksinim.txt, LICENSE; model depoya ve kuruluma asla girmez
 │   ├── soz-modeli/           # söz modelinin harf listesi (tokens.txt, programa gömülür; bayt bayt aynı kalır) ve
 │   │                         # LICENSE (Omnilingual ASR, Apache-2.0); model dosyasının kendisi depoya girmez
 │   ├── vendor/hlslparser/    # projectM'in hlslparser'ı (MIT, 349b7cc2db31; LYRASKA işaretli iki küçük yama)
@@ -252,6 +267,7 @@ lyraska/
 │   ├── MIMARI.md             # Mimari ve kuralları denetleyen testler
 │   ├── ISARETLEME.md         # İşaretleme aracı kılavuzu (proje sahibi için)
 │   ├── SARKI-HARITASI.md     # Açık şarkı haritası biçimi (sürüm 1) ve ses parmak izi
+│   ├── gorsel/               # Sahne görüntüleri; serit-taslak/: şarkı haritası şeridinin taslak görüntüleri ve teşhisi (geçici)
 │   ├── DOGRULAMA.md          # Gerçek cihazda denenecekler listesi ve proje sahibinin bildirdiği sonuçlar
 │   ├── BILGI-BIRIKIMI.md     # "İkinci beyin": oturumlardan öğrenilenler, tuzaklar, sahibinin kararları (her oturumda okunur)
 │   ├── ACIK-KONULAR.md       # Sıradaki işler ve cevap bekleyen sorular (her oturumda okunur; biten silinir)

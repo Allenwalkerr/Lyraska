@@ -1,0 +1,13 @@
+hepsi: 837 parça, F3 − A +4.04 (+1.95 … +6.15), 95/64, Wilcoxon p 4.13e-05
+fault-filtered (tekrar ve bozuk parçalar çıkınca): 769 parça, F3 − A +3.94 (+1.74 … +6.16), 88/59, Wilcoxon p 0.000149
+blues hariç: 739 parça, F3 − A +3.03 (+0.80 … +5.30), 78/61, Wilcoxon p 0.00234
+fault-filtered ve blues hariç: 671 parça, F3 − A +2.82 (+0.48 … +5.16), 71/56, Wilcoxon p 0.00731
+tür blues: 98 parça, F3 − A +11.63 (+5.41 … +18.27), 17/3, Wilcoxon p 0.00177
+tür country: 99 parça, F3 − A -3.54 (-8.28 … +1.21), 4/11, Wilcoxon p 0.244
+tür disco: 98 parça, F3 − A +9.08 (+2.45 … +16.33), 16/8, Wilcoxon p 0.00531
+tür hiphop: 81 parça, F3 − A -3.95 (-9.38 … +1.36), 3/9, Wilcoxon p 0.206
+tür jazz: 79 parça, F3 − A +5.70 (-3.17 … +15.32), 18/11, Wilcoxon p 0.256
+tür metal: 93 parça, F3 − A +6.56 (-0.32 … +13.76), 12/5, Wilcoxon p 0.0491
+tür pop: 94 parça, F3 − A +1.38 (-2.45 … +5.43), 5/4, Wilcoxon p 0.5
+tür reggae: 97 parça, F3 − A +3.61 (-1.65 … +9.07), 8/5, Wilcoxon p 0.126
+tür rock: 98 parça, F3 − A +4.90 (-1.84 … +11.73), 12/8, Wilcoxon p 0.142

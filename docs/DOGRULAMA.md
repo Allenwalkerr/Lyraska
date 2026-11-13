@@ -411,6 +411,30 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   raflar ("LSC 6 dB"), "BW Oct", LP, HP, BP, NO, AP. Elinizde böyle bir dosya varsa yükleyin; Equalizer APO'da
   nasıl duyuluyorsa Lyraska'da da öyle duyulmalı. Okunamayan satır olursa hangi satır olduğu yazar.
 
+**C4b. Hazır kulaklık listesi (kulaklık paketi, 13 Kasım 2026)**
+
+- Önce paketi hazırlayın (bir kez; başka program gerekmez): tarayıcıda
+  <https://github.com/lahmacunveayran/Lyraska/raw/main/src-tauri/kulaklik-paketi/hazirla.ps1> adresini açın,
+  **Ctrl+S** ile kaydedin. Kaydettiğiniz `hazirla.ps1`'e sağ tıklayın → **PowerShell ile çalıştır** (Windows 11'de bu
+  seçenek sağ tık menüsünde **Daha fazla seçenek göster**'in altında olabilir). Betik AutoEq'in yalnızca hazır
+  profillerini indirir (8 850 dosya, ~4,3 MB; Claude'un makinesinde curl ile 16 paralel indirmede 51 sn sürdü,
+  PowerShell'de ve sizin bağlantınızda süre farklı olabilir), her dosyayı denetler ve sonunda yeşil **Bitti** ile
+  `D:\Lyraska-calisma\kulaklik-paketi\AutoEq` klasörünü gösterir (D: yoksa İndirilenler\Lyraska-kulaklik-paketi;
+  Ton paketiyle aynı düzen). Kırmızı **HATA** çıkarsa paket hazır değildir; ne yapılacağı altında yazar (ör. "GitHub'ın
+  saatlik sınırı doldu; bir saat sonra yeniden çalıştırın"). Yeniden çalıştırınca kaldığı yerden sürer: inen dosyalar ve
+  dosya listesi (`liste.json`) yeniden istenmez. İsterseniz bilgisayarınızdaki Claude oturumuna "kulaklık paketini
+  hazırla" demeniz yeter. (AutoEq'in tamamını ZIP olarak indirmek gerekmez: o sürümde depo açılınca 1,15 GB.)
+- Nasıl: Lyraska → **Ekolayzer → Kulaklık düzeltmesi** → **AutoEq klasöründen kur** → betiğin gösterdiği `AutoEq`
+  klasörünü seçin. "Kulaklık paketi kuruldu: 8.850 profil" yazar. **Kulaklığını ara** kutusuna modelinizi yazın (ör.
+  "hd650", "Sennheiser HD 650", "beyer dt 770", "b&o"), listeden seçin (fare ya da ↓ ve Enter).
+- Neye bakılır: aynı kulaklığın birden çok ölçümü kaynağıyla ayrı satırda ("oratory1990 / Harman kulak üstü 2018 ·
+  önerilen"); seçince profil adı görünür, düzeltme açılır ve ses C4'te elle yüklediğinizle aynıdır. **Paketi yenile**
+  aynı kurulumu yeniden yapar; **Paketi kaldır** onay ister, aramayı kapatır, uygulanmış düzeltme kalır. Paket kurulu
+  değilken elle yükleme eskisi gibi çalışır. Program internete bağlanmaz (indirmeyi betik yapar).
+- **Bu paket test-surumu Release'ine ya da herhangi bir herkese açık yere asla konmaz** (ölçüm verisinin lisansı
+  belirsiz; yalnızca bu bilgisayarda kullanılır). `npm run check:rules` iş akışlarında ve kurulum ayarlarında paketin
+  adı geçerse durdurur.
+
 **C5. Parametrik ekolayzer (0.0.53)**
 
 - Nasıl: **Ekolayzer** panelinin üstünde **Parametrik**'i seçin. Grafikteki numaralı yuvarlakları sürükleyin
@@ -962,7 +986,8 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 **I4. Ton paketi (13 Kasım 2026)**
 
 - Önce paketi hazırlayın (bir kez; Python 3.12 gerekir): depodaki `src-tauri\ton-modeli\hazirla.ps1` dosyasına sağ
-  tıklayın → **PowerShell ile çalıştır**. Betik `D:\Lyraska-calisma\ton-paketi\` altına `ton-modeli.onnx` (2,7 MB)
+  tıklayın → **PowerShell ile çalıştır** (Windows 11'de sağ tık menüsünde **Daha fazla seçenek göster**'in altında
+  olabilir). Betik `D:\Lyraska-calisma\ton-paketi\` altına `ton-modeli.onnx` (2,7 MB)
   yazar ve yolunu gösterir. İsterseniz bilgisayarınızdaki Claude oturumuna "ton paketini hazırla" demeniz yeter.
 - Nasıl: Lyraska → **Ayarlar** → **Ton paketi** → **Ton paketini ekle…** → o dosyayı seçin. "Durum: kurulu" yazmalı.
   Başka bir dosya seçerseniz "ton paketi değil" demeli ve hiçbir şey değişmemeli.
@@ -973,6 +998,47 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   yeniden eski yolla bulunur.
 - Bildirin: hangi şarkılarda tonun değiştiği ve hangisinin doğru olduğu (şarkı adı, eski ton, yeni ton);
   kütüphanenin yeniden ton bulması yaklaşık ne kadar sürdü.
+
+**I5. Davul paketi (13 Kasım 2026)**
+
+- Önce paketi hazırlayın (bir kez; Python 3.12 gerekir, TensorFlow gerekmez): depodaki
+  `src-tauri\davul-modeli\hazirla.ps1` dosyasına sağ tıklayın → **PowerShell ile çalıştır**. Betik ADTOF'un ağırlıklarını
+  GitHub'dan indirir (5,4 MB) ve `D:\Lyraska-calisma\davul-paketi\` altına `davul-modeli.onnx` (1,8 MB) yazar, yolunu
+  gösterir; en sonda "Bitti" yazmalı. İsterseniz bilgisayarınızdaki Claude oturumuna "davul paketini hazırla" demeniz yeter.
+- Nasıl: Lyraska → **Ayarlar** → **Davul paketi** → **Davul paketini ekle…** → o dosyayı seçin. "Durum: kurulu" yazmalı.
+  Ton paketinin dosyasını ya da başka bir dosyayı seçerseniz "davul paketi değil" demeli ve hiçbir şey değişmemeli.
+- Neye bakılır: (1) Kurulumdan sonra program açık dururken kütüphane arka planda davul vuruşlarını bulur; bu sırada
+  çalan şarkıda takılma olmamalı, BPM, ton ve görseller değişmemeli (bu sürümde vuruşlar henüz görsellere bağlı değil,
+  yalnızca hesaplanıp saklanıyor). (2) Hız: Görev Yöneticisi'nde Lyraska'nın işlemci kullanımı ve kütüphanenin bitmesi
+  ne kadar sürdü (bulutta şarkı başına birkaç saniye ölçüldü; sizin Ryzen'inizde ölçülmedi). Bitince günlüğe
+  (Ayarlar → **Hata günlüğü**) "Davul paketi: kütüphanenin davul vuruşları güncel" satırı yazılır. (3) **Davul paketini
+  kaldır** → onay sorar; "Evet, kaldır" sonrası "kurulu değil" yazmalı.
+- Bildirin: kütüphanenin şarkı sayısı ve davul analizinin yaklaşık süresi; takılma ya da hata iletisi olduysa ne zaman.
+
+**I6. Paketsiz ton bgate'e geçti (13 Kasım 2026)**
+
+- Ne değişti: "Ton paketi" **kurulu değilken** şarkının tonu artık `key.rs`'in eski kroma yolundan değil, Essentia
+  bgate yönteminden gelir (ölçümde GiantSteps 46,5 → 68,0; `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`). Ton paketi
+  kuruluysa önceki gibi madmom'un ağından gelir; bir şey değişmez.
+- Neye bakılır: (1) Bu sürüme geçince kütüphane arka planda tonları **bir kez yeniden bulur** (yalnızca ton; BPM,
+  görseller, ses yüksekliği, bas değişmez). Bitene kadar eski tonlar görünmeye devam eder, yeni ton gelince yerini
+  alır; Camelot kodları boşalmamalı. (2) Tonunu bildiğiniz 5–10 Türkçe/yabancı şarkının tonu (Camelot kodu ya da
+  çalan şarkı bilgisi) öncekinden daha doğru mu. (3) Önceden bazı şarkılarda görünen "bölüm tonu" (ton değişimi)
+  etiketleri artık görünmez: bgate şarkıya tek ton verir.
+- Bildirin: hangi şarkılarda ton değişti, hangisi doğru (şarkı adı, eski ton, yeni ton); yeniden ton bulma yaklaşık
+  ne kadar sürdü (bulutta ölçülen: şarkı başına ≈ 0,15–0,27 sn ek).
+
+**I7. Şarkı haritası şeridinin görünümleri (13 Kasım 2026)**
+
+- Ne değişti: Ayarlar → Şarkı haritası şeridi'nden sekiz görünüm seçilir (Klasik, Enerji dalgası, Lir teli, Cümle
+  cetveli, Neon, 3B dalga, Yıldız tozu, Aurora); son dördünde drop efekti de seçilir (Işık patlaması, Şimşek,
+  Süpernova). Varsayılan Klasik.
+- Neye bakılır: (1) Neon, 3B dalga, Yıldız tozu ve Aurora'da sahne ve şerit birlikte akıcı mı (takılma, yavaşlama;
+  bulutta ölçülen yük drop anında tam ekran bir sahnenin 1,5–2 katı). (2) Drop'a yaklaşırken fitil, drop anında efekt
+  görünüyor mu. (3) Epilepsi güvenli modu açıkken yanıp sönme yok, ışık yavaş değişiyor mu. (4) Bilgisayar uykudan
+  uyanınca şerit boş kalmıyor mu (boş kalırsa Klasik şerit görünmeli). (5) Şeride tıklayıp sürükleyince ve ←/→ ile
+  sarma çalışıyor mu.
+- Bildirin: hangi görünümde takılma oldu (sahne adıyla), hangisini kullanmak istiyorsunuz.
 
 ---
 

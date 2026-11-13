@@ -1,0 +1,22 @@
+Davul paketi (Lyraska) — lisanslar
+
+Bu klasör yalnızca çevirme betiklerini içerir (onnx_cevir.py, hazirla.py, hazirla.ps1, gereksinim.*; Lyraska'nın kendi
+kodu, GPL-3.0-only). Ürettikleri davul-modeli.onnx dosyası ADTOF'un davul ağının ağırlıklarını içerir ve bu depoya,
+kurulum dosyasına, CI'ya ve herkese açık sürüme GİRMEZ (Lyraska CLAUDE.md "Yerel model paketleri"); yalnızca
+kullanıcının kendi bilgisayarında durur.
+
+1. Model ağırlıkları: ADTOF, adtof/models/Frame_RNN_adtofAll_0 (github.com/MZehren/ADTOF, commit
+   b3968fb332f69b65ee07c089fc62f436503755db).
+   Mickael Zehren, Marco Alunno ve Paolo Bientinesi, "High-Quality and Reproducible Automatic Drum Transcription from
+   Crowdsourced Data", Signals 4(4), 2023, 768–787.
+   Lisans: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0). Lisans metni ADTOF deposunun
+   LICENSE dosyasıdır; hazirla.py onu aynı commit'ten indirip paketin yanına LICENSE-ADTOF.txt olarak yazar
+   (değiştirilmeden).
+   Değişiklik bildirimi (CC BY-NC-SA "indicate if changes were made"): ağırlıklar TensorFlow'un tensor bundle
+   biçiminden ONNX biçimine çevrildi: evrişim çekirdekleri [kh, kw, giriş, çıkış] → [çıkış, giriş, kh, kw], GRU
+   çekirdekleri devrik ve iki yön üst üste, GRU'nun iki sapması yan yana. Değerler değiştirilmedi (bit bit aynı
+   float32). Sayısal sonuç resmî Keras ağıyla aynıdır (fark ≤ 1·10⁻⁶; ölçüm docs/arastirma/davul-olcum/PAKET-SONUC.md).
+
+2. ADTOF'un kodu (Lyraska'nın ağ yapısı, ön işlemesi ve tepe seçicisi ADTOF'un ve madmom'un kaynağından okunup Lyraska'nın
+   kendi kodunda yeniden yazıldı): ADTOF CC BY-NC-SA 4.0, madmom BSD (madmom LICENSE). Lyraska bu iki projenin kodunu
+   içermez; hesabı kendi kodunda yeniden yazar ve kaynağını belirtir.

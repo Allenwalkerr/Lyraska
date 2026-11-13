@@ -47,6 +47,9 @@ use crate::audio::loudness::Loudness;
 ///   [`KEY_NET_BASE`]` + key_net` sürümüyle saklanır; beklenen sürüm paketin varlığına göre değişir
 ///   ([`AnalysisCache::expected_key_version`]): paket kurulunca ya da kaldırılınca kütüphanede **yalnızca ton
 ///   parçası** yeniden hesaplanır (şarkı çözülür; kareler, ritim, ses yüksekliği ve bas eskimez).
+/// - `drums`: "Davul paketi" kuruluyken bas davul, trampet ve hi-hat vuruşları ([`super::drums`]). Kendi tablosunda
+///   (`drum_hits`) saklanır; paket kurulunca kütüphanede **yalnızca bu parça** hesaplanır (şarkı bir kez daha çözülür),
+///   öbür parçalar değişmez. Paket yoksa beklenmez.
 /// - `net`: ritim modelinin vuruş ve ölçü başları (yalnızca model kurulumdaysa beklenir). Şarkı
 ///   yeniden çözülür ve model çalışır; ritim de onunla yeniden hesaplanır. Ritmin kendi hesabı
 ///   değişince model yeniden çalışmaz (sonucu saklıdır).
@@ -63,6 +66,7 @@ pub struct PartVersions {
     pub key: i64,
     pub key_net: i64,
     pub net: i64,
+    pub drums: i64,
 }
 
 /// Parçaların şu anki sürümleri.
@@ -88,7 +92,11 @@ pub const VERSIONS: PartVersions = PartVersions {
     // yeniden ölçülür.
     loudness: 1,
     bass: 1,
-    key: 1,
+    // 2: paketsiz yolun şarkı tonu `key.rs` kroma + Krumhansl–Kessler yerine Essentia bgate ([`super::key_bgate`];
+    // GS 46,5 → 68,0, GTZAN 50,8 → 69,3). Yalnızca ton parçası: şarkı yeniden çözülür, kareler/ritim/ses
+    // yüksekliği/bas eskimez. Paket kuruluyken beklenen sürüm paketli olduğundan (aşağıda) bu artış paketli
+    // kütüphanede yeniden hesap yaptırmaz.
+    key: 2,
     // Ton paketinin ağı (madmom 0.16.1 ton CNN'i, `key_net::MODEL_SHA256`) ve girişi (`key_features`). Model,
     // giriş ya da güven ölçeği değişince artırılır; yalnızca paket kuruluyken beklenir.
     key_net: 1,
@@ -96,6 +104,10 @@ pub const VERSIONS: PartVersions = PartVersions {
     // da çalıştırılışı değişince artırılır. Yalnızca model kurulumdaysa hesaplanır; ritim parçası
     // bunu kullanır (model eskiyse ritim de yeniden hesaplanır).
     net: 1,
+    // "Davul paketi"nin vuruşları (ADTOF `Frame_RNN`, `drum_net::MODEL_SHA256`; giriş `drum_features`, tepe seçici
+    // `drum_peaks`). Ayrı tabloda (`drum_hits`, [`super::drums`]); yalnızca paket kuruluyken hesaplanır. Model,
+    // giriş, pencereleme ya da tepe seçici değişince artırılır; öbür parçalar etkilenmez.
+    drums: 1,
 };
 
 /// Paketli ton parçasının sürümlerinin başladığı yer: paketsiz yolun sürümleriyle (`key`, küçük sayılar)
@@ -106,7 +118,8 @@ pub const KEY_NET_BASE: i64 = 1_000;
 /// şarkı ([`KeySource::NetSkipped`]) da paketli sürümle saklanır: her taramada yeniden denenmez.
 pub fn key_version(source: KeySource) -> i64 {
     match source {
-        KeySource::Chroma => VERSIONS.key,
+        // Paketsiz yol: bgate ya da (bgate cevap veremezse / eski kayıt) kroma. İkisi de paketsiz sürüm slotunda.
+        KeySource::Chroma | KeySource::Bgate => VERSIONS.key,
         KeySource::Net | KeySource::NetSkipped => KEY_NET_BASE + VERSIONS.key_net,
     }
 }
@@ -122,12 +135,24 @@ pub fn current_key_version() -> i64 {
     })
 }
 
-/// Gösterilebilir tonun SQL koşulu (`<sütun> IN (paketsiz, paketli)`): iki yolun da güncel sürümle bulduğu ton
-/// gösterilir. Paket kurulunca kütüphanenin tonları yeniden hesaplanırken (saatler sürebilir) eski ton görünmeye
-/// devam eder, yenisi gelince yerini alır; ikisinin güveni aynı ölçekte ([`super::key_net::confidence`]).
+/// Hâlâ gösterilen eski paketsiz ton sürümleri: 1 = `key.rs` kroma yolu (bgate'ten önce). Paketsiz kütüphane bgate'le
+/// yeniden ton bulurken (binlerce şarkıda saatler sürebilir) eski ton görünmeye devam eder, yenisi gelince yerini
+/// alır; Camelot kodları boşalmaz. Bu kayıtlar yine de eski sayılır ([`AnalysisCache::expected_key_version`]) ve
+/// yenilenir. Eski tonun güveni kendi ölçeğinde saklıdır (key.rs'in 0,35'i): kütüphane ve seçici onu güncellemeden
+/// önceki sürümün davrandığı gibi kullanır (o sürüm de bu tonu bu güvenle gösteriyor ve seçicide kullanıyordu).
+pub const LEGACY_SHOWN_KEY_VERSIONS: [i64; 1] = [1];
+
+/// Gösterilebilir tonun SQL koşulu (`<sütun> IN (paketsiz, paketli, eski paketsiz)`): iki yolun da güncel sürümle
+/// bulduğu ton ve yenilenmeyi bekleyen eski paketsiz ton ([`LEGACY_SHOWN_KEY_VERSIONS`]) gösterilir. Paket kurulunca
+/// kütüphanenin tonları yeniden hesaplanırken (saatler sürebilir) eski ton görünmeye devam eder, yenisi gelince yerini
+/// alır; güncel iki yolun güveni aynı ölçekte ([`super::key_net::confidence`], [`super::key_bgate::confidence`]).
 pub fn shown_key_condition(column: &str) -> String {
+    let legacy: String = LEGACY_SHOWN_KEY_VERSIONS
+        .iter()
+        .map(|v| format!(", {v}"))
+        .collect();
     format!(
-        "{column} IN ({}, {})",
+        "{column} IN ({}, {}{legacy})",
         VERSIONS.key,
         KEY_NET_BASE + VERSIONS.key_net
     )
@@ -177,6 +202,10 @@ struct SavedKey {
 pub struct CachedAnalysis {
     pub saved: SavedAnalysis,
     pub stale: StaleParts,
+    /// Kaydın çözülen sesi hangi zaman çizgisinde ([`crate::audio::decode::TIMELINE`]); alanı olmayan eski
+    /// kayıt ve göçten gelen 0. Kareler eski, kaymış sesten hesaplanmış olabilir: çağıran (`track_analysis`)
+    /// dosya gerçekten etkileniyorsa (MP3'ün LAME kırpması) yeniden analiz eder.
+    pub timeline: u32,
 }
 
 /// Sıkıştırma düzeyi (0–10): 6 hız ve boyut arasında iyi bir denge.
@@ -357,7 +386,7 @@ impl AnalysisCache {
             .query_row(
                 "SELECT frames, levels, meters, onset, beats, song_map, loudness_lufs, true_peak_dbtp,
                         bass_peaks, sample_rate, rhythm_version, loudness_version, bass_version,
-                        chroma, musical_key, key_version, net_beats, net_version
+                        chroma, musical_key, key_version, net_beats, net_version, timeline
                  FROM analyses
                  WHERE path = ?1 AND file_size = ?2 AND modified = ?3 AND spectrum_version = ?4",
                 params![
@@ -381,6 +410,7 @@ impl AnalysisCache {
                         chroma: r.get(13)?,
                         musical_key: r.get(14)?,
                         net: r.get(16)?,
+                        timeline: r.get::<_, i64>(18)? as u32,
                         stale: {
                             let net = net_expected && r.get::<_, i64>(17)? != VERSIONS.net;
                             StaleParts {
@@ -397,6 +427,22 @@ impl AnalysisCache {
             .optional()?;
         drop(conn);
         Ok(row.and_then(Row::into_cached))
+    }
+
+    /// Dosyanın etkilenmediği anlaşılınca (MP3'ün LAME kırpması yok) kaydın zaman çizgisini güncelleştirir:
+    /// kareler bugünkü sese göredir, bir daha denetlenmesin. Kayıt yoksa bir şey yapmaz.
+    pub fn touch_timeline(&self, path: &Path, stamp: FileStamp) -> Result<(), CacheError> {
+        self.lock()?.execute(
+            "UPDATE analyses SET timeline = ?4
+             WHERE path = ?1 AND file_size = ?2 AND modified = ?3 AND timeline < ?4",
+            params![
+                path.to_string_lossy(),
+                stamp.size as i64,
+                stamp.modified,
+                i64::from(crate::audio::decode::TIMELINE),
+            ],
+        )?;
+        Ok(())
     }
 
     /// Analiz sonucunu saklar (aynı yolun eski kaydının yerini alır).
@@ -467,15 +513,16 @@ impl AnalysisCache {
             key_version,
             net_beats,
             net_version,
+            i64::from(crate::audio::decode::TIMELINE),
         ];
         self.lock()?.execute(
             "INSERT OR REPLACE INTO analyses
                  (path, file_size, modified, version, frames, bpm, levels, meters, onset, beats,
                   song_map, loudness_lufs, true_peak_dbtp, bass_peaks, sample_rate,
                   spectrum_version, rhythm_version, loudness_version, bass_version,
-                  chroma, musical_key, camelot, key_version, net_beats, net_version)
+                  chroma, musical_key, camelot, key_version, net_beats, net_version, timeline)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-                     ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
+                     ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
             row,
         )?;
         Ok(())
@@ -555,6 +602,7 @@ struct Row {
     chroma: Option<Vec<u8>>,
     musical_key: Option<String>,
     net: Option<String>,
+    timeline: u32,
     stale: StaleParts,
 }
 
@@ -601,8 +649,11 @@ impl Row {
                 .filter(|_| !stale.net)
                 .and_then(|j| serde_json::from_str::<NetRhythm>(&j).ok()),
         };
-        (saved.is_consistent() && saved.frames() as i64 == self.frames)
-            .then_some(CachedAnalysis { saved, stale })
+        (saved.is_consistent() && saved.frames() as i64 == self.frames).then_some(CachedAnalysis {
+            saved,
+            stale,
+            timeline: self.timeline,
+        })
     }
 }
 
@@ -795,6 +846,64 @@ mod tests {
     }
 
     #[test]
+    fn paketsiz_eski_ton_surumu_yalniz_tonu_eskitir_sarki_cozulerek() {
+        // Paketsiz yolun şarkı tonu `key.rs`'ten bgate'e geçince `VERSIONS.key` 1 → 2 arttı. Paket yokken eski
+        // `key.rs` kaydı (ton sürümü 1) yalnızca ton parçasında eskir; kareler, ritim, ses yüksekliği ve bas olduğu
+        // gibi kalır. Yeniden hesap şarkıyı çözerek yapılır (yalnız ton).
+        let cache = AnalysisCache::open_in_memory()
+            .unwrap()
+            .with_key_net_expected(false);
+        let path = Path::new("/muzik/a.mp3");
+        let saved = sample(60);
+        cache.store(path, STAMP, &saved).unwrap();
+        // Güncel paketsiz kayıt (bgate ya da kroma, sürüm 2) taze.
+        assert!(!cache.load(path, STAMP).unwrap().unwrap().stale.any());
+        // Eski key.rs kaydı: ton sürümü 1 (bgate öncesi).
+        cache
+            .lock()
+            .unwrap()
+            .execute("UPDATE analyses SET key_version = 1", [])
+            .unwrap();
+        let cached = cache.load(path, STAMP).unwrap().unwrap();
+        assert_eq!(
+            cached.stale,
+            StaleParts {
+                key: true,
+                ..StaleParts::default()
+            }
+        );
+        assert!(cached.stale.needs_decoding());
+        // Eskiyen ton boş döner; kalan parçalar önbellekten gelir.
+        assert!(cached.saved.key.is_none());
+        assert_eq!(cached.saved.levels, saved.levels);
+        assert_eq!(cached.saved.loudness, saved.loudness);
+        assert_eq!(cached.saved.bass_peaks, saved.bass_peaks);
+    }
+
+    #[test]
+    fn bgate_ve_kroma_tonu_ayni_paketsiz_surumde_saklanir() {
+        // Paketsiz yolun iki kaynağı (bgate; bgate cevap veremezse kroma) aynı sürüm slotunda (`VERSIONS.key`):
+        // ikisi de taze sayılır, biri saklanıp öbürü beklenince yeniden hesap olmaz.
+        assert_eq!(key_version(KeySource::Bgate), VERSIONS.key);
+        assert_eq!(key_version(KeySource::Chroma), VERSIONS.key);
+        assert_ne!(key_version(KeySource::Bgate), key_version(KeySource::Net));
+        let cache = AnalysisCache::open_in_memory()
+            .unwrap()
+            .with_key_net_expected(false);
+        for (name, source) in [("bgate", KeySource::Bgate), ("kroma", KeySource::Chroma)] {
+            let mut saved = sample(60);
+            if let Some(key) = saved.key.as_mut() {
+                key.source = source;
+            }
+            let path = PathBuf::from(format!("/muzik/{name}.flac"));
+            cache.store(&path, STAMP, &saved).unwrap();
+            let cached = cache.load(&path, STAMP).unwrap().unwrap();
+            assert!(!cached.stale.any());
+            assert_eq!(cached.saved.key.unwrap().source, source);
+        }
+    }
+
+    #[test]
     fn yalnizca_eskiyen_parca_bos_doner_digerleri_kullanilir() {
         let cache = AnalysisCache::open_in_memory().unwrap();
         let path = Path::new("/muzik/a.mp3");
@@ -946,14 +1055,14 @@ mod tests {
         assert!(!loaded.stale.any());
         assert_eq!(loaded.saved.key.unwrap().source, KeySource::NetSkipped);
         assert_eq!(pending(&plain), ["/muzik/ag.flac", "/muzik/cevapsiz.flac"]);
-        // Eski kayıt (`source` alanı yok) kroma sayılır.
+        // `source` alanı olmayan güncel paketsiz kayıt kroma sayılır (serde default).
         plain
             .lock()
             .unwrap()
             .execute(
-                "UPDATE analyses SET musical_key = '{\"key\":null,\"tuning\":0.0}', key_version = 1
+                "UPDATE analyses SET musical_key = '{\"key\":null,\"tuning\":0.0}', key_version = ?1
                  WHERE path = '/muzik/kroma.flac'",
-                [],
+                [VERSIONS.key],
             )
             .unwrap();
         let old = plain

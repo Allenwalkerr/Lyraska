@@ -38,6 +38,7 @@ pub const HOP: usize = SAMPLE_RATE as usize / FPS;
 /// Süzgeç takımının bant sayısı (madmom'un `num_bands=24, fmin=65, fmax=2100, unique_filters=True` sonucu).
 pub const N_BANDS: usize = 105;
 /// FFT'nin kullanılan kutuları (Nyquist hariç).
+#[cfg(test)]
 const BINS: usize = FRAME_SIZE / 2;
 const BANDS_PER_OCTAVE: f64 = 24.0;
 const FMIN: f64 = 65.0;
@@ -56,21 +57,63 @@ pub struct Band {
     pub weights: Vec<f64>,
 }
 
-/// FFT kutularının frekansları (`np.fft.fftfreq(8192, 1 / 44100)[:4096]`).
-fn bin_frequencies() -> Vec<f64> {
-    let step = 1.0 / (FRAME_SIZE as f64 * (1.0 / f64::from(SAMPLE_RATE)));
-    (0..BINS).map(|k| k as f64 * step).collect()
+/// madmom `LogarithmicFilterbank`'ın ayarları (filters.py): çerçeve boyu, oktavdaki bant sayısı, frekans aralığı ve
+/// başvuru frekansı (La4). Davul paketi de aynı süzgeç takımını başka ayarlarla kullanır ([`super::drum_features`]).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct LogFilterbank {
+    pub frame_size: usize,
+    pub sample_rate: u32,
+    pub bands_per_octave: f64,
+    pub fmin: f64,
+    pub fmax: f64,
+    pub fref: f64,
 }
 
-/// madmom `log_frequencies(24, 65, 2100, 440)`: La4'ten oktavda 24 adımlık frekanslar, [65, 2100] içinde.
-fn log_frequencies() -> Vec<f64> {
-    let left = ((FMIN / FREF).log2() * BANDS_PER_OCTAVE).floor() as i64;
-    let right = ((FMAX / FREF).log2() * BANDS_PER_OCTAVE).ceil() as i64;
-    (left..right)
-        .map(|k| FREF * 2f64.powf(k as f64 / BANDS_PER_OCTAVE))
-        // `searchsorted(f, fmin)` (soldan) ve `searchsorted(f, fmax, 'right')`: fmin ≤ f ≤ fmax.
-        .filter(|&f| (FMIN..=FMAX).contains(&f))
-        .collect()
+impl LogFilterbank {
+    /// FFT kutularının frekansları (`np.fft.fftfreq(frame_size, 1 / sample_rate)[:frame_size / 2]`).
+    fn bin_frequencies(&self) -> Vec<f64> {
+        let step = 1.0 / (self.frame_size as f64 * (1.0 / f64::from(self.sample_rate)));
+        (0..self.frame_size / 2).map(|k| k as f64 * step).collect()
+    }
+
+    /// madmom `log_frequencies(bands_per_octave, fmin, fmax, fref)`: La4'ten oktavda `bands_per_octave` adımlık
+    /// frekanslar, [fmin, fmax] içinde.
+    fn log_frequencies(&self) -> Vec<f64> {
+        let left = ((self.fmin / self.fref).log2() * self.bands_per_octave).floor() as i64;
+        let right = ((self.fmax / self.fref).log2() * self.bands_per_octave).ceil() as i64;
+        (left..right)
+            .map(|k| self.fref * 2f64.powf(k as f64 / self.bands_per_octave))
+            // `searchsorted(f, fmin)` (soldan) ve `searchsorted(f, fmax, 'right')`: fmin ≤ f ≤ fmax.
+            .filter(|&f| (self.fmin..=self.fmax).contains(&f))
+            .collect()
+    }
+
+    /// Üçgen süzgeçler, alanı 1, tekil kutular (`norm_filters=True, unique_filters=True`).
+    pub fn bands(&self) -> Vec<Band> {
+        let bins = frequencies_to_bins(&self.log_frequencies(), &self.bin_frequencies());
+        bins.windows(3)
+            .map(|w| {
+                let (start, mut center, mut stop) = (w[0], w[1], w[2]);
+                // `TriangularFilter.band_bins`: çok dar süzgeç tek kutudur.
+                if stop - start < 2 {
+                    center = start;
+                    stop = start + 1;
+                }
+                let (c, s) = (center - start, stop - start);
+                // Yükselen kenar merkezsiz `linspace(0, 1, c, endpoint=False)`, inen kenar merkezli
+                // `linspace(1, 0, s − c, endpoint=False)`.
+                let mut weights: Vec<f64> = (0..c)
+                    .map(|j| j as f64 / c as f64)
+                    .chain((0..s - c).map(|j| 1.0 - j as f64 / (s - c) as f64))
+                    .collect();
+                let area: f64 = weights.iter().sum();
+                for w in &mut weights {
+                    *w /= area;
+                }
+                Band { start, weights }
+            })
+            .collect()
+    }
 }
 
 /// madmom `frequencies2bins(..., unique_bins=True)`: her frekansa en yakın kutu (eşitlikte üstteki), sıralı ve tekil.
@@ -92,31 +135,17 @@ fn frequencies_to_bins(frequencies: &[f64], bins: &[f64]) -> Vec<usize> {
     out
 }
 
-/// madmom `LogarithmicFilterbank` (üçgen süzgeçler, alanı 1, tekil kutular).
+/// madmom `LogarithmicFilterbank` (ton ağının ayarlarıyla: oktavda 24 bant, 65–2100 Hz).
 pub fn filterbank() -> Vec<Band> {
-    let bins = frequencies_to_bins(&log_frequencies(), &bin_frequencies());
-    bins.windows(3)
-        .map(|w| {
-            let (start, mut center, mut stop) = (w[0], w[1], w[2]);
-            // `TriangularFilter.band_bins`: çok dar süzgeç tek kutudur.
-            if stop - start < 2 {
-                center = start;
-                stop = start + 1;
-            }
-            let (c, s) = (center - start, stop - start);
-            // Yükselen kenar merkezsiz `linspace(0, 1, c, endpoint=False)`, inen kenar merkezli
-            // `linspace(1, 0, s − c, endpoint=False)`.
-            let mut weights: Vec<f64> = (0..c)
-                .map(|j| j as f64 / c as f64)
-                .chain((0..s - c).map(|j| 1.0 - j as f64 / (s - c) as f64))
-                .collect();
-            let area: f64 = weights.iter().sum();
-            for w in &mut weights {
-                *w /= area;
-            }
-            Band { start, weights }
-        })
-        .collect()
+    LogFilterbank {
+        frame_size: FRAME_SIZE,
+        sample_rate: SAMPLE_RATE,
+        bands_per_octave: BANDS_PER_OCTAVE,
+        fmin: FMIN,
+        fmax: FMAX,
+        fref: FREF,
+    }
+    .bands()
 }
 
 /// ffmpeg'in float → s16 çevirisi (`av_clip_int16(lrintf(x · 32768))`): yarımda çifte yuvarlama, kırpma. Sonlu

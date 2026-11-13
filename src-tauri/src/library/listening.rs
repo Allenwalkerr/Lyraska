@@ -774,6 +774,28 @@ mod tests {
         assert!(writer.sender().is_none());
     }
 
+    /// Oynatıcının göndericisi hiç kapanmazsa (kilidi bozulan oynatıcı: yazıcı takılı kalır) kapanış
+    /// sonsuza dek beklemez: en çok [`FINISH_TIMEOUT`] bekleyip döner; o ana kadar gelenler yazılmıştır.
+    #[test]
+    fn kapanis_takilan_yaziciyi_sinirli_bekler() {
+        use crate::audio::test_util::join_within;
+        let service = LibraryService::new(Library::open_in_memory().unwrap());
+        let writer = ListeningWriter::start(service.clone()).unwrap();
+        let stuck = writer.sender().unwrap();
+        stuck
+            .send(record("/m/a.flac", 1_000, EndReason::Skipped))
+            .unwrap();
+        let closing = std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            writer.finish();
+            started.elapsed()
+        });
+        let took = join_within(closing, FINISH_TIMEOUT * 3);
+        assert!(took >= FINISH_TIMEOUT, "erken döndü: {took:?}");
+        assert_eq!(service.listening_count().unwrap(), 1);
+        drop(stuck);
+    }
+
     /// Bir yıllık günlüğün dosyada kapladığı bayt: günde 15 dinleme, `distinct` farklı şarkı,
     /// Windows tarzı uzun yollar, her kayıtta önceki şarkı da var.
     fn year_of_listening_bytes(distinct: usize) -> i64 {

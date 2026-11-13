@@ -152,8 +152,9 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
         ince ayar, tekerlek Q, çift tıklama bant ekler), klavye, sayısal kutular, sekiz tür, bant aç/kapa, Equalizer
         APO dosyası yükleme/kaydetme, eşit ses yüksekliğinde A/B karşılaştırma, tasarım seçimi (analog eğriye sadık /
         Equalizer APO ile aynı)
-- [x] AutoEq kulaklık profilleri: ParametricEQ.txt içe aktarma (öne alındı: 0.0.13). Hazır profil listesi, ölçüm
-      kaynaklarının lisansı doğrulanınca
+- [x] AutoEq kulaklık profilleri: ParametricEQ.txt içe aktarma (öne alındı: 0.0.13). Hazır profil listesi (#26,
+      13 Kasım 2026): "Kulaklık paketi" yerel paket olarak (ölçüm verisinin lisansı belirsiz; depoya ve kurulum
+      dosyasına girmez), Ekolayzer'de ada göre arama, kaynak etiketi, tek tıkla uygulama
 - [x] EBU R128 loudness (0.0.28, öne alındı; proje sahibi, 8 Ekim 2026: "bas dedin mi gerçekten hissedilsin"):
       şarkılar −14 LUFS'e getirilir (varsayılan açık, yükseltme gerçek tepeyi −1 dBTP'de tutar); ekolayzer sesi
       kısmadan yükseltebilir (eşitlemenin açtığı boşluk kullanılır); yeni hazır ayarlar "Bas", "Derin bas",
@@ -300,7 +301,9 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       MUSDB18-HQ'da HTDemucs, SCNet, BS-RoFormer karşılaştırması sürüyor. Klasik yedek: HRPS (#222).
       **Davul karnesi** (13 Kasım 2026, `docs/arastirma/davul-olcum/`): davul öğelerinin vuruş anında `hpss.rs` yetersiz
       (MDB-Drums tam karışım ±50 ms F: kick 0,31, snare 0,51, hi-hat 0,61; eşik 0,70); ADTOF (yerel paket) 0,85 / 0,71 /
-      0,85, HTDemucs + LarsNet kick 0,90. Öneri: kuralın hükmü, kick LarsNet + snare/hi-hat ADTOF (karar sahibinin); bağlama ayrı iş.
+      0,85, HTDemucs + LarsNet kick 0,90. Sahibinin kararı (13 Kasım 2026): önce ADTOF yerel "Davul paketi" olarak bağlanır
+      (yapılıyor), ardından HTDemucs + ADTOF ve LarsNet'in kick gücünü birleştiren füzyon eğitimde görülmemiş sette ön
+      kayıtla ölçülür (yapılıyor); kabul çıkan "yüksek kalite" seçeneği olur.
       Sözlerin sese oturtulması buna bağlı değil (ölçüldü: ayrıştırma Türkçe setlerde fark getirmiyor)
 - [x] **Yedekle / geri yükle** (#298, 12 Kasım 2026): çalma listeleri, dinleme geçmişi, ayarlar, işaretler,
       şarkı haritaları, `sozler/` ve `kapaklar/` tek dosyaya; geri yüklemeden önce mevcut verinin otomatik yedeği
@@ -357,8 +360,10 @@ germe; **bit-perfect modda geçiş yok** (sıra seçilir, şarkılar boşluksuz 
 - [ ] Güvenlik kuralı (eşik DJ ölçümüyle belirlenir; Raveform'da DJ'ler tempoyu %93,4 durumda %5'ten az oynatıyor,
       ardışık çiftlerin %93,8'inde fark %8'den az): tempo farkı eşikten büyükse, tempo şarkı içinde değişiyorsa ya da beat
       güveni düşükse hizalama yapılmaz, kısa güvenli geçiş kullanılır
-- [ ] Perdeyi bozmadan tempo eşitleme (adaylar: Signalsmith Stretch, MIT; Rubber Band GPL-2.0-or-later, GPL-3.0
-      ile uyumlu; ikisi ölçülerek seçilir, lisans eklemeden önce doğrulanır)
+- [ ] Perdeyi bozmadan tempo eşitleme: ölçüldü (P6, #323, `docs/arastirma/p6-germe/SONUC.md`): öneri Bungee
+      (MPL-2.0), yedek Signalsmith Stretch (MIT); Rubber Band ve `timestretch` ölçüde geride. Sırada: çözme iş
+      parçacığına bağlama (kabul: MSVC'de derleme ve bağlama CI'da; olmazsa Signalsmith) ve sahibinin iki kör testi
+      (DOGRULAMA H13)
 - [ ] Geçiş stilleri: crossfade, bas takası, yankılı çıkış
 - [ ] Kullanıcı kontrolü: şarkı çifti başına geçiş noktası, stil ve uzunluk ayarı; "geçişi dinle" önizlemesi
 - [ ] Görsel Yönetmen geçişi de koreografe eder
@@ -373,22 +378,27 @@ Faz 6'da sırayı kullanıcı seçer; burada **sırayı program seçer**, geçi�
 [`docs/dj/SECIM-ARASTIRMASI.md`](dj/SECIM-ARASTIRMASI.md) (en güçlü kanıt tını/stil benzerliği; "ısınma → zirve → iniş"
 için ölçülmüş kanıt bulunamadı, kullanıcının seçtiği hedef olur).
 
-Durum (12 Kasım 2026): S1 dinleme günlüğü (#269: yerel, silinebilir; seçim kararları S-K1…S-K6,
-`docs/dj/SECIM-ARASTIRMASI.md` §8), S2 tür/yıl etiketi (#271), beğen düğmesi (#272), S4 sessiz seçici (#273) ve F6
-Otomatik DJ paneli v1 (bu PR) yapıldı. Sırada: M1b ölçümü, kör geçiş testi (M4a), seçici–motor tutarlılığı (seçici %6
-tempo farkını uyumlu sayıyor, motor ≤ %2'de hizalıyor), S3 tını vektörü karnesi. Ölçülmeden varsayılan olan eşikler ve
-kod–plan sapmaları: [`docs/dj/DURUM-12-KASIM.md`](dj/DURUM-12-KASIM.md). Aşağıdaki maddeler henüz bitmedi.
+Durum (13 Kasım 2026): S1 dinleme günlüğü (#269: yerel, silinebilir; seçim kararları S-K1…S-K6,
+`docs/dj/SECIM-ARASTIRMASI.md` §8), S2 tür/yıl etiketi (#271), beğen düğmesi (#272), S4 sessiz seçici (#273), F6
+Otomatik DJ paneli v1 (#292; dinleme günlüğünde "Otomatik DJ" bağlamı #318, süreyle istenen sette 200 şarkı tavanı
+#314) ve seçici–motor tutarlılığı (S7 hafif) yapıldı. Ton: Ton paketi (madmom, yerel, #322) ve paketsiz yol için
+bgate'in Rust aktarımı (#326; ürüne bağlanmadı). Tını: S3b/S3c ölçüldü (#321, #327): CLAP sızıntısız sette %66,7,
+şarkının tamamıyla %75,6 → seçiciye bağlama dört koşulla (S3C-SONUC.md). Sırada: tını vektörünü seçiciye bağlama,
+M1b ölçümü, sahibinin kör testleri (M4a, M4b). Ölçülmeden varsayılan olan eşikler ve kod–plan sapmaları:
+[`docs/dj/DURUM-12-KASIM.md`](dj/DURUM-12-KASIM.md).
 
 - [ ] Kullanıcı bir başlangıç (şarkı, albüm, çalma listesi ya da kütüphanenin bir kısmı) ve isteğe bağlı süre ya da
-      ruh hâli seçer; program sıradaki şarkıyı seçmeye başlar.
-- [ ] Seçim ölçütleri, şarkı haritasından (çevrimdışı):
+      ruh hâli seçer; program sıradaki şarkıyı seçmeye başlar. (Kısmen: panelde çalan şarkıdan başlama, şarkı sayısı ya
+      da süre ve hedef enerji eğrisi var; albüm, çalma listesi ya da kütüphanenin bir kısmıyla başlama yok.)
+- [x] Seçim ölçütleri, şarkı haritasından (çevrimdışı; S4 #273, `library/selector/`):
   - **BPM:** sıradaki şarkının temposu yakın (varsayılan en fazla %6 fark; yarım/çift tempo da sayılır).
   - **Ton:** Camelot tekerleğinde aynı, komşu ya da paralel ton (Faz 2 ton tespiti; güveni düşük ton hesaba katılmaz).
   - **Enerji eğrisi:** set boyunca ısınma → zirve → iniş; ani enerji düşüşü ve tekrar eden sanatçı önlenir.
-- [ ] Açıklanabilir: her seçimin nedeni görünür ("124 BPM, 8A → 9A, enerji yükseliyor"); kullanıcı şarkıyı
+- [x] Açıklanabilir (F6 v1 #292: "Neden?", "Kilitle", "Buradan değiştir"): her seçimin nedeni görünür ("124 BPM, 8A → 9A, enerji yükseliyor"); kullanıcı şarkıyı
       atlatabilir, kilitleyebilir, sıradakini değiştirebilir.
 - [ ] Geçişler Faz 6'nın güvenlik kurallarıyla: şüphede kısa güvenli geçiş. Drop güveni düşük şarkıda drop'a göre hizalama
-      yapılmaz.
+      yapılmaz. (Kısmen: seçici çifti planlayıcının hizalama kuralıyla sınar, güvenli geçişe düşecek çifti cezalandırır
+      — S7 hafif; düğme açıkken planlanamayan çift boşluksuz çalar, sahibinin "düz geçiş istemiyorum" kararı.)
 - [ ] Kalite hedefi: proje sahibinin dinleme denemesinde "elle seçmiş gibi" bulunan geçiş oranı; ölçütler ve
       ağırlıklar ayarlanabilir, testlerde sentetik kütüphaneyle sınanır.
 
@@ -419,7 +429,8 @@ Kaynak taramasını proje sahibi yapıyor; iş, tarama ve Faz 7 bitince başlar.
   (22 Ekim 2026); 0.0.52'de yalnızca `output/wasapi.rs` içinde `// GÜVENLİK:` gerekçeli tek `unsafe` çağrıyla
   eklendi (DENETIM-2 bölüm 5.3).
 - **Ekolayzerde sıradaki iş** ([#26](https://github.com/lahmacunveayran/Lyraska/issues/26)): hazır kulaklık
-  listesi (önce ölçüm kaynaklarının lisansı); elle parametrik EQ arayüzü 0.0.53'te geldi.
+  listesi yerel "Kulaklık paketi" olarak geldi (13 Kasım 2026); sahibinin gerçek paketle denemesi bekleniyor
+  (DOGRULAMA C4b). Elle parametrik EQ arayüzü 0.0.53'te geldi.
 - **Retriever / Veritas** ([VERITAS.md](VERITAS.md)): yol haritasında kapandı (22 Ekim 2026; "araştırıldı, MP3 için
   kapıdan geçmedi"). Açık kalan tek seçenek: AAC için aynı deneyin yapılıp yapılmayacağı (öneri: şimdilik hayır;
   MP3 sonucu beklentiyi düşürüyor). Kör test (ABX) "320 kbps ile FLAC'ı ayırabiliyor muyum?" sorusunu kulakla

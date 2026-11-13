@@ -1,0 +1,2 @@
+A eşli: j-effnet-ana.jsonl tam oklid (k 5) 0.4944  ↔  j-clap-ana.jsonl tam oklid (k 3) 0.6667; 180 parça
+fark -0.1722 (eşli bootstrap %95 GA -0.2444…-0.1000); yalnız a doğru 10, yalnız b doğru 41; McNemar kesin p = 1.47e-5

@@ -39,6 +39,7 @@ fn test_segment() -> Segment {
             sample_rate: 8_000,
             channels: 2,
             channel_layout: None,
+            own_mp3_trim: false,
             duration_secs: None,
         },
         first_output_frame: 0,
@@ -295,6 +296,53 @@ fn bosluksuz_geciste_ornekler_ara_vermeden_surer() {
     assert_eq!(shared.playing_at(-0.2).unwrap().1, 0.0);
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn crc_si_bozuk_lame_etiketli_mp3ler_bosluksuz_art_arda_calar() {
+    // symphonia bu dosyanın LAME etiketini yok sayar; gecikme ve dolgu atılmasaydı ikinci şarkı
+    // 24 192. karede başlar, sesi de 1 105 kare geç gelirdi (şarkı arasında ~38 ms boşluk).
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/lame-gecikme-crc-bozuk.mp3");
+    let decoder = Decoder::open(&path).unwrap();
+    let (producer, mut consumer) = RingBuffer::<Sample>::new(4_096);
+    let shared = Arc::new(SharedState::new(
+        false,
+        test_segment(),
+        RenderControls::default(),
+    ));
+    shared.set_next(Some(path.clone()));
+    let thread_shared = Arc::clone(&shared);
+    let converter = Converter::new(44_100, 1, 44_100, 2).unwrap();
+    let spec = OutputSpec {
+        sample_rate: 44_100,
+        channels: 2,
+        mode: OutputMode::Shared,
+    };
+    let handle = std::thread::spawn(move || {
+        decode_loop(decoder, converter, spec, producer, &thread_shared, None)
+    });
+    let mut received = Vec::new();
+    while !(shared.decode_done.load(Ordering::Acquire) && consumer.is_empty()) {
+        match consumer.pop() {
+            Ok(sample) => received.push(sample),
+            Err(_) => std::thread::yield_now(),
+        }
+    }
+    handle.join().unwrap();
+    // FFmpeg'in çözdüğü gibi şarkı başına 22 050 kare; ses her şarkıda 4 412. karede başlar.
+    assert_eq!(received.len(), 2 * 22_050 * 2);
+    let loud: Vec<usize> = received
+        .chunks(2)
+        .enumerate()
+        .filter(|(_, pair)| pair[0].abs() > 0.05)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(loud.first(), Some(&4_412));
+    assert_eq!(loud.iter().find(|&&i| i >= 22_050), Some(&(22_050 + 4_412)));
+    let segments = shared.segments.lock().unwrap().clone();
+    assert_eq!(segments.len(), 2);
+    assert_eq!(segments[1].first_output_frame, 22_050);
 }
 
 #[test]
@@ -1423,6 +1471,88 @@ fn spektrum_calan_ana_karsilik_gelir_ve_sarmada_korunur() {
     std::fs::remove_file(path).ok();
     std::fs::remove_file(other).ok();
 }
+fn data_fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name)
+}
+
+/// Şarkıyı çözdürüp analizini önbelleğe yazar; sonra eski sürümün yazmış gibi zaman çizgisini 0 yapar.
+fn analyze_then_age(cache: &Arc<AnalysisCache>, path: &Path) -> FileStamp {
+    let stamp = FileStamp::of(path).unwrap();
+    let mut player = Player::new();
+    player.set_analysis_cache(Arc::clone(cache));
+    player.load(path, false).unwrap();
+    assert!(wait_until(|| cache
+        .load(path, stamp)
+        .unwrap()
+        .is_some_and(|c| !c.stale.any())));
+    cache
+        .lock_for_test()
+        .execute("UPDATE analyses SET timeline = 0", [])
+        .unwrap();
+    stamp
+}
+
+#[test]
+fn kutuphane_disi_etkilenen_mp3_eski_zaman_cizgisinde_yeniden_analiz_edilir() {
+    // Kütüphane dışı dosya göç 19'un yeniden okumasına uğramaz; eski sürümün kaydettiği analiz kaymış
+    // sesten hesaplanmıştı. Açılışta önbellek atlanıp baştan analiz edilmeli (sonra güncel çizgiyle yazılır).
+    let path = data_fixture("lame-gecikme-crc-bozuk.mp3");
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    let stamp = analyze_then_age(&cache, &path);
+
+    let mut second = Player::new();
+    second.set_analysis_cache(Arc::clone(&cache));
+    second.load(&path, false).unwrap();
+    assert!(
+        second.analysis.as_ref().unwrap().thread.is_some(),
+        "eski zaman çizgisi: önbellek atlanıp yeniden analiz edilmeli"
+    );
+    // Yeniden analiz güncel çizgiyle yazılır: üçüncü açılış artık anında hazır (idempotent).
+    assert!(wait_until(|| cache
+        .load(&path, stamp)
+        .unwrap()
+        .is_some_and(|c| c.timeline >= crate::audio::decode::TIMELINE)));
+    let mut third = Player::new();
+    third.set_analysis_cache(Arc::clone(&cache));
+    third.load(&path, false).unwrap();
+    assert!(
+        third.analysis.as_ref().unwrap().thread.is_none(),
+        "artık güncel"
+    );
+}
+
+#[test]
+fn etkilenmeyen_dosyanin_eski_zaman_cizgisi_bir_kez_damgalanir() {
+    // Sağlam LAME etiketli MP3 (symphonia zaten kırpıyor) ve WAV: kareler doğru. Eski çizgili kayıt
+    // yeniden analiz ettirilmez, bir kez damgalanır (sonraki açılış dosyayı yeniden açmaz).
+    for name in ["lame-gecikme.mp3", "parca-saglam.wav"] {
+        let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+        let path = if name.ends_with(".wav") {
+            ramp_song(name)
+        } else {
+            data_fixture(name)
+        };
+        let stamp = analyze_then_age(&cache, &path);
+        let mut second = Player::new();
+        second.set_analysis_cache(Arc::clone(&cache));
+        second.load(&path, false).unwrap();
+        assert!(
+            second.analysis.as_ref().unwrap().thread.is_none(),
+            "{name}: etkilenmeyen dosya önbellekten anında okunmalı"
+        );
+        assert_eq!(
+            cache.load(&path, stamp).unwrap().unwrap().timeline,
+            crate::audio::decode::TIMELINE,
+            "{name}: damgalandı"
+        );
+        if name.ends_with(".wav") {
+            std::fs::remove_file(path).ok();
+        }
+    }
+}
+
 #[test]
 fn analiz_onbellege_yazilir_ve_sonraki_acilista_aninda_hazir() {
     let path = ramp_song("onbellek.wav");
