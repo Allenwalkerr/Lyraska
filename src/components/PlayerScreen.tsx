@@ -788,7 +788,7 @@ interface LiveChromeProps {
   safe: boolean;
   next: UpNext | null;
   layout: TimelineLayout | null;
-  /** Şeridin geçici taslağı (geliştirme bayrağı); `null` ürünün bugünkü şeridi. */
+  /** Şeridin görünümü (Ayarlar → Şarkı haritası şeridi); `null` Klasik şerit. */
   stripDraft: { style: StripStyle; detail: StripDetail; drop: DropEffect } | null;
   /** "Animasyonları azalt" (şerit taslakları durgun). */
   reducedMotion: boolean;

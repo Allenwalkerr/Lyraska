@@ -106,7 +106,7 @@
   --accent: #ffb54c;
   --accent-ghost: rgba(255, 181, 76, 0.08);
   --accent-glow: rgba(255, 181, 76, 0.5);
-  /* Şarkı haritası şeridinin taslakları (geçici; src/lib/stripDraft.ts) */
+  /* Şarkı haritası şeridinin görünümleri (Ayarlar; src/lib/stripDraft.ts) */
   --strip-rule: rgba(244, 247, 251, 0.22);
   --strip-glow: rgba(150, 230, 255, 0.55);
   --strip-shimmer: rgba(255, 255, 255, 0.16);
@@ -114,6 +114,13 @@
   --strip-wave-past: rgba(244, 247, 251, 0.86);
   --strip-wave-future: rgba(244, 247, 251, 0.2);
   --strip-phrase: rgba(255, 181, 76, 0.09);
+  --strip-tip-extra: rgba(7, 11, 20, 0.7);
+  /* WebGL2 şeritlerinin ışık renkleri (gölgelendirici okur; yalnızca #rrggbb). Normal drop: --accent. */
+  --strip-hot: #fff7ed;
+  --strip-drop-strong: #ff6ba8;
+  --strip-cool: #5c6bc7;
+  --strip-arc: #8cb3ff;
+  --strip-spark: #ffdb99;
   /* VU ölçer (arkadan aydınlatılmış kehribar yüz) */
   --vu-face-hot: #ffe9b8;
   --vu-face: #e7b867;
@@ -1724,9 +1731,9 @@ kbd {
   box-shadow: 0 0 18px #fff;
 }
 
-/* Şarkı haritası şeridinin geçici taslakları (A enerji dalgası, B lir teli, C cümle cetveli;
-   geliştirme bayrağı `lyraska.dev.serit`, src/lib/stripDraft.ts). Sahibi seçince seçilen kalır,
-   öbürleri silinir. Hepsi aynı yükseklikte; zayıf drop hiç çizilmez, "DROP" yazısı yok. */
+/* Şarkı haritası şeridinin DOM ile çizilen görünümleri (A enerji dalgası, B lir teli, C cümle cetveli;
+   Ayarlar → Şarkı haritası şeridi, src/lib/stripDraft.ts). Hepsi aynı yükseklikte; zayıf drop hiç çizilmez,
+   "DROP" yazısı yok. */
 .seekbar--draft {
   padding-top: 22px;
 }
@@ -2101,9 +2108,20 @@ kbd {
   opacity: 0;
 }
 
+/* Ekran kartı bağlamı düştüyse: tuval gizlenir, Klasik şerit ve konum çizgisi görünür. */
+.strip-gl.is-lost {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+
+.seekbar--gl:has(.strip-gl.is-lost) .seekbar__thumb {
+  opacity: 1;
+}
+
 .seekbar__tip-extra {
   font-weight: 500;
-  color: rgba(7, 11, 20, 0.7);
+  color: var(--strip-tip-extra);
 }
 
 @media (prefers-reduced-motion: reduce) {

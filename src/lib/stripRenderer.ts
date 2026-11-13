@@ -33,6 +33,14 @@ const UNIFORMS = [
   "uDropIn",
   "uDropInStrong",
   "uTension",
+  "uTensionX",
+  "uDuration",
+  "uHot",
+  "uDropNormal",
+  "uDropStrong",
+  "uCool",
+  "uArc",
+  "uSpark",
   "uSafe",
   "uEnergy",
   "uPalette",
@@ -53,20 +61,41 @@ export interface TrackRect {
 }
 
 export interface StripRenderer {
-  setData(detail: StripDetail, themes: readonly { low: Rgb; high: Rgb }[]): void;
+  setData(detail: StripDetail, colors: StripColors): void;
   draw(light: StripLight, track: TrackRect, dpr: number, safe: boolean, burst: DropEffect): void;
   dispose(): void;
 }
 
 const THEME_FALLBACK: { low: Rgb; high: Rgb } = { low: [0.27, 0.94, 0.65], high: [0.49, 0.36, 1] };
 
-/** Gece göğünün dört bölüm teması (`--sky-theme-N-low/high`). */
-export function readStripThemes(): { low: Rgb; high: Rgb }[] {
+/** Şeridin renkleri; hepsi :root'tan (`global.css`). */
+export interface StripColors {
+  /** Gece göğünün dört bölüm teması (`--sky-theme-N-low/high`). */
+  themes: { low: Rgb; high: Rgb }[];
+  hot: Rgb;
+  dropNormal: Rgb;
+  dropStrong: Rgb;
+  cool: Rgb;
+  arc: Rgb;
+  spark: Rgb;
+}
+
+export function readStripColors(): StripColors {
   const style = getComputedStyle(document.documentElement);
-  return [0, 1, 2, 3].map((i) => ({
-    low: parseHexColor(style.getPropertyValue(`--sky-theme-${i}-low`), THEME_FALLBACK.low),
-    high: parseHexColor(style.getPropertyValue(`--sky-theme-${i}-high`), THEME_FALLBACK.high),
-  }));
+  const color = (name: string, fallback: Rgb) =>
+    parseHexColor(style.getPropertyValue(name), fallback);
+  return {
+    themes: [0, 1, 2, 3].map((i) => ({
+      low: color(`--sky-theme-${i}-low`, THEME_FALLBACK.low),
+      high: color(`--sky-theme-${i}-high`, THEME_FALLBACK.high),
+    })),
+    hot: color("--strip-hot", [1, 0.97, 0.93]),
+    dropNormal: color("--accent", [1, 0.71, 0.3]),
+    dropStrong: color("--strip-drop-strong", [1, 0.42, 0.66]),
+    cool: color("--strip-cool", [0.36, 0.42, 0.78]),
+    arc: color("--strip-arc", [0.55, 0.7, 1]),
+    spark: color("--strip-spark", [1, 0.86, 0.6]),
+  };
 }
 
 /** Saydam WebGL2 bağlamı (premultiplied alfa); açılamazsa `null`. */
@@ -107,9 +136,11 @@ export function createStripRenderer(
   let drops = dropUniforms([]);
   let cuts = new Float32Array(STRIP_MAX_CUTS);
   let cutCount = 0;
+  let duration = 1;
+  let palette: StripColors | null = null;
 
   return {
-    setData(detail, themes) {
+    setData(detail, colors) {
       gl.bindTexture(gl.TEXTURE_2D, energyTex);
       gl.texImage2D(
         gl.TEXTURE_2D,
@@ -132,9 +163,11 @@ export function createStripRenderer(
         0,
         gl.RGBA,
         gl.UNSIGNED_BYTE,
-        paletteTexels(detail.sections, themes),
+        paletteTexels(detail.sections, colors.themes),
       );
       drops = dropUniforms(detail.drops);
+      duration = detail.durationSecs;
+      palette = colors;
       cuts = new Float32Array(STRIP_MAX_CUTS);
       const starts = detail.sections.slice(1).map((s) => s.x);
       cutCount = Math.min(STRIP_MAX_CUTS, starts.length);
@@ -172,6 +205,16 @@ export function createStripRenderer(
       gl.uniform1f(loc.uDropIn, light.dropIn);
       gl.uniform1f(loc.uDropInStrong, light.dropInStrong);
       gl.uniform1f(loc.uTension, light.tension);
+      gl.uniform1f(loc.uTensionX, light.tensionX);
+      gl.uniform1f(loc.uDuration, duration);
+      if (palette) {
+        gl.uniform3f(loc.uHot, ...palette.hot);
+        gl.uniform3f(loc.uDropNormal, ...palette.dropNormal);
+        gl.uniform3f(loc.uDropStrong, ...palette.dropStrong);
+        gl.uniform3f(loc.uCool, ...palette.cool);
+        gl.uniform3f(loc.uArc, ...palette.arc);
+        gl.uniform3f(loc.uSpark, ...palette.spark);
+      }
       gl.uniform1f(loc.uSafe, safe ? 1 : 0);
       gl.uniform4fv(loc.uDrops, drops.data);
       gl.uniform1i(loc.uDropCount, drops.count);

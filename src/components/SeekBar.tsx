@@ -20,8 +20,8 @@ export interface SeekBarProps {
   /** Şarkı haritası: verilirse çubuk bölümleri, enerjiyi ve drop'ları gösterir. */
   layout?: TimelineLayout | null;
   /**
-   * Şeridin geçici taslağı (geliştirme bayrağı, `lib/stripDraft.ts`); verilmezse ya da "klasik"se
-   * ürünün bugünkü şeridi çizilir.
+   * Şeridin görünümü (Ayarlar → Şarkı haritası şeridi, `lib/stripDraft.ts`); verilmezse ya da "klasik"se
+   * Klasik şerit çizilir.
    */
   draft?: { style: StripStyle; detail: StripDetail; drop?: DropEffect } | null;
   /** Epilepsi güvenli modu ya da "animasyonları azalt": taslaklar kendiliğinden hareket etmez. */

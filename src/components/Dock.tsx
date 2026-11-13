@@ -22,7 +22,7 @@ export interface DockProps {
   position: number;
   /** Şarkı haritası (analiz bitmediyse `null`: düz çubuk). */
   layout: TimelineLayout | null;
-  /** Şeridin geçici taslağı (geliştirme bayrağı); `null` ürünün bugünkü şeridi. */
+  /** Şeridin görünümü (Ayarlar → Şarkı haritası şeridi); `null` Klasik şerit. */
   draft?: { style: StripStyle; detail: StripDetail; drop?: DropEffect } | null;
   /** Epilepsi güvenli modu (şerit taslakları). */
   safe?: boolean;

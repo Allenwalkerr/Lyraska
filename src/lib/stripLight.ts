@@ -40,8 +40,14 @@ export interface StripLight {
   burstX: number;
   /** Son patlama güçlü drop'taysa 1. */
   burstStrong: number;
-  /** Sıradaki drop'a gerilim (0..1). */
+  /** Drop'a gerilim (0..1). */
   tension: number;
+  /**
+   * Gerilimin ait olduğu drop'un yeri (yoksa −1). Varsayılan modda hep sıradaki drop; güvenli modda geçilen
+   * drop'un gerilimi hız sınırlı sönene kadar onda kalır, sıradakine ancak sıfırdan geçer (fitil ve işaret
+   * tek karede başka drop'a atlamasın).
+   */
+  tensionX: number;
   /** Önceki karenin çalma konumu (sarmayı drop geçişinden ayırmak için). */
   head: number;
   /** Sıradaki drop'a kalan süre (saniye; drop yoksa, güvenli modda ve durgunken 99). */
@@ -50,10 +56,16 @@ export interface StripLight {
   dropInStrong: number;
 }
 
-/** Güvenli modda genel parlaklığın en büyük değişim hızı (birim/sn): 0,1'lik değişim ≥ 0,8 sn sürer. */
-export const SAFE_GLOW_RATE = 0.12;
-/** Güvenli modda gerilimin en büyük değişim hızı (birim/sn). */
-export const SAFE_TENSION_RATE = 0.2;
+/**
+ * Güvenli modda genel parlaklığın ve gerilimin en büyük değişim hızları (birim/sn). Parlaklık modeli
+ * (`stripBrightness`) en çok `glow · 2,6 · (1 + 1,6·gerilim)` olduğundan değişim hızı en çok
+ * 2,6·SAFE_GLOW_RATE + 1,6·1,02·SAFE_TENSION_RATE ≈ 0,2/sn'dir: 0,1'lik iki zıt değişim (bir parlama)
+ * en az 1 sn sürer, girdi ne olursa olsun saniyede ≤ 1 parlama (`SAFE_BRIGHTNESS_RATE`).
+ */
+export const SAFE_GLOW_RATE = 0.04;
+export const SAFE_TENSION_RATE = 0.055;
+/** Güvenli modda parlaklık modelinin en büyük değişim hızı (birim/sn; yukarıdaki iki hızdan). */
+export const SAFE_BRIGHTNESS_RATE = 2.6 * SAFE_GLOW_RATE + 1.6 * 1.02 * SAFE_TENSION_RATE;
 /** Patlamanın sönme süresi (saniye, 1/e). */
 export const BURST_DECAY_SECS = 0.9;
 /** Gerilim bu kadar saniye kala başlar. */
@@ -72,6 +84,7 @@ export function initialStripLight(head = 0): StripLight {
     burstX: 0,
     burstStrong: 0,
     tension: 0,
+    tensionX: -1,
     head,
     dropIn: 99,
     dropInStrong: 0,
@@ -88,11 +101,16 @@ function limit(from: number, to: number, rate: number, dt: number): number {
 
 /** Sıradaki drop'a gerilim: `TENSION_SECS` kala 0, drop anında 1 (karesel yükselir). */
 export function dropTension(head: number, durationSecs: number, drops: readonly { x: number }[]) {
-  let best = 0;
-  for (const d of drops) {
-    const secs = (d.x - head) * durationSecs;
-    if (secs > 0 && secs < TENSION_SECS) best = Math.max(best, (1 - secs / TENSION_SECS) ** 2);
-  }
+  const next = nextDropX(head, drops);
+  if (next < 0) return 0;
+  const secs = (next - head) * durationSecs;
+  return secs > 0 && secs < TENSION_SECS ? (1 - secs / TENSION_SECS) ** 2 : 0;
+}
+
+/** Sıradaki drop'un yeri (yoksa −1). */
+export function nextDropX(head: number, drops: readonly { x: number }[]): number {
+  let best = -1;
+  for (const d of drops) if (d.x > head && (best < 0 || d.x < best)) best = d.x;
   return best;
 }
 
@@ -121,6 +139,24 @@ export function nextDropIn(
   return { secs, strong };
 }
 
+/**
+ * Güvenli modda gerilim: drop başına ve hız sınırlı. Sıradaki drop değiştiyse (önceki geçildi) eski drop'un
+ * gerilimi sıfıra iner; ancak sönünce yeni drop'a geçilir ve gerilim oradan, sıfırdan yükselir.
+ */
+function safeTension(
+  prev: StripLight,
+  nextX: number,
+  target: number,
+  dt: number,
+): { tension: number; tensionX: number } {
+  const own = prev.tensionX === nextX || prev.tension <= 0.001;
+  if (!own) {
+    return { tension: limit(prev.tension, 0, SAFE_TENSION_RATE, dt), tensionX: prev.tensionX };
+  }
+  const from = prev.tensionX === nextX ? prev.tension : 0;
+  return { tension: limit(from, target, SAFE_TENSION_RATE, dt), tensionX: nextX };
+}
+
 /** Bir sonraki karenin ışığı. */
 export function stepStripLight(prev: StripLight, input: StripLightInput): StripLight {
   const dt = Number.isFinite(input.dt) ? Math.min(0.25, Math.max(0, input.dt)) : 0;
@@ -147,10 +183,15 @@ export function stepStripLight(prev: StripLight, input: StripLightInput): StripL
   const burstPower = (burstStrong ? 1 : 0.6) * burstEnvelope;
 
   const release = clamp01(rhythm?.release ?? 0);
-  const tensionTarget = Math.max(
-    dropTension(head, input.durationSecs, input.drops),
-    clamp01(rhythm?.anticipation ?? 0),
-  );
+  const nextX = nextDropX(head, input.drops);
+  // Yönetmen'in beklentisi de sıradaki drop'un gerilimidir (drop yoksa gerilim yok).
+  const tensionTarget =
+    nextX < 0
+      ? 0
+      : Math.max(
+          dropTension(head, input.durationSecs, input.drops),
+          clamp01(rhythm?.anticipation ?? 0),
+        );
   const energy = clamp01(input.energyAtHead);
 
   if (safe) {
@@ -166,7 +207,7 @@ export function stepStripLight(prev: StripLight, input: StripLightInput): StripL
       burstAge,
       burstX,
       burstStrong,
-      tension: limit(prev.tension, tensionTarget, SAFE_TENSION_RATE, dt),
+      ...safeTension(prev, nextX, tensionTarget, dt),
       head,
       dropIn: 99,
       dropInStrong: 0,
@@ -188,6 +229,7 @@ export function stepStripLight(prev: StripLight, input: StripLightInput): StripL
     burstX,
     burstStrong,
     tension: tensionTarget,
+    tensionX: nextX,
     head,
     dropIn: still ? 99 : upcoming.secs,
     dropInStrong: upcoming.strong,
@@ -200,7 +242,8 @@ export function stepStripLight(prev: StripLight, input: StripLightInput): StripL
  * (`check:scenes`) çizilen görüntüyü.
  */
 export function stripBrightness(light: StripLight): number {
-  return light.glow * (1 + 0.6 * light.pulse + 1.2 * light.burst);
+  // Gerilim drop işaretini (1 + 1,6·gerilim) ve fitili (gerilimle) parlatır: kanıt çizilenin aynısını modeller.
+  return light.glow * (1 + 0.6 * light.pulse + 1.2 * light.burst) * (1 + 1.6 * light.tension);
 }
 
 /** Dock darbesinin genliği (CSS pikseli; güçlü drop). */

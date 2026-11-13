@@ -8,7 +8,8 @@ import {
   hitStopRate,
   initialStripLight,
   paletteTexels,
-  SAFE_GLOW_RATE,
+  SAFE_BRIGHTNESS_RATE,
+  SAFE_TENSION_RATE,
   STRIP_TEXELS,
   stepStripLight,
   stripBrightness,
@@ -126,9 +127,44 @@ describe("stripLight", () => {
       expect(frames[i]!.burst).toBe(0);
       expect(dockKick(frames[i]!)).toBe(0);
       expect(Math.abs(brightness[i]! - brightness[i - 1]!)).toBeLessThanOrEqual(
-        SAFE_GLOW_RATE / 60 + 1e-9,
+        SAFE_BRIGHTNESS_RATE / 60 + 1e-9,
       );
     }
+  });
+
+  it("güvenli modda drop geçilince gerilim sıradaki drop'a atlamaz: geçileni hız sınırlı söner, sonra sıfırdan", () => {
+    // İnceleme bulgusu Ö1: drop'lar 0,3 ve 0,6, şarkı 240 sn. Geçişten sonra gerilim 0,95'ten 0,2/sn ile
+    // inerken gölgelendirici onu aynı karede 70 sn uzaktaki drop'a uyguluyordu (fitil ve işaret tek karede parladı).
+    const twoDrops = [
+      { x: 0.3, tier: "strong" as const },
+      { x: 0.6, tier: "strong" as const },
+    ];
+    const duration = 240;
+    const start = 0.3 - 11 / duration;
+    let light = initialStripLight(start);
+    let crossed = false;
+    for (let i = 0; i < 20 * 60; i++) {
+      const head = start + i / 60 / duration;
+      const prev = light;
+      light = stepStripLight(
+        prev,
+        input({ safe: true, drops: twoDrops, durationSecs: duration, head }),
+      );
+      expect(Math.abs(light.tension - prev.tension)).toBeLessThanOrEqual(
+        SAFE_TENSION_RATE / 60 + 1e-9,
+      );
+      if (head >= 0.3) crossed = true;
+      // Gerilim, sönene kadar geçilen drop'a aittir; sıradaki drop'a ancak sıfırdan geçer.
+      if (crossed && light.tension > 0.001) expect(light.tensionX).toBe(0.3);
+      if (light.tensionX === 0.6) expect(light.tension).toBeLessThan(0.3);
+    }
+    expect(crossed).toBe(true);
+  });
+
+  it("varsayılan modda gerilim hep sıradaki drop'un", () => {
+    const frames = run(3, (t) => ({ head: 0.24 + t / DURATION }));
+    expect(frames[0]!.tensionX).toBe(0.25);
+    expect(frames.at(-1)!.tensionX).toBe(0.5);
   });
 
   it("varsayılan modda aynı girdi sınırsız parlar (ölçüm çalışıyor)", () => {
@@ -137,6 +173,11 @@ describe("stripLight", () => {
       return { head: 0.2, rhythm: { pulse: on ? 1 : 0, anticipation: 0, release: 0 } };
     });
     expect(countFlashes(frames.map(stripBrightness))).toBeGreaterThan(10);
+  });
+
+  it("güvenli modun hız sınırları birlikte saniyede ≤ 1 parlamayı garanti eder", () => {
+    // Bir parlama 0,1'lik iki zıt değişimdir: en az 0,2 yol; hız ≤ 0,2/sn ise ≥ 1 sn.
+    expect(SAFE_BRIGHTNESS_RATE).toBeLessThanOrEqual(0.2);
   });
 
   it("Dock darbesi drop anında başlar ve yarım saniyede söner", () => {

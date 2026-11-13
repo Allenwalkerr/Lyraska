@@ -1,9 +1,9 @@
 /**
- * WebGL2 şerit taslakları (D neon, E 3B dalga, F yıldız tozu, G aurora; geçici, bayrak
- * `lyraska.dev.serit`). Sarma, ipucu ve erişilebilirlik `SeekBar`'da kalır; bu bileşen yalnızca
+ * WebGL2 şerit görünümleri (D neon, E 3B dalga, F yıldız tozu, G aurora; Ayarlar → Şarkı haritası şeridi,
+ * drop efektiyle). Sarma, ipucu ve erişilebilirlik `SeekBar`'da kalır; bu bileşen yalnızca
  * çizer (`aria-hidden`, fareyi geçirir). Hareketin ve ışığın kaynağı Görsel Yönetmen'in notu
  * (`VisualFrame.director.rhythm`) ve şarkı haritasıdır; parlaklık `stripLight.ts`'ten. WebGL2
- * açılamazsa ürünün bugünkü şeridi çizilir.
+ * açılamazsa ya da bağlamı düşerse (geri gelene kadar) Klasik şerit çizilir.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useVisualFeed } from "../hooks/useVisualFeed";
@@ -13,7 +13,7 @@ import { energyAt, type DropEffect, type StripDetail } from "../lib/stripDraft";
 import { dockKick, initialStripLight, stepStripLight, type StripLight } from "../lib/stripLight";
 import {
   createStripRenderer,
-  readStripThemes,
+  readStripColors,
   stripContext,
   type StripRenderer,
 } from "../lib/stripRenderer";
@@ -104,6 +104,8 @@ export function SeekBarGl({
   const live = useRef<Live>({ detail, ratio, safe, still, drop });
   const drawMs = useRef(0);
   const [failed, setFailed] = useState(false);
+  // Ekran kartı bağlamı düştü (sürücü sıfırlandı, bellek baskısı): geri gelene kadar yedek şerit çizilir.
+  const [lost, setLost] = useState(false);
 
   useLayoutEffect(() => {
     live.current = { detail, ratio, safe, still, drop };
@@ -117,39 +119,66 @@ export function SeekBarGl({
       queueMicrotask(() => setFailed(true));
       return;
     }
-    let r: StripRenderer;
-    try {
-      r = createStripRenderer(gl, style);
-    } catch (error) {
-      reportSceneProblem(canvas, `Şerit (${GL_STRIP_NAMES[style]})`, String(error));
-      queueMicrotask(() => setFailed(true));
-      return;
-    }
-    renderer.current = r;
-    canvas.dataset.webgl = "on";
-    r.setData(live.current.detail, readStripThemes());
-    // Geliştirme ölçümü: n kare çizip ekran kartının bitirmesini bekler, kare başına ms döner.
-    const bench = (n = 60) => {
-      const t0 = performance.now();
-      const pixel = new Uint8Array(4);
-      for (let i = 0; i < n; i++) {
-        drawFrame(canvas, r, light.current, live.current, 0, null);
-        // Bir pikseli okumak ekran kartının o kareyi bitirmesini bekletir.
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    /** Çiziciyi kurar; olmazsa nedeni bildirir ve yedek şeride düşer. */
+    const setup = (): StripRenderer | null => {
+      try {
+        const r = createStripRenderer(gl, style);
+        r.setData(live.current.detail, readStripColors());
+        renderer.current = r;
+        canvas.dataset.webgl = "on";
+        return r;
+      } catch (error) {
+        reportSceneProblem(canvas, `Şerit (${GL_STRIP_NAMES[style]})`, String(error));
+        queueMicrotask(() => setFailed(true));
+        return null;
       }
-      return (performance.now() - t0) / n;
     };
-    const w = window as unknown as { __stripBench?: typeof bench };
-    w.__stripBench = bench;
+    if (!setup()) return;
+    const onLost = (event: Event) => {
+      // Varsayılan davranışı engellemek tarayıcıya bağlamı geri getirmesini söyler.
+      event.preventDefault();
+      renderer.current = null;
+      canvas.dataset.webgl = "lost";
+      setLost(true);
+    };
+    const onRestored = () => {
+      // Eski bağlamın programı ve dokuları geçersizdir: çizici baştan kurulur.
+      if (setup()) setLost(false);
+    };
+    canvas.addEventListener("webglcontextlost", onLost);
+    canvas.addEventListener("webglcontextrestored", onRestored);
+    // Yalnızca geliştirmede: n kare çizip ekran kartının bitirmesini bekler, kare başına ms döner.
+    const w = window as unknown as { __stripBench?: (n?: number) => number | null };
+    if (import.meta.env.DEV) {
+      w.__stripBench = (n = 60) => {
+        const r = renderer.current;
+        if (!r) return null;
+        const t0 = performance.now();
+        const pixel = new Uint8Array(4);
+        for (let i = 0; i < n; i++) {
+          drawFrame(canvas, r, light.current, live.current, 0, null);
+          // Bir pikseli okumak ekran kartının o kareyi bitirmesini bekletir.
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        }
+        return (performance.now() - t0) / n;
+      };
+    }
     return () => {
-      r.dispose();
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
+      renderer.current?.dispose();
       renderer.current = null;
       delete w.__stripBench;
+      // Dock darbesi yarıda kalmasın.
+      const dock = canvas.closest<HTMLElement>(".dock");
+      if (dock) dock.style.translate = "";
+      // Başka görünüme geçince ekran kartının belleği hemen bırakılsın.
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
     };
   }, [style]);
 
   useEffect(() => {
-    renderer.current?.setData(detail, readStripThemes());
+    renderer.current?.setData(detail, readStripColors());
   }, [detail]);
 
   const onTick = useCallback((frame: VisualFrame | null, dt: number) => {
@@ -174,8 +203,12 @@ export function SeekBarGl({
 
   if (failed) return <>{fallback}</>;
   return (
-    <div className={`songmap strip-gl strip-gl--${style}`} aria-hidden>
-      <canvas ref={canvasRef} className="strip-gl__canvas" data-style={style} />
-    </div>
+    <>
+      {/* Bağlam düşünce tuval yerinde kalır (geri gelme olayını alsın), yedek şerit üstte çizilir. */}
+      <div className={`songmap strip-gl strip-gl--${style}${lost ? " is-lost" : ""}`} aria-hidden>
+        <canvas ref={canvasRef} className="strip-gl__canvas" data-style={style} />
+      </div>
+      {lost ? <div className="strip-gl__fallback">{fallback}</div> : null}
+    </>
   );
 }
