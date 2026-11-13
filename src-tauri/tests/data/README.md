@@ -214,3 +214,9 @@ ffmpeg -f lavfi -i "$SRC" -ac 1 -ar 48000 -c:a libopus -b:a 16k -metadata genre=
 # tur-yil-cok.mp3 = ID3v2.3 [TCON "(13)(17)", TIT2 "Cok Tur"] + bare.mp3.
 ffmpeg -f lavfi -i "$SRC" -ac 1 -c:a libmp3lame -b:a 32k -write_id3v2 0 -write_id3v1 0 -write_xing 0 bare.mp3
 ```
+
+`kulaklik-paketi/`: kulaklık paketinin (`src/headphone_package.rs`) testleri için AutoEq `results/` klasör
+düzeninde küçük, **özgün** bir deneme ağacı. Kulaklık adları ve süzgeç değerleri uydurmadır; hiçbir ölçümden
+alınmamıştır (gerçek AutoEq verisi depoya girmez, bkz. `docs/LISANSLAR.md`). Kaynak klasör adları (oratory1990,
+crinacle...) yalnızca AutoEq'in klasör düzenini ve öncelik sırasını sınamak içindir. İçinde bilerek bozuk bir
+profil ("Bozuk Profil"), desteklenmeyen süzgeçli bir profil ve profil dosyası olmayan bir klasör vardır.

@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import type { EqualizerControls } from "../hooks/useEqualizer";
 import type { HeadphoneControls } from "../hooks/useHeadphone";
+import { HeadphoneSearch } from "./HeadphoneSearch";
 import type { ParametricControls } from "../hooks/useParametric";
 import type { CrossfeedControls } from "../hooks/useCrossfeed";
 import { CrossfeedStrip } from "./CrossfeedStrip";
@@ -199,8 +200,9 @@ function HeadphoneStrip({ headphone }: { headphone: HeadphoneControls }) {
       ) : (
         <>
           <span className="hp__hint">
-            Kulaklığınızın ölçümüne göre düzeltme: autoeq.app sitesinde modelinizi seçin,
-            &quot;Equalizer APO&quot; biçiminde indirin (ParametricEQ.txt) ve buradan yükleyin.
+            {headphone.pkg.installed
+              ? "Kulaklığınızın ölçümüne göre düzeltme: aşağıda modelinizi arayın ya da kendi ParametricEQ.txt dosyanızı yükleyin."
+              : 'Kulaklığınızın ölçümüne göre düzeltme: autoeq.app sitesinde modelinizi seçin, "Equalizer APO" biçiminde indirin (ParametricEQ.txt) ve buradan yükleyin.'}
           </span>
           <span className="hp__actions">
             <button
@@ -214,9 +216,56 @@ function HeadphoneStrip({ headphone }: { headphone: HeadphoneControls }) {
           </span>
         </>
       )}
+      <HeadphonePackageRow headphone={headphone} />
       {headphone.error && (
         <p className="library__notice library__problem hp__error" role="alert">
           {headphone.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Kulaklık paketi (AutoEq'in hazır profilleri; sahibinin bilgisayarında yerel paket): kuruluysa arama,
+ * değilse kurma düğmeleri. Program paketi indirmez; paket yokken elle yükleme aynen çalışır.
+ */
+function HeadphonePackageRow({ headphone }: { headphone: HeadphoneControls }) {
+  const { pkg } = headphone;
+  return (
+    <div className="hp__package">
+      {pkg.installed ? (
+        <HeadphoneSearch headphone={headphone} />
+      ) : (
+        <>
+          <span className="hp__hint">
+            {pkg.problem
+              ? `Kulaklık paketi açılamadı: ${pkg.problem} Paketi yeniden kurun.`
+              : "Hazır kulaklık listesi için kulaklık paketini bir kez kurun (AutoEq klasörü ya da paket dosyası; program internete bağlanmaz)."}
+          </span>
+          <span className="hp__actions">
+            <button
+              type="button"
+              className="chip chip--button"
+              disabled={headphone.busy}
+              onClick={() => void headphone.installPackage("folder")}
+            >
+              AutoEq klasöründen kur
+            </button>
+            <button
+              type="button"
+              className="chip chip--button"
+              disabled={headphone.busy}
+              onClick={() => void headphone.installPackage("file")}
+            >
+              Paket dosyasından kur
+            </button>
+          </span>
+        </>
+      )}
+      {headphone.notice && (
+        <p className="library__notice hp__notice" role="status">
+          {headphone.notice}
         </p>
       )}
     </div>

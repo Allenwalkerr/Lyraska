@@ -35,6 +35,7 @@ use crate::audio::peq::{
 };
 use crate::audio::player::{NowPlaying, PlaybackState, PlaybackStatus, Player, Transition};
 use crate::audio::PlaybackOptions;
+use crate::headphone_package::{self, HeadphonePackageInfo, HeadphonePreset, PackageCache};
 use crate::library::auto_dj::{self, DjRequest, DjSet, DjStepRef};
 use crate::library::listening::{ListenSource, ListeningWriter, OpenIntent, PlayRecord};
 use crate::library::lyrics_online;
@@ -1740,6 +1741,68 @@ pub async fn headphone_clear(
     store: State<'_, SettingsStore>,
 ) -> Result<HeadphoneState, String> {
     apply_headphone(HeadphoneSettings::default(), &player, &store)
+}
+
+/// Kulaklık paketi (AutoEq'in hazır profilleri) kurulu mu, kaç profil var?
+#[tauri::command]
+pub async fn headphone_package_info(
+    cache: State<'_, Arc<PackageCache>>,
+) -> Result<HeadphonePackageInfo, String> {
+    let cache = Arc::clone(&cache);
+    blocking(move || cache.info()).await
+}
+
+/// Kullanıcının seçtiği AutoEq klasörünü ya da paket dosyasını kulaklık paketi olarak kurar
+/// (denetlenir, veri klasörüne yazılır; seçilene dokunulmaz). İnternete bağlanmaz.
+#[tauri::command]
+pub async fn headphone_package_install(
+    path: PathBuf,
+    cache: State<'_, Arc<PackageCache>>,
+) -> Result<HeadphonePackageInfo, String> {
+    let cache = Arc::clone(&cache);
+    blocking(move || cache.install(&path).map_err(reported)).await
+}
+
+/// Kulaklık paketinde ada göre arar (en çok `headphone_package::MAX_RESULTS` sonuç).
+#[tauri::command]
+pub async fn headphone_package_search(
+    query: String,
+    cache: State<'_, Arc<PackageCache>>,
+) -> Result<Vec<HeadphonePreset>, String> {
+    let cache = Arc::clone(&cache);
+    blocking(move || {
+        Ok(cache
+            .package()?
+            .search(&query, headphone_package::MAX_RESULTS))
+    })
+    .await
+}
+
+/// Paketten seçilen profili uygular: elle içe aktarmayla aynı yol (açar ve kaydeder).
+#[tauri::command]
+pub async fn headphone_package_apply(
+    id: u32,
+    name: String,
+    cache: State<'_, Arc<PackageCache>>,
+    player: State<'_, PlayerState>,
+    store: State<'_, SettingsStore>,
+) -> Result<HeadphoneState, String> {
+    let cache = Arc::clone(&cache);
+    let profile = blocking(move || {
+        cache
+            .package()?
+            .profile(id, &name)
+            .map_err(|e| reported(e.to_string()))
+    })
+    .await?;
+    apply_headphone(
+        HeadphoneSettings {
+            enabled: true,
+            profile: Some(profile),
+        },
+        &player,
+        &store,
+    )
 }
 
 fn apply_headphone(

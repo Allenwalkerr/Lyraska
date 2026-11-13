@@ -196,6 +196,31 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **Deneme modeli** (`src-tauri/tests/data/ritim-modeli/`): projenin `uret.py` ile ürettiği 3 KB'lık özgün ONNX
   dosyası (bir evrişim); dışarıdan alınmadı, proje lisansıyla.
 
+## Kulaklık paketi (AutoEq hazır profilleri; yerel paket)
+
+- **Ne için:** Ekolayzer → Kulaklık düzeltmesi'nde kulaklık adıyla arama (`src-tauri/src/headphone_package.rs`).
+- **AutoEq kodu** (jaakkopasanen/AutoEq): MIT ("Copyright (c) 2018-2022 Jaakko Pasanen", deponun `LICENSE` dosyası,
+  13 Kasım 2026'da okundu, commit `7ae0f56d`). Programa AutoEq kodu girmez; yalnızca iki küçük tablo, kaynak önceliği
+  (`dbtools/update_result_indexes.py`, `ResultPath.priorities`) ve kaynak başına hedef eğri (`dbtools/db.ipynb`,
+  `update_results(...)` satırları) Lyraska'nın kendi kodunda yeniden yazıldı (kaynak gösterilerek).
+- **Profillerin verisi** (`results/`, 8 850 ParametricEQ.txt, 23 kaynak): ölçümlerden üretilir. README'nin saydığı
+  kaynaklar: oratory1990, crinacle, Innerfidelity, Rtings, Headphone.com (eski); ayrıca Super Review, ToneDeafMonk,
+  HypetheSonics vb. Depoda verinin lisansını ayrıca söyleyen bir dosya ya da cümle **yok** (kök `LICENSE` yalnızca MIT
+  metni; verinin onun kapsamında olup olmadığı yazılı değil). Kaynakların kendi izinleri **doğrulanamadı**: oratory1990
+  bir Reddit yorumunda (2021) verisinin AutoEq üzerinden ticari bir uygulamada kullanılmasından hoşnut olmadığını
+  yazmış, AutoEq ile ilgisi olmadığını, soruların AutoEq'e sorulmasını söylemiş (resmî izin ya da yasak değil);
+  crinacle ve Rtings için yazılı izin bulunamadı.
+- **Sonuç:** lisansı belirsiz veri → **yerel paket** (CLAUDE.md "Yerel model paketleri", 6 Kasım 2026). Profiller
+  depoya, kurulum dosyasına ve herkese açık sürüme **girmez**; program onları indirmez. Sahibi AutoEq klasörünü ya da
+  ondan üretilen `kulaklik-paketi.json`'u kendisi seçer; Lyraska veri klasörüne (`kulaklik-paketi/`) kopyalar. Depodaki
+  test ağacı (`src-tauri/tests/data/kulaklik-paketi/`) özgündür: uydurma adlar ve değerler, ölçüm değil.
+- **Öncelik** (AutoEq'in kendi sırası; aynı kulaklığın birden çok ölçümü varsa "önerilen" bu): kulak üstünde
+  oratory1990, crinacle (GRAS 43AG-7), Kuulokenurkka, Super Review…, en sonda Headphone.com ve crinacle EARS; kulak
+  içinde oratory1990, HypetheSonics (GRAS RA0045), crinacle (711)…
+- **Hedef eğriler** (AutoEq'in hazır sonuçları): kulak üstünde çoğunlukla Harman over-ear 2018 (bassız hedef + 105 Hz'te
+  bas rafı, kulak üstünde 6 dB), kulak içinde "AutoEq in-ear"; B&K 5128 ölçümlerinde "LMG 5128 0.6" ve "JM-1 + Harman
+  tiz süzgeci". Biçim: Equalizer APO `ParametricEQ.txt` (Preamp + en çok 10 süzgeç; LSC, PK, HSC).
+
 ## Programa girmeyen araştırma dosyaları
 
 ### LAME 3.100 ölçüm yaması

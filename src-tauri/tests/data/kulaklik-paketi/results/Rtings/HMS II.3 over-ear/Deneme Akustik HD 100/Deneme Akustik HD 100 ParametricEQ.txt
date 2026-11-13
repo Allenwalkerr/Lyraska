@@ -1,0 +1,2 @@
+Preamp: -2.0 dB
+Filter 1: ON LSC Fc 80 Hz Gain 2.0 dB Q 0.70

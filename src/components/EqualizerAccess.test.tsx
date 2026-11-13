@@ -6,7 +6,7 @@ import type { CrossfeedControls } from "../hooks/useCrossfeed";
 import type { EqualizerControls } from "../hooks/useEqualizer";
 import type { HeadphoneControls } from "../hooks/useHeadphone";
 import type { ParametricControls } from "../hooks/useParametric";
-import { NO_HEADPHONE } from "../lib/backend";
+import { NO_HEADPHONE, NO_HEADPHONE_PACKAGE } from "../lib/backend";
 import { DEFAULT_CROSSFEED, previewCrossfeedState } from "../lib/crossfeed";
 import { EQ_BANDS_HZ, previewEqState } from "../lib/eq";
 import { DEFAULT_PARAMETRIC, previewParametricState } from "../lib/parametric";
@@ -52,6 +52,11 @@ function headphone(error: string | null): HeadphoneControls {
     importProfile: vi.fn(async () => undefined),
     setEnabled: vi.fn(async () => undefined),
     clear: vi.fn(async () => undefined),
+    pkg: NO_HEADPHONE_PACKAGE,
+    notice: null,
+    installPackage: vi.fn(async () => undefined),
+    search: vi.fn(async () => []),
+    applyPreset: vi.fn(async () => undefined),
   };
 }
 

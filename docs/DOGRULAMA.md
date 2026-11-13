@@ -411,6 +411,18 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   raflar ("LSC 6 dB"), "BW Oct", LP, HP, BP, NO, AP. Elinizde böyle bir dosya varsa yükleyin; Equalizer APO'da
   nasıl duyuluyorsa Lyraska'da da öyle duyulmalı. Okunamayan satır olursa hangi satır olduğu yazar.
 
+**C4b. Hazır kulaklık listesi (kulaklık paketi, 13 Kasım 2026)**
+
+- Bir kez kurulur. En kolayı: Claude'dan "kulaklık paketini gönder" isteyin; gelen `kulaklik-paketi.json` dosyasını
+  indirin. Ya da kendiniz: github.com/jaakkopasanen/AutoEq sayfasında yeşil **Code → Download ZIP** (büyük bir dosya),
+  ZIP'i bir klasöre açın.
+- Nasıl: **Ekolayzer → Kulaklık düzeltmesi**'nde **Paket dosyasından kur** (json dosyasını seçin) ya da **AutoEq
+  klasöründen kur** (ZIP'ten çıkan klasörü seçin). "Kulaklık paketi kuruldu: … profil" yazar. Sonra **Kulaklığını ara**
+  kutusuna modelinizi yazın (ör. "hd650", "Sennheiser HD 650", "beyer dt 770"), listeden seçin (fare ya da ↓ ve Enter).
+- Neye bakılır: aynı kulaklığın birden çok ölçümü kaynağıyla ayrı satırda ("oratory1990 / Harman kulak üstü 2018 ·
+  önerilen"); seçince profil adı görünür, düzeltme açılır ve ses C4'te elle yüklediğinizle aynıdır. Paket kurulu
+  değilken elle yükleme eskisi gibi çalışır. Paket yalnızca bu bilgisayarda durur; program internete bağlanmaz.
+
 **C5. Parametrik ekolayzer (0.0.53)**
 
 - Nasıl: **Ekolayzer** panelinin üstünde **Parametrik**'i seçin. Grafikteki numaralı yuvarlakları sürükleyin
