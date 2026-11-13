@@ -17,7 +17,9 @@ Bugünkü durum (plan taraması, 7 Kasım 2026: `docs/arastirma/plan-taramasi/yo
 
 - **F-ölçüsü:** elle, `examples/ritim_olcum.rs` ile standart setlerde (GTZAN'da ritim modeliyle 0,883, modelsiz yol
   0,748); CI'da yalnızca sentetik kayıtlar. Sahibinin işaretli şarkılarıyla hiç ölçülmedi.
-- **Ton isabeti (≥ %80):** hiç ölçülmedi; karne açık (ACIK-KONULAR).
+- **Ton isabeti (≥ %80):** sahibinin şarkılarıyla hiç ölçülmedi. Standart setlerde (Camelot komşuluğu; ton karnesi ve
+  ton v2, `docs/arastirma/ton-olcum/`): programın kendi yolu GiantSteps %56, GTZAN %62; "Ton paketi" (yerel, madmom
+  ağı; 13 Kasım 2026) GiantSteps %83, GTZAN %78.
 - **Senkron:** CI programın kendi payını sınar (sentetik vuruş hatası, gecikme telafisinin hesabı, `check:scenes` söz
   saati p99 ≤ 20 ms); gerçek aygıtla uçtan uca **hiç ölçülmedi**.
 - **60 fps ve 1 saat sıfır takılma:** **ölçülmüyor**, bunu yapan araç yok (`ses_denemesi` birkaç saniye çalar). Faz 1
@@ -112,6 +114,11 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
     bölüm.
   - Kalite hedefi: işaretli şarkılarda ton isabeti (aynı ton ya da Camelot komşusu) ≥ %80; işaretleme aracına ton
     girişi eklenir.
+  - **Ton paketi** (13 Kasım 2026; yerel paket, proje sahibinin kararı): madmom'un ton ağı (Korzeniowski–Widmer 2018;
+    ağırlıklar CC BY-NC-SA 4.0, programla gelmez) Ayarlar'dan kurulursa ton onunla bulunur; girişi Rust'ta, madmom'la
+    birebir (`analysis/key_features.rs`). Paket kurulunca yalnızca ton parçası yeniden hesaplanır. Ölçüm ve kabul:
+    `docs/arastirma/ton-olcum/v2/PAKET-ON-KAYIT.md`, `PAKET-SONUC.md`. Sırada: programın içindeki yolun Essentia
+    bgate aktarımıyla güçlenmesi (ton v2 öneri 1).
 - [x] **Aksak ölçü desteği** (0.0.43): 5/8, 7/8, 9/8 ve Türk müziğinin aksak usulleri (ör. 9/8 = 2+2+2+3, 7/8 =
       2+2+3); bilgi kartında "9/8 (2+2+2+3)". Gerçek aksak şarkılarda isabet proje sahibinin işaretleriyle
       ölçülecek.

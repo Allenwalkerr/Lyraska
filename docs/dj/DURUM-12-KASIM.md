@@ -89,3 +89,11 @@ varsayılanı), ~~P6 kendi germe~~ (gerekmedi: Bungee ve Signalsmith kabulü ge�
 43,2–49,8; tam doğru %33,8; Camelot komşuluğu %56,1) → önceden yazılı kabul (≥ 59,30, KeyFinder) **red**. GTZAN 50,8.
 Asıl hata minörü majör sanmak (GiantSteps minörlerinin %41'i). Güven eşiği kuralı (≥ t'de puan ≥ 74,6, kapsama ≥ %20)
 hiçbir t vermedi: yeni eşik önerilmez. Öneri (uygulanmadı): seçicide ton ağırlığı düşürülsün ama 0'a değil (çift düzeyinde ton bilgi taşıyor: "komşu" bulunan çiftin %43,7'si gerçekten komşu, "komşu değil" bulunanın %16,9'u); iyileştirme ayrı iş.
+
+## Ton paketi (13 Kasım 2026)
+
+Madmom ton ağı yerel "Ton paketi" olarak ürüne bağlandı (`analysis/key_features.rs`, `key_net.rs`, `key_package.rs`;
+Ayarlar → Ton paketi). Giriş Rust'ta madmom'la birebir: aynı int16'da özellik farkı ≤ 4,8·10⁻⁷, ton GTZAN 837/837,
+GiantSteps 604/604; ürünün kendi çözme yoluyla 1440/1441 aynı ton, puan GiantSteps 73,0, GTZAN 69,8
+(`docs/arastirma/ton-olcum/v2/PAKET-SONUC.md`). Güven p 0,30 ↔ ürünün 0,35'i; seçici aynı eşikle okur. Seçicinin ton
+ağırlığı yeni tonla henüz yeniden ölçülmedi.
