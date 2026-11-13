@@ -57,3 +57,37 @@ Yani 0 ↔ 0, t ↔ 0,35, 1 ↔ 1; sıra korunur. Ürünün "güven ≥ 0,35"i i
 - `key.rs`'in 0,35'teki kapsaması ve puanı (ton karnesi dosyaları `../degerlendirme-giantsteps.txt`, `-gtzan.txt`) ile
   bgate'in t'deki kapsaması ve puanı; gösterilen Camelot'ların ne kadarının komşu ya da doğru olduğu.
 - bgate'te `key.rs`'inkiyle aynı kapsamayı veren eşik (ızgaradan).
+
+## Sonuç (13 Kasım 2026)
+
+Hesap ön kayıt commit'inden (`0324db5`, hesaptan önce push edildi) sonra yapıldı; kural, veri ve eşleme
+değiştirilmedi. `ton_olcum degerlendir`, BGATE-RUST.md'nin ürün yolu sonuç dosyalarında.
+
+### Eşik (ön kayıttaki kural, birincil set GS)
+
+| t ızgarası | Kapsama | Ağırlıklı puan (≥ t) |
+| ---------- | ------- | -------------------- |
+| 0,80       | 81,1    | 74,2                 |
+| **0,85**   | **61,8**| **76,8**             |
+| 0,90       | 31,3    | 81,4                 |
+
+Kuralı (puan ≥ 74,6, kapsama ≥ %20) sağlayan en küçük t = **0,85**. 5 katlı dış örnek: birleşik 393 parça
+(kapsama %65,1), ağırlıklı puan **75,7** (71,9–79,4) ≥ 74,6 → **"eşik önerilir"**. Kural istisnasına (madde 3)
+düşülmedi. Bu, ton v2'nin resmî Essentia ile bulduğu 0,85 ile aynı (BGATE-RUST.md: iki yolun güveni r ≥ 0,9998).
+
+GTZAN'da aynı t = 0,85 (bilgi): kapsama %62,2, ağırlıklı puan **81,2** (78,2–84,0). Tutuyor.
+
+### Eşleme (ürüne giren değer)
+
+`BGATE_STRENGTH_GATE = 0,85`. Güven = `key_bgate::confidence(strength)`, `key_net::confidence` ile aynı biçim
+(0 ↔ 0, 0,85 ↔ 0,35, 1 ↔ 1). Yani bir bgate tonu ürünün eşiğini (`KEY_CONFIDENCE_MIN` = 0,35) ancak
+`strength ≥ 0,85` iken geçer: gösterilir, Camelot sütununa çıkar, seçicinin ton terimine girer. Seçicinin
+ağırlığı (0,12) ve 0,35 değişmedi; yalnızca ölçek eşlendi.
+
+### Bilgi (karar vermez)
+
+- **Kapsama / doğruluk, bugünkü eşikte:** `key.rs` 0,35'te GS kapsama %79,6 / puan 49,1; GTZAN %68,9 / 58,4.
+  bgate 0,85'te GS kapsama %61,8 (bütüne %61,8) / gösterilenin puanı 76,8; GTZAN %62,2 / 81,2. bgate daha az ton
+  gösterir ama gösterdiği çok daha doğru.
+- **`key.rs` kapsamasına denk eşik:** bgate ızgarada %79,6 kapsamayı t ≈ 0,80'de verir (kapsama %81,1, puan 74,2):
+  key.rs'in gösterdiği kadar tonu, 49,1 yerine 74,2 doğrulukla. Eşik yine de 0,85: kural doğruluğu hedefler.
