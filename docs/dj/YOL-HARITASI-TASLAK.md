@@ -301,12 +301,13 @@ D, I-047/48)**.
   Signalsmith (dev-bağımlılık olarak ölçüldü, program bağımlılığı değil). Windows derlemesi ve kör test açık.
 - **Ölçüm ve karar (13 Kasım 2026, **(D)**, bulut, ön kayıtlı):** [p6-germe/SONUC.md](../arastirma/p6-germe/SONUC.md)
   (kurallar önce: [ON-KAYIT.md](../arastirma/p6-germe/ON-KAYIT.md)). Rubber Band R3/R2 (sahibinin onayıyla, K5),
-  Signalsmith, Bungee, `timestretch`; 11 açık lisanslı gerçek parça + sentetik, ±%2–8. **Öneri Bungee** (MPL-2.0):
-  renklenme kuralını iki okumada da geçen ve spektral uzaklıkta en iyiyle (Signalsmith, %1,5 fark) eşdeğer tek aday;
-  Signalsmith bir parçada yavaşlatırken 125 Hz'de 2,6 dB bas kaybettiği için ön kaydın harfiyen okumasında kaldı,
-  ikinci finalist. Rubber Band R3 varsayılanla stereo ortayı bozuyor, "kanallar birlikte" ayarıyla da %22 kötü ve en
-  pahalısı (0,10×). Lyraska'nın ABX'i germe çıktılarını hizalayamıyor (Bungee ↔ Signalsmith benzerliği en çok 0,46 <
-  0,5): kör test, kör geçiş testine yeni karşılaştırma türüyle (sonraki PR). Kulakla dinleme yok.
+  Signalsmith, Bungee, `timestretch`; 11 açık lisanslı gerçek parça + sentetik, ±%2–8. Ön kayıtlı kural (sonuçlardan
+  önce yazılan parça ortalaması okuması) Signalsmith'i seçerdi (Bungee'yle eşdeğer, maliyet). **Öneri Bungee**
+  (MPL-2.0), sonradan verilmiş kalite kararı: Signalsmith bir parçada yavaşlatırken 125 Hz'de 2,6 dB bas kaybediyor,
+  Bungee hiçbir koşuda 1,12 dB'i geçmiyor; spektral uzaklıkta ikisi eşdeğer (%1,5). Bağlama PR'ının kabulü: MSVC'de
+  derleme ve bağlama (Bungee statik CRT zorluyor). Rubber Band R3 varsayılanla stereo ortayı bozuyor, "kanallar
+  birlikte" ayarıyla da %22 kötü ve en pahalısı (0,10×). Sahibinin iki zorunlu kör tercihi: Bungee ↔ Signalsmith
+  (gizli adlı dosyalar; ABX hizalayamıyor) ve germe ↔ varispeed (kör geçiş testi), ±%4'te. Kulakla dinleme yok.
 
 - **Adaylar (K):** `signalsmith-stretch` 0.1.3 (Rust sarmalayıcı; C++ kodunu `cc`/`bindgen` ile derler; MIT) ve
   `ssstretch` 0.1.0 (`cxx`, C++14). **Saf Rust portu bulamadım (K).** Rubber Band: GPL-2.0-or-later ya da ticari

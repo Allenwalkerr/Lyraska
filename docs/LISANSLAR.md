@@ -237,9 +237,11 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **Kütüphaneler:** Signalsmith Stretch 1.4.0 ve Signalsmith Linear 0.6.6 (MIT, `LICENSE.txt`); Rust sarmalayıcısı
   `signalsmith-stretch` 0.1.3 (MIT); Rubber Band 4.0.0 (GPL-2.0-or-later ya da ticari; README ve `COPYING`); Bungee
   (`bungee-sys` 0.1.1, MPL-2.0; içindeki Eigen MPL-2.0, kissfft BSD-3-Clause); `timestretch` 0.16.0 (MIT).
-- **Karar notu:** ürüne **Bungee** önerildi (ölçüm), Signalsmith Stretch ikinci finalist. Bağlayan PR `Cargo.toml`'a
-  `bungee-rs` ekler, `npm run notices` ile `UCUNCU-TARAF.txt`'i yeniden üretir ve crate'in içindeki C++ kodunun (Bungee
-  MPL-2.0, Eigen MPL-2.0, kissfft BSD-3-Clause) metinlerinin orada olduğunu denetler. Yeni lisans gerekmez (MPL-2.0 izin
+- **Karar notu:** ürüne **Bungee** önerildi (ölçüm; sahibinin kör tercihiyle kesinleşir), Signalsmith Stretch ikinci aday. Bağlayan PR `Cargo.toml`'a
+  `bungee-rs` ekler, `npm run notices` ile `UCUNCU-TARAF.txt`'i yeniden üretir ve crate'in içindeki C++ kodunun
+  metinlerinin orada olduğunu denetler, eksikse ekler: Bungee (MPL-2.0; gömülü kaynak üst kaynağın v2.3.25'i), Eigen
+  (çoğunlukla MPL-2.0; `Eigen/Core` içinde Apache-2.0 lisanslı `BFloat16.h` ve BSD lisanslı parçalar: `COPYING.APACHE`,
+  `COPYING.BSD`), kissfft (BSD-3-Clause). Yeni lisans gerekmez (MPL-2.0 izin
   listesinde; Bungee dosyalarında "Incompatible With Secondary Licenses" bildirimi yok, GPL ile birleşir). Rubber Band seçilmediği
   için `deny.toml`'a `GPL-2.0-or-later` eklenmedi (sahibi 13 Kasım'da izin vermişti; gerekirse eklenir).
 - **Ölçüm müziği** (depoya girmez, dağıtılmaz; bulutta indirildi, ölçüldü, silindi): Kevin MacLeod'un 9 parçası

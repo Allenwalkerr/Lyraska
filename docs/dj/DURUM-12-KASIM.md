@@ -19,7 +19,7 @@ Kaynak: bağımsız Opus ajanının belge + kod taraması (`origin/main` 51cdf8a
 
 P1 #255 (kulak denemesi yok) · P2 #260 (ölçüldü) · P3a #261 (M1b yok) · P3b yok · P3c yok (cümle fazı; Raveform, Y3) ·
 P4a #261 · P4b #264 (gerçek ≥ 20 EDM çifti ve %30 öldürme ölçülmedi) · P5 #265 (yalnız sentetik 12 sn; kör tercih yok)
-· P6 ön çalışma #277 + ölçüm ve karar (13 Kasım, [p6-germe/SONUC.md](../arastirma/p6-germe/SONUC.md): öneri Bungee, Signalsmith ikinci finalist, Rubber Band ölçüde geride; ürüne bağlanmadı) · P7, P8 yok · düğme #287, #289.
+· P6 ön çalışma #277 + ölçüm ve karar (13 Kasım, [p6-germe/SONUC.md](../arastirma/p6-germe/SONUC.md): öneri Bungee (sonradan kalite kararı; ön kayıtlı okuma Signalsmith'i seçerdi), Signalsmith ikinci aday, iki zorunlu kör tercih; Rubber Band ölçüde geride; ürüne bağlanmadı) · P7, P8 yok · düğme #287, #289.
 
 ## Otomatik DJ (F, S)
 

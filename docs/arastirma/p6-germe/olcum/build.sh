@@ -15,21 +15,30 @@ git_at() { # url klasor commit
   git -C "$K/$2" checkout -q "$3"
   echo "$2 $(git -C "$K/$2" rev-parse HEAD)"
 }
-crate_at() { # ad surum
-  if [ ! -d "$K/$1-$2" ]; then
+crate_at() { # ad surum beklenen_sha256
+  if [ ! -f "$K/$1-$2.crate" ]; then
     curl -sSfL -A "lyraska-arastirma" -o "$K/$1-$2.crate" "https://static.crates.io/crates/$1/$1-$2.crate"
-    tar xzf "$K/$1-$2.crate" -C "$K"
   fi
-  echo "$1 $2 sha256=$(sha256sum "$K/$1-$2.crate" | cut -d' ' -f1)"
+  h=$(sha256sum "$K/$1-$2.crate" | cut -d' ' -f1)
+  if [ "$h" != "$3" ]; then
+    echo "HATA: $1 $2 SHA-256 uyuşmuyor ($h, beklenen $3)" >&2
+    exit 1
+  fi
+  [ -d "$K/$1-$2" ] || tar xzf "$K/$1-$2.crate" -C "$K"
+  echo "$1 $2 sha256=$h"
 }
 
 {
   git_at https://github.com/breakfastquay/rubberband.git rubberband e4296ac80b1170018a110bc326fd0d45a0eb27d6
   git_at https://github.com/Signalsmith-Audio/signalsmith-stretch.git signalsmith-stretch 88061fd4eda56a2353c5d65c74aa3f4ccf76f9da
   git_at https://github.com/Signalsmith-Audio/linear.git linear 7bb1c8f36794d6980080ce817c91f8da8fe56a66
-  crate_at signalsmith-stretch 0.1.3
-  crate_at bungee-sys 0.1.1
+  crate_at signalsmith-stretch 0.1.3 51dae6f10b5532510f65c309c4d868babe3aecf6ce0782678081338311f176fd
+  crate_at bungee-sys 0.1.1 45fb2d75cfaa78ac3fb87bb5ca15bced367f5bb39802cf16abbfe8dc4adad106
+  echo "g++ $(${CXX:-g++} -dumpfullversion)"
+  python3 -I -c "import numpy, scipy; print('numpy', numpy.__version__); print('scipy', scipy.__version__)"
 } | tee "$W/surumler.txt"
+# Alt kabuk (boru) içindeki "exit 1" betiği durdurmaz: SHA uyuşmazlığını burada yakala.
+grep -q "^bungee-sys 0.1.1 sha256=" "$W/surumler.txt" || exit 1
 
 CXX=${CXX:-g++}
 OPT="-O3 -DNDEBUG"

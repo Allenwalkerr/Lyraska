@@ -29,6 +29,14 @@ def yukle(calisma):
     if kp.exists():  # keşif adayları (ön kayıt dışı): tabloya girer, seçime girmez
         R += [json.loads(s) for s in open(kp)]
     idx = {(r["aday"], r["girdi"], r["T"]): r for r in R}
+    rp = calisma / "sonuc" / "renk.jsonl"
+    if rp.exists():  # D2 düzeltilmiş bantlarla (renk.py; SONUC.md sapma 7): ilk koşunun renk_db'sinin yerine geçer
+        for s in open(rp):
+            d = json.loads(s)
+            r = idx.get((d["aday"], d["girdi"], d["T"]))
+            if r is not None:
+                r["renk_db_ilk"] = r.get("renk_db")
+                r["renk_db"], r["renk_genis_db"] = d["renk_db"], d["renk_genis_db"]
     return R, idx
 
 
@@ -105,6 +113,9 @@ def main():
             "D2_renk_max_T_db": float(np.nanmax(d2_T)),
             "D2_renk_max_parca_db": float(
                 np.nanmax([deger(idx, a, g, T, "renk_db") for g in MUZIK for T in BIRINCIL])
+            ),
+            "D2_genis_max_parca_db": float(
+                np.nanmax([deger(idx, a, g, T, "renk_genis_db") for g in MUZIK for T in BIRINCIL])
             ),
             "E1_icc_hata": muzik_ort(idx, a, BIRINCIL, "icc_hata"),
             "E2_yan_orta_max_T_db": float(np.nanmax(e2_T)),

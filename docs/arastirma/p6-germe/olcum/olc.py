@@ -322,6 +322,22 @@ def eslenmis(n_kare_y, T, gecikme_s, h=512, n_x=None):
     return ((tau - gecikme_s) * T) * SR / h
 
 
+
+# D2 bantları: üçte bir oktav, ön kayıttaki 50 Hz – 12 kHz. Merkezler 1000·2^(k/3), k = −13 … 10 (49,6 Hz – 10,1 kHz;
+# 10 kHz bandı 11,3 kHz'e kadar). İlk sürümde k = −14'ten başlayıp `>= 50` süzgeci kullanılıyordu: 49,6 Hz merkezi
+# düşüyordu (kod hatası; SONUC.md sapma 7). Son eleman (k = 11, 12,7 kHz merkezi, 11,3–14,3 kHz) yalnızca bilgi
+# için "renk_genis_db"ye girer.
+LTAS_MERKEZ = 1000 * 2 ** (np.arange(-13, 12) / 3)
+
+
+def ltas(m):
+    f, P = signal.welch(m, SR, nperseg=8192)
+    out = []
+    for c in LTAS_MERKEZ:
+        sel = (f >= c / 2 ** (1 / 6)) & (f < c * 2 ** (1 / 6))
+        out.append(10 * np.log10(P[sel].mean() + 1e-30))
+    return np.array(out)
+
 def spektral(x, y, T, gecikme_s):
     mx, my = x.mean(axis=1), y.mean(axis=1)
     Px = np.abs(guc_spektrum(mx)) ** 2 @ MEL2048.T
@@ -336,18 +352,8 @@ def spektral(x, y, T, gecikme_s):
     dy, dr = _db_kirp(Py[gecerli]), _db_kirp(Pr[gecerli])
     lmd = float(np.mean(np.sqrt(np.mean((dy - dr) ** 2, axis=1))))
     # D2 renklenme: 1/3 oktav LTAS
-    def ltas(m):
-        f, P = signal.welch(m, SR, nperseg=8192)
-        merk = 1000 * 2 ** (np.arange(-14, 11) / 3)  # ~62 Hz – 10 kHz
-        merk = merk[(merk >= 50) & (merk <= 12000)]
-        out = []
-        for c in merk:
-            sel = (f >= c / 2 ** (1 / 6)) & (f < c * 2 ** (1 / 6))
-            out.append(10 * np.log10(P[sel].mean() + 1e-30))
-        return np.array(out)
-
     lx, ly = ltas(mx), ltas(my)
-    return {"lmd_db": lmd, "renk_db": float(np.max(np.abs(ly - lx)))}
+    return {"lmd_db": lmd, "renk_db": float(np.max(np.abs(ly[:-1] - lx[:-1]))), "renk_genis_db": float(np.max(np.abs(ly - lx)))}
 
 
 # ---------------------------------------------------------------------------------------------
