@@ -13,6 +13,9 @@
 //!   Camelot komşuluğu, hata dağılımı, kip karışıklığı, bootstrap %95 GA, güven dilimleri, önceden yazılı
 //!   eşik kuralı ve 5 katlı dış örnek doğrulaması. `--esik`: verilen eşiği (ör. GiantSteps'te seçileni)
 //!   bu sette dener.
+//! - `ag <model.onnx> <girdi klasörü>`: ton v2'nin Rust yolu kanıtı (`docs/arastirma/ton-olcum/v2/`). madmom ton
+//!   ağının ONNX'i (yerel paket; depoya girmez) tract ile çalıştırılır; girdi klasöründeki her `<ad>.f32` dosyası
+//!   (küçük sonlu f32, T × 105 log-filtreli spektrogram) için 24 olasılık JSON satırı olarak yazılır.
 
 use lyraska_lib::analysis::key::{key_relation, MarkedKey, KEY_CONFIDENCE_MIN};
 use lyraska_lib::analysis::spectrogram::{analyze, Spectrogram};
@@ -312,6 +315,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("cikar") if args.len() == 5 => extract(&args[1], &args[2], &args[3], &args[4]),
+        Some("ag") if args.len() == 3 => run_network(&args[1], &args[2]),
         Some("degerlendir") if args.len() == 2 => evaluate(&args[1], None),
         Some("degerlendir") if args.len() == 4 && args[2] == "--esik" => args[3]
             .parse::<f64>()
@@ -319,7 +323,7 @@ fn main() {
             .and_then(|t| evaluate(&args[1], Some(t))),
         _ => Err(
             "kullanım: ton_olcum cikar giantsteps|gtzan <ses> <etiket> <sonuç.jsonl> | \
-                  degerlendir <sonuç.jsonl> [--esik t]"
+                  degerlendir <sonuç.jsonl> [--esik t] | ag <model.onnx> <girdi klasörü>"
                 .into(),
         ),
     };
@@ -327,6 +331,60 @@ fn main() {
         eprintln!("hata: {e}");
         std::process::exit(1);
     }
+}
+
+/// madmom ton ağının spektrogram bant sayısı (oktavda 24 bant, 65–2100 Hz, tekil kutular).
+const NET_BANDS: usize = 105;
+
+/// `ag`: ONNX ağını tract ile her girdide çalıştırır ve olasılıkları yazar.
+fn run_network(model_path: &str, inputs: &str) -> Result<(), String> {
+    use tract_onnx::prelude::*;
+    let model = tract_onnx::onnx()
+        .model_for_path(model_path)
+        .map_err(|e| e.to_string())?;
+    for path in sorted_dir(Path::new(inputs))? {
+        if path.extension().and_then(|e| e.to_str()) != Some("f32") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let values: Vec<f32> = bytes
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
+        let frames = values.len() / NET_BANDS;
+        if frames == 0 || frames * NET_BANDS != values.len() {
+            return Err(format!(
+                "{}: boyut {NET_BANDS}'in katı değil",
+                path.display()
+            ));
+        }
+        let started = Instant::now();
+        let plan = model
+            .clone()
+            .with_input_fact(0, f32::fact([1, 1, frames, NET_BANDS]).into())
+            .and_then(|m| m.into_optimized())
+            .and_then(|m| m.into_runnable())
+            .map_err(|e| e.to_string())?;
+        let tensor: Tensor =
+            tract_ndarray::Array4::from_shape_vec((1, 1, frames, NET_BANDS), values)
+                .map_err(|e| e.to_string())?
+                .into();
+        let outputs = plan.run(tvec!(tensor.into())).map_err(|e| e.to_string())?;
+        let probs: Vec<f32> = outputs
+            .first()
+            .ok_or("çıktı yok")?
+            .to_plain_array_view::<f32>()
+            .map_err(|e| e.to_string())?
+            .iter()
+            .copied()
+            .collect();
+        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("");
+        println!(
+            "{}",
+            json!({"parca": name, "kare": frames, "olasilik": probs, "sn": started.elapsed().as_secs_f64()})
+        );
+    }
+    Ok(())
 }
 
 /// Ölçülecek bir parça: kimlik, tür, ses dosyası ve etiket.
