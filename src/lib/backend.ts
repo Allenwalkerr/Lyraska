@@ -250,6 +250,25 @@ export function uninstallKeyPackage(): Promise<void> {
   return invoke<void>("key_package_uninstall");
 }
 
+/** Davul paketi (bas davul, trampet ve hi-hat vuruşlarını ADTOF'un ağıyla bulan yerel model) kurulu ve çalışıyor mu? */
+export async function isDrumPackageInstalled(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("drum_package_installed");
+}
+
+/**
+ * Kullanıcının seçtiği dosyayı davul paketi olarak kurar (boyutu ve özeti denetlenir; seçilen dosyaya
+ * dokunulmaz). Dosya paket değilse hata metniyle reddedilir. Kütüphanenin davul vuruşları arka planda hesaplanır.
+ */
+export function installDrumPackage(path: string): Promise<void> {
+  return invoke<void>("drum_package_install", { path });
+}
+
+/** Davul paketini ve saklanan davul vuruşlarını kaldırır. */
+export function uninstallDrumPackage(): Promise<void> {
+  return invoke<void>("drum_package_uninstall");
+}
+
 /** Çalan şarkının yapısı; analiz bitmediyse `null`. */
 export async function getSongMap(): Promise<SongMap | null> {
   if (!isTauri()) return null;
@@ -1149,6 +1168,17 @@ export async function pickKeyPackageFile(): Promise<string | null> {
     multiple: false,
     directory: false,
     filters: [{ name: "Lyraska ton paketi", extensions: ["onnx"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Davul paketi dosyası (`davul-modeli.onnx`) seçme penceresi. */
+export async function pickDrumPackageFile(): Promise<string | null> {
+  const selected = await open({
+    title: "Lyraska davul paketini seçin",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Lyraska davul paketi", extensions: ["onnx"] }],
   });
   return typeof selected === "string" ? selected : null;
 }
