@@ -136,12 +136,40 @@ parlama, kare kare değişim ≤ hız sınırı; varsayılan modda aynı girdi s
 `check:scenes` (`SCENE_ONLY=serit`): dört görünüm, güvenli ve varsayılan mod, şerit iki drop'un üstünden geçerken Yönetmen'in
 notu bilerek en kötü desende; tuval kare kare okunur, WCAG penceresinde parlaklık sayılır.
 
-_Tarayıcıdaki parlama ölçümünün sonuçları: ölçüm sürüyor._
+Yerel sonuç (`SCENE_ONLY=serit`, yazılımla çizen Chromium; 13 Kasım 2026):
+
+| Görünüm (drop efekti) | Güvenli mod: parlama/sn | Güvenli mod: patlama | Varsayılan: parlama/sn | Varsayılan: patlama |
+| --------------------- | ----------------------- | -------------------- | ---------------------- | ------------------- |
+| D Neon (ışık)         | 0,00                    | yok                  | 7,0                    | 1,00                |
+| E 3B dalga (ışık)     | 0,00                    | yok                  | 7,0                    | 1,00                |
+| F Yıldız tozu (ışık)  | 0,00                    | yok                  | 7,5                    | 1,00                |
+| G Aurora (ışık)       | 0,00                    | yok                  | 6,5                    | 1,00                |
+| D Neon (şimşek)       | 0,00                    | yok                  | —                      | —                   |
+| D Neon (süpernova)    | 0,00                    | yok                  | —                      | —                   |
+
+Varsayılan moddaki parlamalar, Yönetmen'in notunun bilerek saniyede 8 kez açılıp kapandığı en kötü desenden gelir (gerçek
+müzikte vuruşla gelen nabız); varsayılan modda sınır yoktur (sahibinin kararı, 24 Ekim 2026).
 
 **Kare maliyeti** (ölçüm yöntemi: yazılımla çizen tarayıcıda — SwiftShader, gerçek ekran kartı yok — aynı koşulda ürünün
 akıcı çalışan galeri sahneleriyle karşılaştırma; mutlak süre gerçek ekran kartını göstermez, oran gösterir):
 
-_Kare maliyeti tablosu: ölçüm sürüyor._
+Kare başına ms, aynı makinede, 1080p ekran (piksel oranı 1): şerit tuvali 1916×252, galeri sahneleri tam ekran 1920×1080.
+
+| Şerit         | Patlamasız | Işık patlaması | Şimşek | Süpernova |
+| ------------- | ---------- | -------------- | ------ | --------- |
+| D Neon        | 193        | 323            | 334    | 337       |
+| E 3B dalga    | 229        | 418            | 455    | 421       |
+| F Yıldız tozu | 237        | 464            | 511    | 452       |
+| G Aurora      | 185        | 282            | 309    | 269       |
+
+Karşılaştırma (ürünün galeri sahneleri, tam ekran): Sarmal gökada 101, İpek şeritler 136, Işık tüneli 138, Kaleydoskop 164,
+Bulutsu 182, Yağmurlu cam 583.
+
+Okuma: patlama yokken şerit, tam ekran bir galeri sahnesi (Bulutsu) kadar iş yapar; drop'tan sonraki ~1,5 sn'de bunun
+1,5–2,2 katına çıkar, en ağır galeri sahnesinin (Yağmurlu cam) altında kalır. Programda şerit sahnenin üstüne eklenir:
+toplam yük patlamasız ~2, patlamada ~2,5–3,5 galeri sahnesi. Patlamanın hesabı yalnızca etkilediği bölgede yapılır
+(kıvılcımların ulaşabileceği uzaklık, halka ve hüzmelerin cephesi); yıldız tozu 2×2 komşuluk arar; patlama yokken şeridin
+çok üstündeki pikseller hiç hesaplanmaz. Piksel oranı 2 olan ekranda maliyet ~4 katıdır.
 
 Gerçek dahili ekran kartında 60 kare/sn'nin tutup tutmadığı ancak sahibinin bilgisayarında görülür (Ayarlar'dan görünüm
 seçip bir drop'u izlemek yeter). Tutmazsa ilk önlem şeridin piksel oranını 1'e indirmek.
