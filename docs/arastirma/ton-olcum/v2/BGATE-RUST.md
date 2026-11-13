@@ -128,3 +128,40 @@ bgate, `key.rs`'in kromasından ~1,5 kat yavaş (GS), şarkının bir dakikası 
 - Ürüne bağlama: tam analiz geçişinde `BgateAnalyzer::push` (durum 12 sayı; 44,1 kHz değilse dönüştürücüyle),
   önbellekte yalnız ton parçasının sürümü; seçicinin ton ağırlığı ve güven eşiği yeni güvene göre (ton v2: eşik 0,85).
 - symphonia'nın bazı mp3'lerde kodlayıcı gecikmesini atmaması (tonu değiştirmedi; başka analizler için ayrıca bakılmalı).
+
+### Testlerin bozma denemesi (13 Kasım 2026, bağımsız incelemeden sonra)
+
+İnceleme, üç sentetik akorun (temiz harmonikler, çerçevede < 60 tepe, hepsi eşiğin çok üstünde, 40–3000 Hz arası)
+aktarımdaki 28 bozmadan 11'ini yakalamadığını buldu. Eklenenler, hepsi resmî Essentia'nın çıktısıyla
+([`bgate/ref_sentetik.py`](bgate/ref_sentetik.py), [`bgate/ref_birim.py`](bgate/ref_birim.py); ses dosyası yok):
+
+- **Zor karışım** (dördüncü başvuru): 14 notalı iki akor, 8 harmonik, her kısmi sesin %3 kaymış 0,02 katı eşi,
+  tohumlu gürültü; çerçevede 60 tepe sınırına ulaşır, 27,5 Hz'ten 3,49 kHz'e kısmi sesler. Ton, güven ve
+  **eşikten önceki** ortalama HPCP (12 kutunun hepsi, sınır 10⁻⁵) karşılaştırılır; önceki testler eşik sonrası HPCP'ye
+  baktığı için 0,2'nin altındaki kutulardaki farkı göremiyordu.
+- **`SpectralPeaks` birim başvurusu:** elle kurulmuş iki spektrum (58 tepe: 32 Hz, 3–3,5 kHz, 0,0003–0,0005 genlik;
+  62 tepe: sıralamanın 60. ve 61.'si eşit genlikte).
+- **`SpectralWhitening` birim başvurusu:** düz spektrumda zarfa göre +6, −6, −35, −45 dB tepeler, biri 3450 Hz'te.
+- **Kip eşitliği:** `prefers_major` ayrı işlev oldu (`key.cpp` 371–385); eşitlikte minör.
+
+| Bozma                       | Sonuç                                        |
+| --------------------------- | -------------------------------------------- |
+| beyazlatma eşiği −30 → −40  | yakalandı (beyazlatma)                       |
+| beyazlatma sınırı ×1,2 → ×1 | yakalandı (beyazlatma)                       |
+| −200 → −100                 | yakalandı (beyazlatma)                       |
+| zarfın son noktası          | **kaçtı** — etkisiz kod (aşağıda)            |
+| en çok tepe 60 → 40         | yakalandı (tepeler)                          |
+| tepe eşiği 10⁻⁴ → 10⁻³      | yakalandı (tepeler)                          |
+| alt frekans 25 → 40 Hz      | yakalandı (tepeler, Essentia başvurusu)      |
+| üst frekans 3500 → 3000 Hz  | yakalandı (tepeler, Essentia başvurusu)      |
+| eşitlikte majör             | yakalandı (kip eşitliği)                     |
+| eşit genlikte ters sıralama | yakalandı (tepeler)                          |
+| `lin2db` sınırı −100 → −120 | **kaçtı** — bu zincirde gözlenemez (aşağıda) |
+
+Kaçan ikisi KeyExtractor ayarlarında sonucu değiştiremez:
+
+- **Zarfın son noktası** (4200 Hz): yalnızca 4100–4200 Hz arasındaki tepelerin ara değerinde kullanılır, ama
+  4100 Hz'in üstündeki tepenin düzeyi zarfa bakılmadan aynen kalır (`spectralwhitening.cpp` 135–139) ve tepeler zaten
+  3500 Hz'te biter.
+- **`lin2db` sessizlik sınırı:** yalnızca 10⁻¹⁰'un altındaki değeri etkiler. Tepeler 10⁻⁴ eşiğinin üstündedir (düzey
+  > −80 dB); zarf o sınıra inerse (−200 ya da −240 dB) tepe zarfın üstünde kalır ve iki durumda da düzeyi 0 olur.
