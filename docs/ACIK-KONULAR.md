@@ -12,6 +12,7 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 2. Kaynak ayrıştırma (6 Kasım kararı: bütün modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): ölçü aleti
    #226; MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve harman karşılaştırması sürüyor (SDR + başlangıç F1 +
    zarf), sonra kazananın yolu (tract ya da RTX 4050 için GPU: sahibine sorulur). HRPS (#222) klasik yedek.
+   Davul karnesi (13 Kasım, `davul-olcum/SONUC.md`): HPSS yetersiz; sahibine soru: ADTOF tek model (öneri) / kural hükmü.
 3. **Otomatik DJ** (Faz 6–7; `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim `SECIM-ARASTIRMASI.md`, geçiş
    `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5, S1, S2, beğen düğmesi, S4 sessiz seçici ve P6
    ön çalışması (#277, öneri Signalsmith Stretch) birleşti. Akıllı geçiş düğmesi (#287) ve F6 Otomatik DJ paneli v1 (#292) birleşti. Sırada: S3 tını vektörü karnesi (GTZAN), P7 yankı/süzgeç. Sonra Sahneler v2 (yeni sahne önce

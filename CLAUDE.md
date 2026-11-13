@@ -196,7 +196,7 @@ lyraska/
 │   │   │   ├── annotation.rs #   kullanıcının işaretlediği beat/drop anları (JSON, ses içermez)
 │   │   │   ├── map_file.rs   #   açık şarkı haritası biçimi (dışa/içe aktarma, doğrulama, kayma, içe aktarılanların deposu)
 │   │   │   ├── fingerprint.rs #  ses parmak izi (analiz karelerinden bant bitleri + kroma): aynı kaydı tanır
-│   │   │   ├── hpss.rs       #   vurmalı/ezgisel/kalan ayrıştırma (ortanca süzgeç, β = 2 paylı ikili maske, modelsiz): bas, kick, snare, zil zarfı; henüz bağlı değil
+│   │   │   ├── hpss.rs       #   vurmalı/ezgisel/kalan ayrıştırma (ortanca süzgeç, β = 2 paylı ikili maske, modelsiz): bas, kick, snare, zil zarfı; henüz bağlı değil (davul karnesi: vuruş anında yetersiz, kick 0,31; davul öğeleri için bağlanmaz)
 │   │   │   ├── evaluate.rs   #   analizi işaretlere göre ölçme (F-ölçüsü, parmak gecikmesi, vuruş zaman hatası, AUC)
 │   │   │   ├── grid_fit.rs   #   vuruş ızgarası uydurma (akıllı geçiş P3a): sabit tempolu bölümlere en küçük kareler, yuvarlanmamış tempo, artık (ms), "DJ'e hazır" bayrağı; yalnızca ritim parçası
 │   │   │   ├── separation_eval.rs # kaynak ayrıştırmanın ölçümü: SI-SDR ve BSS Eval v4 (SDR, ISR, SIR, SAR; museval ile aynı)
@@ -223,6 +223,7 @@ lyraska/
 │   │                         # gecis_olcum.rs: akıllı geçişin ölçümü (M2: vuruş farkı, bas, LUFS, dBTP, tık, zaman tabanı)
 │   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu)
 │   │                         # tini_olcum.rs: tını vektörünün GTZAN karnesi (k-NN tür isabeti, fault-filtered bölme, bootstrap)
+│   │                         # davul_olcum.rs: davul karnesi (HPSS ve modellerin kick/snare/hi-hat vuruş anı F-ölçüsü; mir_eval.onset birebir)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
 │   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli
 │   │                         # çalıştırıcısının küçük, özgün deneme modelleri)

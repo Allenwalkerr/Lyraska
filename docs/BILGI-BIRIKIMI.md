@@ -381,6 +381,13 @@ kısaltılır.
   varsayılan sınıfını (`HKCU\Software\Classes\.mp3`) kendisine çevirir, `OpenWithProgids` yazmaz. Yalnızca "Birlikte
   aç" listesine girmek için `installerHooks` (`src-tauri/windows/hooks.nsh`) kullanıldı; video kapları (mp4, webm)
   kasıtlıca kayıtta yok.
+- **HPSS davulun vuruş anını vermez, kick'i bozar** (13 Kasım 2026, davul karnesi): `hpss.rs` MDB-Drums'ta kick 0,31,
+  HPSS'siz düz bant enerjisi 0,61; Demucs davul kökünde de aynı (HPSS 0,54, bant 0,75). Kısa, dar bantlı bas davul 30–150
+  Hz'te frekans ortancasına "ezgisel" görünüyor. Davul öğesi için hazır ADT modeli (ADTOF) ayrıştırma + seçiciden iyi.
+  Ölçümde ızgaranın ucuna dayanan ayar varsa ön kayıt dışı geniş ızgarayla "hüküm ızgaraya bağlı mı" bakılır.
+- **Eski Keras kodu yeni TensorFlow'da** (13 Kasım 2026): `tf.keras.optimizers.legacy` hatası `pip install tf_keras` +
+  `TF_USE_LEGACY_KERAS=True` ile resmî kod değiştirilmeden çözülür (ADTOF, TF 2.21). Python < 3.12 isteyen paket
+  (Spleeter) için makinede `python3.11` var. Zenodo'dan büyük arşiv 8 paralel aralık isteğiyle ~10 kat hızlı iner.
 
 ## 6. Lisans dersleri
 
