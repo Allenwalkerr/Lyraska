@@ -176,7 +176,11 @@ sn/şarkı), ve bu tanım sızıntısız ölçümde ön kayıtla sınansın. Sü
 5. Yerel paket (EffNet, MERT) bu ölçümde CLAP'ten iyi çıkmadığı için önerilmez; harmanlama ancak yeni veride ön
    kayıtla.
 
-## Sızıntısız ölçüm önerisi (yapılmadı; ön kayıtla yapılacak)
+## Sızıntısız ölçüm önerisi
+
+> **Yapıldı (13 Kasım 2026): [`S3C-SONUC.md`](S3C-SONUC.md)** (ön kayıt [`S3C-ON-KAYIT.md`](S3C-ON-KAYIT.md)). 2023-06
+> sonrası Jamendo'da CLAP %66,7 (sınırda kabul), alt tür %50,9 (kısmi kabul); diğer üç aday eşiğin altında. Aşağıdaki
+> öneri olduğu gibi bırakıldı.
 
 Amaç: CLAP'in tür/stil ayırmasının eğitim verisinde görülmemiş kayıtlarda da sürdüğünü göstermek. CLAP music
 checkpoint'leri README'nin 7 Nisan 2023 güncellemesiyle yayımlandı; bu tarihten **sonra** çıkmış kayıtlar o modelin

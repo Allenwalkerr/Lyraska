@@ -1,0 +1,1 @@
+ParametricEQ dosyası yok.

@@ -167,6 +167,22 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
 - **Kulaklık profili okuma** (`audio/peq.rs`): Equalizer APO biçimi, APO'nun kaynak kodundaki anlamlarla: LSC/HSC
   orta frekanslı, LS/HS köşe frekanslı raf; eğim ("6 dB" → S = 0,5) ya da Q'suz rafta S = 0,9; tepe süzgecinde
   "BW Oct"; LP/HP/BP'de Q yoksa 0,707, çentikte 30.
+- **Kulaklık paketi** (`headphone_package.rs`; arayüz `HeadphoneSearch.tsx`): AutoEq'in hazır profilleri, lisansı
+  belirsiz veri olduğu için yalnızca sahibinin bilgisayarında yerel paket (`docs/LISANSLAR.md`); program indirmez. Kurulum
+  AutoEq klasöründen (`results/<kaynak>/<düzenek biçim>/<ad>/<ad> ParametricEQ.txt`; okunamayan profil atlanır) ya da
+  `examples/kulaklik_paketi.rs`'nin ürettiği tek JSON dosyasından (sürümlü biçim; bir profil bile okunamazsa reddedilir,
+  sınırlar: 64 MB, 50 000 profil, profil 16 KB); veri klasörüne `kulaklik-paketi/` bölünmez yazılır, kurulu paket ancak
+  yenisi tamamen doğrulanınca değişir. Arama çekirdekte, bellekte: `library::search_key` (Türkçe harfler, aksan,
+  büyük-küçük harf) + yalnızca harf ve rakam ("hd650" = "HD-650"), her sözcük adda geçmeli, adda geçmeyen marka
+  kısaltmaları açılır ("b&o"); sıra tam eşleşme, baştan eşleşme, sonra AutoEq'in kaynak önceliği (önerilen önce). Seçilen
+  profil `HeadphoneProfile::parse` ile uygulanır: elle yüklemeyle aynı yol, yeni DSP yok; uygulanacak ölçüm sıra numarası,
+  ad, kaynak, düzenek ve biçimle doğrulanır. Kaldırma yalnızca paket dosyasını siler: uygulanmış düzeltme `settings.json`'da
+  kendi başına durur ve kalır. Kurulum ve kaldırma bellekteki paketi diskle aynı kilit altında değiştirir (yarışan
+  kurulumlarda bellek = disk). Paketin hazırlanması programın dışında: `src-tauri/kulaklik-paketi/hazirla.ps1` (sahibinin
+  bilgisayarında; AutoEq'in sabit commit'inden yalnızca ParametricEQ.txt, git özetiyle; liste bir kez GitHub'dan alınıp
+  `liste.json`'da saklanır, saatlik sınır önce sorulur). Yayına girmediğini `check:rules`
+  (`scripts/lib/localPackages.mjs`) denetler. Testler `headphone_package::tests` (bozma tablosu, yarış dahil),
+  `HeadphoneSearch.test.tsx`, `useHeadphone.test.ts`, `localPackages.test.mjs`.
 - **Ses yüksekliği eşitlemesi** (`audio/loudness.rs`, `audio/normalize.rs`):
   - Her şarkının EBU R128 yüksekliği (LUFS) ve gerçek tepesi (dBTP) analizde ölçülür, önbellekte saklanır.
     Önbellekte yoksa şarkı açılınca ayrı bir hızlı ölçüm yapılır.
@@ -400,6 +416,13 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   (< 1,6 sn, > 20 dk) ton kroma yoluyla bulunur. Ağın geçici bir hatası (iş parçacığı açılamadı, tract hatası) da
   bilerek kalıcı saklanır (`KeySource::NetSkipped`, paketli sürüm): sonsuz yeniden analiz olmasın diye; şarkı paket
   kaldırılıp yeniden kurulunca ya da `key_net` sürümü artınca yeniden denenir (aynı paketi yeniden kurmak sürümü değiştirmez).
+- Ton, Essentia yolu (`analysis/key_bgate.rs`): Essentia `KeyExtractor`'ın varsayılanının (HPCP + `bgate` profili,
+  Faraldo 2017) saf Rust aktarımı; AGPL-3.0 kaynağından (commit `36ec3d929402`) satır satır, her adımın yorumunda dosya
+  ve satır. 44,1 kHz tek kanal, 4096'lık örtüşmesiz çerçeveler (ilki −2048'de), Hann, 25–3500 Hz'te en güçlü 60 tayf
+  tepesi, spektrum zarfına göre beyazlatma, 4 harmonikli 12 kutulu HPCP; çerçevelerin ortalaması en büyüğe bölünüp
+  0,2'nin altı sıfırlanır, 24 tonun profiliyle ilinti, güven ilintinin kendisi. Akan sese uygun (`BgateAnalyzer::push`),
+  durum çerçeve başına 12 sayı. Ürünün ton yoluna henüz bağlı değil; bağlanınca önbellekte yalnız ton parçasının
+  sürümü artar. Resmî Essentia ile aynılığı `ton_olcum bgate` ölçer (`docs/arastirma/ton-olcum/v2/BGATE-RUST.md`).
 - Açık şarkı haritası (`analysis/map_file.rs`, biçim belgesi `SARKI-HARITASI.md`): harita JSON olarak dışa ve içe
   aktarılır; ses içermez. Eşleşme ses parmak iziyle (`analysis/fingerprint.rs`): analiz karelerinden Haitsma–Kalker
   bant bitleri (15 kare/sn, 24 bit) ve kromadan armoni bitleri (saniyede 12 bit); şarkı yeniden çözülmez. İçe
