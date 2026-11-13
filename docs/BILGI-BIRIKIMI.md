@@ -417,6 +417,10 @@ kısaltılır.
 - **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
   değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
   araştırması bu kuralla başladı: aday sırası "en yüksek beklenen isabet".
+- **Davul: önce ADTOF, sonra Demucs; LarsNet'in iyi yanı alınsın** (13 Kasım 2026, sahibi: "LarsNet'ten iyi özellik alıp
+  niteliği artırabilirsek bunu yap. Mühendisliğini kullan."): ADTOF ürüne ayrı oturumda bağlanıyor; LarsNet'in güçlü
+  yanı (kick) ADTOF'la füzyonla birleştirilip sızıntısız sette (Slakh2100 testi) ön kayıtla ölçülür
+  (`docs/arastirma/davul-olcum/FUZYON-ON-KAYIT.md`).
 - **Rubber Band ve lisans denetiminin işleri onaylandı** (13 Kasım 2026, sahibi: "1 ve 2'ye de başla"): Rubber Band
   (GPL-2.0-or-later, GPL-3.0 ile uyumlu) gerektiğinde `deny.toml` izin listesine eklenir; P6'da Signalsmith ile eşit
   şartlarda, ön kayıtla ölçülür. `docs/arastirma/LISANS-GERIDE-KALANLAR.md`'nin SongFormer (şarkı yapısı), AutoEq (hazır
