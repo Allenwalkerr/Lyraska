@@ -59,6 +59,11 @@ kok_zarf "$K/mdb_full_larsnet" mdb_full B2
 kok_zarf "$K/enst_larsnet" enst B2
 kok_zarf "$K/mdb_drum_larsnet" mdb_drum B2
 
+# 5b. S1: Spleeter 4stems davul kökünde Lyraska HPSS (koşullu aday; Python 3.11 ortamı).
+"$VERI/py-sp/bin/python" -I "$BURASI/adaylar.py" spleeter "$O/mdb_full/sesler.tsv" "$K/mdb_full_spleeter" "$SURE"
+"$VERI/py-sp/bin/python" -I "$BURASI/adaylar.py" spleeter "$O/enst/sesler.tsv" "$K/enst_spleeter" "$SURE"
+for s in mdb_full enst; do zarf <(listele "$K/${s}_spleeter") "$s" S1b S1; done
+
 # 6. C1: ADTOF karışımda (ve yalnız davulda); C2: ADTOF Demucs davul kökünde.
 adtof "$O/mdb_full/sesler.tsv" "$O/mdb_full/aday/C1"
 adtof "$O/enst/sesler.tsv" "$O/enst/aday/C1"

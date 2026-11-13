@@ -3,6 +3,8 @@
     python adaylar.py demucs  <sesler.tsv> <çıktı kökü> <sure.jsonl>
         HTDemucs (`demucs` paketi, `-n htdemucs --two-stems drums`, her parçadan önce torch.manual_seed(0)) →
         <çıktı kökü>/<parça>/drums.wav
+    python adaylar.py spleeter <sesler.tsv> <çıktı kökü> <sure.jsonl>
+        Spleeter 4stems (resmî `spleeter` paketi, Python 3.11 ortamı) → <çıktı kökü>/<parça>/drums.wav
     python adaylar.py larsnet <larsnet kod klasörü> <girdi> <çıktı kökü> <sure.jsonl>
         <girdi>: sesler.tsv (yalnız davul sesi) ya da Demucs çıktı kökü (<parça>/drums.wav). Resmî LarsNet sınıfı,
         varsayılan (α-Wiener yok) → <çıktı kökü>/<parça>/{kick,snare,hihat,toms,cymbals}.wav
@@ -57,6 +59,26 @@ def run_demucs(sounds: Path, out: Path, times: Path):
         log(times, {"asama": "demucs", "parca": name, "ses": sf.info(str(audio)).duration, "duvar": wall, "islem": cpu})
 
 
+def run_spleeter(sounds: Path, out: Path, times: Path):
+    import soundfile as sf
+    from spleeter.separator import Separator
+
+    separator = Separator("spleeter:4stems")
+    out.mkdir(parents=True, exist_ok=True)
+    for name, audio in tracks_from(sounds):
+        target = out / name / "drums.wav"
+        if target.exists():
+            continue
+        x, sr = sf.read(str(audio), dtype="float32", always_2d=True)
+        assert sr == 44100, (audio, sr)
+        w, c = time.perf_counter(), time.process_time()
+        stems = separator.separate(x)
+        wall, cpu = time.perf_counter() - w, time.process_time() - c
+        target.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(str(target), stems["drums"], sr)
+        log(times, {"asama": "spleeter", "parca": name, "ses": len(x) / sr, "duvar": wall, "islem": cpu})
+
+
 def run_larsnet(code: Path, source: Path, out: Path, times: Path):
     import soundfile as sf
     import torch
@@ -90,6 +112,8 @@ def run_larsnet(code: Path, source: Path, out: Path, times: Path):
 if __name__ == "__main__":
     if sys.argv[1] == "demucs":
         run_demucs(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
+    elif sys.argv[1] == "spleeter":
+        run_spleeter(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
     elif sys.argv[1] == "larsnet":
         run_larsnet(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5]))
     else:
