@@ -7,7 +7,7 @@ kayıtsız, bilgi"** diye ayrıca işaretli ve karara girmedi.
 
 ## Kısa sonuç
 
-- **GTZAN'daki %86,6 gerçekten bir üst sınırdı.** Yeni (2023-06 sonrası) Jamendo parçalarında, sanatçıya göre
+- **GTZAN'daki %86,6 bu veride tekrarlanmadı** (farkın ne kadarının sızıntıdan geldiği ayrılamaz; aşağıda). Yeni (2023-06 sonrası) Jamendo parçalarında, sanatçıya göre
   bölmeyle CLAP **%66,7** (%95 GA 59,4–73,3; 8 tür, şans %12,5). Eşiği (%60) nokta tahminiyle geçiyor ama GA alt
   sınırı %60'ın altında (**sınırda kabul**) ve 4 adaylı Holm testini geçemiyor (p = 0,039 > 0,0125).
 - **Diğer üç aday eşiği tutmadı:** PANNs %59,4, EffNet %49,4, MERT %47,2. GTZAN'da CLAP'e yakın olan EffNet ve
@@ -33,7 +33,7 @@ Seçim, kesim tarihleri ve elenen koleksiyonlar ön kayıtta ayrıntılı. Özet
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Kaynak            | HF `amaai-lab/JamendoMaxCaps` commit `13090d78` meta verisi (Jamendo API alanları), ses parçanın kendi Jamendo `audiodownload` adresinden                                     |
 | Modellerin kesimi | CLAP 2023-04-08, EffNet dosyası 2023-05-16, MERT 2023-03-19, PANNs 2020-08-17 (HF/Zenodo/sunucu tarihleri) → **kesim 2023-05-31**                                             |
-| Tarih kanıtı      | `releasedate` 2023-06-01 … 2024-01-06 **ve** Jamendo kimliği > 2034001 (kesimden önce tarihli bütün parçalardan sonra yüklendi)                                               |
+| Tarih kanıtı      | `releasedate` 2023-06-01 … 2024-01-06 **ve** Jamendo kimliği > 2034001 (bu meta veri dosyalarında kesimden önce tarihli bütün parçalardan sonra yüklendi)                     |
 | İndirme           | 710 / 710 parça (hata yok, 3,3 GB, yalnız bulut diskinde); SHA-256'lar [`s3c/sonuclar/mp3-sha256.tsv`](s3c/sonuclar/mp3-sha256.tsv)                                           |
 | Ana set           | 8 tür × 70 = 560 parça, 331 sanatçı; sanatçıya göre bölme eğitim 241 / doğrulama 139 / **test 180** (tür başına 20–25)                                                        |
 | Alt tür seti      | 12 alt tür × 18 = 216 parça, 152 sanatçı; sanatçı dışarıda en yakın komşu                                                                                                     |
