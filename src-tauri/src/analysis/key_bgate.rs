@@ -1479,6 +1479,17 @@ mod tests {
     }
 
     #[test]
+    fn esik_on_kayitli_kalibrasyonun_sonucu() {
+        // `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`: ton karnesinin kuralı GiantSteps'te t = 0,85 seçti (dış örnek
+        // 75,7 ≥ 74,6). Eşik yeni bir ölçüm ve ön kayıt olmadan değişmez; değişirse bu sayı da o belgeyle değişir.
+        assert_eq!(STRENGTH_GATE, 0.85);
+        // Ölçülen kapsama sınırında: 0,85'in altı gösterilmez, 0,85 gösterilir.
+        assert!(!MusicalKey::new(0, true, confidence(0.849)).is_confident());
+        assert!(MusicalKey::new(0, true, confidence(0.85)).is_confident());
+        assert!(!MusicalKey::new(0, true, confidence(0.80)).is_confident());
+    }
+
+    #[test]
     fn guven_eslemesi_esikte_gosterme_sinirina_oturur() {
         let min = f64::from(KEY_CONFIDENCE_MIN);
         // Uç noktalar: 0 ↔ 0, eşik ↔ 0,35, 1 ↔ 1.

@@ -65,11 +65,11 @@ değiştirilmedi. `ton_olcum degerlendir`, BGATE-RUST.md'nin ürün yolu sonuç 
 
 ### Eşik (ön kayıttaki kural, birincil set GS)
 
-| t ızgarası | Kapsama | Ağırlıklı puan (≥ t) |
-| ---------- | ------- | -------------------- |
-| 0,80       | 81,1    | 74,2                 |
-| **0,85**   | **61,8**| **76,8**             |
-| 0,90       | 31,3    | 81,4                 |
+| t ızgarası | Kapsama  | Ağırlıklı puan (≥ t) |
+| ---------- | -------- | -------------------- |
+| 0,80       | 81,1     | 74,2                 |
+| **0,85**   | **61,8** | **76,8**             |
+| 0,90       | 31,3     | 81,4                 |
 
 Kuralı (puan ≥ 74,6, kapsama ≥ %20) sağlayan en küçük t = **0,85**. 5 katlı dış örnek: birleşik 393 parça
 (kapsama %65,1), ağırlıklı puan **75,7** (71,9–79,4) ≥ 74,6 → **"eşik önerilir"**. Kural istisnasına (madde 3)
