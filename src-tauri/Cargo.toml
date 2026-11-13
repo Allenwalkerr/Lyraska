@@ -111,3 +111,8 @@ opt-level = 1
 [[example]]
 name = "ton_olcum"
 test = true
+
+# Davul karnesinin saf hesaplarının (eşleşme, vuruş seçici, Holm) testleri `cargo test` ile çalışsın.
+[[example]]
+name = "davul_olcum"
+test = true

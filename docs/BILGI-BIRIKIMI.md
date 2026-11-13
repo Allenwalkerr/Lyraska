@@ -398,6 +398,17 @@ kısaltılır.
   Çözülen ses kayınca kullanıcının o sese göre kaydettiği zamanlar da kayar (orkestratörün kararı: bırakılmaz,
   düzeltilir): "kaydırıldı" işareti verinin **kendi dosyasında** durur (`timeline`), ayrı bir kayıtta değil; böylece
   yedekten dönen eski dosya da bir kez kaydırılır. Kaynağı belirsiz zaman (sözler) kaydırılmaz.
+- **HPSS davulun vuruş anını vermez, kick'i bozar** (13 Kasım 2026, davul karnesi): `hpss.rs` MDB-Drums'ta kick 0,31,
+  HPSS'siz düz bant enerjisi 0,61; Demucs davul kökünde de aynı (HPSS 0,54, bant 0,75). Kısa, dar bantlı bas davul 30–150
+  Hz'te frekans ortancasına "ezgisel" görünüyor. Davul öğesi için hazır ADT modeli (ADTOF) ayrıştırma + seçiciden iyi.
+  Ölçümde ızgaranın ucuna dayanan ayar varsa ön kayıt dışı geniş ızgarayla "hüküm ızgaraya bağlı mı" bakılır.
+- **Hazır modelle ölçümde eğitim verisi sızıntısı aranır** (13 Kasım 2026, davul karnesinin ikinci incelemesi): HTDemucs'un
+  eğitimindeki MUSDB18'de MDB-Drums'ın 12 parçası vardı; ADTOF'un ağırlığı ENST'yi görmüş olabilir (senaryo adı kodda yok).
+  Ön kayda "her modelin eğitim seti × ölçüm seti kesişimi" adımı yazılır; resmî arşivin içerik listesi uzak okunabilir
+  (`kaynak-ayristirma/musdb/uzak_zip.py`). Görülen / görülmeyen alt küme türle çakışabilir: Demucs'suz bir aday da ölçülür.
+- **Eski Keras kodu yeni TensorFlow'da** (13 Kasım 2026): `tf.keras.optimizers.legacy` hatası `pip install tf_keras` +
+  `TF_USE_LEGACY_KERAS=True` ile resmî kod değiştirilmeden çözülür (ADTOF, TF 2.21). Python < 3.12 isteyen paket
+  (Spleeter) için makinede `python3.11` var. Zenodo'dan büyük arşiv 8 paralel aralık isteğiyle ~10 kat hızlı iner.
 
 ## 6. Lisans dersleri
 
