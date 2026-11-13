@@ -2575,6 +2575,9 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
   });
   page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
   await page.addInitScript(PRESERVE_DRAWING_BUFFER);
+  // Oynatıcının konum tahmini de sanal saatle (yoksa gerçek saatle tahmin edilen konum her durum yanıtında
+  // birkaç piksel geri sıçrar; çalma noktasının ışığı bloğu tek karede değiştirir: düzeneğin hatası, ürünün değil).
+  await page.addInitScript(`performance.now = () => window.__sceneTime?.now ?? 0;`);
   await page.addInitScript(initScript("vu", { safe }));
   await page.addInitScript(`
     try {
@@ -2677,7 +2680,15 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
         for (let k = 0; k < blocks.length; k++) blocks[k] /= B * B;
         if (prevBlocks) {
           for (let k = 0; k < blocks.length; k++) {
-            out.jump = Math.max(out.jump, Math.abs(blocks[k] - prevBlocks[k]));
+            const d = Math.abs(blocks[k] - prevBlocks[k]);
+            if (d > out.jump) {
+              out.jump = d;
+              // Yer (CSS pikseli, tuvalin sol üstünden), kare ve o anki çalma konumu (tanı için).
+              const sc = W / c.clientWidth;
+              out.jumpAt = { x: Math.round(((k % bw) * B) / sc), y: Math.round((H - Math.floor(k / bw) * B) / sc),
+                frame: out.means.length, from: prevBlocks[k].toFixed(3), to: blocks[k].toFixed(3),
+                head: document.querySelector(".seekbar")?.getAttribute("aria-valuenow") };
+            }
           }
         }
         prevBlocks = blocks;
@@ -2715,7 +2726,8 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
     }
     if (result.jump > STRIP_BLOCK_JUMP) {
       problems.push(
-        `${label}: bir blok tek karede ${result.jump.toFixed(3)} değişti > ${STRIP_BLOCK_JUMP}`,
+        `${label}: bir blok tek karede ${result.jump.toFixed(3)} değişti > ${STRIP_BLOCK_JUMP} ` +
+          `(${JSON.stringify(result.jumpAt)})`,
       );
     }
     if (result.burst > 0) problems.push(`${label}: güvenli modda drop patlaması başladı`);
