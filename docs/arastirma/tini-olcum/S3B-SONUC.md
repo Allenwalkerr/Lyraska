@@ -51,7 +51,7 @@ Parantez içi %95 bootstrap GA (10 000 tekrar). Şans %10. "Dayanıklı": ön ka
 2. **Holm düzeltmeli "eşiğin üstünde" testi** (tek yönlü kesin binom, H₀: isabet ≤ 0,60, n = 290, 4 aday): CLAP 251/290
    p = 3,0·10⁻²³ (eşik 0,0125), EffNet 238 p = 5,0·10⁻¹⁶ (0,0167), MERT 233 p = 1,0·10⁻¹³ (0,025), PANNs 226
    p = 7,1·10⁻¹¹ (0,05): **dördü de çoklu denemeye dayanıklı kabul**.
-3. **v1'e karşı eşli test** (aynı 290 parça, McNemar kesin, Holm 4): CLAP +38,0 puan (eşli GA +31,7…+44,1; 118/8;
+3. **v1'e karşı eşli test** (aynı 290 parça, McNemar kesin, Holm 4): CLAP +37,9 puan (eşli GA +31,7…+44,1; 118/8;
    p = 3,2·10⁻²⁶), EffNet +33,4 (+26,9…+39,7; p = 6,6·10⁻²⁰), MERT +31,7 (+25,5…+37,9; p = 6,9·10⁻²⁰), PANNs +29,3
    (+23,1…+35,5; p = 2,7·10⁻¹⁷): hepsi anlamlı.
 4. **Ürün önerisi, 1. adım:** programa girebilenlerden (P1, P2) nokta tahmini en yüksek olan **CLAP (%86,6)**. Bilgi:
@@ -69,8 +69,7 @@ sonradan değiştirilmedi.
 
 ## Okuma
 
-- **Sızıntı küçüldü:** gömmelerde B − A farkı 3,7–6,2 puan (v1'de 17,5, MFCC'de 23,6). Önceden eğitilmiş modeller
-  sanatçıyı ezberlemek yerine türe ait özellik taşıyor.
+- **Sızıntı küçüldü:** gömmelerde B − A farkı 3,7–6,2 puan (v1'de 17,5, MFCC'de 23,6). Bu, önceden eğitilmiş modellerin sanatçıdan çok türe ait özellik taşımasıyla uyumlu (ama eğitim verilerinde etiketli müzik ya da GTZAN'ın kendisi bulunmasıyla da açıklanabilir; aşağıda sızıntı).
 - **Tür başına (A, Öklid):** CLAP blues 0,97, klasik 1,00, country 0,83, disco 1,00, hiphop 0,85, caz 1,00, metal
   1,00, pop 0,80, reggae 0,77, **rock 0,47** (rock'un 32 parçasının 4'ü blues, 4'ü disco, 4'ü metal). v1'in
   karıştırdığı blues–caz ve hiphop–pop–reggae ayrımları CLAP'te büyük ölçüde çözülmüş. Rock her adayda en zor tür

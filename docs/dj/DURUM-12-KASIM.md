@@ -23,7 +23,7 @@ P4a #261 · P4b #264 (gerçek ≥ 20 EDM çifti ve %30 öldürme ölçülmedi) �
 
 ## Otomatik DJ (F, S)
 
-F1=S2 #271 (~12 ms Linux) · F2=S3 1. parça ölçüldü, **red** (GTZAN fault-filtered k-NN %48,6 < %60; rastgele kat %66,1; `analysis/timbre.rs`, `docs/arastirma/tini-olcum/`) → **S3b kabul** (13 Kasım: LAION-CLAP %86,6, CC0, programa girebilir; `docs/arastirma/tini-olcum/S3B-SONUC.md`); tını terimi 2. parçaya kadar 0 · F3=S4 #273 (korelasyon 0,982–0,993, zor çift %6,7) · F4 yok
+F1=S2 #271 (~12 ms Linux) · F2=S3 1. parça ölçüldü, **red** (GTZAN fault-filtered k-NN %48,6 < %60; rastgele kat %66,1; `analysis/timbre.rs`, `docs/arastirma/tini-olcum/`) → **S3b kabul** (13 Kasım: LAION-CLAP %86,6, CC0, programa girebilir; eğitim verisinde GTZAN sızıntısı dışlanamadı, sahibinin kütüphanesinde ölçülmedi; `docs/arastirma/tini-olcum/S3B-SONUC.md`); tını terimi 2. parçaya kadar 0 · F3=S4 #273 (korelasyon 0,982–0,993, zor çift %6,7) · F4 yok
 (çekirdek planlıyor) · F5=S7 ön denetim yok (≥ %90 M2) · F6 dalda (`dj-panel-2`), K8 önizleme yok · S1 #269 · beğen
 #272 · S5 yok · S6 yok (8 hafta).
 
