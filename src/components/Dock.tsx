@@ -10,6 +10,7 @@ import {
 } from "./icons";
 import { formatTime } from "../lib/format";
 import type { TimelineLayout } from "../lib/timeline";
+import type { StripDetail, StripStyle } from "../lib/stripDraft";
 import type { PlayerControls } from "../hooks/usePlayer";
 
 export interface DockProps {
@@ -18,6 +19,10 @@ export interface DockProps {
   position: number;
   /** Şarkı haritası (analiz bitmediyse `null`: düz çubuk). */
   layout: TimelineLayout | null;
+  /** Şeridin geçici taslağı (geliştirme bayrağı); `null` ürünün bugünkü şeridi. */
+  draft?: { style: StripStyle; detail: StripDetail } | null;
+  /** Epilepsi güvenli modu ya da "animasyonları azalt" (şerit taslakları durgun). */
+  calm?: boolean;
   canNext: boolean;
   onPrevious: () => void;
   onNext: () => void;
@@ -31,6 +36,8 @@ export function Dock({
   player,
   position,
   layout,
+  draft = null,
+  calm = false,
   canNext,
   onPrevious,
   onNext,
@@ -50,6 +57,9 @@ export function Dock({
         disabled={!available}
         onSeek={(seconds) => void player.seek(seconds)}
         layout={layout}
+        draft={draft}
+        // Duraklatılınca da durgun: tel titreşimi ya da parıltı donup kalmasın.
+        calm={calm || !playing}
       />
       <div className="dock__row">
         <time className="dock__time">{hasTrack ? formatTime(position) : "--:--"}</time>

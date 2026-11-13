@@ -2,6 +2,8 @@ import { useRef, useState, type PointerEvent } from "react";
 import { formatTime, progress } from "../lib/format";
 import { dropLabels } from "../lib/songMap";
 import type { TimelineLayout } from "../lib/timeline";
+import { tipDetail, type StripDetail, type StripStyle } from "../lib/stripDraft";
+import { DraftTrack } from "./SeekBarDrafts";
 
 export interface SeekBarProps {
   positionSecs: number;
@@ -10,6 +12,13 @@ export interface SeekBarProps {
   onSeek: (seconds: number) => void;
   /** Şarkı haritası: verilirse çubuk bölümleri, enerjiyi ve drop'ları gösterir. */
   layout?: TimelineLayout | null;
+  /**
+   * Şeridin geçici taslağı (geliştirme bayrağı, `lib/stripDraft.ts`); verilmezse ya da "klasik"se
+   * ürünün bugünkü şeridi çizilir.
+   */
+  draft?: { style: StripStyle; detail: StripDetail } | null;
+  /** Epilepsi güvenli modu ya da "animasyonları azalt": taslaklar kendiliğinden hareket etmez. */
+  calm?: boolean;
 }
 
 /** "DROP" yazıları arasında en az bu kadar (çubuk genişliğine oranla) boşluk kalır. */
@@ -34,6 +43,8 @@ export function SeekBar({
   disabled,
   onSeek,
   layout = null,
+  draft = null,
+  calm = false,
 }: SeekBarProps) {
   const [dragRatio, setDragRatio] = useState<number | null>(null);
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
@@ -47,6 +58,8 @@ export function SeekBar({
   const ratio = dragRatio ?? progress(positionSecs, durationSecs);
   // İpucu sürüklerken gidilecek yeri, yoksa fare altındaki noktayı gösterir.
   const tipRatio = dragRatio ?? (seekable ? hoverRatio : null);
+  const drafted = layout && draft && draft.style !== "klasik" ? draft : null;
+  const tipExtra = drafted && tipRatio !== null ? tipDetail(drafted.detail, tipRatio) : "";
 
   const ratioOf = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -59,7 +72,7 @@ export function SeekBar({
 
   return (
     <div
-      className={`seekbar${layout ? " seekbar--map" : ""}${seekable ? " is-seekable" : ""}${dragRatio !== null ? " is-dragging" : ""}`}
+      className={`seekbar${layout ? " seekbar--map" : ""}${drafted ? ` seekbar--draft seekbar--draft-${drafted.style}` : ""}${seekable ? " is-seekable" : ""}${dragRatio !== null ? " is-dragging" : ""}`}
       role="slider"
       tabIndex={seekable ? 0 : -1}
       aria-label="Şarkıda konum"
@@ -92,7 +105,17 @@ export function SeekBar({
       onLostPointerCapture={endDrag}
     >
       <div className="seekbar__track">
-        {layout ? (
+        {drafted && drafted.style !== "klasik" ? (
+          <DraftTrack
+            style={drafted.style}
+            detail={drafted.detail}
+            ratio={ratio}
+            positionSecs={
+              dragRatio !== null && durationSecs ? dragRatio * durationSecs : positionSecs
+            }
+            calm={calm}
+          />
+        ) : layout ? (
           <SongMapTrack layout={layout} ratio={ratio} />
         ) : (
           <div className="seekbar__line">
@@ -106,6 +129,7 @@ export function SeekBar({
       {tipRatio !== null && durationSecs ? (
         <span className="seekbar__tip" style={{ left: `${tipRatio * 100}%` }}>
           {formatTime(tipRatio * durationSecs)}
+          {tipExtra ? <span className="seekbar__tip-extra"> · {tipExtra}</span> : null}
         </span>
       ) : null}
     </div>

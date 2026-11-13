@@ -35,6 +35,8 @@ import { CLASSIC_SCENES } from "../lib/scene";
 import { fileStem, sceneCredits, trackTitle } from "../lib/format";
 import { confidentDrops, themeAt } from "../lib/songMap";
 import { timelineLayout, type TimelineLayout } from "../lib/timeline";
+import { readStripStyle, stripDetail, type StripDetail, type StripStyle } from "../lib/stripDraft";
+import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion";
 import { useDrawer, type Panel } from "../hooks/useDrawer";
 import { useDropToLibrary } from "../hooks/useDropToLibrary";
 import { useEqualizer } from "../hooks/useEqualizer";
@@ -229,6 +231,14 @@ export function PlayerScreen() {
         : null,
     [songMap, durationSecs],
   );
+  // Şeridin geçici taslağı (geliştirme bayrağı `lyraska.dev.serit`; yoksa ürünün bugünkü şeridi).
+  const [stripStyle] = useState(readStripStyle);
+  const stripDraft = useMemo(() => {
+    if (stripStyle === "klasik" || !songMap || !durationSecs) return null;
+    const detail = stripDetail(songMap, durationSecs);
+    return detail ? { style: stripStyle, detail } : null;
+  }, [stripStyle, songMap, durationSecs]);
+  const reducedMotion = usePrefersReducedMotion();
   // Büyük kütüphanede aramayı her çizimde yapmamak için.
   const current = useMemo(
     () => libraryTrack(library.tracks, statusPath),
@@ -464,6 +474,8 @@ export function PlayerScreen() {
           safe={visualSafe.safe}
           next={upNext}
           layout={layout}
+          stripDraft={stripDraft}
+          reducedMotion={reducedMotion}
           canNext={playback.canNext}
           onPrevious={playback.previous}
           onNext={playback.next}
@@ -681,6 +693,10 @@ interface LiveChromeProps {
   safe: boolean;
   next: UpNext | null;
   layout: TimelineLayout | null;
+  /** Şeridin geçici taslağı (geliştirme bayrağı); `null` ürünün bugünkü şeridi. */
+  stripDraft: { style: StripStyle; detail: StripDetail } | null;
+  /** "Animasyonları azalt" (şerit taslakları durgun). */
+  reducedMotion: boolean;
   canNext: boolean;
   onPrevious: () => void;
   onNext: () => void;
@@ -710,6 +726,8 @@ function LiveChrome({
   safe,
   next,
   layout,
+  stripDraft,
+  reducedMotion,
   canNext,
   onPrevious,
   onNext,
@@ -778,6 +796,8 @@ function LiveChrome({
           player={player}
           position={position}
           layout={layout}
+          draft={stripDraft}
+          calm={safe || reducedMotion}
           canNext={canNext}
           onPrevious={onPrevious}
           onNext={onNext}
