@@ -399,6 +399,10 @@ kısaltılır.
 - **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
   değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
   araştırması bu kuralla başladı: aday sırası "en yüksek beklenen isabet".
+- **Rubber Band ve lisans denetiminin işleri onaylandı** (13 Kasım 2026, sahibi: "1 ve 2'ye de başla"): Rubber Band
+  (GPL-2.0-or-later, GPL-3.0 ile uyumlu) gerektiğinde `deny.toml` izin listesine eklenir; P6'da Signalsmith ile eşit
+  şartlarda, ön kayıtla ölçülür. `docs/arastirma/LISANS-GERIDE-KALANLAR.md`'nin SongFormer (şarkı yapısı), AutoEq (hazır
+  kulaklık profilleri) ve LarsNet (davul ayrıştırma) işleri açıldı; ticari olmayan ağırlıklar yerel pakette.
 - **PR'ları Claude birleştirir** (6 Kasım 2026; önceden sahibi birleştiriyordu): CI tamamen yeşilse, büyük iş
   bağımsız incelemeden geçtiyse; her birleştirme sahibine bildirilir (kural CLAUDE.md "Git ve yayın akışı").
 - **Kod imzası olmayacak** (23 Ekim 2026).
