@@ -28,6 +28,7 @@ fn installed_toy() -> (Package, PathBuf) {
 }
 
 fn names(results: &[HeadphonePreset]) -> Vec<(&str, &str)> {
+    // Arama sonuçları: bkz. `Package::search`.
     results
         .iter()
         .map(|r| (r.name.as_str(), r.source.as_str()))
@@ -243,7 +244,17 @@ fn bozuk_paketler_reddedilir_kurulu_pakete_dokunmaz() {
 }
 
 #[test]
-fn cok_buyuk_dosya_okunmadan_reddedilir() {
+fn okuma_siniri_tam_sinirdaki_dosyayi_alir_bir_bayt_fazlasini_reddeder() {
+    let path = temp_path("sinir.bin");
+    std::fs::write(&path, vec![7u8; 100]).unwrap();
+    assert_eq!(read_limited(&path, 100).unwrap().len(), 100);
+    assert!(matches!(read_limited(&path, 99), Err(PackageError::TooLarge)));
+    // Sınırın kendisi okunanı kısaltmaz: dosyanın tamamı gelir.
+    assert_eq!(read_limited(&path, 1000).unwrap(), vec![7u8; 100]);
+}
+
+#[test]
+fn sinirdan_buyuk_paket_dosyasi_kurulmaz() {
     let source = temp_path("buyuk").with_extension("json");
     let file = std::fs::File::create(&source).unwrap();
     file.set_len(MAX_PACKAGE_BYTES + 1).unwrap();
@@ -311,6 +322,31 @@ fn marka_kisaltmalari_acilir() {
 }
 
 #[test]
+fn kisaltmanin_acilimi_harf_eslesmesinden_once_gelir() {
+    // "b&o" → "bo": "Bose" ve "Boss" da harfçe eşleşir, ama aranan Bang & Olufsen'dir.
+    let profiles = ["Bose Deneme 35", "Boss Deneme X", "Bang & Olufsen Deneme 9"]
+        .into_iter()
+        .map(raw)
+        .collect();
+    let package = Package::from_bytes(&bytes_of(&file_with(profiles))).unwrap();
+    for query in ["b&o", "B&O", "bo"] {
+        assert_eq!(
+            package.search(query, 50).first().map(|p| p.name.as_str()),
+            Some("Bang & Olufsen Deneme 9"),
+            "{query}"
+        );
+    }
+    // Harfçe eşleşenler yine listede.
+    assert_eq!(package.search("b&o", 50).len(), 3);
+    // Kısaltma olmayan aramada sıra değişmez: adı aramayla başlayanlar önce.
+    let bos = package.search("bos", 50);
+    assert_eq!(
+        names(&bos),
+        [("Boss Deneme X", "oratory1990"), ("Bose Deneme 35", "oratory1990")]
+    );
+}
+
+#[test]
 fn ayni_kulaklikta_autoeqin_onerdigi_once_kaynak_etiketiyle() {
     let (package, _) = installed_toy();
     let results = package.search("deneme akustik hd 100", 50);
@@ -365,7 +401,7 @@ fn secilen_profil_elle_yuklenenle_ayni_peq_durumuna_gecer() {
     let (package, _) = installed_toy();
     let hit = &package.search("deneme akustik hd 100", 50)[1];
     assert_eq!(hit.source, "crinacle");
-    let applied = package.profile(hit.id, &hit.name).unwrap();
+    let applied = package.profile_of(hit).unwrap();
     let text = toy_profile("crinacle", "GRAS 43AG-7 over-ear", "Deneme Akustik HD 100");
     let by_hand = HeadphoneProfile::parse(&text, "Deneme Akustik HD 100 (crinacle)").unwrap();
     assert_eq!(applied, by_hand);
@@ -397,14 +433,39 @@ fn secilen_profil_elle_yuklenenle_ayni_peq_durumuna_gecer() {
 fn arada_paket_degistiyse_baska_profil_uygulanmaz() {
     let (package, _) = installed_toy();
     let hit = &package.search("iğne", 1)[0];
+    let renamed = HeadphonePreset {
+        name: "Başka Kulaklık".into(),
+        ..hit.clone()
+    };
+    assert!(matches!(package.profile_of(&renamed), Err(PackageError::Changed)));
+    let missing = HeadphonePreset {
+        id: u32::MAX,
+        ..hit.clone()
+    };
+    assert!(matches!(package.profile_of(&missing), Err(PackageError::Changed)));
+    // Aynı ad, başka ölçüm (kaynak ya da düzenek farklı): uygulanmaz.
+    let other = HeadphonePreset {
+        source: "oratory1990".into(),
+        ..hit.clone()
+    };
+    assert!(matches!(package.profile_of(&other), Err(PackageError::Changed)));
+    let other_rig = HeadphonePreset {
+        rig: "Başka Düzenek".into(),
+        ..hit.clone()
+    };
     assert!(matches!(
-        package.profile(hit.id, "Başka Kulaklık"),
+        package.profile_of(&other_rig),
         Err(PackageError::Changed)
     ));
+    let other_form = HeadphonePreset {
+        form: "over-ear".into(),
+        ..hit.clone()
+    };
     assert!(matches!(
-        package.profile(u32::MAX, &hit.name),
+        package.profile_of(&other_form),
         Err(PackageError::Changed)
     ));
+    assert!(package.profile_of(hit).is_ok());
 }
 
 #[test]
@@ -520,5 +581,94 @@ fn gercek_autoeq_klasoru_kurulur_ve_aranir() {
         ("Sennheiser HD 650", "oratory1990")
     );
     assert!(first.recommended);
-    assert!(loaded.profile(first.id, &first.name).is_ok());
+    assert!(loaded.profile_of(first).is_ok());
+}
+
+#[test]
+fn sonuc_sayfasi_sinirda_kesildigini_soyler() {
+    let (package, _) = installed_toy();
+    let page = package.search_page("deneme", 2);
+    assert_eq!((page.presets.len(), page.truncated), (2, true));
+    let page = package.search_page("deneme", 50);
+    assert!(!page.truncated);
+    assert_eq!(page.presets, package.search("deneme", 50));
+    // Tam sınır kadar sonuç: kesilmedi.
+    let all = page.presets.len();
+    assert!(!package.search_page("deneme", all).truncated);
+}
+
+#[test]
+fn paket_kaldirilinca_arama_kapanir_uygulanmis_profil_ve_baska_dosyalar_kalir() {
+    let data = temp_path("veri-kaldir");
+    let cache = PackageCache::new(Ok(data.clone()));
+    cache.install(&toy_dir()).unwrap();
+    let hit = cache.package().unwrap().search("iğne", 1)[0].clone();
+    let applied = cache.package().unwrap().profile_of(&hit).unwrap();
+    // Veri klasöründeki başka dosyalar (ayarlar, başka paketler) kaldırmadan etkilenmez.
+    std::fs::write(data.join("settings.json"), b"{}").unwrap();
+    std::fs::write(data.join(PACKAGE_DIR).join("baska.txt"), b"x").unwrap();
+    let info = cache.uninstall().unwrap();
+    assert_eq!(info, HeadphonePackageInfo::default());
+    assert!(!data.join(PACKAGE_DIR).join(PACKAGE_FILE).exists());
+    assert!(data.join("settings.json").is_file());
+    assert!(data.join(PACKAGE_DIR).join("baska.txt").is_file());
+    assert_eq!(
+        cache.package().unwrap_err(),
+        PackageError::NotInstalled.to_string()
+    );
+    // Uygulanmış profil kendi başına durur (settings.json'daki kopya): paket olmadan da aynı.
+    let text = toy_profile("crinacle", "711 in-ear", "Şimşek İğne IE 5");
+    assert_eq!(
+        applied,
+        HeadphoneProfile::parse(&text, "Şimşek İğne IE 5 (crinacle)").unwrap()
+    );
+    // Yeni açılan önbellek de kurulu değil der; kurulu değilken kaldırmak hata değil.
+    assert!(!PackageCache::new(Ok(data.clone())).info().unwrap().installed);
+    assert!(cache.uninstall().is_ok());
+    // Yeniden kurulabilir.
+    assert!(cache.install(&toy_dir()).unwrap().installed);
+}
+
+#[test]
+fn bozulmus_paket_de_kaldirilabilir() {
+    let data = temp_path("veri-bozuk-kaldir");
+    let dir = data.join(PACKAGE_DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(PACKAGE_FILE), b"bozuk").unwrap();
+    let cache = PackageCache::new(Ok(data));
+    assert!(cache.info().unwrap().problem.is_some());
+    cache.uninstall().unwrap();
+    assert_eq!(cache.info().unwrap(), HeadphonePackageInfo::default());
+}
+
+/// İki farklı paket aynı anda kurulunca bellekteki paket diskteki paketle aynı kalmalı.
+#[test]
+fn yarisan_kurulumlarda_bellek_ve_disk_ayni_paketi_gosterir() {
+    let small = temp_path("kucuk").with_extension("json");
+    std::fs::write(
+        &small,
+        bytes_of(&file_with(vec![raw("Tek Deneme Kulaklık")])),
+    )
+    .unwrap();
+    for round in 0..20 {
+        let data = temp_path(&format!("yaris-{round}"));
+        let cache = PackageCache::new(Ok(data.clone()));
+        std::thread::scope(|scope| {
+            for i in 0..4 {
+                let (cache, small) = (&cache, &small);
+                scope.spawn(move || {
+                    let source = if i % 2 == 0 { toy_dir() } else { small.clone() };
+                    cache.install(&source).unwrap();
+                });
+            }
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    let _ = cache.uninstall();
+                });
+            }
+        });
+        let on_disk = load(&data.join(PACKAGE_DIR)).unwrap().map(|p| p.len());
+        let in_memory = cache.package().ok().map(|p| p.len());
+        assert_eq!(in_memory, on_disk, "tur {round}");
+    }
 }

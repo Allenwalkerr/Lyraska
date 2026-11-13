@@ -1,7 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HeadphoneControls } from "../hooks/useHeadphone";
-import { NO_HEADPHONE, NO_HEADPHONE_PACKAGE, type HeadphonePreset } from "../lib/backend";
+import {
+  NO_HEADPHONE,
+  NO_HEADPHONE_PACKAGE,
+  type HeadphonePreset,
+  type HeadphoneSearchResult,
+} from "../lib/backend";
+import { useDrawer } from "../hooks/useDrawer";
 import { EqualizerPanel } from "./EqualizerPanel";
 import { HeadphoneSearch } from "./HeadphoneSearch";
 import type { EqualizerControls } from "../hooks/useEqualizer";
@@ -42,7 +48,11 @@ function controls(over: Partial<HeadphoneControls> = {}): HeadphoneControls {
     pkg: { ...NO_HEADPHONE_PACKAGE, installed: true, profiles: 8 },
     notice: null,
     installPackage: vi.fn(async () => undefined),
-    search: vi.fn(async (query: string) => (query.includes("yok") ? [] : presets)),
+    uninstallPackage: vi.fn(async () => undefined),
+    search: vi.fn(async (query: string) => ({
+      presets: query.includes("yok") ? [] : presets,
+      truncated: false,
+    })),
     applyPreset: vi.fn(async () => undefined),
     ...over,
   };
@@ -88,7 +98,61 @@ describe("HeadphoneSearch", () => {
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(hp.applyPreset).toHaveBeenCalledWith(presets[1]);
     expect((box() as HTMLInputElement).value).toBe("");
-    // ↑ başa sarar: ilkinden yukarı son sonuca.
+  });
+
+  it("yeni harf yazılıp sonucu gelmeden Enter'a basılırsa eski aramanın sonucu uygulanmaz", async () => {
+    const hp = controls();
+    render(<HeadphoneSearch headphone={hp} />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: "hd" } });
+    await screen.findAllByRole("option");
+    fireEvent.change(box(), { target: { value: "hd6" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(hp.applyPreset).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+  });
+
+  it("sonuç sınırda kesildiyse kaç tanesinin gösterildiğini söyler (sayı çekirdekten)", async () => {
+    const search = vi.fn(async () => ({ presets, truncated: true }));
+    render(<HeadphoneSearch headphone={controls({ search })} />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: "deneme" } });
+    await screen.findAllByRole("option");
+    expect(screen.getByRole("status").textContent).toBe(
+      "2 sonuç (ilk 2; adı daha ayrıntılı yazın).",
+    );
+  });
+
+  it("profil uygulanırken kutu kilitlenir ama odak kutuda kalır", () => {
+    render(<HeadphoneSearch headphone={controls({ busy: true })} />);
+    const input = box() as HTMLInputElement;
+    expect(input.disabled).toBe(false);
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute("aria-busy")).toBe("true");
+    input.focus();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("liste açıkken Esc pencereye ulaşmaz; çekmece kapanmaz", async () => {
+    const onWindowKey = vi.fn();
+    window.addEventListener("keydown", onWindowKey);
+    function Drawer() {
+      const drawer = useDrawer({ onLeave: () => undefined, escapeBusy: false });
+      return (
+        <div>
+          <span data-testid="cekmece">{drawer.open ? "açık" : "kapalı"}</span>
+          <HeadphoneSearch headphone={controls()} />
+        </div>
+      );
+    }
+    render(<Drawer />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: "hd" } });
+    await screen.findAllByRole("option");
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(onWindowKey).not.toHaveBeenCalled();
+    expect(screen.getByTestId("cekmece").textContent).toBe("açık");
+    window.removeEventListener("keydown", onWindowKey);
   });
 
   it("tıklama ile uygular; Esc önce listeyi kapatır, sonra kutuyu temizler", async () => {
@@ -108,11 +172,11 @@ describe("HeadphoneSearch", () => {
   });
 
   it("bulunamayınca söyler; eski aramanın geç gelen sonucu gösterilmez", async () => {
-    let release: (value: HeadphonePreset[]) => void = () => undefined;
+    let release: (value: HeadphoneSearchResult) => void = () => undefined;
     const search = vi
-      .fn<(query: string) => Promise<HeadphonePreset[]>>()
+      .fn<(query: string) => Promise<HeadphoneSearchResult>>()
       .mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
-      .mockImplementation(async () => []);
+      .mockImplementation(async () => ({ presets: [], truncated: false }));
     render(<HeadphoneSearch headphone={controls({ search })} />);
     fireEvent.focus(box());
     fireEvent.change(box(), { target: { value: "hd" } });
@@ -121,7 +185,7 @@ describe("HeadphoneSearch", () => {
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe("Bu adla kulaklık bulunamadı."),
     );
-    release(presets);
+    release({ presets, truncated: false });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryAllByRole("option")).toHaveLength(0);
   });
@@ -160,6 +224,22 @@ describe("Ekolayzer panelinde kulaklık paketi", () => {
     expect(hp.installPackage).toHaveBeenCalledWith("folder");
     fireEvent.click(screen.getByRole("button", { name: "Paket dosyasından kur" }));
     expect(hp.installPackage).toHaveBeenCalledWith("file");
+  });
+
+  it("kuruluyken yenile kaynak seçtirir, kaldır onay ister", () => {
+    const hp = controls();
+    render(<EqualizerPanel equalizer={equalizer} headphone={hp} />);
+    fireEvent.click(screen.getByRole("button", { name: "Paketi yenile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paket dosyasından kur" }));
+    expect(hp.installPackage).toHaveBeenCalledWith("file");
+    // Kaldır: önce onay; Vazgeç bir şey yapmaz.
+    fireEvent.click(screen.getByRole("button", { name: "Paketi kaldır" }));
+    expect(hp.uninstallPackage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Vazgeç" }));
+    expect(hp.uninstallPackage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Paketi kaldır" }));
+    fireEvent.click(screen.getByRole("button", { name: "Evet, kaldır" }));
+    expect(hp.uninstallPackage).toHaveBeenCalledTimes(1);
   });
 
   it("paket kuruluysa arama kutusu; kurulum bilgisi ve paket sorunu gösterilir", () => {

@@ -55,7 +55,8 @@ function headphone(error: string | null): HeadphoneControls {
     pkg: NO_HEADPHONE_PACKAGE,
     notice: null,
     installPackage: vi.fn(async () => undefined),
-    search: vi.fn(async () => []),
+    uninstallPackage: vi.fn(async () => undefined),
+    search: vi.fn(async () => ({ presets: [], truncated: false })),
     applyPreset: vi.fn(async () => undefined),
   };
 }

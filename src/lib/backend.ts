@@ -37,6 +37,7 @@ import type { EqState } from "./bindings/EqState";
 import type { HeadphoneFilter } from "./bindings/HeadphoneFilter";
 import type { HeadphonePackageInfo } from "./bindings/HeadphonePackageInfo";
 import type { HeadphonePreset } from "./bindings/HeadphonePreset";
+import type { HeadphoneSearchResult } from "./bindings/HeadphoneSearchResult";
 import type { HeadphoneProfile } from "./bindings/HeadphoneProfile";
 import type { HeadphoneState } from "./bindings/HeadphoneState";
 import type { ImportedMapStatus } from "./bindings/ImportedMapStatus";
@@ -128,6 +129,7 @@ export type {
   HeadphoneFilter,
   HeadphonePackageInfo,
   HeadphonePreset,
+  HeadphoneSearchResult,
   HeadphoneProfile,
   HeadphoneState,
   ImportedMapStatus,
@@ -1057,14 +1059,28 @@ export function installHeadphonePackage(path: string): Promise<HeadphonePackageI
   return invoke<HeadphonePackageInfo>("headphone_package_install", { path });
 }
 
-/** Kulaklık paketinde ada göre arar (Türkçe harf, büyük-küçük harf, boşluk fark etmez). */
-export function searchHeadphonePackage(query: string): Promise<HeadphonePreset[]> {
-  return invoke<HeadphonePreset[]>("headphone_package_search", { query });
+/**
+ * Kulaklık paketini kaldırır. Uygulanmış kulaklık düzeltmesi kalır (profil ayarlarda kendi başına durur);
+ * yalnızca arama kapanır.
+ */
+export function uninstallHeadphonePackage(): Promise<HeadphonePackageInfo> {
+  return invoke<HeadphonePackageInfo>("headphone_package_uninstall");
 }
 
-/** Aramadan seçilen profili uygular (elle yüklemeyle aynı yol) ve düzeltmeyi açar. */
-export function applyHeadphonePreset(id: number, name: string): Promise<HeadphoneState> {
-  return invoke<HeadphoneState>("headphone_package_apply", { id, name });
+/**
+ * Kulaklık paketinde ada göre arar (Türkçe harf, büyük-küçük harf, boşluk fark etmez). Sonuç sınırlıdır;
+ * `truncated` daha fazlası olduğunu söyler.
+ */
+export function searchHeadphonePackage(query: string): Promise<HeadphoneSearchResult> {
+  return invoke<HeadphoneSearchResult>("headphone_package_search", { query });
+}
+
+/**
+ * Aramadan seçilen profili uygular (elle yüklemeyle aynı yol) ve düzeltmeyi açar. Çekirdek sıra numarası,
+ * ad, kaynak ve düzeneği karşılaştırır: arada paket değiştiyse başka ölçüm uygulanmaz.
+ */
+export function applyHeadphonePreset(preset: HeadphonePreset): Promise<HeadphoneState> {
+  return invoke<HeadphoneState>("headphone_package_apply", { preset });
 }
 
 /** Kulaklık paketi kaynağı seçme penceresi: AutoEq klasörü ya da paket dosyası. */

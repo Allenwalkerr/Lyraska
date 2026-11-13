@@ -228,14 +228,103 @@ function HeadphoneStrip({ headphone }: { headphone: HeadphoneControls }) {
 
 /**
  * Kulaklık paketi (AutoEq'in hazır profilleri; sahibinin bilgisayarında yerel paket): kuruluysa arama,
- * değilse kurma düğmeleri. Program paketi indirmez; paket yokken elle yükleme aynen çalışır.
+ * yenileme ve onaylı kaldırma; değilse kurma düğmeleri. Program paketi indirmez; paket yokken elle yükleme
+ * aynen çalışır.
  */
 function HeadphonePackageRow({ headphone }: { headphone: HeadphoneControls }) {
-  const { pkg } = headphone;
+  const { pkg, busy } = headphone;
+  // Kuruluyken: yalnızca arama, kaynak seçimi (yenile) ya da kaldırma onayı.
+  const [mode, setMode] = useState<"idle" | "renew" | "remove">("idle");
+  const sources = (
+    <>
+      <button
+        type="button"
+        className="chip chip--button"
+        disabled={busy}
+        onClick={() => {
+          setMode("idle");
+          void headphone.installPackage("folder");
+        }}
+      >
+        AutoEq klasöründen kur
+      </button>
+      <button
+        type="button"
+        className="chip chip--button"
+        disabled={busy}
+        onClick={() => {
+          setMode("idle");
+          void headphone.installPackage("file");
+        }}
+      >
+        Paket dosyasından kur
+      </button>
+    </>
+  );
   return (
     <div className="hp__package">
       {pkg.installed ? (
-        <HeadphoneSearch headphone={headphone} />
+        <>
+          <HeadphoneSearch headphone={headphone} />
+          {mode === "remove" ? (
+            <span className="hp__actions" role="group" aria-label="Kaldırma onayı">
+              <span className="hp__hint">
+                Kulaklık paketi kaldırılsın mı? Uygulanmış düzeltme kalır; arama kapanır.
+              </span>
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => {
+                  setMode("idle");
+                  void headphone.uninstallPackage();
+                }}
+              >
+                Evet, kaldır
+              </button>
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => setMode("idle")}
+              >
+                Vazgeç
+              </button>
+            </span>
+          ) : mode === "renew" ? (
+            <span className="hp__actions" role="group" aria-label="Paketi yenile">
+              {sources}
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => setMode("idle")}
+              >
+                Vazgeç
+              </button>
+            </span>
+          ) : (
+            <span className="hp__actions">
+              <span className="hp__meta">Paket: {pkg.profiles.toLocaleString("tr-TR")} profil</span>
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => setMode("renew")}
+              >
+                Paketi yenile
+              </button>
+              <button
+                type="button"
+                className="chip chip--button"
+                disabled={busy}
+                onClick={() => setMode("remove")}
+              >
+                Paketi kaldır
+              </button>
+            </span>
+          )}
+        </>
       ) : (
         <>
           <span className="hp__hint">
@@ -243,24 +332,7 @@ function HeadphonePackageRow({ headphone }: { headphone: HeadphoneControls }) {
               ? `Kulaklık paketi açılamadı: ${pkg.problem} Paketi yeniden kurun.`
               : "Hazır kulaklık listesi için kulaklık paketini bir kez kurun (AutoEq klasörü ya da paket dosyası; program internete bağlanmaz)."}
           </span>
-          <span className="hp__actions">
-            <button
-              type="button"
-              className="chip chip--button"
-              disabled={headphone.busy}
-              onClick={() => void headphone.installPackage("folder")}
-            >
-              AutoEq klasöründen kur
-            </button>
-            <button
-              type="button"
-              className="chip chip--button"
-              disabled={headphone.busy}
-              onClick={() => void headphone.installPackage("file")}
-            >
-              Paket dosyasından kur
-            </button>
-          </span>
+          <span className="hp__actions">{sources}</span>
         </>
       )}
       {headphone.notice && (

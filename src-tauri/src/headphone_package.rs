@@ -123,7 +123,7 @@ pub struct HeadphonePackageInfo {
 }
 
 /// Aramanın bir sonucu.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct HeadphonePreset {
@@ -140,6 +140,16 @@ pub struct HeadphonePreset {
     pub target: Option<String>,
     /// AutoEq'in bu kulaklık için önerdiği (en doğru kabul ettiği) ölçüm mü?
     pub recommended: bool,
+}
+
+/// Aramanın arayüze giden sayfası.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct HeadphoneSearchResult {
+    pub presets: Vec<HeadphonePreset>,
+    /// Sınırdan ([`MAX_RESULTS`]) fazla sonuç vardı; yalnızca ilkleri gönderildi.
+    pub truncated: bool,
 }
 
 /// Açılmış paketteki bir profil.
@@ -277,17 +287,17 @@ impl Package {
 
     /// Kulaklık adıyla arar: büyük-küçük harf, Türkçe harfler, boşluk ve tire fark etmez ("hd650",
     /// "HD 650", "hd-650"); her sözcük adda geçmeli ("senn 650"); bilinen marka kısaltmaları açılır
-    /// ("b&o" → Bang & Olufsen). Sıra: adın tamamı eşleşen, adı aramayla başlayan, geri kalan; aynı
-    /// adda AutoEq'in önceliğiyle (önerilen önce). En çok `limit` sonuç.
+    /// ("b&o" → Bang & Olufsen). Sıra: adın tamamı eşleşen, kısaltmanın açılımıyla eşleşen, adı aramayla
+    /// başlayan, geri kalan; aynı adda AutoEq'in önceliğiyle (önerilen önce). En çok `limit` sonuç.
     pub fn search(&self, query: &str, limit: usize) -> Vec<HeadphonePreset> {
-        let tokens: Vec<Vec<String>> = query
+        // Her sözcük: kendisi ve (varsa) marka kısaltmasının açılımları.
+        let tokens: Vec<(String, &'static [&'static str])> = query
             .split_whitespace()
             .map(compact)
             .filter(|t| !t.is_empty())
             .map(|t| {
-                let mut alternatives = vec![t.clone()];
-                alternatives.extend(aliases(&t).iter().map(|a| (*a).to_owned()));
-                alternatives
+                let expanded = aliases(&t);
+                (t, expanded)
             })
             .collect();
         if tokens.is_empty() {
@@ -299,17 +309,27 @@ impl Package {
             .iter()
             .enumerate()
             .filter(|(_, e)| {
-                tokens
-                    .iter()
-                    .all(|alts| alts.iter().any(|a| e.key.contains(a.as_str())))
+                tokens.iter().all(|(t, expanded)| {
+                    e.key.contains(t.as_str()) || expanded.iter().any(|a| e.key.contains(a))
+                })
             })
             .map(|(i, e)| {
+                // Bir kısaltma açılımıyla eşleştiyse ("b&o" → Bang & Olufsen) kullanıcı o markayı
+                // kastetmiştir: harfçe eşleşenlerden ("Bose") önce gelir.
+                let by_alias = tokens
+                    .iter()
+                    .any(|(_, expanded)| expanded.iter().any(|a| e.key.contains(a)));
+                let (first, first_expanded) = &tokens[0];
                 let score = if e.key == whole {
                     0
-                } else if tokens[0].iter().any(|a| e.key.starts_with(a.as_str())) {
+                } else if by_alias {
                     1
-                } else {
+                } else if e.key.starts_with(first.as_str())
+                    || first_expanded.iter().any(|a| e.key.starts_with(a))
+                {
                     2
+                } else {
+                    3
                 };
                 (score, i)
             })
@@ -340,13 +360,26 @@ impl Package {
             .collect()
     }
 
-    /// Aramadan seçilen profil, uygulanmaya hazır. `name` aramanın verdiği ad: arada paket
-    /// değiştiyse başka profil uygulanmaz.
-    pub fn profile(&self, id: u32, name: &str) -> Result<HeadphoneProfile, PackageError> {
-        let entry = usize::try_from(id)
+    /// Arayüzün sayfası: en çok `limit` sonuç ve daha fazlası olup olmadığı.
+    pub fn search_page(&self, query: &str, limit: usize) -> HeadphoneSearchResult {
+        let mut presets = self.search(query, limit.saturating_add(1));
+        let truncated = presets.len() > limit;
+        presets.truncate(limit);
+        HeadphoneSearchResult { presets, truncated }
+    }
+
+    /// Aramadan seçilen profil, uygulanmaya hazır. Sıra numarası, ad, kaynak, düzenek ve biçim
+    /// aramanın verdiğiyle aynı olmalı: arada paket değiştiyse başka ölçüm uygulanmaz.
+    pub fn profile_of(&self, preset: &HeadphonePreset) -> Result<HeadphoneProfile, PackageError> {
+        let entry = usize::try_from(preset.id)
             .ok()
             .and_then(|i| self.entries.get(i))
-            .filter(|e| e.name == name)
+            .filter(|e| {
+                e.name == preset.name
+                    && e.source == preset.source
+                    && e.rig == preset.rig
+                    && e.form == preset.form
+            })
             .ok_or(PackageError::Changed)?;
         HeadphoneProfile::parse(&entry.eq, &format!("{} ({})", entry.name, entry.source))
             .map_err(|e| bad_profile(&entry.name, &e.to_string()))
@@ -615,6 +648,18 @@ pub fn install(source: &Path, dir: &Path) -> Result<(Package, usize), PackageErr
     Ok((package, skipped))
 }
 
+/// Kurulu paketi siler (yoksa bir şey yapmaz). Klasördeki başka dosyalara dokunmaz. Uygulanmış kulaklık
+/// düzeltmesi pakete bağlı değildir (profil ayarlarda kendi başına durur): kaldırınca o düzeltme aynen
+/// çalışmaya devam eder, yalnızca arama kapanır.
+pub fn uninstall(dir: &Path) -> Result<(), PackageError> {
+    let _turn = INSTALLING.lock().unwrap_or_else(PoisonError::into_inner);
+    match std::fs::remove_file(dir.join(PACKAGE_FILE)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Kurulu paketi açar; yoksa `None`.
 pub fn load(dir: &Path) -> Result<Option<Package>, PackageError> {
     let path = dir.join(PACKAGE_FILE);
@@ -687,13 +732,24 @@ impl PackageCache {
         }
     }
 
+    /// Kurar; bellekteki paket aynı kilit altında değişir (iki kurulum yarışırsa bellek diskte
+    /// kalanı gösterir). Kurulum sürerken arama bekler.
     pub fn install(&self, source: &Path) -> Result<HeadphonePackageInfo, String> {
-        let dir = self.dir()?.to_path_buf();
-        let (package, skipped) = install(source, &dir).map_err(|e| e.to_string())?;
+        let dir = self.dir()?;
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let (package, skipped) = install(source, dir).map_err(|e| e.to_string())?;
         let info = package.info(skipped);
-        *self.state.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some(Loaded::Ready(Arc::new(package)));
+        *state = Some(Loaded::Ready(Arc::new(package)));
         Ok(info)
+    }
+
+    /// Kaldırır (bkz. [`uninstall`]); bellekteki durum aynı kilit altında "kurulu değil" olur.
+    pub fn uninstall(&self) -> Result<HeadphonePackageInfo, String> {
+        let dir = self.dir()?;
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        uninstall(dir).map_err(|e| e.to_string())?;
+        *state = Some(Loaded::Missing);
+        Ok(HeadphonePackageInfo::default())
     }
 }
 

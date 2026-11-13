@@ -15,10 +15,11 @@ export function HeadphoneSearch({ headphone }: { headphone: HeadphoneControls })
   const { search, applyPreset, busy } = headphone;
   const [query, setQuery] = useState("");
   // Son aramanın sonucu ve hangi metnin sonucu olduğu: kutudaki metne ait değilse gösterilmez.
-  const [found, setFound] = useState<{ text: string; list: HeadphonePreset[] }>({
-    text: "",
-    list: [],
-  });
+  const [found, setFound] = useState<{
+    text: string;
+    list: HeadphonePreset[];
+    truncated: boolean;
+  }>({ text: "", list: [], truncated: false });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const ask = useRef(0);
@@ -28,14 +29,14 @@ export function HeadphoneSearch({ headphone }: { headphone: HeadphoneControls })
   useEffect(() => {
     const text = query.trim();
     const turn = ++ask.current;
-    // Kutu boşken sonuçlar gösterilmez (aşağıda `shown`); yeni arama gerekmez.
+    // Kutu boşken sonuçlar gösterilmez (aşağıda `results`); yeni arama gerekmez.
     if (!text) return;
     const timer = window.setTimeout(() => {
-      void search(text).then((hits) => {
+      void search(text).then((page) => {
         // Arada yeni harf yazıldıysa eski sonuç gösterilmez.
         if (turn !== ask.current) return;
-        setFound({ text, list: hits });
-        setActive(hits.length > 0 ? 0 : -1);
+        setFound({ text, list: page.presets, truncated: page.truncated });
+        setActive(page.presets.length > 0 ? 0 : -1);
       });
     }, SEARCH_DELAY_MS);
     return () => window.clearTimeout(timer);
@@ -81,7 +82,7 @@ export function HeadphoneSearch({ headphone }: { headphone: HeadphoneControls })
       ? ""
       : results.length === 0
         ? "Bu adla kulaklık bulunamadı."
-        : `${results.length} sonuç${results.length >= 50 ? " (ilk 50)" : ""}.`;
+        : `${results.length} sonuç${found.truncated ? ` (ilk ${results.length}; adı daha ayrıntılı yazın)` : ""}.`;
 
   return (
     <div className="hpsearch">
@@ -101,7 +102,9 @@ export function HeadphoneSearch({ headphone }: { headphone: HeadphoneControls })
         aria-controls={listId}
         aria-activedescendant={expanded && active >= 0 ? `${id}-${active}` : undefined}
         value={query}
-        disabled={busy}
+        // Profil uygulanırken kutu kilitlenir ama odağı kaybetmez (disabled odağı düşürürdü).
+        readOnly={busy}
+        aria-busy={busy}
         onChange={(event) => {
           setQuery(event.target.value);
           setOpen(true);

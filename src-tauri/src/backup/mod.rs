@@ -18,7 +18,10 @@
 //! yedeğe girmez.
 //!
 //! **Girmeyen** (program yeniden üretir; büyük): şarkılar ve etiketleri, analiz önbelleği, söz
-//! modelinin emisyonları ve zamanlanmış sözler, ritim ve söz model dosyaları, günlükler. Kaldığı
+//! modelinin emisyonları ve zamanlanmış sözler, ritim ve söz model dosyaları, günlükler. Kulaklık paketi
+//! (`kulaklik-paketi/`, AutoEq'in hazır profilleri) de girmez: sahibi aynı kaynaktan yeniden kurar, lisansı
+//! belirsiz veridir (bilgisayardan çıkmasın) ve uygulanmış kulaklık düzeltmesi zaten `settings.json`'da
+//! kendi başına durur (pakete bağlı değildir). Kaldığı
 //! yerden sürdürmenin kaydı (`oturum.json`, `oturum-konum.json`) da girmez: bu bilgisayarın dosya
 //! yollarından oluşan çalma durumudur; geri yükleme ona dokunmaz, yeniden açılış oradan sürer
 //! (açılış sırası `lib.rs`'te, `early_start`).

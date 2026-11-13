@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   NO_HEADPHONE,
   NO_HEADPHONE_PACKAGE,
@@ -13,8 +13,10 @@ import {
   pickHeadphoneProfile,
   searchHeadphonePackage,
   setHeadphoneEnabled,
+  uninstallHeadphonePackage,
   type HeadphonePackageInfo,
   type HeadphonePreset,
+  type HeadphoneSearchResult,
   type HeadphoneState,
 } from "../lib/backend";
 import { installNotice } from "../lib/headphonePackage";
@@ -33,10 +35,12 @@ export interface HeadphoneControls {
   pkg: HeadphonePackageInfo;
   /** Kurulumdan sonraki bilgi ("… profil kuruldu"). */
   notice: string | null;
-  /** AutoEq klasörünü ya da paket dosyasını seçtirip paketi kurar. */
+  /** AutoEq klasörünü ya da paket dosyasını seçtirip paketi kurar (kuruluysa yeniler). */
   installPackage: (kind: "folder" | "file") => Promise<void>;
-  /** Pakette ada göre arar (hata olursa boş liste; hata `error`'da). */
-  search: (query: string) => Promise<HeadphonePreset[]>;
+  /** Paketi kaldırır; uygulanmış düzeltme kalır. */
+  uninstallPackage: () => Promise<void>;
+  /** Pakette ada göre arar (hata olursa boş sayfa; hata `error`'da). */
+  search: (query: string) => Promise<HeadphoneSearchResult>;
   /** Aramadan seçilen profili uygular. */
   applyPreset: (preset: HeadphonePreset) => Promise<void>;
 }
@@ -48,6 +52,8 @@ export function useHeadphone(): HeadphoneControls {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Çift tıklama ikinci işi (ikinci seçim penceresi, ikinci kurulum) başlatmasın.
+  const working = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +69,8 @@ export function useHeadphone(): HeadphoneControls {
   }, []);
 
   const run = useCallback(async (action: () => Promise<HeadphoneState | null>) => {
+    if (working.current) return;
+    working.current = true;
     setBusy(true);
     try {
       const next = await action();
@@ -71,6 +79,7 @@ export function useHeadphone(): HeadphoneControls {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
+      working.current = false;
       setBusy(false);
     }
   }, []);
@@ -102,19 +111,30 @@ export function useHeadphone(): HeadphoneControls {
       }),
     [run],
   );
-  const search = useCallback(async (query: string) => {
+  const uninstallPackage = useCallback(
+    () =>
+      run(async () => {
+        setPkg(await uninstallHeadphonePackage());
+        setNotice(
+          'Kulaklık paketi kaldırıldı. Uygulanmış kulaklık düzeltmesi aynen kaldı; istemezseniz "Kaldır" ile kapatın.',
+        );
+        return null;
+      }),
+    [run],
+  );
+  const search = useCallback(async (query: string): Promise<HeadphoneSearchResult> => {
     try {
       return await searchHeadphonePackage(query);
     } catch (e) {
       setError(errorMessage(e));
-      return [];
+      return { presets: [], truncated: false };
     }
   }, []);
   const applyPreset = useCallback(
     (preset: HeadphonePreset) =>
       run(async () => {
         setNotice(null);
-        return applyHeadphonePreset(preset.id, preset.name);
+        return applyHeadphonePreset(preset);
       }),
     [run],
   );
@@ -130,6 +150,7 @@ export function useHeadphone(): HeadphoneControls {
     pkg,
     notice,
     installPackage,
+    uninstallPackage,
     search,
     applyPreset,
   };

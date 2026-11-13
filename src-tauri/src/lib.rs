@@ -468,6 +468,7 @@ pub fn run() {
             commands::headphone_clear,
             commands::headphone_package_info,
             commands::headphone_package_install,
+            commands::headphone_package_uninstall,
             commands::headphone_package_search,
             commands::headphone_package_apply,
             commands::parametric_get,
