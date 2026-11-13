@@ -1,11 +1,21 @@
-# Yapı karnesi: sonuç (13 Kasım 2026) — TASLAK: adayların ölçümü sürüyor
+# Yapı karnesi: sonuç (13 Kasım 2026)
 
 Yöntem, eşikler ve karar kuralları ölçümden önce yazıldı: [`ON-KAYIT.md`](ON-KAYIT.md) (commit `e825257`). Bu dosya
 yalnızca sonuçları ve önceden yazılı kurallara göre kararı verir; ön kayıttan sapmalar §6'da açıkça yazılıdır.
 
 ## 1. Özet
 
-<!-- ÖZET -->
+- **Lyraska yeterli, kendi sınıfı düzeyinde** (ön kayıt §5, kurulumdaki ritim modelli yol, BHX 200 şarkı): HR.5F
+  0,415, HR3F 0,621, PWF 0,568, Sf 0,604; dört eşik de (MSAF SF + 2D-FMC, Harmonix: 0,264 / 0,599 / 0,549 / 0,589)
+  geçildi, Sf sınırda. İşlev etiketi (nakarat, giriş…) vermez; ACC uygulanmaz.
+- **İki aday da öneri kuralını geçti**, iki aday da yayımlanmış sayılarını yeniden üretti. SongFormer (BHX 114 / BC 55
+  şarkı) HR.5F 0,708 / 0,689: Lyraska'dan **+0,285** (BHX) ve +0,344 (BC). All-In-One (70 / 32) 0,561 (kat dışı) /
+  0,566: +0,153 ve +0,225.
+- **Öneri: SongFormer, yerel "Yapı paketi" olarak** (MuQ ağırlığı CC BY-NC 4.0 → programın içine giremez). Kurulu
+  değilse `structure.rs` çalışır. All-In-One ikinci (BC'de aynı şarkılarda SongFormer'ın 0,111 gerisinde, CPU'da ~3 kat
+  yavaş).
+- Değerlendirici (`yapi_olcum degerlendir`) bütün şarkılarda resmî kodla (mir_eval 0.8.2 / msaf 0.1.80 / `cal_acc`)
+  aynı sonucu veriyor (en büyük fark 3·10⁻¹⁶).
 
 ## 2. Lyraska (programın kendi yolu)
 
@@ -52,15 +62,135 @@ BC'de fark yok.
 
 ## 3. Adaylar
 
-<!-- ADAYLAR -->
+### 3.1 SongFormer
+
+Bütçe (12 saat, kesintiler düşülerek) dolduğunda `sira.txt`'in ilk 170 şarkısı işlenmişti: **BHX 115, BC 55**. Bir
+şarkı (BHX_0044_cameraeye) bellekten kapandı ve ön kayda göre atıldı (o sırada aynı makinede All-In-One da
+çalışıyordu); değerlendirilen **BHX 114, BC 55** (asgari 60 / 30 sağlandı). Şarkı başına süre (bulut, 2 iş parçacığı,
+GPU yok): ortanca 225 sn, ortalama 244 sn (gerçek zamanın ~1 katı); tepe bellek 13,2 GB.
+
+| Küme | Şarkı | HR.5F               | HR3F                | PWF                 | Sf                  | ACC (7 sınıf)       | Bölüm (tahmin / başvuru) |
+| ---- | ----: | ------------------- | ------------------- | ------------------- | ------------------- | ------------------- | -----------------------: |
+| BHX  |   114 | 0,708 (0,681–0,734) | 0,792 (0,769–0,814) | 0,801 (0,775–0,827) | 0,818 (0,797–0,840) | 0,810 (0,779–0,838) |              12,5 / 10,9 |
+| BC   |    55 | 0,689 (0,645–0,731) | 0,869 (0,846–0,893) | 0,862 (0,828–0,893) | 0,875 (0,850–0,897) | 0,878 (0,845–0,906) |              13,2 / 12,9 |
+
+**Yeniden üretme denetimi (ön kayıt §4, ±0,03):** BHX HR.5F 0,708 ↔ yayımlanmış 0,696–0,703, HR3F 0,792 ↔
+0,780–0,784, ACC 0,810 ↔ 0,795–0,807; BC HR.5F 0,689 ↔ 0,675–0,690, HR3F 0,869 ↔ 0,851–0,856. **Hepsi aralığın
+±0,03'ü içinde: yeniden üretildi** (alt küme, CPU ve bellek dostu dikkatle).
+
+**Eşli karşılaştırma** (SongFormer − `lyraska-modelli`, aynı şarkılar; `sonuclar/karsilastirma-songformer.md`):
+
+| Küme | Ölçü  | Şarkı | Lyraska | SongFormer | Fark (eşli bootstrap %95 GA) | Wilcoxon p | İşaret (+/−) |
+| ---- | ----- | ----: | ------: | ---------: | ---------------------------- | ---------: | -----------: |
+| BHX  | HR.5F |   114 |   0,423 |      0,708 | **+0,285** (+0,253 – +0,320) |    1·10⁻¹⁹ |        109/5 |
+| BHX  | HR3F  |   114 |   0,615 |      0,792 | **+0,177** (+0,147 – +0,208) |  4,6·10⁻¹⁶ |        98/14 |
+| BHX  | PWF   |   114 |   0,578 |      0,801 | +0,223 (+0,196 – +0,251)     |  2,6·10⁻¹⁹ |        108/6 |
+| BHX  | Sf    |   114 |   0,608 |      0,818 | +0,210 (+0,181 – +0,240)     |    2·10⁻¹⁹ |        106/8 |
+| BC   | HR.5F |    55 |   0,345 |      0,689 | +0,344 (+0,293 – +0,395)     |  2,4·10⁻¹⁰ |         52/3 |
+| BC   | HR3F  |    55 |   0,573 |      0,869 | +0,297 (+0,257 – +0,337)     |  1,6·10⁻¹⁰ |         52/3 |
+| BC   | PWF   |    55 |   0,622 |      0,862 | +0,239 (+0,201 – +0,279)     |  2,4·10⁻¹⁰ |         53/2 |
+| BC   | Sf    |    55 |   0,661 |      0,875 | +0,214 (+0,180 – +0,249)     |  1,4·10⁻¹⁰ |         53/2 |
+
+(Lyraska'nın bu 114 BHX şarkısındaki ortalaması 0,423 / 0,615; 200 şarkının hepsinde 0,415 / 0,621: alt küme temsilî.)
+
+**Öneri kuralı (§7):** (1) BHX'te HR.5F ve HR3F'de eşli üstünlük: ikisinde de fark > 0, GA alt sınırı > 0,
+p < 0,0125 → **sağlandı**; (2) BC'de iki fark > 0 → **sağlandı**; (3) BHX HR.5F farkı 0,285 ≥ 0,10 →
+**sağlandı**. **SongFormer "yapı paketine aday".**
+
+### 3.2 All-In-One
+
+İki makinede (§6), her dilime 12 saat: işlenen **BHX 70, BC 32** (asgari sağlandı), hata yok. Şarkı başına süre (bulut, 4
+iş parçacığı): `harmonix-all` ortanca 647 sn (Demucs ayrıştırması + 8 modelin birleşimi; NATTEN'in CPU çekirdekleri),
+kat dışı tek model (Demucs önbellekten) ortanca 69 sn.
+
+| Yapılandırma                          | Küme | Şarkı | HR.5F               | HR3F                | PWF                 | Sf                  | ACC (7 sınıf)       |
+| ------------------------------------- | ---- | ----: | ------------------- | ------------------- | ------------------- | ------------------- | ------------------- |
+| `allinone-katdisi` (BHX, doğrulayıcı) | BHX  |    70 | 0,561 (0,524–0,598) | 0,703 (0,669–0,736) | 0,743 (0,705–0,780) | 0,749 (0,716–0,783) | 0,736 (0,689–0,780) |
+| `allinone` (`harmonix-all`, bilgi)    | BHX  |    70 | 0,580 (0,544–0,616) | 0,717 (0,686–0,748) | 0,747 (0,712–0,782) | 0,753 (0,720–0,786) | 0,745 (0,703–0,785) |
+| `allinone` (`harmonix-all`)           | BC   |    32 | 0,566 (0,508–0,624) | 0,778 (0,737–0,818) | 0,766 (0,718–0,815) | 0,798 (0,758–0,837) | 0,791 (0,729–0,844) |
+
+**Yeniden üretme denetimi (±0,03):** BHX `harmonix-all` 0,580 / 0,717 ↔ yayımlanmış 0,596 / 0,730; BC 0,566 / 0,778 ↔
+0,563 / 0,771: **yeniden üretildi.** (ACC bilgi: BHX 0,745 ↔ 0,740, BC 0,791 ↔ 0,834.) Eğitim verisini görmüş
+`harmonix-all` ile kat dışı model arasındaki fark küçük (HR.5F 0,580 ↔ 0,561): sızıntı sayıları belirgin şişirmiyor.
+
+**Eşli karşılaştırma** (`sonuclar/karsilastirma-allinone.md`; aday − `lyraska-modelli`):
+
+| Küme | Yapılandırma | Ölçü  | Şarkı | Lyraska | All-In-One | Fark (eşli bootstrap %95 GA) | Wilcoxon p |
+| ---- | ------------ | ----- | ----: | ------: | ---------: | ---------------------------- | ---------: |
+| BHX  | kat dışı     | HR.5F |    70 |   0,409 |      0,561 | **+0,153** (+0,111 – +0,194) |   1,3·10⁻⁸ |
+| BHX  | kat dışı     | HR3F  |    70 |   0,620 |      0,703 | **+0,083** (+0,044 – +0,122) |   2,7·10⁻⁴ |
+| BHX  | kat dışı     | PWF   |    70 |   0,591 |      0,743 | +0,152 (+0,113 – +0,190)     |   7,5·10⁻⁹ |
+| BHX  | kat dışı     | Sf    |    70 |   0,618 |      0,749 | +0,132 (+0,094 – +0,170)     |   6,9·10⁻⁸ |
+| BC   | harmonix-all | HR.5F |    32 |   0,341 |      0,566 | +0,225 (+0,156 – +0,288)     |   1,1·10⁻⁵ |
+| BC   | harmonix-all | HR3F  |    32 |   0,576 |      0,778 | +0,202 (+0,143 – +0,256)     |   6,9·10⁻⁷ |
+
+**Öneri kuralı:** (1) BHX'te HR.5F ve HR3F'de eşli üstünlük (p < 0,0125, GA alt sınırı > 0) → **sağlandı**; (2) BC'de
+iki fark > 0 → **sağlandı**; (3) BHX HR.5F farkı 0,153 ≥ 0,10 → **sağlandı**. **All-In-One de "yapı paketine aday".**
+
+### 3.3 İki aday arasında (§7: BC'de HR.5F'i yüksek olan)
+
+BC HR.5F: SongFormer **0,689** (55 şarkı) ↔ All-In-One 0,566 (32 şarkı). Aynı şarkılarda (bilgi,
+`sonuclar/karsilastirma-songformer-allinone.md`): BC 32 şarkıda SongFormer − All-In-One HR.5F **+0,111** (+0,062 –
++0,160), HR3F +0,100; BHX 69 şarkıda kat dışı modele göre HR.5F +0,149, HR3F +0,096. **Seçilen: SongFormer.**
 
 ## 4. Drop (bilgi; kabul vermez)
 
-<!-- DROP -->
+`lyraska-modelli`, güvenli droplar (güven ≥ 0,6). "Sınır": başvurudaki iç bölüm sınırı; "nakarat girişi": önceki bölüm
+nakarat değilken başlayan nakarat.
+
+| Küme | Dropu olan şarkı | Drop / şarkı | Sınıra ±0,5 sn | Sınıra ±3 sn | Nakarat girişine ±0,5 sn | Nakarat girişine ±3 sn |
+| ---- | ---------------: | -----------: | -------------: | -----------: | -----------------------: | ---------------------: |
+| BHX  |        121 / 200 |         1,13 |          %46,5 |        %73,9 |                    %17,3 |                  %32,3 |
+| BC   |         59 / 100 |         1,00 |          %25,0 |        %60,0 |                     %8,0 |                  %21,0 |
+
+Okuma: dropların dörtte üçü (BHX) bir bölüm sınırının ±3 sn'sinde, yani "büyük bir şey değişiyor" anını çoğu zaman
+yakalıyor; ama nakarat girişleriyle örtüşmesi düşük (üçte bir). Pop setinde drop vekili olmadığından bu bir hata oranı
+değildir; yalnızca drop'un "nakarat geldi" bilgisi taşımadığını söyler. Görsel Yönetmen'in nakarat açılımı ya da
+Otomatik DJ'in "nakarattan çık" kuralı için işlev etiketi gerekir; bunu Lyraska vermez, SongFormer verir (§3).
 
 ## 5. Karar ve öneri
 
-<!-- KARAR -->
+**Lyraska (§7 ilk madde):** kabul edildi ve öneri çıkan aday var → **programın içindeki yol kalır** (`structure.rs`
+değişmez), aday **yerel paket** olarak önerilir.
+
+**Dağıtım yolu (lisans → yer; CLAUDE.md "Lisans yüzünden kalite kısılmaz"):**
+
+| Aday       | Kod                | Ağırlıklar                                                                            | Yol                                       |
+| ---------- | ------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------- |
+| SongFormer | CC BY 4.0 (README) | SongFormer CC BY 4.0; **MuQ-large-msd-iter CC BY-NC 4.0**; MusicFM-MSD MIT (HF kartı) | **yerel paket** ("Yapı paketi")           |
+| All-In-One | MIT                | 8 kat modeli MIT; **Demucs htdemucs: lisansı belirsiz** (Demucs README, MUSDB)        | yerel paket (önerilmez: daha kötü, yavaş) |
+
+**Rust'ta çalıştırma yolu ve maliyet (SongFormer; değerlendirme, ölçülmedi):**
+
+- Boyut: MuQ-large ~333 M parametre (1,33 GB fp32), MusicFM ~329 M (1,32 GB), SongFormer başlığı ~26 M (104 MB):
+  toplam ~690 M, ~2,8 GB. Ölçülen hız (bulut CPU, 2 iş parçacığı, PyTorch): şarkı başına ortanca 225 sn (gerçek zamanın
+  ~1 katı), tepe bellek 13,2 GB (bellek dostu dikkatle). 1000 şarkılık kütüphanenin arka plan analizi bu hızla ~60
+  saat CPU. Sahibinin bilgisayarındaki hız ayrıca ölçülmeli (bulut ≠ ev işlemcisi; BILGI-BIRIKIMI "hız bulutta değil").
+- ONNX: iki kodlayıcı da `transformers`'ın `Wav2Vec2Conformer`'ı (döner konum gömmesi), başlık 4 katmanlı Transformer;
+  standart işlemlerle ONNX'e çevrilebilir görünüyor (denenmedi). Ön işleme (MuQ ve MusicFM'in mel spektrogramı ve
+  normalizasyonu, 24 kHz) ritim modelindeki gibi Rust'ta birebir yazılır.
+- **Asıl engel bellek:** 420 sn'lik pencerede dikkat matrisi T × T (T ≈ 10 500; 16 baş, fp32 ≈ 7 GB/katman).
+  `tract`'ta bellek dostu dikkat yok; pencereyi kısaltmak hesabı değiştirir (makale §IV-E: kısa pencere ACC'yi
+  düşürüyor). Yol: dikkati parçalı hesaplayan bir ONNX grafiği (kendi eşdeğerlik kanıtıyla, burada SDPA'nın yaptığı
+  gibi) ya da ONNX Runtime (`ort`; bellek dostu dikkat ve GPU: sahibinin RTX 4050'si). Karar ayrı işte, ölçümle.
+- All-In-One karşılaştırma için: ağların kendisi küçük (kat başına 1,4 MB) ama komşuluk dikkati (NATTEN) ONNX'te standart
+  değil ve girdisi Demucs ayrıştırması (84 MB, CPU'da şarkı başına dakikalar).
+
+**Görsel Yönetmen ve Otomatik DJ için önemi:**
+
+- Bölüm sınırının ±0,5 sn'de doğru bulunma oranı 0,42 → 0,71 (BHX, aynı şarkılar): atmosfer katmanının bölüm geçişleri ve
+  Otomatik DJ'in cümle başı seçimi (planlayıcının giden şarkıda cümle başı; bugün ölçü başı + bölüm sınırından) iki kata
+  yakın daha sık doğru anda olur.
+- İşlev etiketi (giriş, kıta, nakarat, köprü, çıkış; ACC 0,81 / 0,88) bugün hiç yok: "nakaratta açıl", "intro'dan gir,
+  outro'da çık" gibi davranışlar ancak paketle mümkün. Lyraska'nın dropları nakarat girişleriyle zayıf örtüşüyor (§4).
+
+**Sıradaki işler (öneri; bu işte yapılmadı):**
+
+1. "Yapı paketi" (SongFormer, yerel): ONNX'e çevirme, Rust ön işlemesi, `tract`/`ort` ile PyTorch'a eşdeğerlik kanıtı ve
+   sahibinin bilgisayarında hız/bellek ölçümü; ayrı ön kayıtla.
+2. Görsel Yönetmen ve seçici/planlayıcı için `SongMap.sections`'a işlev etiketi alanı (paket kuruluysa dolar).
+3. Programın içindeki yol: etiketler (PWF/Sf) eşiğin üstünde, ±3 sn sınır eşiğe yakın; Ö-Y2 (kroma + tını benzerlik
+   matrisi) aynı protokolle (`yapi_olcum`) ölçülerek denenebilir.
 
 ## 6. Ön kayıttan sapmalar ve düzeltmeler
 
@@ -77,10 +207,15 @@ Yöntem, set, ölçüler, eşikler ve karar kuralları değişmedi. Çalıştır
    çekirdekleri); 12 saatte ön kaydın en az şarkı sayısına (60 BHX + 30 BC) ulaşamayacaktı. Sıra aynı kaldı,
    `sira.txt` konumlarına göre ikiye bölündü (çift konumlar bu makinede, tek konumlar ikinci bir bulut makinesinde,
    `a1_calistir.sh`); her dilime 12 saat. Bu bir **kaynak sapmasıdır** (adaya iki makine); yöntem ve sıra aynıdır.
-3. **Makine kesintisi.** Ölçüm makinesi 10:24 UTC'de yeniden açıldı, iki yerel çalıştırma kapandı; ikinci makinedeki
-   çalıştırma da 09:46'dan sonra durmuştu. Hepsi kaldığı yerden sürdü; yarıda kalan şarkı baştan işlendi ("hata"
-   sayılmadı: kapanma bellekten değil). Bütçe temkinli hesaplandı: kesinti süresi kullanılmış sayıldı
-   (SongFormer 08:04–10:25, All-In-One 0. dilim 08:12–10:25, 1. dilim 07:46–10:13 düşüldü; kalanla sürdü).
+3. **Kesintiler.** Ölçüm makinesi iki kez yeniden açıldı (10:24 ve ~14:00–15:22 UTC); alt makinelerdeki çalıştırmalar
+   aracın 2 saatlik arka plan sınırında birkaç kez kesildi. Hepsi kaldığı yerden sürdü (betikler bitmiş şarkıyı
+   atlar); yarıda kalan şarkı baştan işlendi ve "hata" sayılmadı (kapanma bellekten değil). Bütçe temkinli hesaplandı:
+   kesintiye kadar geçen süre kullanılmış, makinenin kapalı kaldığı süre sayılmadı. SongFormer 08:04–10:25,
+   10:25–13:57, 15:27–21:31 (toplam 12 sa); All-In-One 0. dilim bu makinede 08:12–12:52 (bellek çakışmasıyla durdu,
+   aşağıda), sonra üçüncü makinede kalan bütçeyle 21:46'ya kadar; 1. dilim 07:46–10:13, ~10:28–12:28, 15:50–23:23.
+   Kayıtlar: `sonuclar/kesinti.txt`.
+   Ayrıca 12:52'de bu makinede SongFormer ve All-In-One aynı anda belleği aştı; SongFormer'ın o sırada işlediği
+   şarkı (BHX_0044_cameraeye) ön kayıt §9'a göre "hata" olarak atıldı, All-In-One'ın o dilimi başka makineye taşındı.
 4. **Ortam notunun düzeltmesi.** Ön kayıt "demucs 4.0.1" ve "Demucs ağırlığı HF aynasından" diyordu. Kurulan sürüm
    **demucs 4.1.0**'dır ve ağırlığı kendisi yazarın Hugging Face deposundan aldı (`adefossez/HTDemucs` `cbc8a9b1`,
    `955717e8.safetensors`, SHA-256 `d9fa1413…576dd`); önceden konan ayna dosyası hiç okunmadı. Model aynı (imza
@@ -93,4 +228,12 @@ Yöntem, set, ölçüler, eşikler ve karar kuralları değişmedi. Çalıştır
   |fark| < 10⁻⁹): geçti. `cargo test --example yapi_olcum`: 4 test geçti.
 - `mireval_denetim.py` (her şarkı resmî fonksiyonlarla yeniden hesaplandı):
 
-<!-- DENETIM -->
+  | Yöntem           | Şarkı | En büyük fark | 10⁻⁹'u aşan |
+  | ---------------- | ----: | ------------: | ----------: |
+  | lyraska          |   300 |     2,2·10⁻¹⁶ |           0 |
+  | lyraska-modelli  |   300 |     3,3·10⁻¹⁶ |           0 |
+  | songformer       |   169 |     1,1·10⁻¹⁶ |           0 |
+  | allinone         |   102 |     1,1·10⁻¹⁶ |           0 |
+  | allinone-katdisi |    70 |     2,2·10⁻¹⁶ |           0 |
+
+Ham çıktılar (`sonuclar/*.jsonl`) yalnızca şarkı kimliği, bölüm zamanları ve etiketleri taşır; ses yoktur.
