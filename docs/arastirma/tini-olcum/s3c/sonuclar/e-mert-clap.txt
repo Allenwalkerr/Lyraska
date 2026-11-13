@@ -1,0 +1,2 @@
+A eşli: j-mert-katman-07-ana.jsonl tam oklid (k 15) 0.4722  ↔  j-clap-ana.jsonl tam oklid (k 3) 0.6667; 180 parça
+fark -0.1944 (eşli bootstrap %95 GA -0.2778…-0.1111); yalnız a doğru 15, yalnız b doğru 50; McNemar kesin p = 1.57e-5

@@ -381,6 +381,12 @@ kısaltılır.
   varsayılan sınıfını (`HKCU\Software\Classes\.mp3`) kendisine çevirir, `OpenWithProgids` yazmaz. Yalnızca "Birlikte
   aç" listesine girmek için `installerHooks` (`src-tauri/windows/hooks.nsh`) kullanıldı; video kapları (mp4, webm)
   kasıtlıca kayıtta yok.
+- **Herkesin kullandığı test seti, önceden eğitilmiş modelde üst sınırdır** (13 Kasım 2026, S3c): GTZAN'da
+  CLAP %86,6, EffNet %82,1, MERT %80,3; modellerin eğitim tarihinden sonra yayımlanmış Jamendo parçalarında (sanatçıya
+  göre bölme) %66,7, %49,4, %47,2: sıralama bile değişti. Gömme seçimi yeni tarihli kayıtla ön kayıtlı ölçülür.
+  Ayrıca: isabet aynı kalsa da gömme bozulabilir (CLAP'te STFT/mel çekirdeği fp16'ya yuvarlanınca kosinüs 0,70'e
+  kadar düştü, isabet değişmedi); ağırlık sıkıştırmada isabetle birlikte kosinüs dağılımı denetlenir. Kısaltılmış
+  pencere (ortadaki 30 sn) tam kapsamadan 9 puan kötü (`docs/arastirma/tini-olcum/S3C-SONUC.md`).
 
 ## 6. Lisans dersleri
 
