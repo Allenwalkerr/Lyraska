@@ -1,0 +1,8 @@
+rubberband e4296ac80b1170018a110bc326fd0d45a0eb27d6
+signalsmith-stretch 88061fd4eda56a2353c5d65c74aa3f4ccf76f9da
+linear 7bb1c8f36794d6980080ce817c91f8da8fe56a66
+signalsmith-stretch 0.1.3 sha256=51dae6f10b5532510f65c309c4d868babe3aecf6ce0782678081338311f176fd
+bungee-sys 0.1.1 sha256=45fb2d75cfaa78ac3fb87bb5ca15bced367f5bb39802cf16abbfe8dc4adad106
+g++ 13.3.0
+numpy 2.5.3
+scipy 1.18.1

@@ -1,5 +1,9 @@
 # Zaman germe (P6) — ön çalışma
 
+> **Sonraki ölçüm (13 Kasım 2026):** Rubber Band ve Bungee eklendi, gerçek müzikle ve ön kayıtla ölçüldü; karar
+> [p6-germe/SONUC.md](../p6-germe/SONUC.md) (öneri Bungee; Signalsmith ikinci). Bu belgedeki "Signalsmith yavaşlatırken keskin vuruşu bozuyor olabilir"
+> işareti orada görülmedi (enerji zarfıyla ölçüldü).
+
 11 Kasım 2026. Yol haritası §3.9 (P6, perdeyi bozmadan tempo eşitleme) için ölçüme dayalı ön çalışma. **Programa
 hiçbir şey bağlanmadı**; ses yoluna, oynatıcıya, `deny.toml`'a ve `UCUNCU-TARAF.txt`'a dokunulmadı. Ölçümler bulutta,
 sentetik seslerle yapıldı: **sahibinin kulağı ve işlemcisi yerine geçmez** (kabul ölçütü (b) ve (c) sahibinde).
