@@ -702,3 +702,32 @@ fn yarisan_kurulumlarda_bellek_ve_disk_ayni_paketi_gosterir() {
         assert_eq!(in_memory, on_disk, "tur {round}");
     }
 }
+
+/// Paketi hazırlayan `hazirla.ps1` Windows PowerShell 5.1'de çalışır ve bu ortamda çalıştırılamadığı için metni
+/// denetlenir: UTF-8 BOM'lu (5.1 BOM'suz Türkçeyi bozar), her hatada durur (`$ErrorActionPreference = "Stop"`,
+/// bütün işten önce, yorum satırı değil), "Bitti"yi yalnızca son denetimden sonra yazar, dosyalar C: diskine değil
+/// D:'ye (yoksa İndirilenler'e) iner ve sabit AutoEq sürümünü ister.
+#[test]
+fn hazirlama_betigi_hatada_durur_ve_bitti_yalniz_denetimden_sonra() {
+    let ps1 = include_str!("../../kulaklik-paketi/hazirla.ps1");
+    assert!(ps1.starts_with('\u{feff}'), "BOM yok");
+    let at = |text: &str| {
+        ps1.find(text)
+            .unwrap_or_else(|| panic!("betikte yok: {text}"))
+    };
+    let stop = ps1
+        .lines()
+        .position(|l| l.trim() == "$ErrorActionPreference = \"Stop\"")
+        .expect("$ErrorActionPreference = \"Stop\" satırı yok");
+    let first_try = ps1
+        .lines()
+        .position(|l| l.trim() == "try {")
+        .expect("try bloğu yok");
+    assert!(stop < first_try, "Stop ayarı işten sonra geliyor");
+    let done = at("Write-Host \"Bitti:");
+    assert!(at("$bad = @($items | Where-Object") < done);
+    assert!(at("if ($verified -ne $Expected -or $bad.Count -ne 0)") < done);
+    assert!(at("\"D:\\Lyraska-calisma\\kulaklik-paketi\"") < at("$client = New-Object"));
+    assert!(ps1.contains("$Commit = \"7ae0f56d53074872b028649617a22bbb4232feb7\""));
+    assert!(!ps1.contains("C:\\"), "betik C: diskine yazmamalı");
+}

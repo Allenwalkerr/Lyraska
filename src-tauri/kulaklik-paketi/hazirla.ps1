@@ -21,7 +21,10 @@
 # konmaz (docs/LISANSLAR.md, "Kulaklık paketi").
 #
 # Dış program çağrılmaz (her şey .NET ile); bu yüzden $LASTEXITCODE denetlenecek bir çağrı yoktur. Her
-# hata betiği durdurur ($ErrorActionPreference = "Stop"
+# hata betiği durdurur ($ErrorActionPreference = "Stop") ve "Bitti" yalnızca bütün dosyalar denetimden
+# geçince yazılır.
+
+$ErrorActionPreference = "Stop"
 $Repo = "jaakkopasanen/AutoEq"
 $Commit = "7ae0f56d53074872b028649617a22bbb4232feb7"
 # O commit'teki results/ klasörünün git ağacı ve içindeki ParametricEQ.txt sayısı.
