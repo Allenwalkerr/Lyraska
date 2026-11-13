@@ -28,9 +28,14 @@ describe("yerel paket kuralı", () => {
       file(".github/workflows/ci.yml", "run: curl -L https://github.com/MZehren/ADTOF/raw/x/a"),
       file(".github/workflows/x.yml", "files: dist/davul-modeli.onnx"),
       file(".github/workflows/y.yml", "path: ton-modeli.onnx"),
+      // Klasöre girip betiği çalıştırmak da (bağımsız incelemenin bulduğu kaçış).
+      file(".github/workflows/z.yml", "run: cd src-tauri/davul-modeli && python hazirla.py out"),
+      file(".github/workflows/w.yml", "run: cd src-tauri/ton-modeli && python hazirla.py out"),
     ];
     const problems = modelPackageProblems(bad, [bundle], []);
-    expect(problems).toHaveLength(4);
+    expect(problems).toHaveLength(6);
+    expect(problems.join("\n")).toMatch(/z\.yml: Davul paketi/);
+    expect(problems.join("\n")).toMatch(/w\.yml: Ton paketi/);
     expect(problems.join("\n")).toMatch(/test-surumu\.yml: Davul paketi/);
     expect(problems.join("\n")).toMatch(/y\.yml: Ton paketi/);
   });
@@ -41,7 +46,7 @@ describe("yerel paket kuralı", () => {
       JSON.stringify({ bundle: { resources: { "x/davul-modeli.onnx": "davul-modeli.onnx" } } }),
     );
     expect(modelPackageProblems([], [bad], [])).toEqual([
-      'src-tauri/tauri.conf.json: Davul paketi kurulum dosyasına girmez ("davul-modeli.onnx")',
+      'src-tauri/tauri.conf.json: Davul paketi kurulum dosyasına girmez ("davul-modeli")',
     ]);
     expect(modelPackageProblems([], [file("a.json", "{")], [])).toEqual(["a.json: JSON okunamadı"]);
   });

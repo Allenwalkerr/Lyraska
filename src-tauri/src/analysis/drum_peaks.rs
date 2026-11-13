@@ -119,6 +119,23 @@ mod tests {
         assert_eq!(&low[80..], &[365, 368, 373, 376, 379, 382, 387, 390, 393]);
     }
 
+    /// İki sınır durumu, beklenenler madmom 0.17.dev0'dan (ADTOF'un ayarları, eşik 0,22): (1) tek tepe 0,24 (float32):
+    /// kayan ortalama 0,24 / 12 = 0,02 ile eşik toplamı tam 0,24 eder; madmom `≥` ile seçer (`>` seçmezdi). (2) 1,0;
+    /// 0; 0,95; 0,3; 0,9: son kare yalnızca `[i − 1, i + 1]`'in en büyüğü, `[i − 2, i + 1]`'in değil; madmom
+    /// (`pre_max = 2`) seçmez (`pre_max = 1` seçerdi).
+    #[test]
+    fn esitlikte_secer_ve_iki_kare_geriye_bakar() {
+        let mut x = vec![0.0f32; 30];
+        x[15] = 0.24;
+        assert_eq!(peaks(&x, THRESHOLDS[0]), [15]);
+        let mut y = vec![0.0f32; 30];
+        y[5] = 1.0;
+        y[7] = 0.95;
+        y[8] = 0.3;
+        y[9] = 0.9;
+        assert_eq!(peaks(&y, THRESHOLDS[0]), [5]);
+    }
+
     #[test]
     fn duz_tepe_birlesir_esik_ve_kenarlar() {
         assert!(peaks(&[], 0.2).is_empty());

@@ -75,7 +75,11 @@ WAV'ı çevirmeden okur); bu ayrıca ölçülmedi.
 | P2, ENST (64)                         | 3 653,0 sn | 107,1 sn    | 0,029              | 0,042         |
 | R (TensorFlow, madmom; 87, çok iş p.) | 4 961,7 sn | —           | 0,035              | —             |
 
-P2 tek iş parçacığı (tract), plan kurma dahil (pencereden kısa şarkıda her şarkıda bir plan). 72 sn'lik ENST parçasında
+P2 tek iş parçacığı (tract), plan kurma dahil. **Plan notu (bağımsız inceleme):** resmî ADTOF şarkıyı
+`limitInputSize` = 60 000 kareye (10 dk) kadar tek parçada, ötesini ısınma 412'yle pencereler; Lyraska 4 000 karelik
+pencereyle (ön kayıtta yazılı, ΔF ≤ 0,0016). 4 000 karelik plan bir kez kurulup paylaşılır, ama **pencereden kısa (≤ 40
+sn) her şarkı için kendi uzunluğunda yeni bir tract planı kurulur**; bu kurma süresi yukarıdaki sürelerin içindedir, ayrı
+ölçülmedi. Kısa şarkılar çoksa ilk iyileştirme adayı (ör. birkaç sabit uzunluğa yuvarlayıp sona hizalamak). 72 sn'lik ENST parçasında
 sürecin en büyük belleği 196 MB. Program arka planda bunun yarısı hızla çalışır (zamanın yarısı bekleme). Sahibinin
 Ryzen 7 7435HS'inde (AVX2, VNNI yok) ölçülmedi: DOGRULAMA I5.
 

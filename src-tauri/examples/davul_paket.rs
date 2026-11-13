@@ -137,11 +137,12 @@ fn product(list_path: &Path, out: &Path) -> Result<(), String> {
         let mut decoder = Decoder::open(&audio).map_err(|e| format!("{}: {e}", audio.display()))?;
         let secs = decoder.info().duration_secs.unwrap_or(0.0);
         let mut go = || true;
-        let (status, hits) = drums::analyze(&mut decoder, &net, &mut go).ok_or("bırakıldı")?;
+        let drums::DrumResult::Done(drums::Status::Done, hits) =
+            drums::analyze(&mut decoder, &net, &mut go)
+        else {
+            return Err(format!("{id}: ağ cevap vermedi ya da çözülemedi"));
+        };
         let wall = started.elapsed().as_secs_f64();
-        if status != drums::Status::Done {
-            return Err(format!("{id}: ağ cevap vermedi"));
-        }
         write_hits(&out.join(format!("{id}.vurus.txt")), &hits)?;
         writeln!(
             times,

@@ -10,18 +10,13 @@
 export const LOCAL_PACKAGES = [
   {
     name: "Ton paketi",
-    marks: ["ton-modeli.onnx", "key_cnn.pkl", "ton-modeli/hazirla", "ton-modeli/onnx_cevir"],
+    // Klasörün düz adı da iz sayılır: `cd src-tauri/ton-modeli && python hazirla.py` gibi çağrılar kaçmasın.
+    marks: ["ton-modeli", "key_cnn.pkl"],
     files: [/(^|\/)ton-modeli\.onnx$/, /(^|\/)key_cnn\.pkl$/],
   },
   {
     name: "Davul paketi",
-    marks: [
-      "davul-modeli.onnx",
-      "Frame_RNN_adtofAll",
-      "MZehren/ADTOF",
-      "davul-modeli/hazirla",
-      "davul-modeli/onnx_cevir",
-    ],
+    marks: ["davul-modeli", "Frame_RNN_adtofAll", "MZehren/ADTOF"],
     files: [/(^|\/)davul-modeli\.onnx$/, /Frame_RNN_adtofAll_0\.(index|data-\d+-of-\d+)$/],
   },
 ];

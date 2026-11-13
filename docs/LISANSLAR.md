@@ -284,7 +284,7 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   Linz); madmom'un modelleri bu işte kullanılmadı.
 - **Yerel paket** (CLAUDE.md "Yerel model paketleri"; proje sahibinin kararı, 13 Kasım 2026: "ADTOF, sonra Demucs"):
   ağırlıklar ve onlardan üretilen `davul-modeli.onnx` depoya, kurulum dosyasına, CI'ya ve herkese açık sürüme
-  **girmez** (`check:rules`, `scripts/lib/localPackages.mjs`). Kullanıcı `src-tauri/davul-modeli/hazirla.py`
+  **girmez** (`check:rules`, `scripts/lib/modelPackages.mjs`). Kullanıcı `src-tauri/davul-modeli/hazirla.py`
   (Windows'ta `hazirla.ps1`) ile kendi bilgisayarında üretir; betik iki ağırlık dosyasını ve lisansı sabit commit'ten
   indirir, özetleri denetler ve ağı ONNX'e çevirir (TensorFlow gerekmez; değişiklik notu `src-tauri/davul-modeli/LICENSE`,
   ADTOF'un lisans metni paketin yanına `LICENSE-ADTOF.txt` olarak yazılır). Lyraska dosyayı Ayarlar → Davul paketi'nden

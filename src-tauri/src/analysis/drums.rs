@@ -10,7 +10,8 @@
 //! - **Saklanan yalnızca vuruş anı + güç:** kare numarası (100 kare/sn) ve o karenin etkinliği. Ayrılmış ses, spektrogram
 //!   ya da etkinlik eğrisi saklanmaz. Tom ve zil (ADTOF'un öbür iki sınıfı) davul karnesinde ölçülmedi: saklanmaz.
 //! - **Cevap veremeyen şarkı** (20 dakikadan uzun, ağ hatası) boş sonuçla ve [`Status::Skipped`] ile saklanır: her
-//!   taramada yeniden denenmez; dosya değişince ya da sürüm artınca yeniden denenir.
+//!   taramada yeniden denenmez; dosya değişince ya da sürüm artınca yeniden denenir. Açılamayan ya da çözmesi yarıda
+//!   kalan dosya saklanmaz ([`DrumResult::Unreadable`]): geçici hata kalıcı atlatmasın.
 //! - Görsel Yönetmen'e bağlanması 2. parça (plan `docs/arastirma/davul-olcum/PAKET-SONUC.md` §6); bu parça yalnızca
 //!   üretir ve saklar.
 
@@ -81,27 +82,48 @@ pub fn hits_from(activations: &[drum_net::Activation]) -> DrumHits {
     }
 }
 
-/// Şarkının ağ girişi: çözülen ses tek kanala indirilir, 44,1 kHz'e çevrilir, özellik çıkarımına akar. Şarkı ağ için çok
-/// uzunsa, çözme yarıda kesilirse ya da dönüştürme bozulursa `None`. `pace` her çözülen parçadan önce çağrılır;
-/// `false` dönerse (program kapanıyor) yine `None`.
-pub fn features(
-    source: &mut dyn ChunkSource,
-    pace: &mut dyn FnMut() -> bool,
-) -> Option<Vec<drum_features::DrumFrame>> {
+/// Bir şarkının davul analizinin sonucu.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DrumResult {
+    /// Saklanacak sonuç: ağ çalıştı ([`Status::Done`]) ya da bu şarkıya hiç cevap veremez ([`Status::Skipped`]: 20
+    /// dakikadan uzun, ağın hatası); ikisi de aynı dosya ve sürümle yeniden denenmez.
+    Done(Status, DrumHits),
+    /// Dosya açılamadı ya da çözme yarıda kesildi (ağ paylaşımı koptu, disk okunamadı): **saklanmaz**. Geçici bir hata
+    /// şarkıyı dosya değişene kadar kalıcı atlatmasın; arka plan analizi onu yalnızca o oturumda atlar.
+    Unreadable,
+    /// İş bırakıldı (`pace` `false`: program kapanıyor ya da paket kaldırıldı); saklanmaz.
+    Stopped,
+}
+
+/// Ağ girişinin sonucu.
+enum Features {
+    Frames(Vec<drum_features::DrumFrame>),
+    /// Şarkı ağ için çok uzun (> [`drum_net::MAX_SECS`]): kalıcı.
+    TooLong,
+    /// Çözme ya da dönüştürme yarıda kaldı: geçici sayılır.
+    Unreadable,
+    Stopped,
+}
+
+/// Şarkının ağ girişi: çözülen ses tek kanala indirilir, 44,1 kHz'e çevrilir, özellik çıkarımına akar. `pace` her
+/// çözülen parçadan önce çağrılır; `false` dönerse iş bırakılır.
+fn features(source: &mut dyn ChunkSource, pace: &mut dyn FnMut() -> bool) -> Features {
     let info = source.info().clone();
     let channels = info.channels.max(1);
-    let mut converter = Converter::new(info.sample_rate, 1, drum_features::SAMPLE_RATE, 1).ok()?;
+    let Ok(mut converter) = Converter::new(info.sample_rate, 1, drum_features::SAMPLE_RATE, 1)
+    else {
+        return Features::Unreadable;
+    };
     let mut features = DrumFeatures::new(drum_net::MAX_FRAMES);
     let mut mono: Vec<Sample> = Vec::with_capacity(8192);
     loop {
         if !pace() {
-            return None;
+            return Features::Stopped;
         }
         let chunk = match source.next_chunk() {
             Ok(Some(chunk)) => chunk,
             Ok(None) => break,
-            // Yarıda kalan çözme saklanmaz (geçici hata kalıcı kısa sonuç bırakmasın).
-            Err(_) => return None,
+            Err(_) => return Features::Unreadable,
         };
         mono.clear();
         mono.extend(
@@ -109,47 +131,61 @@ pub fn features(
                 .chunks_exact(channels)
                 .map(|frame| frame.iter().sum::<Sample>() / channels as Sample),
         );
-        for &v in converter.process(&mono).ok()? {
+        let Ok(converted) = converter.process(&mono) else {
+            return Features::Unreadable;
+        };
+        for &v in converted {
             features.add(v);
         }
         if features.is_full() {
-            return None;
+            return Features::TooLong;
         }
     }
-    for &v in converter.finish().ok()? {
+    let Ok(rest) = converter.finish() else {
+        return Features::Unreadable;
+    };
+    for &v in rest {
         features.add(v);
     }
-    features.finish()
+    match features.finish() {
+        Some(frames) => Features::Frames(frames),
+        None => Features::TooLong,
+    }
 }
 
-/// Bir şarkının davul parçası. Döner: `Some((durum, vuruşlar))`; iş bırakıldıysa (`pace` `false`) `None`.
+/// Bir şarkının davul parçası (bkz. [`DrumResult`]).
 pub fn analyze(
     source: &mut dyn ChunkSource,
     net: &DrumNet,
     pace: &mut (dyn FnMut() -> bool + Send),
-) -> Option<(Status, DrumHits)> {
-    let Some(frames) = features(source, pace) else {
-        return (pace()).then_some((Status::Skipped, DrumHits::default()));
+) -> DrumResult {
+    let frames = match features(source, pace) {
+        Features::Frames(frames) => frames,
+        Features::TooLong => return DrumResult::Done(Status::Skipped, DrumHits::default()),
+        Features::Unreadable => return DrumResult::Unreadable,
+        Features::Stopped => return DrumResult::Stopped,
     };
     match net.activations(&frames, pace) {
-        Ok(Some(activations)) => Some((Status::Done, hits_from(&activations))),
-        Ok(None) => None,
+        Ok(Some(activations)) => DrumResult::Done(Status::Done, hits_from(&activations)),
+        Ok(None) => DrumResult::Stopped,
+        // Ağın hatası (iş parçacığı açılamadı, tract hatası) bilerek kalıcı saklanır (ton paketinin `NetSkipped`
+        // kuralı): sonsuz yeniden analiz olmasın; sürüm artınca ya da dosya değişince yeniden denenir.
         Err(e) => {
             crate::diagnostics::error(&format!("Davul paketi bu şarkıda çalışmadı: {e}"));
-            Some((Status::Skipped, DrumHits::default()))
+            DrumResult::Done(Status::Skipped, DrumHits::default())
         }
     }
 }
 
-/// Dosyayı açıp analiz eder (arka plan analizi). Dosya açılamazsa `Skipped`.
+/// Dosyayı açıp analiz eder (arka plan analizi). Dosya açılamazsa [`DrumResult::Unreadable`].
 pub fn analyze_file(
     path: &Path,
     net: &DrumNet,
     pace: &mut (dyn FnMut() -> bool + Send),
-) -> Option<(Status, DrumHits)> {
+) -> DrumResult {
     match crate::audio::decode::Decoder::open(path) {
         Ok(mut decoder) => analyze(&mut decoder, net, pace),
-        Err(_) => Some((Status::Skipped, DrumHits::default())),
+        Err(_) => DrumResult::Unreadable,
     }
 }
 
@@ -468,7 +504,9 @@ mod tests {
         let net = test_model();
         let mut decoder = Decoder::open(&path).unwrap();
         let mut go = || true;
-        let (status, hits) = analyze(&mut decoder, &net, &mut go).unwrap();
+        let DrumResult::Done(status, hits) = analyze(&mut decoder, &net, &mut go) else {
+            panic!("sonuç yok");
+        };
         assert_eq!(status, Status::Done);
         let near = |hits: &[DrumHit], at: &[f64]| {
             hits.len() == at.len()
@@ -483,7 +521,46 @@ mod tests {
         // İş bırakılırsa sonuç yok (saklanmaz).
         let mut decoder = Decoder::open(&path).unwrap();
         let mut stop = || false;
-        assert_eq!(analyze(&mut decoder, &net, &mut stop), None);
+        assert_eq!(analyze(&mut decoder, &net, &mut stop), DrumResult::Stopped);
+    }
+
+    /// Çözme ortasında hata veren kaynak (ağ kopması, okunamayan disk).
+    struct Kopan {
+        decoder: Decoder,
+        remaining: usize,
+    }
+
+    impl ChunkSource for Kopan {
+        fn info(&self) -> &crate::audio::decode::TrackInfo {
+            self.decoder.info()
+        }
+
+        fn next_chunk(&mut self) -> Result<Option<&[Sample]>, crate::audio::AudioError> {
+            if self.remaining == 0 {
+                return Err(crate::audio::AudioError::Decode(
+                    "ağ paylaşımı koptu".to_owned(),
+                ));
+            }
+            self.remaining -= 1;
+            self.decoder.next_chunk()
+        }
+    }
+
+    /// Geçici çözme hatası kalıcı "cevap veremedi" kaydı bırakmaz: sonuç `Unreadable` (saklanmaz, yalnızca o oturumda
+    /// atlanır, sonraki açılışta yeniden denenir).
+    #[test]
+    fn yarida_kalan_cozme_kalici_atlatmaz() {
+        let path = temp_path("davul-kopan").with_extension("wav");
+        write_wav(&path, 44_100, 1, 44_100 * 3, |i, _| {
+            0.3 * (i as f64 * 0.01).sin()
+        });
+        let net = test_model();
+        let mut go = || true;
+        let mut source = Kopan {
+            decoder: Decoder::open(&path).unwrap(),
+            remaining: 2,
+        };
+        assert_eq!(analyze(&mut source, &net, &mut go), DrumResult::Unreadable);
     }
 
     #[test]
@@ -492,7 +569,7 @@ mod tests {
         let mut go = || true;
         assert_eq!(
             analyze_file(&temp_path("davul-yok").with_extension("wav"), &net, &mut go),
-            Some((Status::Skipped, DrumHits::default()))
+            DrumResult::Unreadable
         );
     }
 }
