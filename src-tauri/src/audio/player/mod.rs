@@ -67,6 +67,7 @@ mod transition;
 mod visuals;
 
 pub use auto_advance::{advance_ended, Advance};
+pub use blind_test::SetupFailure;
 use session::Session;
 pub use session::SharedState;
 pub(crate) use session::{wait_for_fade_out, wait_for_prefill, FADE_OUT_TIMEOUT};

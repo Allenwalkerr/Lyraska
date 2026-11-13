@@ -13,6 +13,7 @@ const summary: BackupSummary = {
   marks: 2,
   maps: 1,
   settings: true,
+  crossfadeTest: false,
   sizeBytes: 5000,
 };
 
@@ -161,5 +162,8 @@ describe("yedek yardımcıları", () => {
       "4 çalma listesi, 1203 dinleme kaydı, 7 söz, 3 kapak, 2 işaret dosyası, 1 şarkı haritası, ayarlar",
     );
     expect(describeBackup({ ...summary, settings: false })).not.toMatch(/ayarlar/);
+    expect(describeBackup({ ...summary, crossfadeTest: true })).toMatch(
+      /ayarlar, kör geçiş testi sonuçları$/,
+    );
   });
 });

@@ -23,7 +23,7 @@ P4a #261 · P4b #264 (gerçek ≥ 20 EDM çifti ve %30 öldürme ölçülmedi) �
 
 ## Otomatik DJ (F, S)
 
-F1=S2 #271 (~12 ms Linux) · F2=S3 yok (GTZAN k-NN ≥ %60) · F3=S4 #273 (korelasyon 0,982–0,993, zor çift %6,7) · F4 yok
+F1=S2 #271 (~12 ms Linux) · F2=S3 1. parça ölçüldü, **red** (GTZAN fault-filtered k-NN %48,6 < %60; rastgele kat %66,1; `analysis/timbre.rs`, `docs/arastirma/tini-olcum/`) → S3b yerel paket gömmesi; tını terimi 0 · F3=S4 #273 (korelasyon 0,982–0,993, zor çift %6,7) · F4 yok
 (çekirdek planlıyor) · F5=S7 ön denetim yok (≥ %90 M2) · F6 dalda (`dj-panel-2`), K8 önizleme yok · S1 #269 · beğen
 #272 · S5 yok · S6 yok (8 hafta).
 
@@ -51,6 +51,11 @@ F1=S2 #271 (~12 ms Linux) · F2=S3 yok (GTZAN k-NN ≥ %60) · F3=S4 #273 (korel
    ve kendi açışında bildirilen yolun işaretine bakar. Eski sürüm bilinmeyen kodu okumaz, yedekte olduğu gibi taşır
    (testle kanıt: `bilinmeyen_baslangic_kodu_yedekte_korunur_…` eski kodda da geçer). S6 notu: `SECIM-ARASTIRMASI.md` §8.
 10. Ağırlıklar: plan "tını > tempo > ton"; kodda hedef 0,30 > tempo 0,25, tını 0.
+11. **Giderildi:** süreyle istenen set 200 şarkı tavanını aşıyordu (tavan yalnızca sayı isteğinde uygulanıyordu; seçicinin
+    kendi tavanı 2000). Ortalama < 108 sn şarkılarla panelin 360 dk'sı, < 180 sn ile çekirdeğin 600 dk'sı 200'ü aşıyor,
+    o sette "Buradan değiştir" her adımda "Set çok uzun" hatası veriyordu. Artık `SelectionRequest::max_tracks` sayı ve
+    süre isteğine aynı uygulanır; set 200'de durur ve notta "600 dakika istendi; set en çok 200 şarkı olabildiği için
+    6 sa 40 dk süren set kuruldu" yazar (`auto_dj/tests.rs` `sureyle_*`).
 
 Belge çelişkileri: DJ sayısı (20/36/8+12); kör test boyu (20 vs 30 çift; M4b ↔ S5; 20 çiftte güç 0,62); K9 ve DOGRULAMA
 B18/H10 eskimiş; TAS:6-9 eskimiş; ROADMAP birkaç satır eskimiş; ACIK:17 P7'yi P6'dan önce yazıyor; YOL hâlâ "taslak".
@@ -60,7 +65,7 @@ B18/H10 eskimiş; TAS:6-9 eskimiş; ROADMAP birkaç satır eskimiş; ACIK:17 P7'
 Bas takası `DEFAULT_ENABLED = true` ve ayarları (200 Hz, −30 dB, 60 ms); "DJ'e hazır" eşikleri (8/20/40 ms, 32 vuruş, 0,8);
 ölçü güveni ≥ 0,5; 10 ms kayma (bilinçli mühendislik hedefi); varispeed ≤ %2 (sahibinin kararı, ABX yok); tempo hata
 tabanı; 8 ölçülük faz; çıkış noktası puanları; örtüşme sonrası hız; varsayılan eğri; seçici ağırlıkları, keşif %15, 90 dk,
-sanatçı penceresi 3; ton güveni ≥ 0,35 (ton karnesi hiç yapılmadı); %6 tempo penceresi (B1'e dayanır ama motorla
+sanatçı penceresi 3; ton güveni ≥ 0,35 (ton karnesi eşik önermedi, aşağıda); %6 tempo penceresi (B1'e dayanır ama motorla
 uyumsuz). Ölçüme dayananlar: %8 tempo sınırı ve 16 ölçülük örtüşme (B1).
 
 ## Bekleyen sahibi soruları
@@ -75,4 +80,12 @@ varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa
    "atlandı".
 3. F6 v1 PR'ı (main'e oturtma, K8 önizleme, ROADMAP/YOL).
 4. ~~Seçici–motor tutarlılığı (S7 hafif); M3 assert'leri; "Otomatik DJ" bağlamı (yukarıda 9)~~ yapıldı.
-5. S3 tını vektörü + GTZAN karnesi; ardından ton karnesi ve P6 1. PR.
+5. ~~S3 tını vektörü + GTZAN karnesi~~ (yapıldı: red, %48,6); S3b (yerel paket gömmesi, aynı `tini_olcum degerlendir`);
+   ~~ton karnesi~~ (yapıldı: red, 46,5; aşağıda); ardından P6 1. PR.
+
+## Ton karnesi (12 Kasım 2026)
+
+`docs/arastirma/ton-olcum/README.md` (yöntem önce, `afb7d74`): GiantSteps Key MIREX ağırlıklı puan **46,5** (GA
+43,2–49,8; tam doğru %33,8; Camelot komşuluğu %56,1) → önceden yazılı kabul (≥ 59,30, KeyFinder) **red**. GTZAN 50,8.
+Asıl hata minörü majör sanmak (GiantSteps minörlerinin %41'i). Güven eşiği kuralı (≥ t'de puan ≥ 74,6, kapsama ≥ %20)
+hiçbir t vermedi: yeni eşik önerilmez. Öneri (uygulanmadı): seçicide ton ağırlığı düşürülsün ama 0'a değil (çift düzeyinde ton bilgi taşıyor: "komşu" bulunan çiftin %43,7'si gerçekten komşu, "komşu değil" bulunanın %16,9'u); iyileştirme ayrı iş.

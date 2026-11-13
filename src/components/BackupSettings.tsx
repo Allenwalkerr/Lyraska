@@ -25,6 +25,7 @@ export function describeBackup(summary: BackupSummary): string {
     `${summary.maps} şarkı haritası`,
   ];
   if (summary.settings) parts.push("ayarlar");
+  if (summary.crossfadeTest) parts.push("kör geçiş testi sonuçları");
   return parts.join(", ");
 }
 

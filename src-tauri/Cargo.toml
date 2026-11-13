@@ -106,3 +106,8 @@ ts-rs = "12.0.1"
 # iyileştirme testleri birkaç kat hızlandırır, derleme süresini az artırır.
 [profile.test]
 opt-level = 1
+
+# Ton karnesinin saf hesaplarının (MIREX puanı, Camelot, eşik kuralı) testleri `cargo test` ile çalışsın.
+[[example]]
+name = "ton_olcum"
+test = true

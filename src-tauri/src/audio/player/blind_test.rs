@@ -1,9 +1,19 @@
 //! Kör dinleme testi (ABX) oynatıcıda: test kurulurken çalan şarkı durur (ses aygıtı teste
 //! geçer), test bitince kaldığı yerde duraklatılmış açılır. Testin kendisi `audio::abx`'te.
 
-use super::{Player, Transition};
+use super::{Player, Prepared, Transition};
 use crate::audio::abx::{AbxChoice, AbxRequest, AbxSource, AbxStatus, AbxTest, PreparedAbx};
 use crate::audio::AudioError;
+
+/// Kurulamayan kör test (ABX ya da kör geçiş testi): neden ve, test başlarken bir şarkı çalıyorduysa,
+/// o şarkıya dönüş geçişi. Dönüş (dosyayı açmak, ses aygıtını açmak) oynatıcının kilidi **dışında**
+/// hazırlanır ([`Player::prepare`]) ve [`Player::finish_failed_setup`] ile kilit altında takılır:
+/// ses aygıtı açılamadığında (aygıt çıkarıldı, özel modda meşgul) komutlar ve görseller dönüş
+/// boyunca beklemez.
+pub struct SetupFailure {
+    pub error: AudioError,
+    pub resume: Option<Box<Transition>>,
+}
 
 impl Player {
     /// Kör dinleme testini kurar. Çalan şarkı durur (ses aygıtı teste geçer); test bitince
@@ -16,20 +26,30 @@ impl Player {
     /// yapılmış testi kurar; görseller ve durum sorguları hazırlık boyunca beklemez (#81).
     /// Hazırlık başarısızsa şarkı kesilmez; süren bir test yeniden kuruluyorduysa o test kapanır
     /// ve sakladığı şarkı kaldığı yerde geri gelir.
+    ///
+    /// Şarkıya dönüşü kilit altında yapar; arayüz komutu [`Self::begin_abx_install`] kullanır.
     pub fn abx_install(
         &mut self,
         prepared: Result<PreparedAbx, AudioError>,
     ) -> Result<AbxStatus, AudioError> {
+        self.begin_abx_install(prepared)
+            .map_err(|failure| self.resume_now(failure))
+    }
+
+    /// [`Self::abx_install`]'ın kilit altındaki adımı (ses aygıtını yalnızca testin kendisi için
+    /// açar): kurulamazsa test kapanır ve şarkıya dönüş geçişi kilit dışında hazırlanmak üzere
+    /// döner ([`SetupFailure`]).
+    pub fn begin_abx_install(
+        &mut self,
+        prepared: Result<PreparedAbx, AudioError>,
+    ) -> Result<AbxStatus, SetupFailure> {
         self.listening_epoch += 1;
         self.abx = None;
         // Kör geçiş testi açıksa kapanır (dönüş noktası korunur: test bitince o şarkıya dönülür).
         self.crossfade_abx = None;
         let prepared = match prepared {
             Ok(prepared) => prepared,
-            Err(error) => {
-                self.abx_stop();
-                return Err(error);
-            }
+            Err(error) => return Err(self.fail_setup(error)),
         };
         self.suspend_for_listening_test();
         match prepared.start() {
@@ -38,12 +58,42 @@ impl Player {
                 self.abx = Some(test);
                 Ok(status)
             }
-            Err(error) => {
-                // Ses aygıtı açılamadı: şarkı kaldığı yerde geri gelir.
-                self.abx_stop();
-                Err(error)
-            }
+            // Ses aygıtı açılamadı: test kapanır, şarkı kaldığı yerde geri gelir (kilit dışında).
+            Err(error) => Err(self.fail_setup(error)),
         }
+    }
+
+    /// Kurulamayan testi kapatır (kilit altında, beklemeden); dönüş geçişi kilit dışında
+    /// hazırlanmak üzere döner.
+    pub(super) fn fail_setup(&mut self, error: AudioError) -> SetupFailure {
+        SetupFailure {
+            error,
+            resume: self.begin_abx_stop().map(Box::new),
+        }
+    }
+
+    /// Kurulamayan testin son adımı (kilit altında, beklemeden): kilit dışında hazırlanan dönüş
+    /// takılır. Şarkıya da dönülemezse (ör. dosya silindi, aygıt hiç yok) oynatıcı hata durumunda
+    /// kalır ve dönen hata ikisini birden söyler.
+    pub fn finish_failed_setup(
+        &mut self,
+        error: AudioError,
+        resumed: Option<Prepared>,
+    ) -> AudioError {
+        match resumed.map(|prepared| self.install(prepared)) {
+            Some(Err(resume)) => AudioError::TestNoResume {
+                error: Box::new(error),
+                resume: Box::new(resume),
+            },
+            _ => error,
+        }
+    }
+
+    /// Dönüşü kilit altında yapan kısa yol (testler ve kilidi zaten tutan çağıranlar).
+    pub(super) fn resume_now(&mut self, failure: SetupFailure) -> AudioError {
+        let SetupFailure { error, resume } = failure;
+        let resumed = resume.map(|transition| Self::prepare(*transition));
+        self.finish_failed_setup(error, resumed)
     }
 
     /// Kör test (ABX ya da kör geçiş testi) ses aygıtını alırken: çalan şarkı (ya da açılmakta

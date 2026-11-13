@@ -472,3 +472,110 @@ fn egri_tablosu_arayuz_icin_uretilir() {
         "x < 0 kırpılır"
     );
 }
+
+/// Kısa şarkılı (120 sn) kütüphane: 600 dakika = 300 şarkı; set sınırı 200.
+fn short_library(n: usize) -> Vec<FeatureCard> {
+    (0..n)
+        .map(|i| FeatureCard {
+            duration_secs: Some(120.0),
+            ..card(i)
+        })
+        .collect()
+}
+
+fn minutes(m: u32) -> DjRequest {
+    DjRequest {
+        minutes: Some(m),
+        ..DjRequest::default()
+    }
+}
+
+#[test]
+fn sureyle_istenen_set_200_sarkiyi_asmaz_ve_degistirilebilir() {
+    let cards = short_library(400);
+    let request = minutes(MAX_MINUTES);
+    let set = suggest(&cards, &request, NOW, 3).unwrap();
+    assert_eq!(set.steps.len(), MAX_TRACKS as usize);
+    // Kullanıcıya dürüst not: istenen süre ve kurulan setin gerçek süresi.
+    assert!(
+        set.notes.iter().any(|n| n.contains("600 dakika")
+            && n.contains("200 şarkı")
+            && n.contains("6 sa 40 dk")),
+        "{:?}",
+        set.notes
+    );
+    // "Buradan değiştir" bu sette de çalışır: ilk, orta ve son adım.
+    for index in [0, 100, MAX_TRACKS as usize - 1] {
+        let replaced = replace(&cards, &request, &refs(&set), index, NOW, 9).unwrap();
+        assert_eq!(replaced.steps.len(), MAX_TRACKS as usize, "{index}");
+        assert_eq!(&replaced.steps[..index], &set.steps[..index]);
+        assert_ne!(replaced.steps[index].path, set.steps[index].path);
+    }
+}
+
+#[test]
+fn sureyle_sinir_tam_200_ve_201() {
+    let cards = short_library(400);
+    // 400 dk / 2 dk = tam 200: not yok (istenen karşılandı).
+    let set = suggest(&cards, &minutes(400), NOW, 3).unwrap();
+    assert_eq!(set.steps.len(), 200);
+    assert!(
+        !set.notes.iter().any(|n| n.contains("dakika istendi")),
+        "{:?}",
+        set.notes
+    );
+    // 402 dk = 201 şarkı: sınıra çekilir ve söylenir.
+    let set = suggest(&cards, &minutes(402), NOW, 3).unwrap();
+    assert_eq!(set.steps.len(), 200);
+    assert!(
+        set.notes.iter().any(|n| n.contains("402 dakika istendi")),
+        "{:?}",
+        set.notes
+    );
+}
+
+#[test]
+fn sureyle_istekte_sinirdaki_kilit_korunur_otesindeki_anlasilir_hata_verir() {
+    let cards = short_library(400);
+    // Son sıradaki (200.) kilit sette kalır.
+    let mut request = minutes(MAX_MINUTES);
+    request.locks = vec![DjLock {
+        position: MAX_TRACKS - 1,
+        path: "/m/007.flac".to_owned(),
+    }];
+    let set = suggest(&cards, &request, NOW, 3).unwrap();
+    assert_eq!(set.steps.len(), MAX_TRACKS as usize);
+    let last = &set.steps[MAX_TRACKS as usize - 1];
+    assert!(last.locked);
+    assert_eq!(last.path, "/m/007.flac");
+    // Kilitli son adım değiştirilemez; ondan önceki değiştirilir, kilit yerinde kalır.
+    assert_eq!(
+        replace(
+            &cards,
+            &request,
+            &refs(&set),
+            MAX_TRACKS as usize - 1,
+            NOW,
+            4
+        )
+        .unwrap_err(),
+        DjError::StepLocked
+    );
+    let replaced = replace(
+        &cards,
+        &request,
+        &refs(&set),
+        MAX_TRACKS as usize - 2,
+        NOW,
+        4,
+    )
+    .unwrap();
+    assert_eq!(replaced.steps.len(), MAX_TRACKS as usize);
+    assert_eq!(replaced.steps[MAX_TRACKS as usize - 1].path, "/m/007.flac");
+    // 201. sıradaki kilit set dışındadır.
+    request.locks[0].position = MAX_TRACKS;
+    assert_eq!(
+        suggest(&cards, &request, NOW, 3).unwrap_err(),
+        DjError::LockOutOfRange(MAX_TRACKS as usize + 1)
+    );
+}
