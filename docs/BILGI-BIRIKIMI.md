@@ -185,6 +185,15 @@ kısaltılır.
 - **Playwright tıklaması arayüzün uyandığı anda** (6 Kasım 2026, #236): fare pencereye girince sinema görünümü uyanır,
   cam denetimler (`backdrop-filter`) belirir; yazılımla çizen CI'da sayfa saniyelerce ağırlaşır. Önce `hover`, sayfa
   sakinleşince (göreli eşik) tıklanır.
+- **Playwright'ın "tıklandı"sı kanıt değildir** (13 Kasım 2026, "Resim seç…", PR #326'nın koşusu): `click()` döndü,
+  sayfa 2 ms'de yanıt veriyordu, pencere açılmadı. Playwright isabeti yalnızca ilk olayda (`pointerdown`) denetler;
+  basma ile bırakma arasında düğüm değişir ya da örtülürse `click` başka öğeye gider ve tıklama yine "tamam" sayılır
+  (bozmayla gösterildi: basınca beliren örtüde `click→BODY`). Sayfaya hiç olay ulaşmasa ya da sayfa yeniden yüklense de
+  öyle. Chromium fare olayını işledikten sonra onaylar (kare durunca da; yalnız ~4,8 sn gecikir); yani `click()`
+  döndüğünde işleyici çalışmış olmalıydı. Yerelde 18 koşulda (6×/20× kısma, `--disable-gpu`, sinema geçişinin
+  çevresinde 100 ms adımlar) üretilemedi; CI'da sinema görünümünden tıklanan iki koşu (15,5 / 30,5 sn) geçmişti. Kök neden
+  açık: denetim artık sayfada olayların hedefini, düğümün aynısı mı, sinemayı ve kareleri yazar (`scripts/lib/clickProbe.mjs`).
+  Yeniden düşerse önce iletinin "sayfada:" kısmı okunur; bekleme ya da yeniden deneme eklenmez.
 - **Sinema görünümü ölçümü boyunca sayfayı uyanık tut** (12 Kasım 2026): `useIdle` 4 sn gerçek saatle çalışır; "denetimler
   görünürken" ölçen denetim fare hareketi + 1,2 sn bekleme + ölçüm yapar. Yavaş koşucuda ana iş parçacığı tıkanınca bu
   4 sn doluyor ("sinema görünümüne geçti (ölçülemedi)"). Çözüm `scripts/lib/keepAwake.mjs`: ölçüm boyunca her 0,5 sn
