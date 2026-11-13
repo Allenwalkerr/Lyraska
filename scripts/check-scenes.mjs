@@ -64,6 +64,7 @@ import {
 import { parseShard, pickShard } from "./lib/shard.mjs";
 import { runWithNetworkRetry } from "./lib/netRetry.mjs";
 import { startKeepAwake, stopKeepAwake } from "./lib/keepAwake.mjs";
+import { describeClickProbe, PROBE_EVENTS } from "./lib/clickProbe.mjs";
 
 const PORT = 4179;
 /** Programın içerik güvenlik politikası (Tauri penceresindekiyle aynı). */
@@ -1906,6 +1907,56 @@ async function checkLyricsTiming(
 }
 
 /**
+ * Tıklama kaydı (scripts/lib/clickProbe.mjs): `armClickProbe`'dan sonra sayfaya gelen güvenilir fare
+ * olaylarının hedefi, hedef kaydedilen düğmenin içinde mi, o an sinema görünümü müydü; ve sonraki
+ * gerçek karelerin sayısı. Yakalama evresinde, pencerede: ürünün dinleyicilerinden önce, onlara dokunmadan.
+ */
+const clickProbeScript = `
+  (() => {
+    const probe = { armed: false, button: null, events: [], frames: 0 };
+    window.__clickProbe = probe;
+    const name = (el) => el instanceof Element
+      ? el.tagName + [...el.classList].slice(0, 2).map((c) => "." + c).join("")
+      : String(el && el.nodeName);
+    for (const type of ${JSON.stringify(PROBE_EVENTS)}) {
+      window.addEventListener(type, (e) => {
+        if (!probe.armed || !e.isTrusted || probe.events.length >= 20) return;
+        probe.events.push({ type, target: name(e.target),
+          onButton: !!probe.button && e.target instanceof Node && probe.button.contains(e.target),
+          cinema: !!document.querySelector(".app.is-cinema") });
+      }, true);
+    }
+    const tick = () => { if (probe.armed) probe.frames += 1; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  })();
+`;
+
+/** Kaydı tıklanacak düğmeyle başlatır (önceki olaylar silinir). */
+async function armClickProbe(button) {
+  await button.evaluate((b) => {
+    const probe = window.__clickProbe;
+    Object.assign(probe, { armed: true, button: b, events: [], frames: 0 });
+  });
+}
+
+/** Kaydı okur (`describeClickProbe`'un girdisi); sayfa yeniden yüklendiyse `armed` yanlıştır. */
+async function readClickProbe(page, navigations) {
+  const record = await page.evaluate(() => {
+    const probe = window.__clickProbe;
+    const now = [...document.querySelectorAll("button")].find((b) => b === probe?.button);
+    return {
+      armed: !!probe?.armed,
+      events: probe?.events ?? [],
+      buttonConnected: !!probe?.button?.isConnected,
+      sameButton: !!now,
+      dialogOpened: window.__dialogOpened === true,
+      frames: probe?.frames ?? 0,
+    };
+  });
+  return { ...record, navigations };
+}
+
+/**
  * Resim seçilmemişken sahnenin ortasındaki "Resim seç…" düğmesi gerçekten tıklanabilmeli: tam
  * ekran çubuk tuvali (ya da başka bir katman) üstünü örtüp tıklamayı yutmamalı. Gerçek fareyle
  * tıklanır (Playwright önce düğmenin o noktada en üstte olduğunu denetler); dosya penceresi açılmalı.
@@ -1916,6 +1967,13 @@ async function checkPhotoChooseButton(browser) {
   const problems = [];
   watchErrors(page, (e) => problems.push(`${label}: ${e}`));
   await page.addInitScript(initScript("photo", {}));
+  await page.addInitScript(clickProbeScript);
+  // Tıklamadan sonra sayfa yeniden yüklenirse (Playwright tıklamayı yine "tamam" sayar) iletide yazar.
+  let navigations = 0;
+  let armed = false;
+  page.on("framenavigated", (frame) => {
+    if (armed && frame === page.mainFrame()) navigations += 1;
+  });
   await startPlaying(page, 1500);
   // Kütüphane boşken çekmece açık başlar: kullanıcı gibi kapatılır (sahne görünür).
   if (await page.locator("#drawer.is-open").count()) {
@@ -1976,6 +2034,10 @@ async function checkPhotoChooseButton(browser) {
     before = await responseMs();
   }
   const settleMs = Date.now() - hoverStarted;
+  // Playwright'ın "tıklandı" demesi `click`'in düğmeye ulaştığını kanıtlamaz (bkz. clickProbe.mjs): sayfada
+  // olayların gerçekte nereye gittiği kaydedilir, düşerse iletide yazar.
+  await armClickProbe(button);
+  armed = true;
   try {
     try {
       await button.click({ timeout: 5000 });
@@ -1990,10 +2052,15 @@ async function checkPhotoChooseButton(browser) {
       );
       await button.click({ timeout: 5000 });
     }
-    await page.waitForFunction(() => window.__dialogOpened === true, null, { timeout: 5000 });
+    // Yoklama zamanlayıcıyla (varsayılan her karede): ekran kartı işi takılıp kare gelmese de koşul okunur.
+    await page.waitForFunction(() => window.__dialogOpened === true, null, {
+      timeout: 5000,
+      polling: 100,
+    });
+    const cinema = (await readClickProbe(page, navigations)).events.some((e) => e.cinema);
     console.log(
       `${label}: tıklanınca dosya seçme penceresi açılıyor (fare geldikten sonra sayfa ${settleMs} ms'de ` +
-        `sakinleşti)`,
+        `sakinleşti; ${cinema ? "sinema görünümünden" : "denetimler görünürken"} tıklandı)`,
     );
   } catch (e) {
     const after = await responseMs().catch(() => "-");
@@ -2003,9 +2070,13 @@ async function checkPhotoChooseButton(browser) {
       .filter((l, i) => i === 0 || /intercepts|element is|waiting for|retrying/.test(l))
       .slice(0, 6)
       .join(" · ");
+    const clicked = await readClickProbe(page, navigations)
+      .then(describeClickProbe)
+      .catch((err) => `tıklama kaydı okunamadı (${String(err).split("\n")[0]})`);
     problems.push(
       `${label}: tıklanamıyor ya da pencere açılmıyor (${reason}) · sayfa yanıtı: tıklamadan önce ` +
-        `${before} ms (sakin ${quiet} ms; fare geldikten ${settleMs} ms sonra), sonra ${after} ms`,
+        `${before} ms (sakin ${quiet} ms; fare geldikten ${settleMs} ms sonra), sonra ${after} ms · ` +
+        `sayfada: ${clicked}`,
     );
   }
   await page.close();
