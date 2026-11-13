@@ -152,7 +152,17 @@ Denetimler:
   parlama/sn, blok sıçraması 0,189), M2 `SAFE_GLOW_RATE` = 1000 (blok sıçraması 0,039), M4 güvenli modda gerilim sınırsız
   (3,67 parlama/sn, 0,332), eski Ö1 davranışı (0,051). Temiz kodda blok sıçraması 0,004. Birim testinde de M1, M2, M4 düşer.
 
-_Son koşunun sonuç tablosu: ölçüm sürüyor._
+Son yerel sonuç (`SCENE_ONLY=serit`, yazılımla çizen Chromium, 19 denetim temiz; 13 Kasım 2026):
+
+| Görünüm       | Güvenli mod (ışık / şimşek / süpernova): parlama/sn, 16 px blokta, en büyük blok sıçraması | Varsayılan (ışık): parlama/sn, blokta, patlama   |
+| ------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| D Neon        | 0,00 · 0,00 · 0,004 (üç efektte aynı)                                                      | 1,0 · 6,5 · 1,00                                 |
+| E 3B dalga    | 0,00 · 0,00 · 0,011                                                                        | 1,0 · 7,5 · 1,00                                 |
+| F Yıldız tozu | 0,00 · 0,00 · 0,008                                                                        | 1,0 · 2,5 · 1,00 (şimşekle 2,0 · 7,0 · 1,00)     |
+| G Aurora      | 0,00 · 0,00 · 0,004                                                                        | 1,0 · 3,0 · 1,00 (süpernovayla 1,0 · 3,5 · 1,00) |
+
+Güvenli modda hiçbir denetimde patlama başlamadı. Bağlam kaybı denetimi: Klasik şerit (2 bölüm) ve konum çizgisi
+(opaklık 1) göründü, bağlam geri gelince WebGL2 şeridi yeniden kuruldu.
 
 Varsayılan moddaki parlamalar, Yönetmen'in notunun bilerek saniyede 8 kez açılıp kapandığı en kötü desenden gelir (gerçek
 müzikte vuruşla gelen nabız); varsayılan modda sınır yoktur (sahibinin kararı, 24 Ekim 2026).
