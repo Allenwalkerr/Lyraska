@@ -250,6 +250,7 @@ pub fn track_info(path: &str) -> crate::audio::decode::TrackInfo {
         sample_rate: 44_100,
         channels: 2,
         channel_layout: None,
+        own_mp3_trim: false,
         duration_secs: Some(200.0),
     }
 }

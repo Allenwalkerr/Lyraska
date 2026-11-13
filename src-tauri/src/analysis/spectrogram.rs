@@ -1286,7 +1286,7 @@ pub fn refresh_paced_with_key(
     if target.ready_frames() == 0 {
         publish_cached(target, &cached);
     }
-    let CachedAnalysis { saved, stale } = cached;
+    let CachedAnalysis { saved, stale, .. } = cached;
     let mut sample_rate = saved.sample_rate;
     let mut loudness = saved.loudness;
     let mut bass_peaks = saved.bass_peaks;
@@ -1654,7 +1654,11 @@ mod tests {
         if stale.key {
             saved.key = None;
         }
-        CachedAnalysis { saved, stale }
+        CachedAnalysis {
+            saved,
+            stale,
+            timeline: crate::audio::decode::TIMELINE,
+        }
     }
 
     #[test]

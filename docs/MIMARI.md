@@ -92,6 +92,34 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
 ```
 
 - İç işlem 64-bit kayan noktadır; dönüşüm yalnızca çözme girişinde ve aygıt çıkışında yapılır.
+- **Boşluksuz kırpma** (`audio/decode.rs`, `audio/gapless.rs`): baştaki kodlayıcı gecikmesi ve sondaki dolgu atılır;
+  sarma ve şarkı süresi kırpılmış zamana göredir. Vorbis'te ve sağlam LAME etiketli MP3'te symphonia kırpar; MP4'te
+  (iTunSMPB, elst), Opus'ta (ön boşluk, Matroska'nın DiscardPadding'i) ve LAME etiketinin CRC'si tutmayan MP3'te
+  (symphonia etiketi bütünüyle atlar; FFmpeg gecikmeyi ve dolguyu CRC'ye bakmadan kullanır) değerleri biz okuruz.
+  Analizler aynı çözücüyü kullandığı için kırpma onlara da yansır; MP3 düzeltmesinden etkilenen dosyaların analizi göç
+  19'un yeniden okumasıyla eskitilir (`TrackInfo::own_mp3_trim`; testler `formats.rs` `lame_…`, `crc_si_bozuk_…`).
+  Çözülen sesin zaman çizgisine göre saklanan kullanıcı verisi (`decode::TIMELINE`; dosyada `timeline`, eskisinde yok
+  = 0) ve kararlar:
+  - **İşaretler** (`isaretler/`) ve **içe aktarılmış haritalar** (`haritalar/`; eşleşme yerel şarkının o günkü
+    analizine göre yapılmıştı): eski sese göre. İlk okunuşta, şarkı etkileniyorsa bir kez `−gecikme/hız` kaydırılır,
+    `timeline` 1 yazılır (bölünmez, deponun yazma sırasında); eksiye düşen vuruş ve drop atılır, bölüm başı 0'a
+    kırpılır (`MapFile::shifted`). Şarkı açılamıyorsa dokunulmaz, sonra yeniden denenir. Yedekten dönen eski dosya
+    alanı taşımaz, yine kaydırılır (testler `eski_surumun_…_bir_kez_geri_kaydirilir`).
+  - **Kaydırılmayanlar:** kullanıcının sözleri (`sozler/`; zamanlar LRCLIB'den, yapıştırılan LRC'den ya da elle
+    yazılmış olabilir, kaynağı bilinmez; dışarıdan gelen gerçek sese göredir, düzeltmeyle doğru olur), şarkı başına
+    söz kaydırması (arayüzde, 50 ms adımlı; kullanıcı neyi telafi ettiğini bilinmez), kör geçiş testinin sonuçları
+    (geçmişin kaydı, yeniden çalınmaz), oturum kaydındaki konum (≤ 25 ms, kapanışta yeniden yazılır). Dinleme
+    günlüğü zaman çizgisi taşımaz (süreler).
+  - **Analiz önbelleği** (`analyses.timeline`, göç 20): kaydın kareleri hangi çözülen sese göre hesaplandı. Eski
+    zaman çizgisindeki (0) kayıt, dosya gerçekten etkileniyorsa (`own_mp3_trim`) eski sayılır: kütüphane içi dosya
+    göç 19'un yeniden okumasıyla (`apply_changes`, yalnızca `timeline < TIMELINE` olanı, idempotent), kütüphane
+    dışı dosya çalınınca (`track_analysis::start_analysis`, önbellek atlanır) yeniden analiz edilir. Etkilenmeyen
+    dosya bir kez güncel çizgiyle damgalanır (`cache::touch_timeline`), bir daha açılmaz. Harita içe aktarma bitmiş
+    (bu yüzden güncel) analize göre eşleştiği için doğru kayma ile yazılır.
+  - **Sınır — eski sürüme dönüş:** `timeline` alanları `serde(default)` olduğu için eski program sürümü işaret ve
+    harita dosyalarını alanı olmadan yeniden yazar; sonra yeni sürüme dönülürse kayıt bir kez daha kaydırılır (çift
+    kayma). Test sürümü hep ileri gittiği için (sürüm = commit sayısı) bu gerçekte olmaz; yine de kullanıcı elle eski
+    bir kuruluma dönerse olabilir. Düşük risk, bilerek kabul edildi.
 - **Oturum geçişi** (`player/transition.rs`: yeni şarkı, sarma, durdurma, aygıt değişimi): kilit altında başlar,
   hazırlık (dosya, ön dolum, aygıt) kilit dışında, takma kilit altında. Üst üste gelen geçişler (ör. "Önceki"ye
   iki hızlı basış) tek sırada hazırlanır: ses aygıtında aynı anda tek akış vardır, eskimiş hazırlık aygıtı
@@ -391,6 +419,18 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   yolda çalışmaz, maliyet için). Ağın geçici bir hatası (iş parçacığı açılamadı, tract hatası) da bilerek kalıcı
   saklanır (`KeySource::NetSkipped`, paketli sürüm): sonsuz yeniden analiz olmasın diye; şarkı paket kaldırılıp yeniden
   kurulunca ya da `key_net` sürümü artınca yeniden denenir (aynı paketi yeniden kurmak sürümü değiştirmez).
+- Davul paketi (yerel; `analysis/drum_features.rs`, `drum_net.rs`, `drum_peaks.rs`, `drums.rs`, `drum_package.rs`;
+  seçim `docs/arastirma/davul-olcum/SONUC.md`, eşdeğerlik `PAKET-SONUC.md`): kullanıcı Ayarlar → Davul paketi'nden
+  ADTOF'un davul ağının ONNX'ini kurarsa (ağırlıklar CC BY-NC-SA 4.0: programla gelmez, `davul-modeli/hazirla.py`
+  kullanıcının bilgisayarında üretir; boyut + SHA-256 denetimli, veri klasöründe `davul-paketi/`; iş akışlarına, kuruluma
+  ve depoya girmediğini `check:rules` denetler) arka plan analizi, öbür bütün parçalar güncellendikten sonra her
+  kütüphane şarkısında **ayrı bir çözme geçişiyle** bas davul, trampet ve hi-hat vuruşlarını bulur: kanal ortalaması
+  44,1 kHz'e, int16'ya; madmom'un ön işlemcileriyle birebir log-filtreli spektrogram (100 kare/sn, 84 bant); ağ
+  4 000 karelik örtüşen pencerelerle (ısınma 412, son pencere şarkının sonuna hizalı; tract'ın GRU'su sabit uzunluk
+  ister) kısa ömürlü iş parçacığında; ADTOF'un tepe seçicisi ve eşikleri. Sonuç kendi tablosunda (`drum_hits`, göç 21,
+  `VERSIONS.drums`): yalnızca vuruşun karesi ve gücü. Analiz kaydına dokunulmaz; paket kurulunca yalnızca bu parça
+  hesaplanır, kaldırılınca saklanan vuruşlar silinir. Davul ağında kapanan dosya kendi çökme iziyle (`davul-…`)
+  atlanır. Görsel Yönetmen'e henüz bağlı değil (2. parça).
 - Ton, paketsiz yolun şarkı tonu (`analysis/key_bgate.rs`): Essentia `KeyExtractor`'ın varsayılanının (HPCP + `bgate`
   profili, Faraldo 2017) saf Rust aktarımı; AGPL-3.0 kaynağından (commit `36ec3d929402`) satır satır, her adımın
   yorumunda dosya ve satır. 44,1 kHz tek kanal, 4096'lık örtüşmesiz çerçeveler (ilki −2048'de), Hann, 25–3500 Hz'te en
@@ -956,6 +996,10 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | Ton paketinin girişi madmom 0.16.1'inkiyle aynı (süzgeç takımı, kare yeri, numpy'den okunan değerler, sinüs ve akor)                                                                                                                                                                                                                                               | `analysis::key_features` testleri; GTZAN/GiantSteps ölçümü `docs/arastirma/ton-olcum/v2/PAKET-SONUC.md`                                                                                                                                                                                                                                                                                                                     |
 | Ton paketi yalnızca bilinen dosyayla kurulur (yanlış özet, yarım, uzun, eksik dosya reddi; kurulu pakete dokunulmaz)                                                                                                                                                                                                                                               | `analysis::key_package` testleri, `analysis::key_net` testi `bilinmeyen_model_acilmaz`                                                                                                                                                                                                                                                                                                                                      |
 | Ton paketi kurulunca yalnızca ton yeniden hesaplanır, kaldırılınca eski yol; paketsizken davranış aynı                                                                                                                                                                                                                                                             | `analysis::key_package` testleri `paket_kurulunca_…`, `paketle_ton_agdan_…`                                                                                                                                                                                                                                                                                                                                                 |
+| Davul paketinin girişi madmom'unkiyle, tepe seçicisi madmom'un `NotePeakPickingProcessor`'ıyla aynı; pencereli ağ tek seferdekiyle uyuşur                                                                                                                                                                                                                          | `analysis::drum_features`, `drum_peaks`, `drum_net` testleri; MDB/ENST ölçümü `docs/arastirma/davul-olcum/PAKET-SONUC.md`                                                                                                                                                                                                                                                                                                   |
+| Davul paketi yalnızca bilinen dosyayla kurulur; hazırlama betikleri aynı özeti bekler ve hatada durur                                                                                                                                                                                                                                                              | `analysis::drum_package` testleri                                                                                                                                                                                                                                                                                                                                                                                           |
+| Davul paketi kuruluyken yalnızca davul parçası hesaplanır, analiz kaydı değişmez; paket yokken hiç beklenmez                                                                                                                                                                                                                                                       | `analysis::background` testi `davul_paketi_kuruluyken_…`, `analysis::drums` testleri                                                                                                                                                                                                                                                                                                                                        |
+| Yerel paketler (ton, davul) iş akışlarına, kurulum dosyasına ve depoya girmez                                                                                                                                                                                                                                                                                      | `npm run check:rules` (`scripts/lib/modelPackages.mjs`, testleri `modelPackages.test.mjs`)                                                                                                                                                                                                                                                                                                                                  |
 | Güveni düşük ton hiçbir yerde gösterilmez (kütüphane, bilgi kartı)                                                                                                                                                                                                                                                                                                 | `analysis::key` testleri, `library::db` testi `bpm_ve_ton_…`                                                                                                                                                                                                                                                                                                                                                                |
 | Eski tek sürümlü kayıtlar göçte yeniden analiz ettirmez                                                                                                                                                                                                                                                                                                            | `storage.rs` testi `eski_analiz_kayitlari_…` (göç 5)                                                                                                                                                                                                                                                                                                                                                                        |
 | Güveni düşük drop hiçbir yerde drop sayılmaz (tek eşik)                                                                                                                                                                                                                                                                                                            | `analysis::structure`, `director` testleri, bileşen testleri                                                                                                                                                                                                                                                                                                                                                                |
@@ -1049,6 +1093,8 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
     sürüm paketin varlığına göre seçilir (`AnalysisCache::expected_key_version`), paket kurulup kaldırılınca yalnızca
     ton parçası yeniden hesaplanır. Kütüphane listesi ve özellik kartı iki yolun güncel tonunu da gösterir
     (`cache::shown_key_condition`), "analizi tam" sayımı yalnızca beklenen sürümü.
+  - `drums`: davul paketinin ağı, girişi, pencerelemesi ya da tepe seçicisi. Ayrı tablodadır (`drum_hits`); yalnızca
+    paket kuruluyken ve yalnızca bu parça yeniden hesaplanır (şarkı çözülür, ağ çalışır).
   - `spectrum`: yalnızca karelerin kendisi (bantlar, kanal seviyeleri, başlangıç gücü) değişirse. Bütün kütüphane
     baştan analiz edilir; çok büyük kütüphanelerde saatler sürer, kaçınılmalıdır.
 - Sonuç yeni bir alansa önbellek kaydına ekleyin (gerekirse göç adımı).

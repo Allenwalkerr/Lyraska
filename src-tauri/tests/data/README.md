@@ -215,6 +215,71 @@ ffmpeg -f lavfi -i "$SRC" -ac 1 -ar 48000 -c:a libopus -b:a 16k -metadata genre=
 ffmpeg -f lavfi -i "$SRC" -ac 1 -c:a libmp3lame -b:a 32k -write_id3v2 0 -write_id3v1 0 -write_xing 0 bare.mp3
 ```
 
+`lame-gecikme.mp3`, `lame-gecikme-crc-bozuk.mp3`, `lame-gecikme-etiketsiz.mp3`: 44,1 kHz mono, 0,1 sn sessizlik + 0,4 sn
+440 Hz (32 kb/sn MP3). İlk ikisinin ilk çerçevesi Info etiketi: LAME uzantısında başlangıç dolgusu 576, son dolgu 1 566.
+ffmpeg kodlayıcı adına "Lavc…" yazar; symphonia o adda CRC'ye bakmadığı için ad "LAME3.100" yapılıp CRC (CRC-16,
+çokterim 0xA001, başlangıç 0; çerçeve başından CRC alanına kadar, LAME'in `VbrTag.c`'si gibi) yeniden hesaplanır.
+`lame-gecikme-crc-bozuk.mp3` aynı dosya, yalnızca CRC'nin ilk baytı ters: symphonia bu etiketi bütünüyle yok sayar,
+FFmpeg gecikmeyi ve dolguyu yine kullanır. FFmpeg 6.1'in çözdüğü: ilk ikisi 22 050 örnek (ilk |x| > 0,05 örneği
+4 412), etiketsiz 24 192 örnek (5 517). `formats.rs`'teki `lame_…` testleri bu sayıları bekler:
+
+```sh
+SRC="aevalsrc='if(gte(t,0.1),0.5*sin(2*PI*440*t),0)':s=44100:d=0.5"
+ffmpeg -f lavfi -i "$SRC" -ac 1 -c:a libmp3lame -b:a 32k -metadata title="Gecikme" lavc.mp3
+ffmpeg -f lavfi -i "$SRC" -ac 1 -c:a libmp3lame -b:a 32k -metadata title="Gecikme" -write_xing 0 lame-gecikme-etiketsiz.mp3
+python3 - <<'PY'
+data = bytearray(open("lavc.mp3", "rb").read())
+s = data[6:10]
+frame = 10 + ((s[0] << 21) | (s[1] << 14) | (s[2] << 7) | s[3])
+mono = data[frame + 3] >> 6 == 3
+mpeg1 = (data[frame + 1] >> 3) & 3 == 3
+tag = frame + 4 + ((17 if mono else 32) if mpeg1 else (9 if mono else 17))
+assert data[tag:tag + 4] in (b"Info", b"Xing")
+flags = int.from_bytes(data[tag + 4:tag + 8], "big")
+ext = tag + 8 + sum(n for bit, n in ((1, 4), (2, 4), (4, 100), (8, 4)) if flags & bit)
+data[ext:ext + 9] = b"LAME3.100"
+def crc16(buf):
+    crc = 0
+    for byte in buf:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+at = ext + 34
+data[at:at + 2] = crc16(data[frame:at]).to_bytes(2, "big")
+open("lame-gecikme.mp3", "wb").write(data)
+data[at] ^= 0xFF
+open("lame-gecikme-crc-bozuk.mp3", "wb").write(data)
+PY
+rm lavc.mp3
+```
+
+`lame-gecikme-yan-bilgi.mp3`: `lame-gecikme.mp3`'nin Info çerçevesinde yan bilginin son baytı 0x01 yapılıp CRC yeniden
+hesaplanmış kopyası. symphonia yan bilgisi sıfır olmayan etiketi tanımaz ve çerçeveyi ses paketi diye çözer; FFmpeg
+etiketi yine tanır. FFmpeg 6.1'in çözdüğü yine 22 050 örnek, ilk |x| > 0,05 örneği 4 412:
+
+```sh
+python3 - <<'PY'
+data = bytearray(open("lame-gecikme.mp3", "rb").read())
+s = data[6:10]
+frame = 10 + ((s[0] << 21) | (s[1] << 14) | (s[2] << 7) | s[3])
+data[frame + 4 + 16] = 0x01  # mono MPEG-1: yan bilgi 17 bayt, son bayt
+tag = frame + 4 + 17
+flags = int.from_bytes(data[tag + 4:tag + 8], "big")
+ext = tag + 8 + sum(n for bit, n in ((1, 4), (2, 4), (4, 100), (8, 4)) if flags & bit)
+def crc16(buf):
+    crc = 0
+    for byte in buf:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+at = ext + 34
+data[at:at + 2] = crc16(data[frame:at]).to_bytes(2, "big")
+open("lame-gecikme-yan-bilgi.mp3", "wb").write(data)
+PY
+```
+
 `kulaklik-paketi/`: kulaklık paketinin (`src/headphone_package.rs`) testleri için AutoEq `results/` klasör
 düzeninde küçük, **özgün** bir deneme ağacı. Kulaklık adları ve süzgeç değerleri uydurmadır; hiçbir ölçümden
 alınmamıştır (gerçek AutoEq verisi depoya girmez, bkz. `docs/LISANSLAR.md`). Kaynak klasör adları (oratory1990,

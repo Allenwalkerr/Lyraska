@@ -80,6 +80,9 @@ kısaltılır.
   akışı"); çakışmada `main`'in sürümü alınır. `Cargo.lock` cargo ile yeniden üretilir; `UCUNCU-TARAF.txt` `npm run notices` ile.
 - **Dışarıda yazılan yamalar eski `main`'e göre olabilir** (23 Ekim 2026): `git apply --reject`, reddedilenler elle;
   `files/` kopyasını üstüne yazmak yeni işleri siler; aynı adlı testler silinmez, yeniden adlandırılır.
+- **Göç numarası paralel dallarda çakışır** (13 Kasım 2026, davul paketi ↔ mp3 gecikmesi): iki dal da V19 kullandı.
+  Sonra birleşen kendi göçünü listenin **sonuna** alır (davul V21); 19'da bırakmak `drum_hits`'i hiç kurmaz,
+  `cache_complete` eksik tablo görür ve bütün analiz önbelleği boşaltılırdı.
 - Başka oturumun devir notu (`docs/devlog/` aynı gün) okunur: sahibinin yeni kararları orada olabilir (ör. depo adı
   `lahmacunveayran/Lyraska` oldu, "kod imzası olmayacak").
 
@@ -426,6 +429,22 @@ kısaltılır.
   varsayılan sınıfını (`HKCU\Software\Classes\.mp3`) kendisine çevirir, `OpenWithProgids` yazmaz. Yalnızca "Birlikte
   aç" listesine girmek için `installerHooks` (`src-tauri/windows/hooks.nsh`) kullanıldı; video kapları (mp4, webm)
   kasıtlıca kayıtta yok.
+- **Tuzak: symphonia CRC'si tutmayan LAME etiketini bütünüyle atar** (13 Kasım 2026, bağımsız incelemenin bulgusu):
+  gecikme ve dolgu da gider, MP3 baştan ~25 ms geç ve sondaki dolguyla çalar (boşluksuz albümde şarkı arası boşluk,
+  LRCLIB sözleri ve içe aktarılan haritalar +25 ms). FFmpeg (`mp3dec.c`) gecikmeyi CRC'ye bakmadan kullanır, CRC
+  yalnızca ReplayGain'i onaylar; Lyraska da öyle yapar (`gapless::mp3_lame_trim`). FFmpeg'in kendi yazdığı "Lavc"
+  etiketinde symphonia CRC'ye hiç bakmaz: deney dosyası için kodlayıcı adı "LAME" yapılmalı. Kod yolu çözülen sesi
+  değiştirince spektrum sürümü artırılmaz (bütün kütüphane): yalnızca etkilenen dosyaları bulan ucuz bir yol aranır
+  (burada göçle yeniden okuma + çözücünün bayrağı). mp3gain 1.6.2 Info çerçevesini atlar (kaynakta `Xingcheck`), CRC'yi bozmaz.
+  Çözülen ses kayınca kullanıcının o sese göre kaydettiği zamanlar da kayar (orkestratörün kararı: bırakılmaz,
+  düzeltilir): "kaydırıldı" işareti verinin **kendi dosyasında** durur (`timeline`), ayrı bir kayıtta değil; böylece
+  yedekten dönen eski dosya da bir kez kaydırılır. Kaynağı belirsiz zaman (sözler) kaydırılmaz.
+- **Kod yolu çözülen sesi değiştirince önbellek "eski" olmalı, ama bütün kütüphane değil** (13 Kasım 2026, mp3-gecikme
+  incelemesi): spektrum sürümünü artırmak tüm kütüphaneyi yeniden analiz ettirir. Yalnızca etkilenen dosyalar için
+  `analyses` tablosuna `timeline` sütunu konuldu: kütüphane içi dosya göç + yeniden okumayla (`apply_changes` yalnızca
+  `timeline < TIMELINE` olanı eskitir, idempotent — `own_mp3_trim` kalıcı özellik, tek başına "sil" demek değil),
+  kütüphane dışı dosya çalınınca (`track_analysis` önbelleği atlar) yenilenir; etkilenmeyen dosya bir kez damgalanır.
+  Eski analize göre eşleşen harita `timeline: 1` yazıp kalıcı bozulmasın diye önce analiz güncellenir.
 - **Herkesin kullandığı test seti, önceden eğitilmiş modelde üst sınır olabilir; yeni tarihli kayıtla ölçülür** (13 Kasım 2026, S3c): GTZAN'da
   CLAP %86,6, EffNet %82,1, MERT %80,3; modellerin eğitim tarihinden sonra yayımlanmış Jamendo parçalarında (sanatçıya
   göre bölme) %66,7, %49,4, %47,2: sıralama bile değişti. Gömme seçimi yeni tarihli kayıtla ön kayıtlı ölçülür.
@@ -444,6 +463,20 @@ kısaltılır.
   `TF_USE_LEGACY_KERAS=True` ile resmî kod değiştirilmeden çözülür (ADTOF, TF 2.21). Python < 3.12 isteyen paket
   (Spleeter) için makinede `python3.11` var. Zenodo'dan büyük arşiv 8 paralel aralık isteğiyle ~10 kat hızlı iner.
 
+- **Keras ağırlığını ONNX'e TensorFlow'suz çevirmek** (13 Kasım 2026, davul paketi): `save_weights`'in `.index`'i
+  sıkıştırmasız bir LevelDB tablosu, değerleri `BundleEntryProto`; ~100 satırlık okuyucu (varint + blok önekleri) ve elle
+  kurulan ONNX (`davul-modeli/onnx_cevir.py`) yeter. Sahibinin bilgisayarına TensorFlow (~600 MB) gerekmez, katlama
+  olmadığı için çıktı onnx 1.22 ve 1.23'te bayt bayt aynı. Aynı Keras modelinden `tf2onnx` 1.17'nin ürettiği ONNX
+  onnxruntime'da elle yazılanla **bit bit aynı** çıktı verdi (MDB 23 parça, fark 0); ikisi de Keras'tan ≤ 2,7·10⁻⁶.
+  Keras GRU (`reset_after=True`) = ONNX GRU `linear_before_reset=1`, kapı sırası ikisinde de z, r, h.
+- **tract'ın GRU'su sabit dizi uzunluğu ister** (aynı gün): birleşik `GruSeq` yalnızca somut `seq_len`'le kurulur
+  (`tract-onnx` `rec/common.rs`); ONNX'te `T` sembolik bırakılır, Rust her pencere için somut şekille plan kurar. Uzun
+  şarkıyı tek seferde vermek ilk evrişimde 32 × T × 84 tutar: örtüşen pencereler (ADTOF'un kendi uzun şarkı kuralı:
+  ısınma 412) ve son pencere sona hizalı (dolgu yok).
+- **madmom'un `remix`'i int16'yı keser** (aynı gün): stereo int16 WAV'ın ortalaması `astype(int16)` ile sıfıra doğru;
+  float WAV'ı int16'ya çevirmeden okur ve pencereyi bölmez. Birebir karşılaştırmada madmom'un `SignalProcessor`
+  çıktısı dosyaya dökülüp Rust'a verilir (`paket_sinyal.py`); ürünün yolu ayrıca ölçülür.
+
 ## 6. Lisans dersleri
 
 - "Ticari kullanım yasak" (NC) lisanslar GPL-3.0 ile çelişir (GPL satma hakkı da verir): depoya ve herkese açık
@@ -458,6 +491,9 @@ kısaltılır.
 ## 7. Proje sahibinin kararları (özet; ayrıntı devir notlarında)
 
 - Lyraska **ücretsiz** kalacak, ticarileştirme yok (22 Ekim 2026).
+- **Aynı anda en çok 2 iş** (13 Kasım 2026, 15:40; sahibi: "aynı anda çok iş yapıyoruz, takip etmesi zor; 2 mi
+  yapsak"): bulutta aynı anda en çok iki oturum çalışır (bağımsız incelemeler de iş sayılır; CI bekleyen PR sayılmaz).
+  Öteki işler "ara kayıt" commit'iyle kendi dalına kaydedilip sıraya alınır, biri bitince sıradaki kaldığı yerden sürer.
 - **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
   değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
   araştırması bu kuralla başladı: aday sırası "en yüksek beklenen isabet".
@@ -465,6 +501,10 @@ kısaltılır.
   (GPL-2.0-or-later, GPL-3.0 ile uyumlu) gerektiğinde `deny.toml` izin listesine eklenir; P6'da Signalsmith ile eşit
   şartlarda, ön kayıtla ölçülür. `docs/arastirma/LISANS-GERIDE-KALANLAR.md`'nin SongFormer (şarkı yapısı), AutoEq (hazır
   kulaklık profilleri) ve LarsNet (davul ayrıştırma) işleri açıldı; ticari olmayan ağırlıklar yerel pakette.
+- **"ADTOF, sonra Demucs"** (13 Kasım 2026, davul karnesinin sorusuna): önce ADTOF (kick, snare, hi-hat; MDB 0,85 /
+  0,71 / 0,85, ~5 sn/şarkı) yerel **Davul paketi** olarak bağlanır (1. parça: üretim, paket, önbellek; 2. parça Görsel
+  Yönetmen). HTDemucs + ADTOF ayrı, ön kayıtlı, hiçbir modelin eğitimde görmediği bir sette sonra ölçülür. **LarsNet
+  yapılmayacak.**
 - **PR'ları Claude birleştirir** (6 Kasım 2026; önceden sahibi birleştiriyordu): CI tamamen yeşilse, büyük iş
   bağımsız incelemeden geçtiyse; her birleştirme sahibine bildirilir (kural CLAUDE.md "Git ve yayın akışı").
 - **Kod imzası olmayacak** (23 Ekim 2026).
@@ -525,8 +565,10 @@ kısaltılır.
 - **Albüm kapağını kullanıcı seçebilir** (23 Ekim 2026): seçilen resmin kopyası Lyraska'nın veri klasöründe
   (`kapaklar/`) tutulur; müzik dosyalarına ve klasörlerine dokunulmaz (sahibinin seçimi). Sıra: seçilen kapak →
   şarkıdaki kapak → yandaki resim → baskı kapağı.
-- **Kütüphane düzeni (23 Ekim 2026):** tam ekran beğenilmedi; ortada yüzen cam sayfa (en çok 1240 px, dört yanında
-  sahne, alt çubuk kullanılabilir; dışına tıklamak ya da Esc kapatır). Kısayollar araştırmaya dayalı: Ctrl+F/Ctrl+K
+- **Kütüphane düzeni (13 Kasım 2026; 23 Ekim'deki "ortada yüzen cam sayfa"nın yerine geçti):** kütüphane de
+  Ekolayzer ve öteki paneller gibi sağdaki çekmecede açılır (aynı genişlik, yer, Esc/✕). Dar çekmecede şarkı tablosu
+  sıra, başlık, sanatçı, süre; BPM ve ton yalnızca "DJ görünümü"nde; satır düğmeleri üstüne gelince açılır.
+  `check:scenes` (`SCENE_ONLY=library`) yatay taşmayı ölçer. Kısayollar araştırmaya dayalı: Ctrl+F/Ctrl+K
   arama, Ctrl+1/2/3 görünüm (tek başına rakamlar sahne değiştirir), ilk Esc aramayı temizler. Ekleme tek "Müzik
   ekle" menüsünde, yeniden tarama kaynak menüsünde. Şarkı adı Martian Mono, sanatçı/albüm orantılı ve soluk.
 - **Kutucuk yok:** her klasör ya da tek eklenen şarkı için ayrı "çip" sahibi tarafından reddedildi. Kaynaklar

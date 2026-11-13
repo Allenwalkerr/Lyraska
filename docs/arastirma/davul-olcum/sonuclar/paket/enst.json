@@ -1,0 +1,852 @@
+{
+  "parca": 64,
+  "ozellik": {
+    "drummer_1_107_minus-one_salsa_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_1_108_minus-one_rock-60s_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_1_109_minus-one_metal_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_110_minus-one_musette_brushes": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_111_minus-one_funky_rods": {
+      "kare_ayni": true,
+      "en_buyuk": 3.5762786865234375e-7
+    },
+    "drummer_1_112_minus-one_funk_rods": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_113_minus-one_charleston_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_114_minus-one_celtic-rock_brushes": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_115_minus-one_bossa_brushes": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_121_MIDI-minus-one_bigband_brushes": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_123_MIDI-minus-one_blues-102_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_125_MIDI-minus-one_country-120_brushes": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_127_MIDI-minus-one_disco-108_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_129_MIDI-minus-one_funk-101_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_1_131_MIDI-minus-one_grunge_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_133_MIDI-minus-one_nu-soul_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_1_135_MIDI-minus-one_rock-113_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_137_MIDI-minus-one_rocknroll-188_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_139_MIDI-minus-one_soul-120-marvin-gaye_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_141_MIDI-minus-one_soul-98_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_1_143_MIDI-minus-one_fusion-125_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_115_minus-one_salsa_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_116_minus-one_rock-60s_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_117_minus-one_metal_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_2_118_minus-one_musette_brushes": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_119_minus-one_funky_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_120_minus-one_funk_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_121_minus-one_charleston_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_122_minus-one_celtic-rock_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_123_minus-one_celtic-rock-better-take_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_124_minus-one_bossa_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_130_MIDI-minus-one_bigband_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_132_MIDI-minus-one_blues-102_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_134_MIDI-minus-one_country-120_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_136_MIDI-minus-one_disco-108_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_138_MIDI-minus-one_funk-101_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_140_MIDI-minus-one_grunge_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_142_MIDI-minus-one_nu-soul_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_144_MIDI-minus-one_rock-113_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_146_MIDI-minus-one_rocknroll-188_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_2_148_MIDI-minus-one_soul-120-marvin-gaye_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_150_MIDI-minus-one_soul-98_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_2_152_MIDI-minus-one_fusion-125_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_3_126_minus-one_salsa_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_127_minus-one_rock-60s_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_128_minus-one_metal_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_3_129_minus-one_musette_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_130_minus-one_funky_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_131_minus-one_funk_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_3_132_minus-one_charleston_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_133_minus-one_celtic-rock_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_134_minus-one_bossa_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_140_MIDI-minus-one_bigband_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_142_MIDI-minus-one_blues-102_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_144_MIDI-minus-one_country-120_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_146_MIDI-minus-one_disco-108_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_148_MIDI-minus-one_funk-101_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_3_150_MIDI-minus-one_grunge_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_152_MIDI-minus-one_nu-soul_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    },
+    "drummer_3_154_MIDI-minus-one_rock-113_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 3.5762786865234375e-7
+    },
+    "drummer_3_156_MIDI-minus-one_rocknroll-188_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_158_MIDI-minus-one_soul-120-marvin-gaye_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_160_MIDI-minus-one_soul-98_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 2.384185791015625e-7
+    },
+    "drummer_3_162_MIDI-minus-one_fusion-125_sticks": {
+      "kare_ayni": true,
+      "en_buyuk": 4.76837158203125e-7
+    }
+  },
+  "etkinlik": {
+    "drummer_1_107_minus-one_salsa_sticks": 0.14028823375701904,
+    "drummer_1_108_minus-one_rock-60s_sticks": 0.05390983819961548,
+    "drummer_1_109_minus-one_metal_sticks": 0.05066549777984619,
+    "drummer_1_110_minus-one_musette_brushes": 0.07253706455230713,
+    "drummer_1_111_minus-one_funky_rods": 0.02154061198234558,
+    "drummer_1_112_minus-one_funk_rods": 0.04097631573677063,
+    "drummer_1_113_minus-one_charleston_sticks": 0.04332980513572693,
+    "drummer_1_114_minus-one_celtic-rock_brushes": 0.11586251854896545,
+    "drummer_1_115_minus-one_bossa_brushes": 0.07070082426071167,
+    "drummer_1_121_MIDI-minus-one_bigband_brushes": 0.0997765064239502,
+    "drummer_1_123_MIDI-minus-one_blues-102_sticks": 0.029654592275619507,
+    "drummer_1_125_MIDI-minus-one_country-120_brushes": 1.3709068298339844e-6,
+    "drummer_1_127_MIDI-minus-one_disco-108_sticks": 0.01036342978477478,
+    "drummer_1_129_MIDI-minus-one_funk-101_sticks": 0.014580100774765015,
+    "drummer_1_131_MIDI-minus-one_grunge_sticks": 8.642673492431641e-7,
+    "drummer_1_133_MIDI-minus-one_nu-soul_sticks": 0.036777347326278687,
+    "drummer_1_135_MIDI-minus-one_rock-113_sticks": 9.834766387939453e-7,
+    "drummer_1_137_MIDI-minus-one_rocknroll-188_sticks": 1.1324882507324219e-6,
+    "drummer_1_139_MIDI-minus-one_soul-120-marvin-gaye_sticks": 1.7285346984863281e-6,
+    "drummer_1_141_MIDI-minus-one_soul-98_sticks": 7.152557373046875e-7,
+    "drummer_1_143_MIDI-minus-one_fusion-125_sticks": 0.01929400861263275,
+    "drummer_2_115_minus-one_salsa_sticks": 0.12249952554702759,
+    "drummer_2_116_minus-one_rock-60s_sticks": 0.047537386417388916,
+    "drummer_2_117_minus-one_metal_sticks": 0.18439188599586487,
+    "drummer_2_118_minus-one_musette_brushes": 0.09809421002864838,
+    "drummer_2_119_minus-one_funky_sticks": 0.011791259050369263,
+    "drummer_2_120_minus-one_funk_sticks": 0.07879647612571716,
+    "drummer_2_121_minus-one_charleston_sticks": 0.0382365882396698,
+    "drummer_2_122_minus-one_celtic-rock_sticks": 0.039858222007751465,
+    "drummer_2_123_minus-one_celtic-rock-better-take_sticks": 0.07327258586883545,
+    "drummer_2_124_minus-one_bossa_sticks": 0.09272551536560059,
+    "drummer_2_130_MIDI-minus-one_bigband_sticks": 0.006571561098098755,
+    "drummer_2_132_MIDI-minus-one_blues-102_sticks": 1.2516975402832031e-6,
+    "drummer_2_134_MIDI-minus-one_country-120_sticks": 0.004770547151565552,
+    "drummer_2_136_MIDI-minus-one_disco-108_sticks": 8.046627044677734e-7,
+    "drummer_2_138_MIDI-minus-one_funk-101_sticks": 0.0075533390045166016,
+    "drummer_2_140_MIDI-minus-one_grunge_sticks": 0.18726548552513123,
+    "drummer_2_142_MIDI-minus-one_nu-soul_sticks": 0.03299197554588318,
+    "drummer_2_144_MIDI-minus-one_rock-113_sticks": 0.00882682204246521,
+    "drummer_2_146_MIDI-minus-one_rocknroll-188_sticks": 1.0728836059570312e-6,
+    "drummer_2_148_MIDI-minus-one_soul-120-marvin-gaye_sticks": 0.03725248575210571,
+    "drummer_2_150_MIDI-minus-one_soul-98_sticks": 0.009730815887451172,
+    "drummer_2_152_MIDI-minus-one_fusion-125_sticks": 0.038975924253463745,
+    "drummer_3_126_minus-one_salsa_sticks": 0.015407919883728027,
+    "drummer_3_127_minus-one_rock-60s_sticks": 0.041093140840530396,
+    "drummer_3_128_minus-one_metal_sticks": 0.044143497943878174,
+    "drummer_3_129_minus-one_musette_sticks": 0.04159191995859146,
+    "drummer_3_130_minus-one_funky_sticks": 0.04654240608215332,
+    "drummer_3_131_minus-one_funk_sticks": 0.030953168869018555,
+    "drummer_3_132_minus-one_charleston_sticks": 0.28096333146095276,
+    "drummer_3_133_minus-one_celtic-rock_sticks": 0.18045124411582947,
+    "drummer_3_134_minus-one_bossa_sticks": 0.05701807141304016,
+    "drummer_3_140_MIDI-minus-one_bigband_sticks": 0.008587419986724854,
+    "drummer_3_142_MIDI-minus-one_blues-102_sticks": 8.940696716308594e-7,
+    "drummer_3_144_MIDI-minus-one_country-120_sticks": 9.834766387939453e-7,
+    "drummer_3_146_MIDI-minus-one_disco-108_sticks": 0.02275410294532776,
+    "drummer_3_148_MIDI-minus-one_funk-101_sticks": 1.2218952178955078e-6,
+    "drummer_3_150_MIDI-minus-one_grunge_sticks": 3.3721327781677246e-5,
+    "drummer_3_152_MIDI-minus-one_nu-soul_sticks": 0.025899827480316162,
+    "drummer_3_154_MIDI-minus-one_rock-113_sticks": 0.023593485355377197,
+    "drummer_3_156_MIDI-minus-one_rocknroll-188_sticks": 2.6673078536987305e-6,
+    "drummer_3_158_MIDI-minus-one_soul-120-marvin-gaye_sticks": 0.040722161531448364,
+    "drummer_3_160_MIDI-minus-one_soul-98_sticks": 0.007696852087974548,
+    "drummer_3_162_MIDI-minus-one_fusion-125_sticks": 0.024440467357635498
+  },
+  "pencere": {
+    "drummer_1_107_minus-one_salsa_sticks": 0.14028829336166382,
+    "drummer_1_108_minus-one_rock-60s_sticks": 0.05391022562980652,
+    "drummer_1_109_minus-one_metal_sticks": 0.05066567659378052,
+    "drummer_1_110_minus-one_musette_brushes": 0.07253724336624146,
+    "drummer_1_111_minus-one_funky_rods": 0.021541625261306763,
+    "drummer_1_112_minus-one_funk_rods": 0.040976375341415405,
+    "drummer_1_113_minus-one_charleston_sticks": 0.04332980513572693,
+    "drummer_1_114_minus-one_celtic-rock_brushes": 0.1158621609210968,
+    "drummer_1_115_minus-one_bossa_brushes": 0.0707019567489624,
+    "drummer_1_121_MIDI-minus-one_bigband_brushes": 0.09977686405181885,
+    "drummer_1_123_MIDI-minus-one_blues-102_sticks": 0.029654473066329956,
+    "drummer_1_125_MIDI-minus-one_country-120_brushes": 0.0,
+    "drummer_1_127_MIDI-minus-one_disco-108_sticks": 0.010363101959228516,
+    "drummer_1_129_MIDI-minus-one_funk-101_sticks": 0.014579921960830688,
+    "drummer_1_131_MIDI-minus-one_grunge_sticks": 0.0,
+    "drummer_1_133_MIDI-minus-one_nu-soul_sticks": 0.036777108907699585,
+    "drummer_1_135_MIDI-minus-one_rock-113_sticks": 0.0,
+    "drummer_1_137_MIDI-minus-one_rocknroll-188_sticks": 0.0,
+    "drummer_1_139_MIDI-minus-one_soul-120-marvin-gaye_sticks": 0.0,
+    "drummer_1_141_MIDI-minus-one_soul-98_sticks": 0.0,
+    "drummer_1_143_MIDI-minus-one_fusion-125_sticks": 0.019294053316116333,
+    "drummer_2_115_minus-one_salsa_sticks": 0.12250006198883057,
+    "drummer_2_116_minus-one_rock-60s_sticks": 0.04753747582435608,
+    "drummer_2_117_minus-one_metal_sticks": 0.18439245223999023,
+    "drummer_2_118_minus-one_musette_brushes": 0.09809425473213196,
+    "drummer_2_119_minus-one_funky_sticks": 0.011791348457336426,
+    "drummer_2_120_minus-one_funk_sticks": 0.07879665493965149,
+    "drummer_2_121_minus-one_charleston_sticks": 0.03823608160018921,
+    "drummer_2_122_minus-one_celtic-rock_sticks": 0.039858072996139526,
+    "drummer_2_123_minus-one_celtic-rock-better-take_sticks": 0.07327291369438171,
+    "drummer_2_124_minus-one_bossa_sticks": 0.0927252471446991,
+    "drummer_2_130_MIDI-minus-one_bigband_sticks": 0.006571978330612183,
+    "drummer_2_132_MIDI-minus-one_blues-102_sticks": 0.0,
+    "drummer_2_134_MIDI-minus-one_country-120_sticks": 0.0047705769538879395,
+    "drummer_2_136_MIDI-minus-one_disco-108_sticks": 0.0,
+    "drummer_2_138_MIDI-minus-one_funk-101_sticks": 0.007553458213806152,
+    "drummer_2_140_MIDI-minus-one_grunge_sticks": 0.18726646900177002,
+    "drummer_2_142_MIDI-minus-one_nu-soul_sticks": 0.03299209475517273,
+    "drummer_2_144_MIDI-minus-one_rock-113_sticks": 0.00882682204246521,
+    "drummer_2_146_MIDI-minus-one_rocknroll-188_sticks": 0.0,
+    "drummer_2_148_MIDI-minus-one_soul-120-marvin-gaye_sticks": 0.03725263476371765,
+    "drummer_2_150_MIDI-minus-one_soul-98_sticks": 0.009730935096740723,
+    "drummer_2_152_MIDI-minus-one_fusion-125_sticks": 0.03897586464881897,
+    "drummer_3_126_minus-one_salsa_sticks": 0.01540800929069519,
+    "drummer_3_127_minus-one_rock-60s_sticks": 0.04109570384025574,
+    "drummer_3_128_minus-one_metal_sticks": 0.044143348932266235,
+    "drummer_3_129_minus-one_musette_sticks": 0.041592031717300415,
+    "drummer_3_130_minus-one_funky_sticks": 0.046542584896087646,
+    "drummer_3_131_minus-one_funk_sticks": 0.03095299005508423,
+    "drummer_3_132_minus-one_charleston_sticks": 0.2809629738330841,
+    "drummer_3_133_minus-one_celtic-rock_sticks": 0.18045195937156677,
+    "drummer_3_134_minus-one_bossa_sticks": 0.05701804161071777,
+    "drummer_3_140_MIDI-minus-one_bigband_sticks": 0.008587539196014404,
+    "drummer_3_142_MIDI-minus-one_blues-102_sticks": 0.0,
+    "drummer_3_144_MIDI-minus-one_country-120_sticks": 0.0,
+    "drummer_3_146_MIDI-minus-one_disco-108_sticks": 0.022754430770874023,
+    "drummer_3_148_MIDI-minus-one_funk-101_sticks": 0.0,
+    "drummer_3_150_MIDI-minus-one_grunge_sticks": 0.0,
+    "drummer_3_152_MIDI-minus-one_nu-soul_sticks": 0.025900185108184814,
+    "drummer_3_154_MIDI-minus-one_rock-113_sticks": 0.023593425750732422,
+    "drummer_3_156_MIDI-minus-one_rocknroll-188_sticks": 0.0,
+    "drummer_3_158_MIDI-minus-one_soul-120-marvin-gaye_sticks": 0.04072290658950806,
+    "drummer_3_160_MIDI-minus-one_soul-98_sticks": 0.007696568965911865,
+    "drummer_3_162_MIDI-minus-one_fusion-125_sticks": 0.024440109729766846
+  },
+  "ozet": {
+    "ozellik_kare_hep_ayni": true,
+    "ozellik_en_buyuk": 4.76837158203125e-7,
+    "etkinlik_en_buyuk": 0.28096333146095276,
+    "pencere_en_buyuk": 0.2809629738330841
+  },
+  "P1": {
+    "kick": {
+      "eslesme": 0.9982941622441244,
+      "eslesen": 5267,
+      "toplam": 5276,
+      "F_R": 0.8149475300742257,
+      "F_P": 0.8152507676560901,
+      "F_farki": 0.00030323758186434624
+    },
+    "snare": {
+      "eslesme": 0.9958546695927822,
+      "eslesen": 4084,
+      "toplam": 4101,
+      "F_R": 0.6657843656255514,
+      "F_P": 0.6666666666666666,
+      "F_farki": 0.0008823010411151966
+    },
+    "hihat": {
+      "eslesme": 0.9958707796939519,
+      "eslesen": 8200,
+      "toplam": 8234,
+      "F_R": 0.81885969943788,
+      "F_P": 0.8186718660396834,
+      "F_farki": 0.0001878333981965019
+    },
+    "uyusmayanlar": [
+      ["drummer_1_107_minus-one_salsa_sticks", "snare", "yalnız R", 36.41],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 32.96],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 36.1],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 36.41],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 40.9],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "snare", "yalnız R", 34.1],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "hihat", "yalnız P", 36.24],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "hihat", "yalnız P", 43.19],
+      ["drummer_1_109_minus-one_metal_sticks", "kick", "yalnız R", 37.2],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız R", 41.39],
+      ["drummer_1_110_minus-one_musette_brushes", "snare", "yalnız P", 43.26],
+      ["drummer_1_110_minus-one_musette_brushes", "hihat", "yalnız P", 39.88],
+      ["drummer_1_112_minus-one_funk_rods", "hihat", "yalnız R", 34.16],
+      ["drummer_1_112_minus-one_funk_rods", "hihat", "yalnız R", 65.86],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "kick", "yalnız P", 38.76],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "kick", "yalnız P", 43.02],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız R", 34.45],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 36.26],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 37.4],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 38.9],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 50.29],
+      ["drummer_1_115_minus-one_bossa_brushes", "snare", "yalnız R", 28.55],
+      ["drummer_1_115_minus-one_bossa_brushes", "hihat", "yalnız P", 44.27],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "kick", "yalnız P", 35.94],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "kick", "yalnız P", 36.41],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "snare", "yalnız P", 35.94],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "hihat", "yalnız P", 40.48],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "hihat", "yalnız P", 41.43],
+      ["drummer_1_123_MIDI-minus-one_blues-102_sticks", "kick", "yalnız R", 35.48],
+      ["drummer_2_115_minus-one_salsa_sticks", "snare", "yalnız P", 22.38],
+      ["drummer_2_115_minus-one_salsa_sticks", "snare", "yalnız P", 34.67],
+      ["drummer_2_115_minus-one_salsa_sticks", "snare", "yalnız P", 34.98],
+      ["drummer_2_115_minus-one_salsa_sticks", "snare", "yalnız P", 36.33],
+      ["drummer_2_115_minus-one_salsa_sticks", "snare", "yalnız P", 39.79],
+      ["drummer_2_115_minus-one_salsa_sticks", "hihat", "yalnız P", 34.83],
+      ["drummer_2_116_minus-one_rock-60s_sticks", "hihat", "yalnız P", 25.14],
+      ["drummer_2_116_minus-one_rock-60s_sticks", "hihat", "yalnız P", 29.99],
+      ["drummer_2_117_minus-one_metal_sticks", "hihat", "yalnız P", 37.07],
+      ["drummer_2_118_minus-one_musette_brushes", "snare", "yalnız P", 38.62],
+      ["drummer_2_118_minus-one_musette_brushes", "hihat", "yalnız P", 40.78],
+      ["drummer_2_120_minus-one_funk_sticks", "snare", "yalnız R", 37.36],
+      ["drummer_2_120_minus-one_funk_sticks", "snare", "yalnız R", 38.22],
+      ["drummer_2_120_minus-one_funk_sticks", "snare", "yalnız R", 39.93],
+      ["drummer_2_120_minus-one_funk_sticks", "hihat", "yalnız R", 64.98],
+      ["drummer_2_121_minus-one_charleston_sticks", "kick", "yalnız P", 49.41],
+      ["drummer_2_121_minus-one_charleston_sticks", "snare", "yalnız R", 63.29],
+      ["drummer_2_122_minus-one_celtic-rock_sticks", "hihat", "yalnız P", 53.44],
+      ["drummer_2_123_minus-one_celtic-rock-better-take_sticks", "hihat", "yalnız R", 58.64],
+      ["drummer_2_123_minus-one_celtic-rock-better-take_sticks", "hihat", "yalnız R", 63.48],
+      ["drummer_2_124_minus-one_bossa_sticks", "hihat", "yalnız R", 39.77],
+      ["drummer_2_124_minus-one_bossa_sticks", "hihat", "yalnız P", 21.56],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 36.3],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 36.54],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 36.79],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 38.04],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 30.83],
+      ["drummer_3_132_minus-one_charleston_sticks", "snare", "yalnız P", 57.82],
+      ["drummer_3_132_minus-one_charleston_sticks", "hihat", "yalnız P", 36.29],
+      ["drummer_3_132_minus-one_charleston_sticks", "hihat", "yalnız P", 46.85],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "kick", "yalnız R", 42.82],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "snare", "yalnız P", 38.34],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "hihat", "yalnız P", 36.95]
+    ]
+  },
+  "P1t": {
+    "kick": {
+      "eslesme": 1.0,
+      "eslesen": 5270,
+      "toplam": 5270,
+      "F_R": 0.8149475300742257,
+      "F_P": 0.8149475300742257,
+      "F_farki": 0.0
+    },
+    "snare": {
+      "eslesme": 1.0,
+      "eslesen": 4091,
+      "toplam": 4091,
+      "F_R": 0.6657843656255514,
+      "F_P": 0.6657843656255514,
+      "F_farki": 0.0
+    },
+    "hihat": {
+      "eslesme": 1.0,
+      "eslesen": 8216,
+      "toplam": 8216,
+      "F_R": 0.81885969943788,
+      "F_P": 0.81885969943788,
+      "F_farki": 0.0
+    },
+    "uyusmayanlar": []
+  },
+  "P2": {
+    "kick": {
+      "eslesme": 0.9947009841029523,
+      "eslesen": 5256,
+      "toplam": 5284,
+      "F_R": 0.8149475300742257,
+      "F_P": 0.8158253751705321,
+      "F_farki": 0.0008778450963063955
+    },
+    "snare": {
+      "eslesme": 0.9934130275676994,
+      "eslesen": 4072,
+      "toplam": 4099,
+      "F_R": 0.6657843656255514,
+      "F_P": 0.66572513019684,
+      "F_farki": 5.923542871144605e-5
+    },
+    "hihat": {
+      "eslesme": 0.993086719223772,
+      "eslesen": 8188,
+      "toplam": 8245,
+      "F_R": 0.81885969943788,
+      "F_P": 0.8184058220159304,
+      "F_farki": 0.0004538774219495778
+    },
+    "uyusmayanlar": [
+      ["drummer_1_107_minus-one_salsa_sticks", "snare", "yalnız R", 36.41],
+      ["drummer_1_107_minus-one_salsa_sticks", "snare", "yalnız P", 62.79],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 32.96],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 36.1],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 36.41],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 40.9],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "snare", "yalnız R", 34.1],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "snare", "yalnız R", 66.14],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "hihat", "yalnız P", 36.24],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "hihat", "yalnız P", 43.19],
+      ["drummer_1_109_minus-one_metal_sticks", "kick", "yalnız R", 23.83],
+      ["drummer_1_109_minus-one_metal_sticks", "kick", "yalnız R", 31.02],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız R", 41.39],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız R", 57.92],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız P", 52.98],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız P", 54.17],
+      ["drummer_1_110_minus-one_musette_brushes", "snare", "yalnız P", 43.26],
+      ["drummer_1_110_minus-one_musette_brushes", "hihat", "yalnız P", 39.88],
+      ["drummer_1_112_minus-one_funk_rods", "snare", "yalnız R", 49.57],
+      ["drummer_1_112_minus-one_funk_rods", "hihat", "yalnız R", 34.16],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "kick", "yalnız P", 38.76],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "kick", "yalnız P", 43.02],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız R", 34.45],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 36.26],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 37.4],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 38.9],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 50.29],
+      ["drummer_1_115_minus-one_bossa_brushes", "snare", "yalnız R", 28.55],
+      ["drummer_1_115_minus-one_bossa_brushes", "hihat", "yalnız P", 44.27],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "kick", "yalnız P", 35.94],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "kick", "yalnız P", 36.41],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "snare", "yalnız P", 35.94],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "hihat", "yalnız P", 40.48],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "hihat", "yalnız P", 41.43],
+      ["drummer_1_123_MIDI-minus-one_blues-102_sticks", "kick", "yalnız R", 35.48],
+      ["drummer_1_137_MIDI-minus-one_rocknroll-188_sticks", "snare", "yalnız R", 3.37],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 24.53],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 30.69],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 32.18],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 55.62],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 11.58],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 29.84],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 52.02],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 13.43],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 23.04],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 23.89],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 29.74],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 30.04],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 11.34],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 25.61],
+      ["drummer_2_115_minus-one_salsa_sticks", "snare", "yalnız P", 22.38],
+      ["drummer_2_115_minus-one_salsa_sticks", "snare", "yalnız P", 34.98],
+      ["drummer_2_115_minus-one_salsa_sticks", "hihat", "yalnız R", 15.34],
+      ["drummer_2_115_minus-one_salsa_sticks", "hihat", "yalnız P", 34.83],
+      ["drummer_2_115_minus-one_salsa_sticks", "hihat", "yalnız P", 64.54],
+      ["drummer_2_116_minus-one_rock-60s_sticks", "hihat", "yalnız P", 25.14],
+      ["drummer_2_116_minus-one_rock-60s_sticks", "hihat", "yalnız P", 29.99],
+      ["drummer_2_117_minus-one_metal_sticks", "kick", "yalnız R", 57.1],
+      ["drummer_2_117_minus-one_metal_sticks", "kick", "yalnız P", 57.03],
+      ["drummer_2_117_minus-one_metal_sticks", "hihat", "yalnız P", 37.07],
+      ["drummer_2_118_minus-one_musette_brushes", "snare", "yalnız P", 38.62],
+      ["drummer_2_118_minus-one_musette_brushes", "hihat", "yalnız P", 40.78],
+      ["drummer_2_120_minus-one_funk_sticks", "snare", "yalnız R", 37.36],
+      ["drummer_2_120_minus-one_funk_sticks", "snare", "yalnız R", 38.22],
+      ["drummer_2_120_minus-one_funk_sticks", "snare", "yalnız R", 39.93],
+      ["drummer_2_120_minus-one_funk_sticks", "hihat", "yalnız R", 64.98],
+      ["drummer_2_121_minus-one_charleston_sticks", "kick", "yalnız P", 49.41],
+      ["drummer_2_121_minus-one_charleston_sticks", "snare", "yalnız R", 20.43],
+      ["drummer_2_121_minus-one_charleston_sticks", "snare", "yalnız R", 63.29],
+      ["drummer_2_122_minus-one_celtic-rock_sticks", "hihat", "yalnız P", 53.44],
+      ["drummer_2_123_minus-one_celtic-rock-better-take_sticks", "hihat", "yalnız R", 58.64],
+      ["drummer_2_123_minus-one_celtic-rock-better-take_sticks", "hihat", "yalnız R", 63.48],
+      ["drummer_2_124_minus-one_bossa_sticks", "hihat", "yalnız R", 39.77],
+      ["drummer_2_124_minus-one_bossa_sticks", "hihat", "yalnız P", 21.56],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 36.3],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 36.54],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 36.79],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 38.04],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 10.61],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 28.8],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 31.23],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 19.03],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 15.42],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 18.17],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 19.27],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 19.51],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 21.2],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 22.38],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 25.54],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 29.19],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 29.58],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 44.09],
+      ["drummer_3_126_minus-one_salsa_sticks", "kick", "yalnız R", 64.89],
+      ["drummer_3_126_minus-one_salsa_sticks", "kick", "yalnız P", 64.87],
+      ["drummer_3_128_minus-one_metal_sticks", "hihat", "yalnız P", 33.73],
+      ["drummer_3_132_minus-one_charleston_sticks", "snare", "yalnız P", 57.82],
+      ["drummer_3_132_minus-one_charleston_sticks", "hihat", "yalnız P", 36.29],
+      ["drummer_3_132_minus-one_charleston_sticks", "hihat", "yalnız P", 46.85],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "kick", "yalnız R", 8.88],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "kick", "yalnız R", 42.82],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "snare", "yalnız P", 38.34],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "hihat", "yalnız P", 36.95],
+      ["drummer_3_146_MIDI-minus-one_disco-108_sticks", "snare", "yalnız R", 38.9],
+      ["drummer_3_150_MIDI-minus-one_grunge_sticks", "snare", "yalnız R", 5.16],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 26.82],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 39.9],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 65.77],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 7.81],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 19.93],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 24.39],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 25.06],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 26.46],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 27.38],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 27.91],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 28.7],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 29.84],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 39.92],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 52.01],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 59.92],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 50.74],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 57.21],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 25.94],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 51.37],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 51.64],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 13.45],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 14.42],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 15.37],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 16.71],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 16.95],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 17.66],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 28.11],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 66.6],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 11.65],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 12.0],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 12.97],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 14.9],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 15.13],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 20.66],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 22.1],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 22.33],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 51.9]
+    ]
+  },
+  "P3": {
+    "kick": {
+      "eslesme": 0.9950766900208294,
+      "eslesen": 5255,
+      "toplam": 5281,
+      "F_R": 0.8149475300742257,
+      "F_P": 0.815863539445629,
+      "F_farki": 0.0009160093714032369
+    },
+    "snare": {
+      "eslesme": 0.9934146341463415,
+      "eslesen": 4073,
+      "toplam": 4100,
+      "F_R": 0.6657843656255514,
+      "F_P": 0.665960638955079,
+      "F_farki": 0.00017627332952752095
+    },
+    "hihat": {
+      "eslesme": 0.9928484848484849,
+      "eslesen": 8191,
+      "toplam": 8250,
+      "F_R": 0.81885969943788,
+      "F_P": 0.8182859761686526,
+      "F_farki": 0.0005737232692273331
+    },
+    "uyusmayanlar": [
+      ["drummer_1_107_minus-one_salsa_sticks", "snare", "yalnız R", 36.41],
+      ["drummer_1_107_minus-one_salsa_sticks", "snare", "yalnız P", 62.79],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 32.96],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 36.1],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 36.41],
+      ["drummer_1_107_minus-one_salsa_sticks", "hihat", "yalnız R", 40.9],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "snare", "yalnız R", 34.1],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "snare", "yalnız R", 66.14],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "hihat", "yalnız P", 36.24],
+      ["drummer_1_108_minus-one_rock-60s_sticks", "hihat", "yalnız P", 43.19],
+      ["drummer_1_109_minus-one_metal_sticks", "kick", "yalnız R", 23.83],
+      ["drummer_1_109_minus-one_metal_sticks", "kick", "yalnız R", 31.02],
+      ["drummer_1_109_minus-one_metal_sticks", "snare", "yalnız R", 51.01],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız R", 41.39],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız R", 57.92],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız P", 52.98],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız P", 54.17],
+      ["drummer_1_109_minus-one_metal_sticks", "hihat", "yalnız P", 59.29],
+      ["drummer_1_110_minus-one_musette_brushes", "snare", "yalnız P", 43.26],
+      ["drummer_1_110_minus-one_musette_brushes", "hihat", "yalnız P", 39.88],
+      ["drummer_1_112_minus-one_funk_rods", "snare", "yalnız R", 49.57],
+      ["drummer_1_112_minus-one_funk_rods", "hihat", "yalnız R", 34.16],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "kick", "yalnız P", 38.76],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "kick", "yalnız P", 43.02],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız R", 34.45],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 36.26],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 37.4],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 38.9],
+      ["drummer_1_114_minus-one_celtic-rock_brushes", "hihat", "yalnız P", 50.29],
+      ["drummer_1_115_minus-one_bossa_brushes", "snare", "yalnız R", 28.55],
+      ["drummer_1_115_minus-one_bossa_brushes", "hihat", "yalnız P", 44.27],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "kick", "yalnız P", 35.94],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "kick", "yalnız P", 36.41],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "snare", "yalnız P", 35.94],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "hihat", "yalnız P", 40.48],
+      ["drummer_1_121_MIDI-minus-one_bigband_brushes", "hihat", "yalnız P", 41.43],
+      ["drummer_1_123_MIDI-minus-one_blues-102_sticks", "kick", "yalnız R", 35.48],
+      ["drummer_1_123_MIDI-minus-one_blues-102_sticks", "snare", "yalnız R", 69.63],
+      ["drummer_1_123_MIDI-minus-one_blues-102_sticks", "hihat", "yalnız P", 47.6],
+      ["drummer_1_139_MIDI-minus-one_soul-120-marvin-gaye_sticks", "kick", "yalnız R", 18.55],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 24.53],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 30.69],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 32.18],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 27.0],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 55.62],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 11.58],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 29.84],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 52.02],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 13.43],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 23.04],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 23.89],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 55.08],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 29.74],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 30.04],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 11.34],
+      ["drummer_1_143_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 25.61],
+      ["drummer_2_115_minus-one_salsa_sticks", "snare", "yalnız P", 22.38],
+      ["drummer_2_115_minus-one_salsa_sticks", "snare", "yalnız P", 34.98],
+      ["drummer_2_115_minus-one_salsa_sticks", "hihat", "yalnız R", 15.34],
+      ["drummer_2_115_minus-one_salsa_sticks", "hihat", "yalnız P", 34.83],
+      ["drummer_2_115_minus-one_salsa_sticks", "hihat", "yalnız P", 64.54],
+      ["drummer_2_116_minus-one_rock-60s_sticks", "hihat", "yalnız P", 25.14],
+      ["drummer_2_116_minus-one_rock-60s_sticks", "hihat", "yalnız P", 29.99],
+      ["drummer_2_117_minus-one_metal_sticks", "kick", "yalnız R", 57.1],
+      ["drummer_2_117_minus-one_metal_sticks", "kick", "yalnız P", 57.03],
+      ["drummer_2_117_minus-one_metal_sticks", "hihat", "yalnız P", 37.07],
+      ["drummer_2_118_minus-one_musette_brushes", "snare", "yalnız P", 38.62],
+      ["drummer_2_118_minus-one_musette_brushes", "hihat", "yalnız P", 40.78],
+      ["drummer_2_120_minus-one_funk_sticks", "snare", "yalnız R", 37.36],
+      ["drummer_2_120_minus-one_funk_sticks", "snare", "yalnız R", 38.22],
+      ["drummer_2_120_minus-one_funk_sticks", "snare", "yalnız R", 39.93],
+      ["drummer_2_120_minus-one_funk_sticks", "hihat", "yalnız R", 64.98],
+      ["drummer_2_121_minus-one_charleston_sticks", "kick", "yalnız P", 49.41],
+      ["drummer_2_121_minus-one_charleston_sticks", "snare", "yalnız R", 20.43],
+      ["drummer_2_121_minus-one_charleston_sticks", "snare", "yalnız R", 63.29],
+      ["drummer_2_122_minus-one_celtic-rock_sticks", "hihat", "yalnız P", 53.44],
+      ["drummer_2_123_minus-one_celtic-rock-better-take_sticks", "hihat", "yalnız R", 58.64],
+      ["drummer_2_123_minus-one_celtic-rock-better-take_sticks", "hihat", "yalnız R", 63.48],
+      ["drummer_2_124_minus-one_bossa_sticks", "hihat", "yalnız R", 39.77],
+      ["drummer_2_124_minus-one_bossa_sticks", "hihat", "yalnız P", 21.56],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 36.3],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 36.54],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 36.79],
+      ["drummer_2_140_MIDI-minus-one_grunge_sticks", "hihat", "yalnız R", 38.04],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 10.61],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 28.8],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 31.23],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 19.03],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 15.42],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 17.35],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 18.17],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 19.27],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 19.51],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 22.38],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 27.62],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 28.13],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 29.19],
+      ["drummer_2_152_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 44.09],
+      ["drummer_3_126_minus-one_salsa_sticks", "kick", "yalnız R", 64.89],
+      ["drummer_3_126_minus-one_salsa_sticks", "kick", "yalnız P", 64.87],
+      ["drummer_3_128_minus-one_metal_sticks", "hihat", "yalnız P", 33.73],
+      ["drummer_3_132_minus-one_charleston_sticks", "snare", "yalnız P", 57.82],
+      ["drummer_3_132_minus-one_charleston_sticks", "hihat", "yalnız P", 36.29],
+      ["drummer_3_132_minus-one_charleston_sticks", "hihat", "yalnız P", 46.85],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "kick", "yalnız R", 8.88],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "kick", "yalnız R", 42.82],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "snare", "yalnız P", 38.34],
+      ["drummer_3_133_minus-one_celtic-rock_sticks", "hihat", "yalnız P", 36.95],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 26.82],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 39.9],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız R", 65.77],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 19.93],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 25.06],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 26.46],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 27.38],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 27.91],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 28.7],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 29.84],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 39.92],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "kick", "yalnız P", 59.92],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 24.21],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız R", 57.21],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 25.94],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 51.37],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "snare", "yalnız P", 51.64],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 13.45],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 16.71],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 16.95],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 17.66],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız R", 66.6],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 11.65],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 12.0],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 12.97],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 14.9],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 20.66],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 22.1],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 22.33],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 40.09],
+      ["drummer_3_162_MIDI-minus-one_fusion-125_sticks", "hihat", "yalnız P", 51.9]
+    ]
+  }
+}

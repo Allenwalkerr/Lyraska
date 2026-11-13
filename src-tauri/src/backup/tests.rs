@@ -105,6 +105,9 @@ pub(super) fn populated(name: &str) -> DataDirs {
     );
     // Yeniden üretilen şeyler yedeğe girmez.
     write(&d.big.join("soz-paketi/model.onnx"), b"buyuk");
+    // Ticari olmayan lisanslı yerel paketler (ton, davul) yedeğe girmez.
+    write(&d.big.join("ton-paketi/ton-modeli.onnx"), b"ton");
+    write(&d.big.join("davul-paketi/davul-modeli.onnx"), b"davul");
     write(
         &d.big.join("kulaklik-paketi/kulaklik-paketi.json"),
         b"{\"format\":\"lyraska-kulaklik-paketi\"}",
@@ -259,6 +262,8 @@ fn yedek_alinir_geri_yuklenir_ve_her_sey_ayni_olur() {
     assert!(dst.big.join("kapaklar/arkaplan.png").is_file());
     // Yeniden üretilenler yedeğe girmemiş.
     assert!(!dst.big.join("soz-paketi").exists());
+    assert!(!dst.big.join("ton-paketi").exists());
+    assert!(!dst.big.join("davul-paketi").exists());
     assert!(!dst.big.join("kulaklik-paketi").exists());
     assert!(!dst.big.join("logs").exists());
     let all = names(&file);
