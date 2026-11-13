@@ -17,8 +17,11 @@
 //! dosyası yoktur. Kör geçiş testinin bozuk diye kenara aldığı `gecis-testi.json.bozuk-*` kopyaları
 //! yedeğe girmez.
 //!
-//! **Girmeyen** (program yeniden üretir; büyük): şarkılar ve etiketleri, analiz önbelleği, söz
-//! modelinin emisyonları ve zamanlanmış sözler, ritim ve söz model dosyaları, günlükler. Kaldığı
+//! **Girmeyen** (program yeniden üretir; büyük): şarkılar ve etiketleri, analiz önbelleği (davul
+//! vuruşları dahil), söz modelinin emisyonları ve zamanlanmış sözler, ritim ve söz model dosyaları, günlükler.
+//! Ton ve davul paketleri (`ton-paketi/`, `davul-paketi/`) de girmez: ağırlıkları ticari olmayan lisanslıdır (CC
+//! BY-NC-SA 4.0) ve yalnızca kullanıcının bilgisayarında durur (CLAUDE.md "Yerel model paketleri"); yedek dosyası başka
+//! bir bilgisayara taşınabilir ya da paylaşılabilir. Kullanıcı paketi hazırlama betiğiyle her zaman yeniden üretir. Kaldığı
 //! yerden sürdürmenin kaydı (`oturum.json`, `oturum-konum.json`) da girmez: bu bilgisayarın dosya
 //! yollarından oluşan çalma durumudur; geri yükleme ona dokunmaz, yeniden açılış oradan sürer
 //! (açılış sırası `lib.rs`'te, `early_start`).

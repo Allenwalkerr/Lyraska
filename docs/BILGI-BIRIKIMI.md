@@ -400,6 +400,20 @@ kısaltılır.
   `TF_USE_LEGACY_KERAS=True` ile resmî kod değiştirilmeden çözülür (ADTOF, TF 2.21). Python < 3.12 isteyen paket
   (Spleeter) için makinede `python3.11` var. Zenodo'dan büyük arşiv 8 paralel aralık isteğiyle ~10 kat hızlı iner.
 
+- **Keras ağırlığını ONNX'e TensorFlow'suz çevirmek** (13 Kasım 2026, davul paketi): `save_weights`'in `.index`'i
+  sıkıştırmasız bir LevelDB tablosu, değerleri `BundleEntryProto`; ~100 satırlık okuyucu (varint + blok önekleri) ve elle
+  kurulan ONNX (`davul-modeli/onnx_cevir.py`) yeter. Sahibinin bilgisayarına TensorFlow (~600 MB) gerekmez, katlama
+  olmadığı için çıktı onnx 1.22 ve 1.23'te bayt bayt aynı. Aynı Keras modelinden `tf2onnx` 1.17'nin ürettiği ONNX
+  onnxruntime'da elle yazılanla **bit bit aynı** çıktı verdi (MDB 23 parça, fark 0); ikisi de Keras'tan ≤ 2,7·10⁻⁶.
+  Keras GRU (`reset_after=True`) = ONNX GRU `linear_before_reset=1`, kapı sırası ikisinde de z, r, h.
+- **tract'ın GRU'su sabit dizi uzunluğu ister** (aynı gün): birleşik `GruSeq` yalnızca somut `seq_len`'le kurulur
+  (`tract-onnx` `rec/common.rs`); ONNX'te `T` sembolik bırakılır, Rust her pencere için somut şekille plan kurar. Uzun
+  şarkıyı tek seferde vermek ilk evrişimde 32 × T × 84 tutar: örtüşen pencereler (ADTOF'un kendi uzun şarkı kuralı:
+  ısınma 412) ve son pencere sona hizalı (dolgu yok).
+- **madmom'un `remix`'i int16'yı keser** (aynı gün): stereo int16 WAV'ın ortalaması `astype(int16)` ile sıfıra doğru;
+  float WAV'ı int16'ya çevirmeden okur ve pencereyi bölmez. Birebir karşılaştırmada madmom'un `SignalProcessor`
+  çıktısı dosyaya dökülüp Rust'a verilir (`paket_sinyal.py`); ürünün yolu ayrıca ölçülür.
+
 ## 6. Lisans dersleri
 
 - "Ticari kullanım yasak" (NC) lisanslar GPL-3.0 ile çelişir (GPL satma hakkı da verir): depoya ve herkese açık
@@ -421,6 +435,10 @@ kısaltılır.
   (GPL-2.0-or-later, GPL-3.0 ile uyumlu) gerektiğinde `deny.toml` izin listesine eklenir; P6'da Signalsmith ile eşit
   şartlarda, ön kayıtla ölçülür. `docs/arastirma/LISANS-GERIDE-KALANLAR.md`'nin SongFormer (şarkı yapısı), AutoEq (hazır
   kulaklık profilleri) ve LarsNet (davul ayrıştırma) işleri açıldı; ticari olmayan ağırlıklar yerel pakette.
+- **"ADTOF, sonra Demucs"** (13 Kasım 2026, davul karnesinin sorusuna): önce ADTOF (kick, snare, hi-hat; MDB 0,85 /
+  0,71 / 0,85, ~5 sn/şarkı) yerel **Davul paketi** olarak bağlanır (1. parça: üretim, paket, önbellek; 2. parça Görsel
+  Yönetmen). HTDemucs + ADTOF ayrı, ön kayıtlı, hiçbir modelin eğitimde görmediği bir sette sonra ölçülür. **LarsNet
+  yapılmayacak.**
 - **PR'ları Claude birleştirir** (6 Kasım 2026; önceden sahibi birleştiriyordu): CI tamamen yeşilse, büyük iş
   bağımsız incelemeden geçtiyse; her birleştirme sahibine bildirilir (kural CLAUDE.md "Git ve yayın akışı").
 - **Kod imzası olmayacak** (23 Ekim 2026).

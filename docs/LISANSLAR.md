@@ -218,6 +218,35 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **Paket hazırlama betiğinin bağımlılıkları** (`ton-modeli/gereksinim.txt`, karmalı): numpy (BSD-3-Clause), onnx
   (Apache-2.0), protobuf (BSD-3-Clause), ml-dtypes (Apache-2.0), typing-extensions (PSF-2.0); programa girmez.
 
+## Davul paketi (ADTOF davul ağı; yerel paket)
+
+- **Ne için:** bas davul, trampet ve hi-hat vuruş anları ve güçleri (`src-tauri/src/analysis/drum_features.rs`,
+  `drum_net.rs`, `drum_peaks.rs`, `drums.rs`, `drum_package.rs`); seçim davul karnesinde
+  ([arastirma/davul-olcum/SONUC.md](arastirma/davul-olcum/SONUC.md)), eşdeğerlik
+  [arastirma/davul-olcum/PAKET-SONUC.md](arastirma/davul-olcum/PAKET-SONUC.md).
+- **Kaynak:** M. Zehren, M. Alunno, P. Bientinesi, "High-Quality and Reproducible Automatic Drum Transcription from
+  Crowdsourced Data", Signals 4(4), 2023. GitHub `MZehren/ADTOF`, commit `b3968fb332f69b65ee07c089fc62f436503755db`
+  (ağırlıklar `079d8f1`'den beri aynı): `adtof/models/Frame_RNN_adtofAll_0.index` (SHA-256 `3fe35e42…aa069f`) ve
+  `.data-00000-of-00001` (SHA-256 `ff611129…a04779`).
+- **Lisans:** deponun içeriği (kod ve ağırlıklar) **CC BY-NC-SA 4.0** (README ve LICENSE; `setup.py`'deki "GPLv3"
+  sınıflandırıcısı LICENSE'la çelişiyor, kısıtlayıcı olan CC BY-NC-SA esas alındı). Lyraska ADTOF'un kodunu içermez:
+  ağın yapısı (`onnx_cevir.py`), ön işleme ve tepe seçici madmom'un ve ADTOF'un kaynağından okunup Lyraska'nın kendi
+  kodunda yeniden yazıldı (kaynakları modül belgelerinde). madmom'un kodu BSD (0.17.dev0'ın `LICENSE`'ı: "all source
+  code files are published under this license", BSD 3 maddeli; telif Department of Computational Perception, JKU
+  Linz); madmom'un modelleri bu işte kullanılmadı.
+- **Yerel paket** (CLAUDE.md "Yerel model paketleri"; proje sahibinin kararı, 13 Kasım 2026: "ADTOF, sonra Demucs"):
+  ağırlıklar ve onlardan üretilen `davul-modeli.onnx` depoya, kurulum dosyasına, CI'ya ve herkese açık sürüme
+  **girmez** (`check:rules`, `scripts/lib/localPackages.mjs`). Kullanıcı `src-tauri/davul-modeli/hazirla.py`
+  (Windows'ta `hazirla.ps1`) ile kendi bilgisayarında üretir; betik iki ağırlık dosyasını ve lisansı sabit commit'ten
+  indirir, özetleri denetler ve ağı ONNX'e çevirir (TensorFlow gerekmez; değişiklik notu `src-tauri/davul-modeli/LICENSE`,
+  ADTOF'un lisans metni paketin yanına `LICENSE-ADTOF.txt` olarak yazılır). Lyraska dosyayı Ayarlar → Davul paketi'nden
+  boyut ve SHA-256 denetleyerek kurar (`6aa77154…ba82cc87`, 1 803 570 bayt).
+- **Deneme modeli** (`src-tauri/tests/data/davul-modeli/`): projenin `uret.py` ile ürettiği 2 KB'lık özgün ONNX dosyası
+  (birim evrişim, iki havuz, iki birimli GRU, iki sınıf); ADTOF'tan hiçbir şey içermez, proje lisansıyla.
+- **Paket hazırlama betiğinin bağımlılıkları** (`davul-modeli/gereksinim.txt`, ton paketininkiyle aynı, karmalı):
+  numpy (BSD-3-Clause), onnx (Apache-2.0), protobuf (BSD-3-Clause), ml-dtypes (Apache-2.0), typing-extensions
+  (PSF-2.0); programa girmez.
+
 ## Programa girmeyen araştırma dosyaları
 
 ### LAME 3.100 ölçüm yaması
@@ -297,8 +326,8 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   kullanıldı. Depoda yalnızca araçlar, parça adları ve sayılar var.
 - **MDB-Drums** (GitHub `CarlSouthall/MDBDrums`): ses ve ek açıklama CC BY-NC-SA 4.0 (README); yerel ölçüm.
 - **ENST-Drums** (Zenodo 21506051): CC BY-NC-ND 4.0, yalnızca araştırma amaçlı (kayıt sayfası); yerel ölçüm.
-- **ADTOF** (GitHub `MZehren/ADTOF`, ağırlık `Frame_RNN_adtofAll_0`): depo içeriği CC BY-NC-SA 4.0 (README); öneri
-  hâlinde yalnızca yerel paket ("Davul paketi"), depoya ve kuruluma girmez.
+- **ADTOF** (GitHub `MZehren/ADTOF`, ağırlık `Frame_RNN_adtofAll_0`): depo içeriği CC BY-NC-SA 4.0 (README); ölçümde
+  resmî kodu TensorFlow 2.18 + `tf_keras` ile çalıştı. Üründe yalnızca yerel paket ("Davul paketi", yukarıda).
 - **LarsNet** (GitHub `polimi-ispl/larsnet`): ağırlıklar CC BY-NC 4.0 (README); kodda lisans dosyası yok. Yalnızca yerel.
 - **HTDemucs** (PyPI `demucs`): kod MIT, `htdemucs` ağırlığının lisansı belirsiz (`BILGI-BIRIKIMI` §6); yalnızca yerel.
 - **Spleeter** (PyPI `spleeter` 2.4.2): kod ve ağırlık MIT (JOSS makalesi); bu işte yalnızca ölçüldü.
