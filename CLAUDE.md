@@ -120,7 +120,7 @@ lyraska/
 │   │   │   ├── lyrics.rs     #   şarkı sözleri: kullanıcının düzenlediği, yan .lrc ya da gömülü; LRC, kelime zamanları, Türkçe kodlamalar
 │   │   │   ├── tag_meta.rs   #   etiketten tür ve yıl (saf metin): ID3v1 tür numaraları, "(13)", çok türlü değerler (";", "/", NUL), büyük-küçük harf ve boşluk temizliği, "2019-03-05" / "05.03.2019" gibi tarihlerden yıl
 │   │   │   ├── matroska.rs   #   Matroska/WebM'den symphonia'nın vermediği iki bilgi: Segment başlığı ve son bloğun DiscardPadding'i (dosya yalnızca gereken yerlerden okunur)
-│   │   │   ├── gapless.rs    #   boşluksuz çalma: MP4/AAC kodlayıcı dolgusu (iTunSMPB, elst)
+│   │   │   ├── gapless.rs    #   boşluksuz çalma: MP4/AAC kodlayıcı dolgusu (iTunSMPB, elst); MP3'te symphonia'nın CRC'si tutmayınca atladığı LAME gecikmesi ve dolgusu (FFmpeg'in kuralı, yalnızca dosyanın başı okunur)
 │   │   │   ├── eq.rs         #   10 bant ekolayzer: taşma düzeltmeli tasarım, kilitsiz ayar, yumuşak geçiş
 │   │   │   ├── bass.rs       #   bas düğmesi (raf, 0–18 dB), derinlik (alt oktav), küçük hoparlör bası, bas tepesi ölçümü
 │   │   │   ├── punch.rs      #   vuruş: davulun ilk anını güçlendiren dinamik bas rafı (sürekli bas aynen kalır)
@@ -217,7 +217,7 @@ lyraska/
 │   │   │   ├── drum_features.rs # "Davul paketi"nin girişi, madmom'la birebir (saf hesap): 44,1 kHz mono int16, 2048 Hann, 100 kare/sn, 84 bantlık log üçgen süzgeç (12/oktav, 20 Hz – 20 kHz), log10(1 + x); akan
 │   │   │   ├── drum_net.rs   #   davul paketinin ağı (ADTOF Frame_RNN, ONNX + tract, SHA-256 denetimli): 5 sınıfın etkinliği, 4 000 karelik örtüşen pencereler (ısınma 412; GRU sabit uzunluk ister), kısa ömürlü iş parçacığı
 │   │   │   ├── drum_peaks.rs #   ADTOF'un tepe seçicisi (madmom NotePeakPickingProcessor birebir; eşikler bas davul 0,22, trampet 0,24, hi-hat 0,22)
-│   │   │   ├── drums.rs      #   analizin "davul" parçası: bas davul, trampet, hi-hat vuruş anı + güç; kendi tablosu (`drum_hits`, göç 19) ve sürümü; Görsel Yönetmen'e henüz bağlı değil
+│   │   │   ├── drums.rs      #   analizin "davul" parçası: bas davul, trampet, hi-hat vuruş anı + güç; kendi tablosu (`drum_hits`, göç 21) ve sürümü; Görsel Yönetmen'e henüz bağlı değil
 │   │   │   ├── drum_package.rs # "Davul paketi"nin kurulumu ve kaldırılması (ton paketi kalıbı; boyut + SHA-256, `sync_all`, veri klasöründe `davul-paketi/`; ağırlıklar CC BY-NC-SA, yalnızca kullanıcının bilgisayarında, yedeğe girmez)
 │   │   │   ├── cache.rs      #   analiz önbelleği (SQLite; yol + boyut + değişme zamanı; parça sürümleri; ton sürümü ton paketine göre)
 │   │   │   └── background.rs #   kütüphanenin arka plan analizi (düşük öncelik; çalan → sıradaki → geri kalan; davul paketi kuruluysa en son davul parçası)

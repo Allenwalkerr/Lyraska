@@ -13,7 +13,7 @@ use crate::analysis::background::ForegroundGuard;
 use crate::analysis::cache::{AnalysisCache, CachedAnalysis, FileStamp};
 use crate::analysis::map_file::MapStore;
 use crate::analysis::spectrogram::{self, Spectrogram};
-use crate::audio::decode::Decoder;
+use crate::audio::decode::{self, Decoder};
 use crate::diagnostics;
 
 /// Bir şarkının arka planda süren (ya da biten) spektrum analizi.
@@ -59,19 +59,42 @@ impl Analysis {
     ) -> Option<Self> {
         let stamp = FileStamp::of(path);
         if let (Some(cache), Some(stamp)) = (&context.cache, stamp) {
-            match cache.load(path, stamp) {
-                Ok(Some(cached)) if !cached.stale.any() => {
-                    return Some(Self {
-                        path: path.to_path_buf(),
-                        spectrogram: Spectrogram::from_saved(cached.saved),
-                        thread: None,
-                    })
+            let cached = match cache.load(path, stamp) {
+                Ok(cached) => cached,
+                Err(e) => {
+                    diagnostics::error(&e.to_string());
+                    None
                 }
-                // Bir parçası eskimiş (ör. ritim hesabı değişti): kareler hemen kullanılır,
-                // yalnızca eskiyen parça yeniden hesaplanır.
-                Ok(Some(cached)) => return Self::refresh(path, cached, context, after, stamp),
-                Ok(None) => {}
-                Err(e) => diagnostics::error(&e.to_string()),
+            };
+            if let Some(cached) = cached {
+                // Kareler eski, kaymış sesten mi hesaplandı? MP3'ün LAME kırpması eklendiğinden beri (zaman
+                // çizgisi) kaydedilmemişse ve dosya gerçekten etkileniyorsa (kütüphane dışı dosya göç 19'un
+                // yeniden okumasına uğramaz) önbellek atlanıp baştan analiz edilir. Dosya açılamıyorsa karar
+                // verilemez: önbellek olduğu gibi kullanılır, sonra yeniden denenir.
+                let affected = if cached.timeline < decode::TIMELINE {
+                    match decode::legacy_timeline_shift(path) {
+                        Ok(Some(_)) => true,
+                        Ok(None) => {
+                            let _ = cache.touch_timeline(path, stamp);
+                            false
+                        }
+                        Err(_) => false,
+                    }
+                } else {
+                    false
+                };
+                if !affected {
+                    if !cached.stale.any() {
+                        return Some(Self {
+                            path: path.to_path_buf(),
+                            spectrogram: Spectrogram::from_saved(cached.saved),
+                            thread: None,
+                        });
+                    }
+                    // Bir parçası eskimiş (ör. ritim hesabı değişti): kareler hemen kullanılır,
+                    // yalnızca eskiyen parça yeniden hesaplanır.
+                    return Self::refresh(path, cached, context, after, stamp);
+                }
             }
         }
         let decoder = Decoder::open(path).ok()?;

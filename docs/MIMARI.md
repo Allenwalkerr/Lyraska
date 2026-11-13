@@ -92,6 +92,34 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
 ```
 
 - İç işlem 64-bit kayan noktadır; dönüşüm yalnızca çözme girişinde ve aygıt çıkışında yapılır.
+- **Boşluksuz kırpma** (`audio/decode.rs`, `audio/gapless.rs`): baştaki kodlayıcı gecikmesi ve sondaki dolgu atılır;
+  sarma ve şarkı süresi kırpılmış zamana göredir. Vorbis'te ve sağlam LAME etiketli MP3'te symphonia kırpar; MP4'te
+  (iTunSMPB, elst), Opus'ta (ön boşluk, Matroska'nın DiscardPadding'i) ve LAME etiketinin CRC'si tutmayan MP3'te
+  (symphonia etiketi bütünüyle atlar; FFmpeg gecikmeyi ve dolguyu CRC'ye bakmadan kullanır) değerleri biz okuruz.
+  Analizler aynı çözücüyü kullandığı için kırpma onlara da yansır; MP3 düzeltmesinden etkilenen dosyaların analizi göç
+  19'un yeniden okumasıyla eskitilir (`TrackInfo::own_mp3_trim`; testler `formats.rs` `lame_…`, `crc_si_bozuk_…`).
+  Çözülen sesin zaman çizgisine göre saklanan kullanıcı verisi (`decode::TIMELINE`; dosyada `timeline`, eskisinde yok
+  = 0) ve kararlar:
+  - **İşaretler** (`isaretler/`) ve **içe aktarılmış haritalar** (`haritalar/`; eşleşme yerel şarkının o günkü
+    analizine göre yapılmıştı): eski sese göre. İlk okunuşta, şarkı etkileniyorsa bir kez `−gecikme/hız` kaydırılır,
+    `timeline` 1 yazılır (bölünmez, deponun yazma sırasında); eksiye düşen vuruş ve drop atılır, bölüm başı 0'a
+    kırpılır (`MapFile::shifted`). Şarkı açılamıyorsa dokunulmaz, sonra yeniden denenir. Yedekten dönen eski dosya
+    alanı taşımaz, yine kaydırılır (testler `eski_surumun_…_bir_kez_geri_kaydirilir`).
+  - **Kaydırılmayanlar:** kullanıcının sözleri (`sozler/`; zamanlar LRCLIB'den, yapıştırılan LRC'den ya da elle
+    yazılmış olabilir, kaynağı bilinmez; dışarıdan gelen gerçek sese göredir, düzeltmeyle doğru olur), şarkı başına
+    söz kaydırması (arayüzde, 50 ms adımlı; kullanıcı neyi telafi ettiğini bilinmez), kör geçiş testinin sonuçları
+    (geçmişin kaydı, yeniden çalınmaz), oturum kaydındaki konum (≤ 25 ms, kapanışta yeniden yazılır). Dinleme
+    günlüğü zaman çizgisi taşımaz (süreler).
+  - **Analiz önbelleği** (`analyses.timeline`, göç 20): kaydın kareleri hangi çözülen sese göre hesaplandı. Eski
+    zaman çizgisindeki (0) kayıt, dosya gerçekten etkileniyorsa (`own_mp3_trim`) eski sayılır: kütüphane içi dosya
+    göç 19'un yeniden okumasıyla (`apply_changes`, yalnızca `timeline < TIMELINE` olanı, idempotent), kütüphane
+    dışı dosya çalınınca (`track_analysis::start_analysis`, önbellek atlanır) yeniden analiz edilir. Etkilenmeyen
+    dosya bir kez güncel çizgiyle damgalanır (`cache::touch_timeline`), bir daha açılmaz. Harita içe aktarma bitmiş
+    (bu yüzden güncel) analize göre eşleştiği için doğru kayma ile yazılır.
+  - **Sınır — eski sürüme dönüş:** `timeline` alanları `serde(default)` olduğu için eski program sürümü işaret ve
+    harita dosyalarını alanı olmadan yeniden yazar; sonra yeni sürüme dönülürse kayıt bir kez daha kaydırılır (çift
+    kayma). Test sürümü hep ileri gittiği için (sürüm = commit sayısı) bu gerçekte olmaz; yine de kullanıcı elle eski
+    bir kuruluma dönerse olabilir. Düşük risk, bilerek kabul edildi.
 - **Oturum geçişi** (`player/transition.rs`: yeni şarkı, sarma, durdurma, aygıt değişimi): kilit altında başlar,
   hazırlık (dosya, ön dolum, aygıt) kilit dışında, takma kilit altında. Üst üste gelen geçişler (ör. "Önceki"ye
   iki hızlı basış) tek sırada hazırlanır: ses aygıtında aynı anda tek akış vardır, eskimiş hazırlık aygıtı
@@ -396,7 +424,7 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   kütüphane şarkısında **ayrı bir çözme geçişiyle** bas davul, trampet ve hi-hat vuruşlarını bulur: kanal ortalaması
   44,1 kHz'e, int16'ya; madmom'un ön işlemcileriyle birebir log-filtreli spektrogram (100 kare/sn, 84 bant); ağ
   4 000 karelik örtüşen pencerelerle (ısınma 412, son pencere şarkının sonuna hizalı; tract'ın GRU'su sabit uzunluk
-  ister) kısa ömürlü iş parçacığında; ADTOF'un tepe seçicisi ve eşikleri. Sonuç kendi tablosunda (`drum_hits`, göç 19,
+  ister) kısa ömürlü iş parçacığında; ADTOF'un tepe seçicisi ve eşikleri. Sonuç kendi tablosunda (`drum_hits`, göç 21,
   `VERSIONS.drums`): yalnızca vuruşun karesi ve gücü. Analiz kaydına dokunulmaz; paket kurulunca yalnızca bu parça
   hesaplanır, kaldırılınca saklanan vuruşlar silinir. Davul ağında kapanan dosya kendi çökme iziyle (`davul-…`)
   atlanır. Görsel Yönetmen'e henüz bağlı değil (2. parça).

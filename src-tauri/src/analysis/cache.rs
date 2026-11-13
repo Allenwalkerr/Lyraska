@@ -185,6 +185,10 @@ struct SavedKey {
 pub struct CachedAnalysis {
     pub saved: SavedAnalysis,
     pub stale: StaleParts,
+    /// Kaydın çözülen sesi hangi zaman çizgisinde ([`crate::audio::decode::TIMELINE`]); alanı olmayan eski
+    /// kayıt ve göçten gelen 0. Kareler eski, kaymış sesten hesaplanmış olabilir: çağıran (`track_analysis`)
+    /// dosya gerçekten etkileniyorsa (MP3'ün LAME kırpması) yeniden analiz eder.
+    pub timeline: u32,
 }
 
 /// Sıkıştırma düzeyi (0–10): 6 hız ve boyut arasında iyi bir denge.
@@ -365,7 +369,7 @@ impl AnalysisCache {
             .query_row(
                 "SELECT frames, levels, meters, onset, beats, song_map, loudness_lufs, true_peak_dbtp,
                         bass_peaks, sample_rate, rhythm_version, loudness_version, bass_version,
-                        chroma, musical_key, key_version, net_beats, net_version
+                        chroma, musical_key, key_version, net_beats, net_version, timeline
                  FROM analyses
                  WHERE path = ?1 AND file_size = ?2 AND modified = ?3 AND spectrum_version = ?4",
                 params![
@@ -389,6 +393,7 @@ impl AnalysisCache {
                         chroma: r.get(13)?,
                         musical_key: r.get(14)?,
                         net: r.get(16)?,
+                        timeline: r.get::<_, i64>(18)? as u32,
                         stale: {
                             let net = net_expected && r.get::<_, i64>(17)? != VERSIONS.net;
                             StaleParts {
@@ -405,6 +410,22 @@ impl AnalysisCache {
             .optional()?;
         drop(conn);
         Ok(row.and_then(Row::into_cached))
+    }
+
+    /// Dosyanın etkilenmediği anlaşılınca (MP3'ün LAME kırpması yok) kaydın zaman çizgisini güncelleştirir:
+    /// kareler bugünkü sese göredir, bir daha denetlenmesin. Kayıt yoksa bir şey yapmaz.
+    pub fn touch_timeline(&self, path: &Path, stamp: FileStamp) -> Result<(), CacheError> {
+        self.lock()?.execute(
+            "UPDATE analyses SET timeline = ?4
+             WHERE path = ?1 AND file_size = ?2 AND modified = ?3 AND timeline < ?4",
+            params![
+                path.to_string_lossy(),
+                stamp.size as i64,
+                stamp.modified,
+                i64::from(crate::audio::decode::TIMELINE),
+            ],
+        )?;
+        Ok(())
     }
 
     /// Analiz sonucunu saklar (aynı yolun eski kaydının yerini alır).
@@ -475,15 +496,16 @@ impl AnalysisCache {
             key_version,
             net_beats,
             net_version,
+            i64::from(crate::audio::decode::TIMELINE),
         ];
         self.lock()?.execute(
             "INSERT OR REPLACE INTO analyses
                  (path, file_size, modified, version, frames, bpm, levels, meters, onset, beats,
                   song_map, loudness_lufs, true_peak_dbtp, bass_peaks, sample_rate,
                   spectrum_version, rhythm_version, loudness_version, bass_version,
-                  chroma, musical_key, camelot, key_version, net_beats, net_version)
+                  chroma, musical_key, camelot, key_version, net_beats, net_version, timeline)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-                     ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
+                     ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
             row,
         )?;
         Ok(())
@@ -563,6 +585,7 @@ struct Row {
     chroma: Option<Vec<u8>>,
     musical_key: Option<String>,
     net: Option<String>,
+    timeline: u32,
     stale: StaleParts,
 }
 
@@ -609,8 +632,11 @@ impl Row {
                 .filter(|_| !stale.net)
                 .and_then(|j| serde_json::from_str::<NetRhythm>(&j).ok()),
         };
-        (saved.is_consistent() && saved.frames() as i64 == self.frames)
-            .then_some(CachedAnalysis { saved, stale })
+        (saved.is_consistent() && saved.frames() as i64 == self.frames).then_some(CachedAnalysis {
+            saved,
+            stale,
+            timeline: self.timeline,
+        })
     }
 }
 

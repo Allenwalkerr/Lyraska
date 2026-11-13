@@ -1,0 +1,6 @@
+CLAP 1000 parça, PANNs 1000; bölmeler ['dogrulama', 'egitim', 'test', 'yok']
+eğitim 442, doğrulama 197, test 290
+clap: k=9, test 251/290 = 86.6%
+panns: k=7, test 226/290 = 77.9%
+H1 birleştirme: k=7, test 251/290 = 86.6% (%95 GA 82.4–90.3); CLAP'e karşı +5/−5, McNemar p 1
+H2 geç füzyon: k=9, test 241/290 = 83.1% (%95 GA 78.6–87.2); CLAP'e karşı +6/−16, McNemar p 0.0525

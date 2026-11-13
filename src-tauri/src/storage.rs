@@ -315,11 +315,32 @@ UPDATE analyses SET loudness_version = 0
                     OR lower(path) LIKE '%.mka'  OR lower(path) LIKE '%.mkv');
 ";
 
-/// 19: "Davul paketi"nin vuruşları ([`crate::analysis::drums`]): şarkı başına bas davul, trampet ve hi-hat vuruşlarının
+/// 19: MP3 şarkıların etiketi yeniden okunur. symphonia CRC'si tutmayan LAME etiketini yok saydığı için bu
+/// dosyalar baştan ~25 ms geç ve sondaki dolguyla çözülüyordu; artık gecikme ve dolgu FFmpeg gibi etiketten
+/// alınıyor (`audio::gapless::mp3_lame_trim`). Hangi dosyanın etkilendiği veritabanından anlaşılmaz, ama dosyanın
+/// başını okumak ucuzdur: yeniden okumada çözücü bunu söyler (`TrackInfo::own_mp3_trim`) ve yalnızca o dosyaların
+/// analizi eskitilir, süreleri düzelir (`library::db::Library::apply_changes`). Spektrum sürümü artırılmaz: bütün
+/// kütüphane yeniden analiz edilmesin. [`crate::library::db::TAGS_VERSION`] de artırılmaz (V14 gibi). Sınır
+/// V11'deki gibi: kütüphanede olmayan dosyanın eski kaydı dosya değişene kadar kalır.
+const V19: &str = "
+UPDATE tracks SET tags_version = 0 WHERE lower(path) LIKE '%.mp3';
+";
+
+/// 20: analiz kaydının çözülen sesinin zaman çizgisi ([`crate::audio::decode::TIMELINE`]). MP3'te symphonia'nın
+/// CRC'si tutmayan LAME etiketini atladığı dosyalar baştan kaymış sesten analiz edilmişti; bu kayıtlar artık eski
+/// zaman çizgisinde (0) sayılır ve dosya gerçekten etkileniyorsa yeniden analiz edilir (kütüphanede göç 19'un
+/// yeniden okuması, dışında [`crate::audio::player`] çalınca). Yeni analiz güncel sürümü (`TIMELINE`) yazar; bu
+/// sütun olmadan ileride bir etiket göçü bu dosyaları her seferinde yeniden sildirirdi (yalnızca `timeline`
+/// eskiyse eskitiliyor). Var olan kayıtlar 0 alır.
+const V20: &str = "
+ALTER TABLE analyses ADD COLUMN timeline INTEGER NOT NULL DEFAULT 0;
+";
+
+/// 21: "Davul paketi"nin vuruşları ([`crate::analysis::drums`]): şarkı başına bas davul, trampet ve hi-hat vuruşlarının
 /// karesi ve gücü (deflate'li ikili), parçanın sürümü ve sonucu (0 tamam, 1 ağ cevap veremedi). Analiz kaydından ayrı
 /// tablo: analiz kaydının yeniden yazılması bunu silmez, paket kurulunca öbür parçalar eskimez. Şarkı kütüphaneden
 /// çıkınca kaydı da silinir.
-const V19: &str = "
+const V21: &str = "
 CREATE TABLE IF NOT EXISTS drum_hits (
     path      TEXT PRIMARY KEY,
     file_size INTEGER NOT NULL,
@@ -334,7 +355,7 @@ BEGIN DELETE FROM drum_hits WHERE path = old.path; END;
 
 /// Sıralı göç adımları (bkz. modül belgesi). Yalnızca sona eklenir.
 const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
 ];
 
 /// Bu sürümün bildiği en yeni şema.
@@ -631,7 +652,8 @@ mod tests {
             )
             .unwrap();
         }
-        migrate(&mut conn).unwrap();
+        // Yalnızca bu adım (sonrakiler, ör. 19, MP3'leri de işaretler).
+        apply(&mut conn, &MIGRATIONS[..4]).unwrap();
         let mut stmt = conn
             .prepare("SELECT path FROM tracks WHERE tags_version = 0 ORDER BY path")
             .unwrap();
@@ -666,7 +688,8 @@ mod tests {
             )
             .unwrap();
         }
-        migrate(&mut conn).unwrap();
+        // Yalnızca bu adım (sonrakiler, ör. 19, MP3'leri de işaretler).
+        apply(&mut conn, &MIGRATIONS[..14]).unwrap();
         let mut stmt = conn
             .prepare("SELECT path FROM tracks WHERE tags_version = 0 ORDER BY path")
             .unwrap();
@@ -978,6 +1001,55 @@ mod tests {
                 row("d.ogg", 0),
                 row("e.mp3", 1),
                 row("f.ogg", 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn mp3_sarkilarin_etiketi_yeniden_okunur_analize_dokunulmaz() {
+        // 18. adımın veritabanı: etiketler güncel (sürüm 2), analizler güncel.
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..18]).unwrap();
+        conn.execute("INSERT INTO folders (id, path) VALUES (1, 'C:/Müzik')", [])
+            .unwrap();
+        for path in ["a.mp3", "b.MP3", "c.flac", "d.mp3.flac", "e.m4a"] {
+            conn.execute(
+                "INSERT INTO tracks (folder_id, path, file_name, codec, sample_rate, channels,
+                     file_size, modified, sort_key, search, tags_version)
+                 VALUES (1, ?1, ?1, 'mp3', 44100, 2, 1, 1, '', '', 2)",
+                [path],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                     onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                     key_version)
+                 VALUES (?1, 1, 1, 6, 0, x'', x'', x'', 2, 10, 1, 1, 1)",
+                [path],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let rows: Vec<(String, i64, i64)> = conn
+            .prepare(
+                "SELECT t.path, t.tags_version, a.spectrum_version FROM tracks t
+                 JOIN analyses a ON a.path = t.path ORDER BY t.path",
+            )
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // Yalnızca .mp3 uzantılılar yeniden okunur; analizi eskitmek yeniden okumanın işi (çözücü söyler).
+        let row = |path: &str, tags| (path.to_owned(), tags, 2);
+        assert_eq!(
+            rows,
+            [
+                row("a.mp3", 0),
+                row("b.MP3", 0),
+                row("c.flac", 2),
+                row("d.mp3.flac", 2),
+                row("e.m4a", 2)
             ]
         );
     }

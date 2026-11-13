@@ -3,7 +3,7 @@
 //! `docs/arastirma/davul-olcum/SONUC.md`). Yol: şarkı çözülür, 44,1 kHz mono'ya çevrilir ([`drum_features`]), ağ
 //! çalışır ([`drum_net`]), etkinlikten ADTOF'un tepe seçicisiyle vuruşlar ([`drum_peaks`]).
 //!
-//! - **Ayrı parça, ayrı tablo** (`drum_hits`, göç 19): kendi sürümü [`super::cache::VERSIONS`]`.drums`. Paket kurulunca
+//! - **Ayrı parça, ayrı tablo** (`drum_hits`, göç 21): kendi sürümü [`super::cache::VERSIONS`]`.drums`. Paket kurulunca
 //!   kütüphanede yalnızca bu parça hesaplanır (şarkı bir kez daha çözülür); spektrum, ritim, ton ve öbür parçalar
 //!   değişmez ([`super::cache::AnalysisCache::store`] bu tabloya dokunmaz). Paket yoksa parça hiç beklenmez; kaldırılınca
 //!   saklanan vuruşlar silinir ([`clear`]).
