@@ -75,6 +75,10 @@ düzeltmiyor, bozuyor.
 - Ön kayıtta GS birincil olduğu için bu bir **kabul değildir** ve sonradan kabule çevrilmez. Ama sahibinin kütüphanesi EDM
   değil; GTZAN sinyali ölçmeye değer: yeni, EDM dışı, etiketli bir sette (ne A'nın ne B'nin eğitiminde olmayan) F3, F1 ve
   F4 için yeni ön kayıt (öneri [`../FUZYON-DENETIMI.md`](../FUZYON-DENETIMI.md) §5).
+- **Sağlamlık** (ön kayıt dışı, bağımsız incelemeden sonra; `fuzyon_olc.py saglamlik`,
+  [`sonuclar/ton-saglamlik.txt`](sonuclar/ton-saglamlik.txt)): tekrar ve bozuk parçalar çıkınca (769) +3,94
+  (+1,74…+6,16); blues çıkınca +3,03 (p 0,002); türe göre blues +11,6, disco +9,1, metal +6,6, country −3,5, hiphop −4,0.
+  madmom GTZAN'ı eğitimde görmedi (Korzeniowski–Widmer 2018 §3; ayrıntı denetim raporu §5).
 
 ## 2. Ritim (tanı ve keşif; karar yok)
 

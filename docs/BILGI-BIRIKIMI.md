@@ -68,7 +68,7 @@ kısaltılır.
   denetimi `docs/arastirma/FUZYON-DENETIMI.md`): oylama, güvene göre seçme, olasılık / aktivasyon toplama, sınıf başına en
   iyi, yığma. Ön kayda tek yöntemlerle birlikte girer; ayarlı olanlar sızıntısız (bir sette ayarla, ötekinde ölç). Önce
   hata ilintisine bakılır (Yule Q, kâhin tavanı): yöntemler aynı yerlerde yanılıyorsa (tonda EDM'de Q 0,90–0,93, iki ritim
-  modelinde 0,99) birleşim kazanç vermez, zayıf bileşen güçlüyü bozar; hatalar bağımsızsa (tonda GTZAN'da Q 0,47) kazanç
+  modelinde 0,99) birleşim kazanç vermez, zayıf bileşen güçlüyü bozar; hatalar bağımsızsa (tonda GTZAN'da en bağımsız çift A–C Q 0,47; A–B 0,78) kazanç
   büyük olabilir (+4,0). Kazanç alana bağlıdır: birincil set sahibinin müziğine benzemiyorsa ikincil seti de raporla.
 
 ## 3. Ana dal başka oturumlarla ilerleyebilir

@@ -1,7 +1,7 @@
 """Füzyon denetimi: depodaki parça başına ham sonuçlardan birleşim ölçümü (ön kayıt: ON-KAYIT.md).
 
 Kullanım (depo kökünden ya da herhangi bir yerden):
-    python3 -I docs/arastirma/fuzyon-olcum/fuzyon_olc.py ton|ritim|tini
+    python3 -I docs/arastirma/fuzyon-olcum/fuzyon_olc.py ton|ritim|tini|saglamlik
 
 Bağımlılıklar: Python 3.13, numpy 2.5.3, scipy 1.18.1, mir_eval 0.8.2. Ses ya da model gerekmez.
 Çıktı standart çıkışa; SONUC.md'deki sayılar `sonuclar/*.txt` dosyalarındandır.
@@ -628,5 +628,35 @@ def tini():
               f"(%95 GA {100 * lo:.1f}–{100 * hi:.1f}); CLAP'e karşı +{b}/−{c}, McNemar p {p:.3g}")
 
 
+# ---------------------------------------------------------------- ton: sağlamlık (ön kayıt dışı, inceleme sonrası)
+
+
+def saglamlik():
+    """GTZAN'da F3 − A farkının alt kümelere dayanıklılığı (bilgi; karara girmez)."""
+    D = load_set("gtzan")
+    L = D["label"]
+    f3 = consensus(D, ["A", "B", "C"])
+    sa, sf = W[L, D["pred"]["A"]], W[L, f3]
+    tur = np.array([p.split(".")[0] for p in D["ids"]])
+    bolme = {
+        json.loads(l)["parca"]: json.loads(l)["bolme"]
+        for l in gzip.open(ARAS / "tini-olcum" / "gtzan-clap-2026-11-13.jsonl.gz", "rt")
+        if l.strip()
+    }
+    ff = np.array([bolme.get(p) in ("egitim", "dogrulama", "test") for p in D["ids"]])
+
+    def line(name, mask):
+        pr = paired(sf[mask], sa[mask])
+        print(f"{name}: {int(mask.sum())} parça, F3 − A {pr['diff']:+.2f} ({pr['lo']:+.2f} … {pr['hi']:+.2f}), "
+              f"{pr['win']}/{pr['loss']}, Wilcoxon p {pr['p']:.3g}")
+
+    line("hepsi", np.ones(len(L), bool))
+    line("fault-filtered (tekrar ve bozuk parçalar çıkınca)", ff)
+    line("blues hariç", tur != "blues")
+    line("fault-filtered ve blues hariç", ff & (tur != "blues"))
+    for g in sorted(set(tur)):
+        line(f"tür {g}", tur == g)
+
+
 if __name__ == "__main__":
-    {"ton": ton, "ritim": ritim, "tini": tini}[sys.argv[1]]()
+    {"ton": ton, "ritim": ritim, "tini": tini, "saglamlik": saglamlik}[sys.argv[1]]()

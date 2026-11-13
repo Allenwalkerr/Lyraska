@@ -18,10 +18,12 @@ yayımlanmış kazancı, depodaki ham verilerle yapılan ucuz ölçümler ve bir
   puan** geçiyor (Holm sonrası anlamlı). Ama aynı birleşim EDM'de (GiantSteps, kuralın birincil seti) −0,7. Kural
   GiantSteps'i birincil yazdığı için bu kabul değil; sahibinin kütüphanesi EDM olmadığından yeni, EDM dışı bir sette ön
   kayıtla ölçülmeye değer (§5).
-- **Geriye dönük cevap:** ölçülen kanıtla "evet, daha iyi olabilirdi" denebilecek tek yer **davul** (HTDemucs davul kökü
-  - ADTOF zinciri, C2, her sınıfta kuralın seçtiğinden iyi; o iş ayrı oturumda sürüyor). Tonda "EDM dışında belki" (yeni
-    ölçüm gerekir). Ritim ve tınıda kanıt "hayır". Kalan alanlarda (yapı, drop, söz hizalama, kaynak ayrıştırma) ikinci bir
-    ölçülmüş yöntem olmadığı için kanıt yok; ne "evet" ne "hayır" denebilir.
+- **Geriye dönük cevap:** ölçülen kanıtla "evet, daha iyi olabilirdi" denebilecek tek yer **davul** (HTDemucs davul kökü ve
+  ardından ADTOF zinciri, C2, her sınıfta kuralın seçtiğinden iyi; o iş ayrı oturumda sürüyor). Tonda "EDM dışında belki"
+  (yeni ölçüm gerekir). Ritim ve tınıda kanıt "hayır". Kalan alanlarda (yapı, drop, söz hizalama, kaynak ayrıştırma) ikinci
+  bir ölçülmüş yöntem olmadığı için kanıt yok; ne "evet" ne "hayır" denebilir.
+- **Bugün üründe hiçbir şey değişmez.** Öneri (§5, sıra 1): Essentia bgate ürüne bağlanınca, madmom'un görmediği EDM dışı
+  bir sette uzlaşı (F3) için yeni ön kayıt.
 
 ## 2. Envanter
 
@@ -75,17 +77,39 @@ tonda kazanç alana bağlı.
 
 ## 5. Öncelik sırası (öneri)
 
-| Sıra | Alan                        | Beklenen kazanç (kaynak)                                                                                    | Maliyet                                                                                  | Risk                                                                         | Öneri                                                                          |
-| ---- | --------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| –    | **Davul**                   | C2 zinciri kuralın seçtiğinden her sınıfta iyi (ölçülen: kick 0,92, snare 0,77, hi-hat 0,86)                | ayrı oturum                                                                              | –                                                                            | **sürüyor** (`-davul-fuzyon`)                                                  |
-| 1    | Ton, EDM dışı               | GTZAN'da +4,0 (ölçülen, F3); EDM'de −0,7                                                                    | B'nin Rust aktarımı (zaten planda) + C'nin aktarımı (küçük) + EDM dışı etiketli yeni set | Yeni sette de tutmayabilir; madmom'un eğitim setleriyle örtüşme denetlenmeli | **sonra ölç:** B aktarılınca, yeni ön kayıtla (F3, F1, F4 ve "türe göre" kapı) |
-| 2    | Kaynak ayrıştırma harmanı   | Uhlich 2017 (harman en iyi sonuç); SDR artışı burada ölçülmedi                                              | ölçüm zaten planda (MUSDB18-HQ)                                                          | düşük                                                                        | **hemen ölç** (planlı karşılaştırmaya harmanı ekle, ön kayıtla)                |
-| 3    | Drop v1 + v2                | ölçülmedi; iki yöntem zaten var, "ikisi de diyorsa" güveni ucuz                                             | yok denecek kadar az                                                                     | sahibinin işareti yok                                                        | **sonra** (A15 işaretleri gelince, v1 / v2 / birleşim aynı ön kayıtla)         |
-| 4    | Yapı                        | Grill–Schlüter 2015 (özellik füzyonu iyi); burada ölçülmedi                                                 | önce tek yöntemin standart sette ölçümü                                                  | orta                                                                         | **sonra** (yapı karnesi önce)                                                  |
-| 5    | Söz hizalama                | literatür doğrulanmadı; iki hizalayıcının uyuşması "tahmini" satır kararına güven verebilir                 | MMS yerel paket + ölçüm                                                                  | orta                                                                         | **sonra** (söz karnesiyle birlikte)                                            |
-| 6    | Ritim                       | ölçülen: iki modelin hataları aynı (Q 0,99), DP–model tavanı +0,021 F; tempo ortancası +1,1 ACC1 (anlamsız) | final0 ya da vuruş zamanlarını saklayan yeni ölçüm                                       | –                                                                            | **gerek yok** (şimdilik)                                                       |
-| 7    | Tını                        | ölçülen: kazanç yok                                                                                         | –                                                                                        | –                                                                            | **gerek yok** (sızıntısız ölçümde gerekirse yeniden)                           |
-| 8    | Ses yüksekliği, zaman germe | anlamsız (standart hesap / tek sinyal yolu)                                                                 | –                                                                                        | –                                                                            | **gerek yok**                                                                  |
+| Sıra | Alan                        | Beklenen kazanç (kaynak)                                                                                    | Maliyet                                                                                  | Risk                                                                            | Öneri                                                                          |
+| ---- | --------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| –    | **Davul**                   | C2 zinciri kuralın seçtiğinden her sınıfta iyi (ölçülen: kick 0,92, snare 0,77, hi-hat 0,86)                | ayrı oturum                                                                              | –                                                                               | **sürüyor** (`-davul-fuzyon`)                                                  |
+| 1    | Ton, EDM dışı               | GTZAN'da +4,0 (ölçülen, F3); EDM'de −0,7                                                                    | B'nin Rust aktarımı (zaten planda) + C'nin aktarımı (küçük) + EDM dışı etiketli yeni set | Yeni sette de tutmayabilir; madmom GTZAN'ı görmedi, Billboard'u gördü (aşağıda) | **sonra ölç:** B aktarılınca, yeni ön kayıtla (F3, F1, F4 ve "türe göre" kapı) |
+| 2    | Kaynak ayrıştırma harmanı   | Uhlich 2017 (harman en iyi sonuç); SDR artışı burada ölçülmedi                                              | ölçüm zaten planda (MUSDB18-HQ)                                                          | düşük                                                                           | **hemen ölç** (planlı karşılaştırmaya harmanı ekle, ön kayıtla)                |
+| 3    | Drop v1 + v2                | ölçülmedi; iki yöntem zaten var, "ikisi de diyorsa" güveni ucuz                                             | yok denecek kadar az                                                                     | sahibinin işareti yok                                                           | **sonra** (A15 işaretleri gelince, v1 / v2 / birleşim aynı ön kayıtla)         |
+| 4    | Yapı                        | Grill–Schlüter 2015 (özellik füzyonu iyi); burada ölçülmedi                                                 | önce tek yöntemin standart sette ölçümü                                                  | orta                                                                            | **sonra** (yapı karnesi önce)                                                  |
+| 5    | Söz hizalama                | literatür doğrulanmadı; iki hizalayıcının uyuşması "tahmini" satır kararına güven verebilir                 | MMS yerel paket + ölçüm                                                                  | orta                                                                            | **sonra** (söz karnesiyle birlikte)                                            |
+| 6    | Ritim                       | ölçülen: iki modelin hataları aynı (Q 0,99), DP–model tavanı +0,021 F; tempo ortancası +1,1 ACC1 (anlamsız) | final0 ya da vuruş zamanlarını saklayan yeni ölçüm                                       | –                                                                               | **gerek yok** (şimdilik)                                                       |
+| 7    | Tını                        | ölçülen: kazanç yok                                                                                         | –                                                                                        | –                                                                               | **gerek yok** (sızıntısız ölçümde gerekirse yeniden)                           |
+| 8    | Ses yüksekliği, zaman germe | anlamsız (standart hesap / tek sinyal yolu)                                                                 | –                                                                                        | –                                                                               | **gerek yok**                                                                  |
+
+### Sıra 1'in ayrıntısı: EDM dışı tonda yeni ön kayıt
+
+- **Bugün üründe hiçbir şey değişmez.** Ön koşul: Essentia bgate'in (B) Rust aktarımı ürüne bağlanır (ton v2'nin önerisi,
+  zaten sırada). Uzlaşı C'yi de (libKeyFinder) istediği için **C'nin de ayrıca saf Rust aktarımı** gerekir (GPL-3.0,
+  programa girer; algoritma küçük).
+- **GTZAN sinyalinin sağlamlığı** (ön kayıt dışı, bağımsız incelemeden sonra hesaplandı; `fuzyon_olc.py saglamlik`,
+  [`fuzyon-olcum/sonuclar/ton-saglamlik.txt`](fuzyon-olcum/sonuclar/ton-saglamlik.txt)): F3 − A, bütün GTZAN +4,04;
+  tekrar ve bozuk parçalar çıkınca (fault-filtered bölmedeki 769 parça) **+3,94** (+1,74…+6,16, p 1,5·10⁻⁴); blues
+  çıkınca **+3,03** (+0,80…+5,30, p 0,002); ikisi birden +2,82 (+0,48…+5,16). Türe göre değişken: blues +11,6, disco +9,1,
+  metal +6,6, rock +4,9, caz +5,7, reggae +3,6, pop +1,4, **country −3,5, hiphop −4,0** (tür başına 79–99 parça; çoğu
+  tek başına anlamsız). Kazanç birkaç türden geliyor ama tek bir türe bağlı değil.
+- **madmom'un eğitim verisi** (Korzeniowski–Widmer 2018, arXiv 1808.05340 §3, bu oturumda PDF'ten okundu): GiantSteps MTG
+  (%80 eğitim / %20 doğrulama), yazarların topladığı 1504 klasik parça (%81 eğitim) ve McGill Billboard (%62,5 eğitim);
+  test GiantSteps Key. **GTZAN makalede hiç geçmiyor** → GTZAN'daki sonuçta madmom için eğitim sızıntısı yok. Isophonics
+  ve KeyFinder seti de makalede geçmiyor (madmom için görülmemiş). Yeni sette **Billboard kullanılmaz**. KeyFinder setinde
+  libKeyFinder'ın ayarlanmış olması olası (C için sızıntı; doğrulanmadı).
+- **Önerilen kural:** birincil set EDM dışı ve madmom'un görmediği bir set (aday: Isophonics; KeyFinder seti C sızıntısı
+  denetlenince); kabul = birincil sette F3 − A ≥ +1,0 **ve** GiantSteps'te gerilemez: eşli %95 GA'nın alt sınırı > −1,0
+  (bugün −2,33, yani bugünkü sonuç bu şartı tutmuyor; bu yüzden ek aday gerekli). **Ek aday "türe göre kapı":** EDM'de
+  (ör. tür etiketi ya da tını vektöründen EDM olasılığı) A, başka yerde F3; kapının ayarı birincil sette yapılmaz.
+  F1 ve F4 de aday kalır.
 
 ## 6. Geriye dönük hüküm: "Önceden bu tarz bir kalite artırabilir miydik?"
 
