@@ -1,1 +1,38 @@
-[]
+[
+  {
+    "style": "d",
+    "bench": {
+      "burst": "0.717",
+      "ms": 1123.2,
+      "width": 3684,
+      "height": 504
+    }
+  },
+  {
+    "style": "e",
+    "bench": {
+      "burst": "0.717",
+      "ms": 1423,
+      "width": 3684,
+      "height": 504
+    }
+  },
+  {
+    "style": "f",
+    "bench": {
+      "burst": "0.717",
+      "ms": 1580.4,
+      "width": 3684,
+      "height": 504
+    }
+  },
+  {
+    "style": "g",
+    "bench": {
+      "burst": "0.717",
+      "ms": 1048.6,
+      "width": 3684,
+      "height": 504
+    }
+  }
+]
