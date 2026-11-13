@@ -114,7 +114,11 @@ export const TrackTable = memo(function TrackTable({
 
   if (rows.length === 0) return null;
   return (
-    <div className="album-page__table" role="grid" aria-rowcount={rows.length}>
+    <div
+      className={`album-page__table${camelot ? " is-dj" : ""}`}
+      role="grid"
+      aria-rowcount={rows.length}
+    >
       <div className={`${rowClass} library__row--head`} role="row">
         <span role="columnheader" className="library__no">
           #
