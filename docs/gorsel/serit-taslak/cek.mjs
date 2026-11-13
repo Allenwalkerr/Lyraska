@@ -11,7 +11,7 @@ import { chromium } from "playwright-core";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const DIST = join(ROOT, "dist");
-const OUT = join(ROOT, "docs/gorsel/serit-taslak");
+const OUT = join(ROOT, "docs/gorsel/serit-taslak/cikti");
 const PORT = 4183;
 
 const server = await startServer(DIST, PORT);

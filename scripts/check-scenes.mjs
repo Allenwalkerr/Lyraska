@@ -2549,12 +2549,17 @@ const tasks = [];
 /**
  * Şarkı haritası şeridinin WebGL2 görünümleri (D neon, E 3B dalga, F yıldız tozu, G aurora; Ayarlar'dan,
  * `lyraska.serit`; drop efekti `lyraska.seritDrop`): şerit iki drop'un (güçlü, normal) üstünden geçerken Görsel Yönetmen'in notu bilerek
- * en kötü desende (saniyede 8 nabız, açılım ve beklenti açık-kapalı). Şeridin tuvali kare kare okunur,
- * WCAG penceresi büyüklüğünde (yüksekliği tuvali aşarsa tuvalin tamamı: daha sıkı) parlaklık ortalamaları
- * sayılır. Güvenli modda saniyede ≤ 1 parlama ve patlama hiç başlamaz; varsayılan modda drop patlaması
- * görülmeli (ölçüm çalışıyor) ve sınır yoktur.
+ * en kötü desende (saniyede 8 nabız, açılım ve beklenti açık-kapalı); geçilen drop'tan sonra güvenilir bir
+ * drop daha gelir (gerilim ona tek karede atlamasın). Şeridin tuvali kare kare okunur; parlaklık hem WCAG
+ * penceresi büyüklüğünde (yüksekliği tuvali aşarsa tuvalin tamamı) hem de 16 piksellik bloklarda (ince ve
+ * küçük işaretler: drop işareti, fitil; flashGuard'ın blok kuralı gibi) sayılır. Güvenli modda: her ikisinde
+ * saniyede ≤ 1 parlama, hiçbir blok tek karede `STRIP_BLOCK_JUMP`'tan çok değişmez, patlama hiç başlamaz.
+ * Varsayılan modda drop patlaması görülmeli (ölçüm çalışıyor) ve sınır yoktur.
  */
 const STRIP_FLASH_SECONDS = { safe: 3, normal: 2 };
+/** Güvenli modda bir 16 px bloğun bir karede en çok değişimi (bağıl parlaklık). */
+const STRIP_BLOCK_JUMP = 0.02;
+const STRIP_BLOCK = 16;
 async function checkStripFlashes(browser, style, safe, drop = "isik") {
   const label = `Şerit taslağı ${style.toUpperCase()}${drop === "isik" ? "" : ` · ${drop}`}${safe ? " (güvenli mod)" : ""}`;
   const seconds = safe ? STRIP_FLASH_SECONDS.safe : STRIP_FLASH_SECONDS.normal;
@@ -2589,7 +2594,7 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
         if (cmd === "song_map") {
           return { meter: 4, downbeatPhase: 0, grouping: [], meterConfidence: 1,
             downbeats: Array.from({ length: 128 }, (_, i) => i * 1.875), sections,
-            drops: [63.4, 64.4, 100], dropConfidence: [0.95, 0.7, 0.2], energy,
+            drops: [63.4, 64.4, 70, 100], dropConfidence: [0.95, 0.7, 0.95, 0.2], energy,
             gridFit: { bpmExact: 128, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] } };
         }
         const r = await base(cmd, args);
@@ -2625,7 +2630,8 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
         const v = i / 255;
         return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
       });
-      const out = { means: [], burst: 0, glow: [] };
+      const out = { means: [], blocks: [], jump: 0, burst: 0, glow: [] };
+      let prevBlocks = null;
       window.__stripFrames = out;
       window.__frameProbe = () => {
         const c = document.querySelector(".strip-gl__canvas");
@@ -2656,6 +2662,26 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
           }
         }
         out.means.push(means);
+        // 16 px bloklar: ortalama parlaklık; bir önceki kareye göre en büyük değişim.
+        const B = ${STRIP_BLOCK};
+        const bw = Math.floor(W / B);
+        const bh = Math.floor(H / B);
+        const blocks = new Float64Array(bw * bh);
+        for (let y = 0; y < bh * B; y++) {
+          for (let x = 0; x < bw * B; x++) {
+            const i = (y * W + x) * 4;
+            blocks[Math.floor(y / B) * bw + Math.floor(x / B)] +=
+              0.2126 * lin[px[i]] + 0.7152 * lin[px[i + 1]] + 0.0722 * lin[px[i + 2]];
+          }
+        }
+        for (let k = 0; k < blocks.length; k++) blocks[k] /= B * B;
+        if (prevBlocks) {
+          for (let k = 0; k < blocks.length; k++) {
+            out.jump = Math.max(out.jump, Math.abs(blocks[k] - prevBlocks[k]));
+          }
+        }
+        prevBlocks = blocks;
+        out.blocks.push(Array.from(blocks));
         out.burst = Math.max(out.burst, Number(c.dataset.burst ?? 0));
         out.glow.push(Number(c.dataset.glow ?? 0));
       };
@@ -2670,23 +2696,84 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
   if (result.error) problems.push(`${label}: ölçüm hatası: ${result.error}`);
   const count = result.means.length;
   const flashes = worstWindowFlashCount(result.means, FLASH_DELTA) / seconds;
+  const blockFlashes = worstWindowFlashCount(result.blocks, FLASH_DELTA) / seconds;
   let motion = 0;
   for (let w = 0; w < (result.means[0]?.length ?? 0); w++) {
     const series = result.means.map((f) => f[w]);
     motion = Math.max(motion, Math.max(...series) - Math.min(...series));
   }
   console.log(
-    `${label}: saniyede ${flashes.toFixed(2)} parlama · en büyük patlama ${result.burst.toFixed(2)} · ` +
+    `${label}: saniyede ${flashes.toFixed(2)} parlama (16 px blokta ${blockFlashes.toFixed(2)}) · ` +
+      `karede en büyük blok değişimi ${result.jump.toFixed(3)} · en büyük patlama ${result.burst.toFixed(2)} · ` +
       `değişim ${motion.toFixed(3)} · ${count} kare · ${((Date.now() - started) / 1000).toFixed(1)} sn`,
   );
   if (count < seconds * 60 * 0.9) problems.push(`${label}: yalnızca ${count} kare ölçüldü`);
   if (safe) {
     if (flashes > 1) problems.push(`${label}: saniyede ${flashes.toFixed(2)} parlama > 1`);
+    if (blockFlashes > 1) {
+      problems.push(`${label}: 16 px blokta saniyede ${blockFlashes.toFixed(2)} parlama > 1`);
+    }
+    if (result.jump > STRIP_BLOCK_JUMP) {
+      problems.push(
+        `${label}: bir blok tek karede ${result.jump.toFixed(3)} değişti > ${STRIP_BLOCK_JUMP}`,
+      );
+    }
     if (result.burst > 0) problems.push(`${label}: güvenli modda drop patlaması başladı`);
   } else if (result.burst < 0.3) {
     problems.push(`${label}: drop patlaması görülmedi (${result.burst}): ölçüm drop'u kaçırdı`);
   }
   if (motion < 0.0005) problems.push(`${label}: şerit değişmiyor (${motion.toFixed(4)})`);
+  return problems;
+}
+
+/**
+ * Ekran kartı bağlamı düşünce (WEBGL_lose_context) şerit Klasik şeride düşer ve konum çizgisi görünür;
+ * bağlam geri gelince WebGL2 şeridi yeniden kurulur.
+ */
+async function checkStripContextLoss(browser) {
+  const label = "Şerit taslağı D · bağlam kaybı";
+  const step = 1000 / 60;
+  const page = await openPage(browser, {
+    stepMs: step,
+    viewport: { width: 1280, height: 720 },
+    scale: 1,
+  });
+  const problems = [];
+  page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
+  await page.addInitScript(initScript("vu", {}));
+  await page.addInitScript(`try { localStorage.setItem("lyraska.serit", "d"); } catch {}`);
+  await startPlaying(page, 300, step);
+  await page.waitForFunction(
+    () => document.querySelector(".strip-gl__canvas")?.dataset.webgl === "on",
+  );
+  await page.evaluate(() => {
+    const gl = document.querySelector(".strip-gl__canvas").getContext("webgl2");
+    window.__stripLoseExt = gl.getExtension("WEBGL_lose_context");
+    window.__stripLoseExt.loseContext();
+  });
+  await page.waitForFunction(() => !!document.querySelector(".strip-gl.is-lost"));
+  await advance(page, 200, step);
+  const lost = await page.evaluate(() => {
+    const thumb = document.querySelector(".seekbar__thumb");
+    return {
+      sections: document.querySelectorAll(".strip-gl__fallback .songmap__section").length,
+      thumb: thumb ? getComputedStyle(thumb).opacity : null,
+    };
+  });
+  if (lost.sections === 0) problems.push(`${label}: bağlam düşünce Klasik şerit çizilmedi`);
+  if (lost.thumb !== "1")
+    problems.push(`${label}: bağlam düşünce konum çizgisi görünmüyor (${lost.thumb})`);
+  await page.evaluate(() => window.__stripLoseExt.restoreContext());
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".strip-gl__canvas")?.dataset.webgl === "on" &&
+      !document.querySelector(".strip-gl.is-lost"),
+  );
+  await advance(page, 200, step);
+  console.log(
+    `${label}: yedek şerit ${lost.sections} bölüm, konum çizgisi ${lost.thumb}; geri geldi`,
+  );
+  await page.close();
   return problems;
 }
 
@@ -2713,12 +2800,17 @@ if (EXPECT_FALLBACK) {
     add(() => checkMilkdropLoop(browser));
   }
   if (!ONLY || ONLY.includes("serit")) {
+    // Güvenli modda bütün görünümler × bütün drop efektleri; varsayılan modda her görünüm ışık patlamasıyla,
+    // şimşek ve süpernova birer görünümde (patlama görüldü mü).
     for (const style of ["d", "e", "f", "g"]) {
-      for (const safe of [true, false]) add(() => checkStripFlashes(browser, style, safe));
+      for (const drop of ["isik", "simsek", "supernova"]) {
+        add(() => checkStripFlashes(browser, style, true, drop));
+      }
+      add(() => checkStripFlashes(browser, style, false));
     }
-    // Öbür drop efektleri: güvenli modda da patlama, çakma, çöküş yok.
-    for (const drop of ["simsek", "supernova"])
-      add(() => checkStripFlashes(browser, "d", true, drop));
+    add(() => checkStripFlashes(browser, "f", false, "simsek"));
+    add(() => checkStripFlashes(browser, "g", false, "supernova"));
+    add(() => checkStripContextLoss(browser));
   }
   if (!ONLY || ONLY.includes("photo")) {
     for (const safe of [false, true]) add(() => checkPhotoMotion(browser, safe));

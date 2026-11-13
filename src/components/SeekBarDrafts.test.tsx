@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { SeekBar } from "./SeekBar";
 import { stripDetail, type StripStyle } from "../lib/stripDraft";
 import { timelineLayout } from "../lib/timeline";
@@ -109,4 +109,29 @@ describe("şerit taslakları", () => {
       unmount();
     }
   });
+});
+
+describe("WebGL2 şeritleri (D–G)", () => {
+  // jsdom'da WebGL2 yok: bileşen Klasik şeride düşer; sarma ve erişilebilirlik aynen çalışmalı.
+  for (const style of ["d", "e", "f", "g"] as const) {
+    it(`${style.toUpperCase()}: WebGL2 yokken Klasik şerit, sürgü ve fareyle sarma çalışır`, async () => {
+      const onSeek = vi.fn();
+      const { container } = strip(style, { onSeek });
+      // Yedek, bir sonraki mikro görevde devreye girer.
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(container.querySelector(".seekbar--gl")).not.toBeNull();
+      expect(container.querySelectorAll(".songmap__section").length).toBeGreaterThan(0);
+      expect(container.querySelector(".strip-gl__canvas")).toBeNull();
+      const slider = screen.getByRole("slider", { name: "Şarkıda konum" });
+      expect(slider).toHaveAttribute("tabindex", "0");
+      expect(slider).toHaveAttribute("aria-valuetext", "01:20 / 04:00");
+      slider.getBoundingClientRect = () =>
+        ({ left: 0, width: 400, top: 0, height: 20, right: 400, bottom: 20 }) as DOMRect;
+      fireEvent.pointerDown(slider, { button: 0, clientX: 300, pointerId: 1 });
+      fireEvent.pointerUp(slider, { button: 0, clientX: 300, pointerId: 1 });
+      expect(onSeek).toHaveBeenCalledWith(180);
+    });
+  }
 });

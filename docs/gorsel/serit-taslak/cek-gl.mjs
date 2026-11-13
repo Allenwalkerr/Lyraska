@@ -11,8 +11,8 @@ import { MANY, advance, fakeCore, startServer, virtualTime } from "./ortak.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const DIST = join(ROOT, "dist");
-const OUT = join(ROOT, "docs/gorsel/serit-taslak");
-const TMP = join(ROOT, "docs/gorsel/serit-taslak/.kareler");
+const OUT = join(ROOT, "docs/gorsel/serit-taslak/cikti");
+const TMP = join(ROOT, "docs/gorsel/serit-taslak/cikti/.kareler");
 const PORT = 4184;
 const args = process.argv.slice(2);
 const quick = args.includes("--hizli");
@@ -23,6 +23,7 @@ const DROP = 248.57;
 const FPS = 20;
 const STEP = 1000 / FPS;
 
+mkdirSync(OUT, { recursive: true });
 const server = await startServer(DIST, PORT);
 const browser = await chromium.launch({
   executablePath: "/opt/pw-browsers/chromium",

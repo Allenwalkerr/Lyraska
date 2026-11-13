@@ -176,32 +176,29 @@ seçip bir drop'u izlemek yeter). Tutmazsa ilk önlem şeridin piksel oranını 
 
 ## Görüntüler
 
-Üretim: `npm run build`, sonra `node docs/gorsel/serit-taslak/cek.mjs` (Playwright, Chromium, 1920×1080, ölçek 2).
+Depoda görünüm ve efekt başına tek küçük görüntü durur (1280 px WebP; klasör ≤ 2 MB). Büyük görüntüler (tam
+pencere, ölçek 2) ve hareketli kayıtlar (animasyonlu WebP, 5 sn, drop anı dahil) sahibine gönderildi; depoya
+girmez, betiklerle yeniden üretilir (`cikti/`, git dışı):
+
+1. `npm run build`
+2. `node docs/gorsel/serit-taslak/cek.mjs` (Klasik, A–C; Playwright, Chromium, 1920×1080, ölçek 2)
+3. `node docs/gorsel/serit-taslak/cek-gl.mjs` (D–G: durgunlar ve kayıtlar) ve `cek-gl.mjs --efekt` (şimşek,
+   süpernova); saat sanaldır (kare kare), kayıt gerçek zamanlı görünür
+4. `python3 docs/gorsel/serit-taslak/kucult.py` (depoya giren küçük görüntüler)
+
 Şarkı haritası gerçekçi ve sentetik: drop anları ve güvenleri kütüphane ölçümündeki iki şarkıdan (280: 300 sn,
-170 BPM, 9 aday / 8 gösterilen; 457: 205 sn, 123 BPM, 3 aday / 2 gösterilen), bölümler, enerji ve ölçüler betiğin
-üretimi; ses dosyası yok. Tam pencere görüntüleri boyut için 1920×1080'e indirilip 256 renge çevrildi (Pillow);
-şerit görüntüleri ölçek 2'de.
+170 BPM, 9 aday / 8 gösterilen; 457: 205 sn, 123 BPM, 3 aday / 2 gösterilen), bölümler, enerji ve ölçüler
+betiklerin üretimi (`ortak.mjs`); ses dosyası yok.
 
-| Dosya                            | İçerik                                                   |
-| -------------------------------- | -------------------------------------------------------- |
-| `klasik-*.png`                   | bugünkü şerit (karşılaştırma)                            |
-| `a-*.png`, `b-*.png`, `c-*.png`  | taslaklar                                                |
-| `*-pencere.png`                  | tam pencere, çok drop'lu şarkı, duraklatılmış (2:12)     |
-| `*-serit.png`                    | yalnız şerit, aynı an                                    |
-| `*-serit-tipik.png`              | tipik şarkı (biri güçlü, biri normal, biri zayıf: gizli) |
-| `*-serit-ipucu.png`              | fare güçlü bir drop'un üstünde: ipucu                    |
-| `a-hareket-1…3`, `b-hareket-1…3` | çalarken art arda üç kare (A parıltı, B tel titreşimi)   |
-
-WebGL2 görünümleri (D–G) ve drop efektleri: `node docs/gorsel/serit-taslak/cek-gl.mjs` (sanal saatle kare kare; durgunlar
-ölçek 2, kayıtlar ölçek 1 ve 1280 px genişlikte animasyonlu WebP, 20 kare/sn, 5 sn; video kapsayıcısı yok) ve
-`cek-gl.mjs --efekt`. Ortak parça (şarkı haritası, sahte çekirdek, sanal saat) `ortak.mjs`.
-
-| Dosya                                                   | İçerik                                                                   |
-| ------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `d-*`, `e-*`, `f-*`, `g-*`                              | Neon, 3B dalga, Yıldız tozu, Aurora (drop efekti: ışık patlaması)        |
-| `*-pencere.png`, `*-serit.png`                          | güçlü drop'tan 0,3 sn sonra: tam pencere ve şerit (üstteki 190 px dahil) |
-| `*-kayit.webp`                                          | drop'tan 2 sn önce başlar: gerilim, fitil, drop anı, açılım (5 sn)       |
-| `efekt-simsek*.png`                                     | Şimşek, drop'tan 0,15 ve 0,45 sn sonra (Neon üstünde)                    |
-| `efekt-supernova-cokus.png`                             | Süpernova'nın çöküşü, drop'tan 0,08 sn önce                              |
-| `efekt-supernova*.png`                                  | Süpernova, drop'tan 0,3 ve 0,9 sn sonra; `-pencere` tam pencere          |
-| `efekt-simsek-kayit.webp`, `efekt-supernova-kayit.webp` | iki efektin kayıtları (5 sn)                                             |
+| Dosya                   | İçerik                                                                     |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `klasik.webp`           | bugünkü şerit (karşılaştırma): bölüm blokları, 8 "DROP" yazısı             |
+| `a-enerji-dalgasi.webp` | A Enerji dalgası                                                           |
+| `b-lir-teli.webp`       | B Lir teli                                                                 |
+| `c-cumle-cetveli.webp`  | C Cümle cetveli                                                            |
+| `d-neon.webp`           | D Neon, güçlü drop'tan 0,3 sn sonra: ışık patlaması (üstteki 190 px dahil) |
+| `e-3b-dalga.webp`       | E 3B dalga, aynı an                                                        |
+| `f-yildiz-tozu.webp`    | F Yıldız tozu, aynı an                                                     |
+| `g-aurora.webp`         | G Aurora, aynı an                                                          |
+| `efekt-simsek.webp`     | Şimşek (Neon üstünde), drop'tan 0,15 sn sonra                              |
+| `efekt-supernova.webp`  | Süpernova (Neon üstünde), drop'tan 0,3 sn sonra                            |
