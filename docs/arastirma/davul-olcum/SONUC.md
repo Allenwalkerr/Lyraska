@@ -11,11 +11,12 @@ eşikler değişmedi, sapmalar §6'da. Ürün koduna dokunulmadı. Ses, kökler 
   bantlı bas davul, 30–150 Hz'te ortanca süzgecin gözünde "ezgisel" kalıyor.
 - **Ön kayıtlı kuralın hükmü:** kick için **HTDemucs davul kökü + LarsNet** (B2, 0,90), snare ve hi-hat için **ADTOF**
   (C1, 0,71 ve 0,85). İkisi de yerel paket (ağırlıklar ticari olmayan ya da lisansı belirsiz).
-- **Önerim (kuralın dışında, gerekçeli; karar sahibinin):** üç sınıf için de **tek model ADTOF** (C1). Kick'te B2'den
-  0,05 geride (0,85), ama ENST'de (bilgi) fark kayboluyor (0,82 ↔ 0,81), 100 kat küçük (5,4 MB ↔ 562 MB + Demucs) ve
-  ~25 kat hızlı (gerçek zamanın 0,02 ↔ 0,48 katı).
-- Bilgi: **HTDemucs davul kökü + ADTOF** (C2) her sınıfta ve iki sette de en yüksek (MDB 0,92 / 0,77 / 0,86) ama
-  birincil karşılaştırma ailesinde değildi; doğrulanması ayrı bir ön kayıt ister.
+- **Önerim (ikinci bağımsız incelemeden sonra; karar sahibinin): kuralın hükmü.** İlk sürümde "tek model ADTOF" önermiştim;
+  §3.6'daki sızıntı denetimi bu öneriyi zayıflattı: HTDemucs'un eğitim verisinde (MUSDB18) MDB'nin 12 parçası var, ama
+  Demucs'un **görmediği** 11 parçada B2'nin kick üstünlüğü büyüyor (0,860 ↔ ADTOF 0,744) ve ADTOF'un snare'i 0,638'e
+  düşüyor (eşiğin altı). ENST'deki "fark yok" dayanağı da geçersiz: ADTOF'un ağırlığı ENST'yi eğitimde görmüş olabilir.
+- Bilgi: **HTDemucs davul kökü + ADTOF** (C2) her sınıfta, iki sette ve iki alt kümede de en yüksek (MDB 0,92 / 0,77 /
+  0,86) ama birincil karşılaştırma ailesinde değildi; ayrı bir ön kayıtla, hiçbir modelin görmediği bir sette doğrulanmalı.
 
 ## 2. Düzenek (özet; ayrıntı ön kayıtta)
 
@@ -25,22 +26,24 @@ eşikler değişmedi, sapmalar §6'da. Ürün koduna dokunulmadı. Ses, kökler 
   MDB'nin 23 parçasından, ENST'de ayar yok): 3 653 sn, kick 6 451, snare 7 243, hi-hat 9 218 işaret.
 - Ölçü: `mir_eval.onset` kuralı, ±50 ms (ikincil ±30 ms), parçalar toplanarak; %95 GA parçalar üzerinden 10 000 bootstrap;
   A1'e karşı eşli bootstrap, birincil aile {A0, B1, B2, C1} × 3 sınıf = 12 test, Holm.
-- **Değerlendirmenin birebirliği:** Rust (`examples/davul_olcum.rs`) ile mir_eval 0.8.2 üç sette 2 694 parça × sınıf ×
-  aday ölçümünde **0 uyuşmazlık** (TP tam eşit, F farkı ≤ 1e-12; [`mireval_denetim.py`](mireval_denetim.py), çıktısı
-  `sonuclar/mireval-denetim.txt`).
+- **Değerlendirmenin birebirliği:** Rust (`examples/davul_olcum.rs`) ile mir_eval 0.8.2 üç sette, ±50 ms'de 2 763 parça ×
+  sınıf × aday ölçümünde (TP tam eşit, parça F'si ≤ 1e-12) ve ±30 ms'de 72 toplanmış F'de **0 uyuşmazlık**
+  ([`mireval_denetim.py`](mireval_denetim.py), çıktısı `sonuclar/mireval-denetim.txt`; ±30 ms'nin parça başına sayımı
+  `sonuc.json`'da tutulmadığı için orada yalnızca toplanmış F denetlendi).
 - Makine: bulut, Intel Xeon 2,30 GHz, 4 çekirdek, 15 GB; GPU yok.
 
-| Kod      | Aday                                                | Dağıtım yolu                 |
-| -------- | --------------------------------------------------- | ---------------------------- |
-| A0       | Lyraska bant enerjisi (HPSS'siz, denetim)           | P (programın kodu)           |
-| A1       | **Lyraska HPSS** (`hpss.rs`, değiştirilmeden)       | P                            |
-| B1       | HTDemucs drums + Lyraska HPSS                       | Y (Demucs ağırlığı belirsiz) |
-| B2       | HTDemucs drums + LarsNet + ortak seçici             | Y (LarsNet CC BY-NC 4.0)     |
-| C1       | ADTOF Frame_RNN, resmî Keras kodu                   | Y (CC BY-NC-SA 4.0)          |
-| C2       | HTDemucs drums + ADTOF (bilgi)                      | Y                            |
-| S1       | Spleeter 4stems drums + Lyraska HPSS (bilgi)        | P (MIT)                      |
-| B1b, S1b | Kökte HPSS'siz bant enerjisi (ön kayıt dışı, bilgi) | Y / P                        |
-| C1k      | ADTOF, katlarla ayarlanmış eşik (bilgi)             | Y                            |
+| Kod      | Aday                                                       | Dağıtım yolu                 |
+| -------- | ---------------------------------------------------------- | ---------------------------- |
+| A0       | Lyraska bant enerjisi (HPSS'siz, denetim)                  | P (programın kodu)           |
+| A1       | **Lyraska HPSS** (`hpss.rs`, değiştirilmeden)              | P                            |
+| B1       | HTDemucs drums + Lyraska HPSS                              | Y (Demucs ağırlığı belirsiz) |
+| B2       | HTDemucs drums + LarsNet + ortak seçici                    | Y (LarsNet CC BY-NC 4.0)     |
+| C1       | ADTOF Frame_RNN, resmî Keras kodu                          | Y (CC BY-NC-SA 4.0)          |
+| C2       | HTDemucs drums + ADTOF (bilgi)                             | Y                            |
+| S1       | Spleeter 4stems drums + Lyraska HPSS (bilgi)               | P (MIT)                      |
+| B1b, S1b | Kökte HPSS'siz bant enerjisi (ön kayıt dışı, bilgi)        | Y / P                        |
+| C1k      | ADTOF, katlarla ayarlanmış eşik (bilgi)                    | Y                            |
+| C1h      | ADTOF, hi-hat eşiği 0,32 (ön kaydın yanlış okuması; bilgi) | Y                            |
 
 ## 3. Sonuçlar
 
@@ -60,6 +63,10 @@ eşikler değişmedi, sapmalar §6'da. Ürün koduna dokunulmadı. Ses, kökler 
 | B1b (bilgi)  | 0,749 (0,636–0,851)     | 0,565 (0,502–0,638)     | 0,659 (0,547–0,747)     | 0,732    | 0,554     | 0,650      | +13 / −3 / +7   |
 | S1b (bilgi)  | 0,765 (0,646–0,861)     | 0,564 (0,494–0,637)     | 0,644 (0,526–0,735)     | 0,739    | 0,549     | 0,639      | +13 / +7 / +3   |
 | C1k (bilgi)  | 0,847 (0,749–0,931)     | 0,735 (0,647–0,830)     | 0,846 (0,703–0,920)     | 0,835    | 0,725     | 0,841      | −10 / −10 / −10 |
+| C1h (bilgi)  | 0,847 (0,731–0,949)     | 0,708 (0,596–0,835)     | 0,845 (0,693–0,925)     | 0,831    | 0,705     | 0,841      | −10 / −10 / −10 |
+
+C1k'nin katlarla seçtiği eşikler `sonuclar/mdb_full/C1k-esikler.json`'da (kick 0,30 / 0,32, snare 0,14 / 0,10, hi-hat
+0,24 / 0,18; A / B katları için). C1h yalnızca hi-hat'te yayımlanan eşikten ayrılır (0,32): 0,849 → 0,845, hüküm aynı.
 
 Kesinlik / duyarlık (birincil aile): A1 kick 0,25 / 0,39, snare 0,42 / 0,65, hi-hat 0,47 / 0,86; B2 kick 0,88 / 0,93,
 snare 0,73 / 0,62, hi-hat 0,59 / 0,87; C1 kick 0,79 / 0,91, snare 0,83 / 0,62, hi-hat 0,89 / 0,82.
@@ -105,7 +112,7 @@ LarsNet asıl girdisinde (yalnız davul) hi-hat'te HPSS'ten iyi değil (+0,012, 
 | S1       | 0,690 (0,641–0,737) | 0,515 (0,483–0,548) | 0,716 (0,668–0,763) |
 
 - Sıralama MDB'yle aynı: A1 en altta, C2 en üstte. Bir fark: kick'te B2'nin MDB'deki üstünlüğü (0,90 ↔ 0,85) ENST'de
-  yok (0,81 ↔ 0,82).
+  yok (0,81 ↔ 0,82). Ama ADTOF'un ağırlığı ENST'yi eğitimde görmüş olabilir (§3.6): bu fark ADTOF lehine iyimser olabilir.
 - Ortak seçicinin adaylarında eşleşen çiftlerin ortanca farkı ENST'de +0,4…+22,8 ms, çoğu +10 ms'nin üstünde (MDB'de
   −6,6…+13,4): ENST'nin işaretleri MDB'ninkine göre genelde daha erken konmuş; ayar MDB'den taşındığı için ±30 ms'de
   düşüş daha büyük. ADTOF'un farkı MDB'de −10 ms, ENST'de ~0.
@@ -146,6 +153,47 @@ zarf dosyalarına yazdığı süreler; MDB + ENST, 87 parça, 4 961,7 sn; yalnı
 Ağırlık boyutu: ADTOF 5,4 MB; LarsNet 5 × 113 MB = 562 MB; HTDemucs ayrıca (bu ölçümde indirilen `htdemucs`). B2'nin
 toplamı ≈ 0,48 (Demucs + LarsNet), C1 0,021, C2 ≈ 0,40.
 
+### 3.6 Eğitim verisi sızıntısı (ön kayıt dışı; ikinci bağımsız incelemenin bulgusu)
+
+**HTDemucs ↔ MDB.** HTDemucs MUSDB18-HQ'nun eğitim bölümüyle eğitildi. Zenodo 3338373'teki resmî `musdb18hq.zip`'in
+içerik listesinde (13 Kasım 2026'da uzak okumayla alındı) `train/` altında 13 "Music Delta" parçası var; 12'si MDB'nin 23
+parçasında: 80sRock, Beatles, Britpop, Country1, Disco, Gospel, Grunge, Hendrix, Punk, Reggae, Rock, Rockabilly
+(Country2 MDB'de yok). Demucs'u kullanan adaylar (B1, B1b, B2, C2) bu 12 parçanın davul kökünü eğitimde görmüş.
+Toplanmış F, ±50 ms ([`sonuclar/mdb_full/musdb-alt-kume.json`](sonuclar/mdb_full/musdb-alt-kume.json)):
+
+| Aday     | Görülen 12: kick / snare / hi-hat | Görülmeyen 11: kick / snare / hi-hat |
+| -------- | --------------------------------- | ------------------------------------ |
+| A0       | 0,752 / 0,404 / 0,735             | 0,497 / 0,505 / 0,478                |
+| A1 HPSS  | 0,351 / 0,465 / 0,747             | 0,276 / 0,535 / 0,491                |
+| B1       | 0,504 / 0,575 / 0,806             | 0,564 / 0,564 / 0,543                |
+| B2       | 0,952 / 0,706 / 0,854             | **0,860** / 0,652 / 0,566            |
+| C1 ADTOF | 0,983 / 0,895 / 0,923             | 0,744 / 0,638 / 0,730                |
+| C2       | 0,980 / 0,918 / 0,946             | **0,870** / **0,719** / **0,745**    |
+
+- İki grup türle çakışıyor: görülen 12'si rock / pop, görülmeyen 11'i caz ağırlıklı (BebopJazz, CoolJazz, FreeJazz, FunkJazz,
+  FusionJazz, LatinJazz, ModalJazz, SwingJazz, Shadows, SpeedMetal, Zeppelin). Demucs'suz yöntemler de (A0, C1) görülen
+  grupta çok daha iyi: farkın büyük kısmı tür / zorluk, sızıntının payı bu düzenekle ayrılamaz.
+- Hükmü etkileyen yönü: görülmeyen 11'de B2'nin kick'i ADTOF'tan **daha çok** önde (+0,116; görülen 12'de −0,031). Sızıntı
+  B2'yi şişirseydi tersi beklenirdi: kuralın kick hükmü (B2) bu alt kümede güçleniyor. ADTOF'un snare'i görülmeyen grupta
+  0,638 (eşiğin altı); toplamda 0,70'i kolay yarı sayesinde geçiyor.
+- C2 iki alt kümede de her sınıfta en yüksek; görülmeyen 11'de üç sınıfta da kuralın seçtiğinden (B2 kick, C1 snare ve
+  hi-hat) iyi.
+
+**ADTOF ↔ MDB ve ENST.** Yayımlanan ağırlığın adı `Frame_RNN_adtofAll_0`; `adtofAll` senaryosu kodda tanımlı değil, yalnızca
+çıkarım defterinde geçiyor (commit `079d8f1`, "Update to version 2"). Koddaki `adtof-all` senaryosu yalnızca ADTOF-YT +
+ADTOF-RGW ile, `all` senaryosu ise bunlara ek olarak **MDB'yi ve ENST'yi** (`mdb_full_mix`, `mdb_drum_solo`, `enst_wet`,
+`enst_sum`) eğitime alıyor (`dataLoader.py`). Hangisiyle eğitildiği birincil kaynakta yazılı değil: **sızıntı doğrulanamadı**.
+Zayıf bir kanıt: `_0` sonekinin 0. kat olduğu varsayılırsa ve senaryo `all` ise, ağ 1. ve 2. katları görmüş, 0. katı
+görmemiş olur (Vogl ve ark.'nın bölmesi, `splits.py`). Üç sınıf toplanmış F ([`sonuclar/adtof-katlar.json`](sonuclar/adtof-katlar.json)):
+
+| Set (kat 0 / 1 / 2) | C1 ADTOF              | B2 (ADTOF yok)        | C1 − B2                  |
+| ------------------- | --------------------- | --------------------- | ------------------------ |
+| MDB (7 / 8 / 8)     | 0,804 / 0,808 / 0,773 | 0,717 / 0,734 / 0,771 | +0,087 / +0,074 / +0,002 |
+| ENST (21 / 22 / 21) | 0,659 / 0,829 / 0,828 | 0,603 / 0,787 / 0,795 | +0,056 / +0,042 / +0,033 |
+
+Görülmemiş olması gereken 0. katta ADTOF'un öbür adaylara üstünlüğü daha küçük değil; ENST'nin 0. katı bütün adaylarda
+düşük (o kat daha zor). Bu, sızıntıya karşı zayıf bir işarettir, kanıt değildir.
+
 ## 4. Hüküm (ön kayıt §6, sınıf başına)
 
 | Sınıf  | A1 (HPSS) F ±50 | 1. koşul (≥ 0,70) | A1'i anlamlı geçenler (Holm)              | Kuralın seçtiği                                                       |
@@ -161,7 +209,8 @@ toplamı ≈ 0,48 (Demucs + LarsNet), C1 0,021, C2 ≈ 0,40.
     bant (B1b) kick'te 0,749: kökte de HPSS kick'i bozuyor.
   - B2 (Demucs + LarsNet): kick'te en iyisi (0,90), snare ve hi-hat'te ADTOF'un gerisinde; hi-hat'te kesinlik düşük (0,59).
   - C1 (ADTOF): snare ve hi-hat'te en iyisi, kick'te ikinci; tek model, en hızlı model.
-  - C2 (Demucs + ADTOF, bilgi): her sınıfta en yüksek, iki sette de. Aileye girmediği için kuralda seçilemez.
+  - C2 (Demucs + ADTOF, bilgi): her sınıfta en yüksek, iki sette ve iki alt kümede de (§3.6). Aileye girmediği için
+    kuralda seçilemez.
   - S1 (Spleeter + HPSS, bilgi): programın içine girebilen tek model yolu; kick ve hi-hat'te HPSS'ten iyi, snare'de fark
     yok (+0,022, p 0,35); hiçbir sınıfta 0,70 değil.
 
@@ -169,23 +218,35 @@ toplamı ≈ 0,48 (Demucs + LarsNet), C1 0,021, C2 ≈ 0,40.
 
 ### 5.1 Seçenekler (karar sahibinin; Claude'un önerisi ilk sırada)
 
-1. **Önerilen: ADTOF tek başına (C1), üç sınıf.** Kuralın kick hükmünden (B2) bilerek ayrılır: B2'nin kick farkı MDB'de
-   0,054 ve ENST'de yok; B2 için iki büyük model (Demucs + 562 MB LarsNet) ve ~25 kat hesap gerekir. ADTOF 0,70'i üç
-   sınıfta da geçiyor (snare zar zor). Bu ayrılış ölçümden sonra verilmiş bir yargıdır, kural değil.
-2. **Kuralın birebir hükmü:** kick B2 (Demucs + LarsNet), snare ve hi-hat C1 (ADTOF). En yüksek kick, en büyük maliyet.
-3. **Sonra: Demucs + ADTOF (C2).** Kaynak ayrıştırma paketi (Demucs ya da kazanan ayırıcı, ROADMAP Faz 5) zaten kurulursa
-   davul kökü bedavaya gelir; o zaman C2 ayrı bir ön kayıtla, bu setleri görmemiş bir sette doğrulanır.
+İlk sürümde 1. öneri "ADTOF tek başına"ydı; ikinci bağımsız incelemenin bulduğu sızıntı denetimiyle (§3.6) değişti.
+
+1. **Önerilen: kuralın birebir hükmü.** Kick B2 (HTDemucs davul kökü + LarsNet), snare ve hi-hat C1 (ADTOF). Kanıt bunu
+   destekliyor: Demucs'un görmediği 11 parçada B2'nin kick farkı büyüyor (0,860 ↔ 0,744). Maliyet: Demucs + LarsNet + ADTOF,
+   gerçek zamanın ≈ 0,50 katı (4 dk şarkı ~2 dk, arka planda, bir kez), ağırlıklar ≈ 562 MB + HTDemucs + 5,4 MB.
+2. **Ucuz yol: ADTOF tek başına (C1).** 100 kat küçük, ~25 kat hızlı (0,02), tek model. Ama kick'te görülmeyen grupta 0,744
+   ve snare 0,638 (eşiğin altı); ENST'deki "kick farkı yok" dayanağı ADTOF'un ENST'yi görmüş olabilmesi yüzünden geçersiz.
+3. **Sonra, doğrulanırsa en iyisi: Demucs + ADTOF (C2).** Her alt kümede en yüksek ve LarsNet'i gerektirmez (1. seçenekten
+   ucuz: ≈ 0,40). Ama birincil ailede değildi: ayrı bir ön kayıtla, ne HTDemucs'un ne ADTOF'un eğitiminde olan, eşlikli ve
+   davul işaretli bir sette doğrulanmalı (böyle bir setin adı ve lisansı bu işte aranmadı). Kaynak ayrıştırma paketi
+   (ROADMAP Faz 5) zaten kurulursa davul kökü ortak olur.
 
 HPSS (`hpss.rs`) Görsel Yönetmen'in davul öğesi kaynağı olarak **bağlanmaz**; modelin kurulu olmadığı bilgisayarda
 Yönetmen bugünkü gibi (tam spektrumun başlangıç gücü) çalışır. HPSS'in ezgisel / bas tarafı bu ölçümde sınanmadı.
 
-### 5.2 Rust yolu (C1 için; yapılmadı, plan)
+### 5.2 Rust yolu (yapılmadı, plan)
 
-- **Ağ:** ADTOF Frame_RNN = 2 evrişim bloğu + 3 katman çift yönlü GRU (60 birim) + 5 sigmoid çıkış, 100 kare/sn, 84 bantlık
-  log-filtreli spektrogram girişi. ONNX'e `ADTOF-pytorch` portu üzerinden `torch.onnx.export` (`do_constant_folding=False`,
-  SHA-256 denetimi; `BILGI-BIRIKIMI` "Beat This → ONNX") ya da Keras'tan `tf2onnx`. Çalıştırıcı tract; **tract'ın ONNX GRU
-  desteği bu işte denenmedi**: ilk adım, etkinliklerin TensorFlow çıktısıyla ≤ 1e-4 farkla ve MDB'de vuruşların ≥ %99 aynı
-  çıktığını göstermek. Kısa ömürlü ayrı iş parçacığı (`BILGI-BIRIKIMI` "tract'ın AVX çekirdekleri").
+- **ADTOF ağı:** Frame_RNN = 2 evrişim bloğu + 3 katman çift yönlü GRU (60 birim) + 5 sigmoid çıkış, 100 kare/sn, 84 bantlık
+  log-filtreli spektrogram girişi. ONNX'e **önce Keras'tan `tf2onnx`** (resmî ağırlık); `ADTOF-pytorch` portu ikinci seçenek,
+  çünkü README'si ağırlık çevirisinin birebir olmadığını söylüyor (F'de ~0,2 puan). `do_constant_folding`'in karşılığı
+  kapatılır, SHA-256 denetlenir (`BILGI-BIRIKIMI` "Beat This → ONNX").
+- **tract (0.23.9, kaynak kodda okundu):** ONNX GRU var (`tract-onnx/src/ops/rec/gru.rs`; çift yönlü, `linear_before_reset`
+  destekli: Keras'ın `reset_after=True`'su buna karşılık gelir). Asıl sınır `rec/common.rs`: `sequence_lens` girdisi varsa
+  sabit, tek tip ve tam boy olmalı ("Non constant seq_len is not supported"). Dönüşümde bu girdi verilmez ya da sabit
+  pencere boyu kullanılır. Bu işte çalıştırılmadı: ilk adım, etkinliklerin TensorFlow çıktısıyla ≤ 1e-4 farkla ve MDB'de
+  vuruşların ≥ %99 aynı çıktığını göstermek. Kısa ömürlü ayrı iş parçacığı (`BILGI-BIRIKIMI` "tract'ın AVX çekirdekleri").
+- **1. seçenek için ek iş:** LarsNet (beş U-Net, STFT genliği üzerinde maske) ve HTDemucs'un ONNX'e çevrilip tract'ta
+  çalıştırılması; ikisi de bu işte denenmedi. HTDemucs'un (transformer + STFT / iSTFT) dönüşümü kaynak ayrıştırma işinin
+  (ROADMAP Faz 5) ortak sorunudur.
 - **Giriş:** madmom'un `LogarithmicFilteredSpectrogram`'ının Rust aktarımı (ton v2'nin `madmom_cnn.spectrogram` şablonuyla
   aynı tür iş, `../ton-olcum/v2/SONUC.md` "Rust yolu"). Tepe seçici madmom `NotePeakPickingProcessor`'ın ayarlarıyla
   (`adtof/model/peakPicking.py`): eşikler BD 0,22, SD 0,24, HH 0,22.
@@ -225,13 +286,16 @@ Yönetmen bugünkü gibi (tam spektrumun başlangıç gücü) çalışır. HPSS'
    gelen kazanır (aynı |τ|'da eksi önce). Hiçbir seçimde eşitlik bu sıraya kalmadı mı, denetlenmedi.
 7. Demucs'un tohumu: her parçadan önce `torch.manual_seed(0)` (ön kayıttaki gibi); aynı parçanın yeniden ayrılmasıyla
    tekrarlanabilirlik denenmedi.
+8. **İkinci bağımsız incelemeden sonra eklenenler (bilgi, kurala girmez):** C1h (hi-hat eşiği 0,32), C1k eşiklerinin
+   kaydı, §3.6'daki iki sızıntı denetimi ve ±30 ms'nin mir_eval denetimi. Öbür adayların sayıları yeniden değerlendirmede
+   birebir aynı kaldı (`sonuc.json`'da yalnızca C1h satırları eklendi).
 
 ## 7. Kısıtlar
 
 - MDB 23 parça (MedleyDB'nin "MusicDelta" kısa parçaları; caz ve rock ağırlıklı). GA'lar geniş (ör. C1 snare 0,60–0,84).
   Türk müziği, elektronik ve hip-hop yok; sahibinin kütüphanesinde ölçülmedi.
-- ADTOF'un yayımlanan ağırlığının MDB'yi eğitimde görmediği ad benzerliğinden çıkarıldı (`adtofAll` ↔ `adtof-all`
-  senaryosu); birincil kaynakta yazılı değil. Görmüşse C1/C2 MDB'de iyimser olabilir; ENST'deki sıralama aynı.
+- **Sızıntı (§3.6):** HTDemucs MDB'nin 12 parçasını eğitimde gördü (doğrulandı); ADTOF'un ağırlığı MDB'yi ve ENST'yi görmüş
+  olabilir (doğrulanamadı; kat denetimi zayıf bir karşı işaret). Bu yüzden ENST, ADTOF için bağımsız bir doğrulama değildir.
 - Ortak seçici basit bir log-fark seçicisidir; LarsNet ve HPSS köklerinden daha iyi bir seçiciyle daha yüksek sonuç
   çıkabilir (bkz. §3.4). ADTOF'un seçicisi kendi eğitimiyle uyumlu.
 - Hız bulutta (Xeon, AVX-512'li olabilir) ölçüldü; tract ve sahibinin Ryzen'i ölçülmedi.
@@ -245,6 +309,8 @@ Yönetmen bugünkü gibi (tam spektrumun başlangıç gücü) çalışır. HPSS'
   Reproducible Automatic Drum Transcription from Crowdsourced Data", Signals 4(4) (2023) 768–787, Tablo 4–5, §4 (±50 ms,
   mir_eval, toplanmış sayımlar).
 - ADTOF-pytorch: <https://github.com/xavriley/ADTOF-pytorch> (kullanılmadı; eşik ve boyut karşılaştırması için).
+- MUSDB18-HQ içerik listesi: Zenodo 3338373, `musdb18hq.zip` (uzak okumayla, `../kaynak-ayristirma/musdb/uzak_zip.py`).
+- tract-onnx 0.23.9 kaynağı: `src/ops/rec/gru.rs`, `src/ops/rec/common.rs` (crates.io).
 - MDB-Drums: <https://github.com/CarlSouthall/MDBDrums> (CC BY-NC-SA 4.0); ENST-Drums: Zenodo 21506051 (CC BY-NC-ND 4.0);
   IDMT-SMT-Drums: Zenodo 7544164; StemGMD: Zenodo 7860223 (CC BY 4.0).
 - madmom modelleri: <https://github.com/CPJKU/madmom_models> (CC BY-NC-SA 4.0; davul modeli yok).
@@ -258,3 +324,19 @@ sızıntısını okudu: **kritik bulgu yok, hüküm değişmiyor.** Düzeltilenl
 denetiminin ham kaydı depoya eklendi (`sure-lyraska.jsonl`, `mireval-denetim.txt`, `secici-denetim.txt`); ENST zaman
 farkı aralığı düzeltildi; S1'in snare'de HPSS'ten iyi olmadığı yazıldı; geniş ızgaranın yalnızca A0, A1, B2'de
 denendiği yazıldı.
+
+## 10. İkinci bağımsız inceleme (13 Kasım 2026, Opus, başka oturum)
+
+Sayıları, Holm'u, karar tablosunu, mir_eval eşleşmesini (3 000 rastgele durumda 0 uyuşmazlık) ve ön kaydı sağlam buldu; kod ve
+kurallar temiz. Belgede düzeltme istedi; her iddia bu oturumda yeniden doğrulandı ve işlendi:
+
+1. ADTOF'un `all` senaryosu ENST'yi de içeriyor, `adtofAll` kodda yok (doğrulandı, `079d8f1`): ENST güvencesi kaldırıldı,
+   kat denetimi zayıf kanıt olarak yazıldı (§3.6; sayılar yeniden hesaplandı, aynı).
+2. HTDemucs'un MUSDB18 eğitiminde MDB'nin 12 parçası (doğrulandı, resmî Zenodo arşivinin listesinden): alt küme tablosu
+   (§3.6; sayılar yeniden hesaplandı, incelemeninkiyle aynı).
+3. "Yalnız ADTOF" önerisinin dayanağı zayıfladı: öneri kuralın hükmüne çevrildi (§1, §5.1).
+4. C1k eşikleri kaydedildi; hi-hat 0,32 ile ölçüldü (C1h).
+5. ONNX için önce `tf2onnx` (§5.2).
+6. tract'ın GRU desteği ve `seq_len` sınırı kaynakta okundu (§5.2).
+7. Ölçüm setleri ve modeller `docs/LISANSLAR.md`'ye yazıldı.
+8. mir_eval denetimi ±30 ms'yi de kapsıyor (toplanmış F).

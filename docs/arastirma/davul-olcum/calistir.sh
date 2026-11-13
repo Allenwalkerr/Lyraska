@@ -72,6 +72,8 @@ adtof "$K/mdb_full_demucs" "$O/mdb_full/aday/C2"
 adtof "$K/enst_demucs" "$O/enst/aday/C2"
 # C1k: katlarla ayarlanmış ADTOF eşiği (bilgi).
 "$VERI/py-tf/bin/python" -I "$BURASI/adtof_esik.py" "$O/mdb_full" C1 C1k
+# C1h: ön kaydın yanlış okuduğu hi-hat eşiği 0,32 (bilgi).
+"$VERI/py-tf/bin/python" -I "$BURASI/adtof_esik.py" "$O/mdb_full" C1 C1h --sabit kick=0.22,snare=0.24,hihat=0.32
 
 # 7. Değerlendirme ve mir_eval denetimi.
 "$B" degerlendir "$O/mdb_full" | tee "$O/mdb_full/tablo.md"
