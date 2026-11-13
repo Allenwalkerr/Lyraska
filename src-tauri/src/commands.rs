@@ -2985,9 +2985,15 @@ mod tests {
             .map(|_| ())
         }
         .unwrap_err();
-        let lock_free = receiver
-            .recv_timeout(std::time::Duration::from_secs(30))
-            .ok();
+        // Dosya silindiyse akış hiç açılmaz (kanca çalmaz): 30 sn boşuna beklenmez. Hata dönmüş
+        // olduğundan dönüş denemesi bitmiştir; kanca çalmışsa şimdi kuyrukta olur.
+        let lock_free = if resume_ok {
+            receiver
+                .recv_timeout(std::time::Duration::from_secs(30))
+                .ok()
+        } else {
+            receiver.try_recv().ok()
+        };
         (error, lock_free, player, dir)
     }
 
@@ -3030,7 +3036,8 @@ mod tests {
             } else {
                 "komut-kor-donulemez-gecis"
             };
-            let (error, _, player, dir) = kor_test_aygit_hatasi(name, abx, false);
+            let (error, lock_free, player, dir) = kor_test_aygit_hatasi(name, abx, false);
+            assert_eq!(lock_free, None, "{name}: silinen şarkının akışı açılmamalı");
             assert!(error.contains("sanal aygıt açılamadı"), "{error}");
             assert!(error.contains("Çalan şarkıya da dönülemedi"), "{error}");
             let mut player = player.lock().unwrap();
