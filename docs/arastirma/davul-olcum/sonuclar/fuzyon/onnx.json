@@ -1,0 +1,26 @@
+{
+  "larsnet_onnx_islemler": [
+    "BatchNormalization",
+    "Concat",
+    "Constant",
+    "Conv",
+    "ConvTranspose",
+    "LeakyRelu",
+    "Pow",
+    "Relu",
+    "Sigmoid",
+    "Transpose"
+  ],
+  "larsnet_onnx_bayt": 39346043,
+  "larsnet_ort_en_buyuk_fark": 1.1086463928222656e-5,
+  "htdemucs": "dışa aktarılamadı (eğitim parçası boyu 343 980 örnekle): SymbolicValueError: STFT does not currently support complex types (torch.onnx, opset 17, dynamo=False)",
+  "tract_0_23_9": {
+    "yukleme_sn": 0.167,
+    "calistirma_sn_3_en_iyi": 0.796,
+    "pencere_sn": 11.888616780045352,
+    "torch_ile_en_buyuk_fark": 1.1265277862548828e-5,
+    "torch_ile_ortalama_fark": 8.678941298967402e-8,
+    "tek_is_parcacigi": true
+  },
+  "onnxruntime_calistirma_sn": 0.26
+}
