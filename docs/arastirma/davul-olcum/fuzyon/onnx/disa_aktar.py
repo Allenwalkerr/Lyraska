@@ -59,7 +59,7 @@ try:
     from demucs.pretrained import get_model
 
     m = get_model("htdemucs").models[0].eval()
-    wav = torch.zeros(1, 2, 44100 * 8)
+    wav = torch.zeros(1, 2, int(m.segment * m.samplerate))  # eğitim parçası boyu (7,8 sn)
     torch.onnx.export(m, (wav,), str(out / "htdemucs.onnx"), opset_version=17, do_constant_folding=False, dynamo=False)
     report["htdemucs"] = "dışa aktarıldı"
     report["htdemucs_islemler"] = sorted({n.op_type for n in onnx.load(str(out / "htdemucs.onnx")).graph.node})

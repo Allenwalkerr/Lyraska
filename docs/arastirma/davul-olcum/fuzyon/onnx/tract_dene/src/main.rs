@@ -19,21 +19,23 @@ fn main() -> TractResult<()> {
         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         .collect();
     let input: Tensor = tract_ndarray::Array4::from_shape_vec(shape, data)?.into();
-    let mut best = f64::INFINITY;
-    let mut out = None;
-    for _ in 0..3 {
+    let t = Instant::now();
+    let mut out = model.run(tvec!(input.clone().into()))?;
+    let mut best = t.elapsed().as_secs_f64();
+    for _ in 0..2 {
         let t = Instant::now();
-        let r = model.run(tvec!(input.clone().into()))?;
+        out = model.run(tvec!(input.clone().into()))?;
         best = best.min(t.elapsed().as_secs_f64());
-        out = Some(r);
     }
-    let out = out.ok_or("çıktı yok")?;
-    let y = out[0].to_array_view::<f32>()?;
+    let y = out[0].to_plain_array_view::<f32>()?;
     let mut buf = Vec::with_capacity(y.len() * 4);
     for v in y.iter() {
         buf.extend_from_slice(&v.to_le_bytes());
     }
     std::fs::write(output_path, buf)?;
-    println!("{{\"yukleme_sn\": {load:.3}, \"calistirma_sn\": {best:.3}, \"cikti_boyu\": {:?}}}", y.shape());
+    println!(
+        "{{\"yukleme_sn\": {load:.3}, \"calistirma_sn\": {best:.3}, \"cikti_boyu\": {:?}}}",
+        y.shape()
+    );
     Ok(())
 }

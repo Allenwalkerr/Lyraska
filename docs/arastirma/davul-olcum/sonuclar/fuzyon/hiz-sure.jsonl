@@ -1,0 +1,100 @@
+{"asama": "demucs", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 113.83769432500003, "islem": 410.291635836}
+{"asama": "demucs", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 103.47736386899987, "islem": 376.93564085599996}
+{"asama": "demucs", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 123.65027271899999, "islem": 450.67646570700003}
+{"asama": "demucs", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 101.63976306899986, "islem": 370.1761248710002}
+{"asama": "demucs", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 148.0627557910002, "islem": 547.12010027}
+{"asama": "demucs", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 88.28370295100012, "islem": 325.02386969400004}
+{"asama": "demucs", "parca": "Track01886", "ses": 268.887074829932, "duvar": 113.97305678999965, "islem": 413.42202208100025}
+{"asama": "demucs", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 170.35012031099996, "islem": 622.1588389809999}
+{"asama": "demucs", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 125.01787165500082, "islem": 453.67980187099965}
+{"asama": "demucs", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 109.39917157899981, "islem": 398.726609153}
+{"asama": "larsnet_demucs:kick", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 6.59196181400057, "islem": 22.805947359, "tepe_bellek_mb": 3961.7109375}
+{"asama": "larsnet_demucs:snare", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 6.692888972999754, "islem": 23.050448651999996, "tepe_bellek_mb": 4292.11328125}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 6.826490137999826, "islem": 23.059593847000002, "tepe_bellek_mb": 4292.30078125}
+{"asama": "larsnet_demucs:kick", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 6.204012476000571, "islem": 21.781696473999986, "tepe_bellek_mb": 4292.30078125}
+{"asama": "larsnet_demucs:snare", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 6.708872983000219, "islem": 22.965519846999996, "tepe_bellek_mb": 4292.30078125}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 6.568903778000276, "islem": 22.40137435700001, "tepe_bellek_mb": 4292.30078125}
+{"asama": "larsnet_demucs:kick", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 7.202444561000448, "islem": 24.757170091000006, "tepe_bellek_mb": 4746.41015625}
+{"asama": "larsnet_demucs:snare", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 7.5453613469999254, "islem": 25.82050899500001, "tepe_bellek_mb": 4787.16796875}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 7.086966757999107, "islem": 24.455497794000024, "tepe_bellek_mb": 4787.16796875}
+{"asama": "larsnet_demucs:kick", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 6.258643608000057, "islem": 21.487243482999986, "tepe_bellek_mb": 4787.16796875}
+{"asama": "larsnet_demucs:snare", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 5.945127955000316, "islem": 20.580749748000017, "tepe_bellek_mb": 4787.16796875}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 6.318799249000222, "islem": 21.506505714000014, "tepe_bellek_mb": 4787.16796875}
+{"asama": "larsnet_demucs:kick", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 10.080936962000123, "islem": 34.51578443899996, "tepe_bellek_mb": 5989.50390625}
+{"asama": "larsnet_demucs:snare", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 10.425677979999818, "islem": 35.41123915899999, "tepe_bellek_mb": 6132.55859375}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 10.51503906400012, "islem": 36.239586953000014, "tepe_bellek_mb": 6132.61328125}
+{"asama": "larsnet_demucs:kick", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 6.107495035999818, "islem": 20.508540944000003, "tepe_bellek_mb": 6132.61328125}
+{"asama": "larsnet_demucs:snare", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 5.82608772399999, "islem": 19.585344847999977, "tepe_bellek_mb": 6132.61328125}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 5.553683602999627, "islem": 19.165084906999994, "tepe_bellek_mb": 6132.61328125}
+{"asama": "larsnet_demucs:kick", "parca": "Track01886", "ses": 268.887074829932, "duvar": 7.304895254999792, "islem": 24.566671900000017, "tepe_bellek_mb": 6132.61328125}
+{"asama": "larsnet_demucs:snare", "parca": "Track01886", "ses": 268.887074829932, "duvar": 7.97421542200027, "islem": 26.69955426300004, "tepe_bellek_mb": 6132.61328125}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01886", "ses": 268.887074829932, "duvar": 7.4866858010000215, "islem": 25.49939105300001, "tepe_bellek_mb": 6132.61328125}
+{"asama": "larsnet_demucs:kick", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 11.971215178999955, "islem": 40.23726787700002, "tepe_bellek_mb": 6467.48046875}
+{"asama": "larsnet_demucs:snare", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 11.511813260999588, "islem": 38.539251218000004, "tepe_bellek_mb": 6622.1171875}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 11.232630096999856, "islem": 37.57150988199999, "tepe_bellek_mb": 6622.1171875}
+{"asama": "larsnet_demucs:kick", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 8.73343571299938, "islem": 29.157895060999977, "tepe_bellek_mb": 6622.1171875}
+{"asama": "larsnet_demucs:snare", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 8.208472457000425, "islem": 27.835587331000056, "tepe_bellek_mb": 6622.1171875}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 8.011717956000211, "islem": 27.169292342000062, "tepe_bellek_mb": 6622.1171875}
+{"asama": "larsnet_demucs:kick", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 6.835262463000618, "islem": 23.215479619999996, "tepe_bellek_mb": 6622.1171875}
+{"asama": "larsnet_demucs:snare", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 7.025073700999201, "islem": 23.40171959999998, "tepe_bellek_mb": 6622.1171875}
+{"asama": "larsnet_demucs:hihat", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 6.794082463999985, "islem": 23.346183095000015, "tepe_bellek_mb": 6622.1171875}
+{"asama": "larsnet_karisim:kick", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 6.687016268999287, "islem": 22.825891677, "tepe_bellek_mb": 3983.671875}
+{"asama": "larsnet_karisim:kick", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 6.449262912999984, "islem": 22.189949035, "tepe_bellek_mb": 4212.98828125}
+{"asama": "larsnet_karisim:kick", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 7.261633577999419, "islem": 24.980234505, "tepe_bellek_mb": 4774.69140625}
+{"asama": "larsnet_karisim:kick", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 5.953230630999315, "islem": 20.576728032999995, "tepe_bellek_mb": 4774.69140625}
+{"asama": "larsnet_karisim:kick", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 9.898324335000325, "islem": 33.643830538, "tepe_bellek_mb": 6047.8203125}
+{"asama": "larsnet_karisim:kick", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 5.718427433000215, "islem": 19.627747991000007, "tepe_bellek_mb": 6047.8203125}
+{"asama": "larsnet_karisim:kick", "parca": "Track01886", "ses": 268.887074829932, "duvar": 6.824210678999407, "islem": 23.63126875400002, "tepe_bellek_mb": 6047.8203125}
+{"asama": "larsnet_karisim:kick", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 10.640479470999708, "islem": 36.734038357, "tepe_bellek_mb": 6530.6953125}
+{"asama": "larsnet_karisim:kick", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 8.129254491999745, "islem": 27.58536745699999, "tepe_bellek_mb": 6530.6953125}
+{"asama": "larsnet_karisim:kick", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 6.395734381000693, "islem": 21.79751251999997, "tepe_bellek_mb": 6530.6953125}
+{"asama": "adtof", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 6.393356305999987, "islem": 15.763457641, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 5.699520689000565, "islem": 14.710384301999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 5.489721587000531, "islem": 15.738210283, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 4.571080987999267, "islem": 13.335899650000009, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 7.184792273000312, "islem": 20.844597941999993, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 4.144570276000195, "islem": 12.245551301999996, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01886", "ses": 268.887074829932, "duvar": 4.967848106999554, "islem": 14.479733878000005, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 7.638697831000172, "islem": 21.898637078000007, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 5.900206968999555, "islem": 17.17902822900001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 5.024559790999774, "islem": 14.51707767100001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 6.150675937999949, "islem": 15.656298986, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 5.839802124000016, "islem": 15.682835570999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 5.375895356000001, "islem": 15.985426604000004, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 4.502037598000243, "islem": 13.319264367000002, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 7.03622754800017, "islem": 20.853714549999992, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 4.294007184999828, "islem": 12.500940922999987, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01886", "ses": 268.887074829932, "duvar": 4.822389200999169, "islem": 14.436462347000003, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 7.8623686220007585, "islem": 23.055274519000008, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 5.505861007000021, "islem": 16.415889209, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 4.8296244809998825, "islem": 14.589980695999998, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 6.887524230000054, "islem": 17.57182689, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 6.127904636000494, "islem": 15.790164386, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 5.470408612999563, "islem": 15.971604242999994, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 4.58058755699949, "islem": 13.596389902000006, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 7.39954266300083, "islem": 21.938019417999996, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 4.14347674200053, "islem": 12.268388052000006, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01886", "ses": 268.887074829932, "duvar": 4.909385711000141, "islem": 14.694642411000004, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 7.586765652999929, "islem": 22.549283216000006, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 5.346843660000559, "islem": 16.228701736999994, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "adtof", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 5.141905821000364, "islem": 15.16239099500001, "etiketler": [35, 38, 47, 42, 49]}
+{"asama": "fuzyon:F4", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 1.5370733810004822, "islem": 1.493597783}
+{"asama": "fuzyon:F4", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 1.5249114470007044, "islem": 1.5024078009999995}
+{"asama": "fuzyon:F4", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 1.385191212000791, "islem": 1.3763941180000003}
+{"asama": "fuzyon:F4", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 1.401802645999851, "islem": 1.3801047850000003}
+{"asama": "fuzyon:F4", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 2.0994988829997965, "islem": 2.0719738340000005}
+{"asama": "fuzyon:F4", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 1.1775756460001503, "islem": 1.1623934239999993}
+{"asama": "fuzyon:F4", "parca": "Track01886", "ses": 268.887074829932, "duvar": 1.3203059810002742, "islem": 1.318316124999999}
+{"asama": "fuzyon:F4", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 2.328450693000377, "islem": 2.325443892000001}
+{"asama": "fuzyon:F4", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 1.6052475900005447, "islem": 1.5984031610000002}
+{"asama": "fuzyon:F4", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 1.40826865300005, "islem": 1.4071677180000002}
+{"asama": "fuzyon:F5", "parca": "Track01876", "ses": 258.9837641723356, "duvar": 1.2893523459997596, "islem": 1.2872812910000029}
+{"asama": "fuzyon:F5", "parca": "Track01877", "ses": 250.7871201814059, "duvar": 1.4104215759998624, "islem": 1.327618619999999}
+{"asama": "fuzyon:F5", "parca": "Track01878", "ses": 291.35238095238094, "duvar": 1.6748043339994183, "islem": 1.6586538930000003}
+{"asama": "fuzyon:F5", "parca": "Track01880", "ses": 246.50303854875284, "duvar": 1.1889799700002186, "islem": 1.1854221110000012}
+{"asama": "fuzyon:F5", "parca": "Track01881", "ses": 386.1246258503401, "duvar": 2.275214614000106, "islem": 2.2650728350000016}
+{"asama": "fuzyon:F5", "parca": "Track01883", "ses": 225.79083900226757, "duvar": 1.2547123670001383, "islem": 1.244345672999998}
+{"asama": "fuzyon:F5", "parca": "Track01886", "ses": 268.887074829932, "duvar": 1.4590751499999897, "islem": 1.4410060830000013}
+{"asama": "fuzyon:F5", "parca": "Track01887", "ses": 419.1550113378685, "duvar": 2.2384424230003788, "islem": 2.1965722240000005}
+{"asama": "fuzyon:F5", "parca": "Track01888", "ses": 311.51891156462585, "duvar": 1.5761988709991783, "islem": 1.5712907449999989}
+{"asama": "fuzyon:F5", "parca": "Track01891", "ses": 269.6997732426304, "duvar": 1.350465358999827, "islem": 1.3402840670000025}
