@@ -843,6 +843,10 @@ impl KeyNetAudio {
             Err(_) => self.broken = true,
         }
         self.mono.clear();
+        // Ağ için çok uzun şarkıda (> 20 dk) yeniden örnekleme sürdürülmez.
+        if self.features.is_full() {
+            self.broken = true;
+        }
     }
 
     /// Kareler; dönüştürme bozulduysa ya da şarkı ağ için çok uzunsa `None`.

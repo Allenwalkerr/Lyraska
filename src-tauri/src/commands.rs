@@ -591,20 +591,23 @@ pub async fn key_package_install(
     background: State<'_, BackgroundState>,
 ) -> Result<(), String> {
     let dir = key_package_dir(&big)?;
-    blocking(move || {
+    let result = blocking(move || {
         crate::analysis::key_package::install(&path, &dir, crate::analysis::key_package::PRODUCT)
             .map_err(|e| reported(e.to_string()))?;
         crate::analysis::key_net::reload();
-        match crate::analysis::key_net::shared() {
-            Some(_) => Ok(()),
-            None => Err(reported(
-                "Ton paketi kuruldu ama açılamadı; ayrıntı günlükte (Ayarlar → Program).",
-            )),
+        if crate::analysis::key_net::shared().is_some() {
+            return Ok(());
         }
+        // Açılamayan paket klasörde kalmasın (arayüz onu "kurulu değil" gösterir, kaldırılamazdı).
+        let _ = crate::analysis::key_package::uninstall(&dir);
+        crate::analysis::key_net::reload();
+        Err(reported(
+            "Ton paketi açılamadı ve kurulmadı; ayrıntı günlükte (Ayarlar → Program).",
+        ))
     })
-    .await?;
+    .await;
     background.wake();
-    Ok(())
+    result
 }
 
 /// Ton paketini kaldırır: ton yeniden programın kendi yoluyla bulunur (kütüphanede arka planda).

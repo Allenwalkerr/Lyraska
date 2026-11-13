@@ -891,6 +891,78 @@ mod tests {
         );
     }
 
+    /// Ton paketi kurulunca paketsiz tonlu şarkılar bekleyen listesine girer; paketle ölçülen (ağ cevap vermese de,
+    /// `NetSkipped`) bir daha girmez: sonsuz yeniden analiz yok. Paket kaldırılınca paketli olanlar yeniden girer.
+    #[test]
+    fn ton_paketi_bekleyen_listesini_yalniz_tonla_degistirir_dongu_yok() {
+        use crate::library::Library;
+        let db = crate::audio::test_util::temp_path("ton-paketi-bekleyen.sqlite3");
+        let mut library = Library::open(&db).unwrap();
+        let folder = library.add_folder("/muzik").unwrap();
+        let names = ["kroma", "ag", "cevapsiz"];
+        let tracks: Vec<_> = names
+            .iter()
+            .map(|name| {
+                let mut info = crate::audio::test_util::track_info(&format!("/muzik/{name}.flac"));
+                info.title = Some((*name).to_owned());
+                (info, STAMP)
+            })
+            .collect();
+        library.apply_changes(folder.id, &tracks, &[]).unwrap();
+        let plain = AnalysisCache::open(&db)
+            .unwrap()
+            .with_key_net_expected(false);
+        for (name, source) in
+            names
+                .iter()
+                .zip([KeySource::Chroma, KeySource::Net, KeySource::NetSkipped])
+        {
+            let mut saved = sample(10);
+            if let Some(key) = saved.key.as_mut() {
+                key.source = source;
+            }
+            plain
+                .store(Path::new(&format!("/muzik/{name}.flac")), STAMP, &saved)
+                .unwrap();
+        }
+        let pending = |cache: &AnalysisCache| -> Vec<String> {
+            let mut p: Vec<String> = cache
+                .pending_library_tracks(10)
+                .unwrap()
+                .into_iter()
+                .map(|(p, _)| p.to_string_lossy().into_owned())
+                .collect();
+            p.sort();
+            p
+        };
+        let packaged = AnalysisCache::open(&db)
+            .unwrap()
+            .with_key_net_expected(true);
+        assert_eq!(pending(&packaged), ["/muzik/kroma.flac"]);
+        let loaded = packaged
+            .load(Path::new("/muzik/cevapsiz.flac"), STAMP)
+            .unwrap()
+            .unwrap();
+        assert!(!loaded.stale.any());
+        assert_eq!(loaded.saved.key.unwrap().source, KeySource::NetSkipped);
+        assert_eq!(pending(&plain), ["/muzik/ag.flac", "/muzik/cevapsiz.flac"]);
+        // Eski kayıt (`source` alanı yok) kroma sayılır.
+        plain
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE analyses SET musical_key = '{\"key\":null,\"tuning\":0.0}', key_version = 1
+                 WHERE path = '/muzik/kroma.flac'",
+                [],
+            )
+            .unwrap();
+        let old = plain
+            .load(Path::new("/muzik/kroma.flac"), STAMP)
+            .unwrap()
+            .unwrap();
+        assert_eq!(old.saved.key.unwrap().source, KeySource::Chroma);
+    }
+
     fn with_net(frames: usize) -> SavedAnalysis {
         SavedAnalysis {
             net: Some(NetRhythm {

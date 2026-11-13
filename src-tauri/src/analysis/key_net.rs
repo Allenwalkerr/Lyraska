@@ -167,10 +167,16 @@ impl KeyNet {
         frames: &[KeyFrame],
     ) -> Result<Option<[f32; CLASSES]>, KeyNetError> {
         std::thread::scope(|scope| {
-            scope
-                .spawn(|| self.run(frames))
-                .join()
-                .unwrap_or_else(|_| Err(KeyNetError::Run("ton ağı çöktü".into())))
+            // İş parçacığı açılamazsa (işletim sistemi kaynağı) hata döner, panik olmaz.
+            match std::thread::Builder::new()
+                .name("lyraska-ton-agi".to_owned())
+                .spawn_scoped(scope, || self.run(frames))
+            {
+                Ok(handle) => handle
+                    .join()
+                    .unwrap_or_else(|_| Err(KeyNetError::Run("ton ağı çöktü".into()))),
+                Err(e) => Err(KeyNetError::Run(format!("iş parçacığı açılamadı: {e}"))),
+            }
         })
     }
 

@@ -512,8 +512,11 @@ impl Library {
     ) -> Result<Vec<AlbumRow>, LibraryError> {
         // SQLite'ta tek MIN() ile seçilen satırın öteki sütunları (path) o satırdan gelir; arama
         // koşulu bu yüzden MIN/MAX değil SUM ile sayılır.
+        // Albüm sorgusu yalnızca `?1`–`?2`'yi (kareler ve ritim, [`VALID_ANALYSIS_JOIN`]) kullanır: ton sürümü
+        // sütunda bağlamasız koşulla ([`crate::analysis::cache::shown_key_condition`]). Kullanılmayan bir parametre
+        // bağlanırsa SQLite sayıyı reddeder ve albümler sessizce analizsiz listelenir.
         let versions: Vec<rusqlite::types::Value> = if with_analysis {
-            analysis_versions().into_iter().map(Into::into).collect()
+            analysis_versions()[..2].iter().map(|&v| v.into()).collect()
         } else {
             Vec::new()
         };
@@ -1392,6 +1395,30 @@ mod tests {
             (album(&lib).bpm, album(&lib).key.as_deref()),
             (Some(128.0), Some("8A"))
         );
+        // Ton paketinin (paketli sürüm) bulduğu ton da gösterilir, aramada da; eski bir sürümünki gösterilmez.
+        let set_key_version = |version: i64| {
+            lib.conn
+                .execute("UPDATE analyses SET key_version = ?1", [version])
+                .unwrap();
+        };
+        let packaged = crate::analysis::cache::key_version(crate::analysis::key::KeySource::Net);
+        set_key_version(packaged);
+        assert_eq!(album(&lib).key.as_deref(), Some("8A"));
+        assert_eq!(lib.albums("a", 10).unwrap()[0].key.as_deref(), Some("8A"));
+        let path = album(&lib).cover_path;
+        let track = |lib: &Library| {
+            lib.search("", 100)
+                .unwrap()
+                .into_iter()
+                .find(|t| t.path == path)
+                .unwrap()
+        };
+        assert_eq!(track(&lib).key.as_deref(), Some("8A"));
+        set_key_version(v.key + 5);
+        assert_eq!(album(&lib).key, None);
+        assert_eq!(track(&lib).key, None);
+        assert_eq!(album(&lib).bpm, Some(128.0), "eski ton BPM'i gizlemez");
+        set_key_version(v.key);
         // Önbellek okunamıyorsa albümler yine listelenir (tempo ve tonsuz); arama da çalışır.
         lib.execute_for_test("DROP TRIGGER analyses_follow_tracks; DROP TABLE analyses;");
         assert_eq!((album(&lib).bpm, album(&lib).key), (None, None));

@@ -230,6 +230,11 @@ impl KeyFeatures {
         self.next += 1;
     }
 
+    /// Kare tavanı aşıldı mı (şarkı ağ için çok uzun; sonraki örnekler boşuna verilmesin).
+    pub fn is_full(&self) -> bool {
+        self.overflow
+    }
+
     /// Şarkı bitti: son karelerin pencereleri sıfırla tamamlanır. Kare sayısı ⌈N / 8820⌉; şarkı `max_frames`'ten
     /// uzunsa `None`.
     pub fn finish(mut self) -> Option<Vec<KeyFrame>> {
@@ -443,6 +448,7 @@ mod tests {
             fits.add_i16(s);
             over.add_i16(s);
         }
+        assert!(!fits.is_full() && over.is_full());
         assert_eq!(fits.finish().map(|v| v.len()), Some(whole.len()));
         assert_eq!(over.finish(), None);
     }
