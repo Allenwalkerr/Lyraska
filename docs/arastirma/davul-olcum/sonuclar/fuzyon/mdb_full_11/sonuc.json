@@ -1,0 +1,3626 @@
+{
+  "adaylar": {
+    "B2": {
+      "hihat": {
+        "F30": 0.45640362225097025,
+        "F50": 0.5252263906856404,
+        "GA": [0.40303546175602556, 0.620804648008088],
+        "P": 0.3716587330648114,
+        "R": 0.8950617283950617,
+        "TP": 1015,
+        "isaret": 1134,
+        "ortanca_fark_ms": -16.961621315189745,
+        "parca": [
+          {
+            "F": 0.5488372093023257,
+            "TP": 177,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 459
+          },
+          {
+            "F": 0.47507331378299117,
+            "TP": 81,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 259
+          },
+          {
+            "F": 0.025806451612903226,
+            "TP": 4,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 303
+          },
+          {
+            "F": 0.8732394366197183,
+            "TP": 124,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 142
+          },
+          {
+            "F": 0.5105105105105106,
+            "TP": 85,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 223
+          },
+          {
+            "F": 0.5801217038539553,
+            "TP": 143,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 314
+          },
+          {
+            "F": 0.5403726708074534,
+            "TP": 174,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 467
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 81
+          },
+          {
+            "F": 0.7320754716981133,
+            "TP": 97,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 160
+          },
+          {
+            "F": 0.4770642201834862,
+            "TP": 78,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 242
+          },
+          {
+            "F": 0.7323943661971831,
+            "TP": 52,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 81
+          }
+        ],
+        "parca_ort_F": 0.4995904867789673,
+        "tahmin": 2731
+      },
+      "kick": {
+        "F30": 0.8402976531196337,
+        "F50": 0.8551803091013166,
+        "GA": [0.717908001480459, 0.9365079365079365],
+        "P": 0.8137254901960784,
+        "R": 0.9010856453558505,
+        "TP": 747,
+        "isaret": 829,
+        "ortanca_fark_ms": -6.553287981859057,
+        "parca": [
+          {
+            "F": 0.5000000000000001,
+            "TP": 26,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 74
+          },
+          {
+            "F": 0.2616822429906542,
+            "TP": 14,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 38
+          },
+          {
+            "F": 0.9163346613545817,
+            "TP": 115,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 122
+          },
+          {
+            "F": 0.8740740740740741,
+            "TP": 59,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 76
+          },
+          {
+            "F": 0.8874172185430464,
+            "TP": 134,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 165
+          },
+          {
+            "F": 0.9741379310344828,
+            "TP": 113,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 118
+          },
+          {
+            "F": 0.6097560975609756,
+            "TP": 25,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 55
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9779735682819383,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 113
+          },
+          {
+            "F": 0.9590643274853802,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 89
+          },
+          {
+            "F": 1.0,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 37
+          }
+        ],
+        "parca_ort_F": 0.8145854655750121,
+        "tahmin": 918
+      },
+      "snare": {
+        "F30": 0.6471610660486674,
+        "F50": 0.6593279258400927,
+        "GA": [0.5300446972354146, 0.8002683567165986],
+        "P": 0.7958041958041958,
+        "R": 0.5628090999010881,
+        "TP": 1138,
+        "isaret": 2022,
+        "ortanca_fark_ms": -6.553287981859057,
+        "parca": [
+          {
+            "F": 0.3537190082644628,
+            "TP": 107,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 192
+          },
+          {
+            "F": 0.5250596658711217,
+            "TP": 110,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 133
+          },
+          {
+            "F": 0.6257425742574257,
+            "TP": 158,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 176
+          },
+          {
+            "F": 0.8981481481481481,
+            "TP": 97,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 107
+          },
+          {
+            "F": 0.7699115044247787,
+            "TP": 87,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 103
+          },
+          {
+            "F": 0.8673469387755103,
+            "TP": 170,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 193
+          },
+          {
+            "F": 0.8496993987975952,
+            "TP": 212,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 258
+          },
+          {
+            "F": 0.8405797101449276,
+            "TP": 29,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 38
+          },
+          {
+            "F": 0.8137931034482757,
+            "TP": 59,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 78
+          },
+          {
+            "F": 0.5487804878048781,
+            "TP": 90,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 128
+          },
+          {
+            "F": 0.7916666666666666,
+            "TP": 19,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 24
+          }
+        ],
+        "parca_ort_F": 0.7167679278730719,
+        "tahmin": 1430
+      }
+    },
+    "B3": {
+      "hihat": {
+        "F30": 0.45869947275922673,
+        "F50": 0.5413005272407733,
+        "GA": [0.42779106719095067, 0.6234845761394581],
+        "P": 0.4052631578947368,
+        "R": 0.8148148148148148,
+        "TP": 924,
+        "isaret": 1134,
+        "ortanca_fark_ms": -16.553287981859288,
+        "parca": [
+          {
+            "F": 0.5944055944055945,
+            "TP": 170,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 386
+          },
+          {
+            "F": 0.5211726384364821,
+            "TP": 80,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 225
+          },
+          {
+            "F": 0.03389830508474576,
+            "TP": 3,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 170
+          },
+          {
+            "F": 0.7509025270758122,
+            "TP": 104,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 135
+          },
+          {
+            "F": 0.35327635327635326,
+            "TP": 62,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 241
+          },
+          {
+            "F": 0.6225165562913907,
+            "TP": 141,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 274
+          },
+          {
+            "F": 0.5685279187817258,
+            "TP": 168,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 414
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 68
+          },
+          {
+            "F": 0.8571428571428572,
+            "TP": 93,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 112
+          },
+          {
+            "F": 0.5505226480836237,
+            "TP": 79,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 202
+          },
+          {
+            "F": 0.42105263157894735,
+            "TP": 24,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 53
+          }
+        ],
+        "parca_ort_F": 0.47940163910523026,
+        "tahmin": 2280
+      },
+      "kick": {
+        "F30": 0.6255868544600939,
+        "F50": 0.7112676056338029,
+        "GA": [0.5403464183878606, 0.8381900220818211],
+        "P": 0.6925714285714286,
+        "R": 0.7310012062726177,
+        "TP": 606,
+        "isaret": 829,
+        "ortanca_fark_ms": -6.553287981859057,
+        "parca": [
+          {
+            "F": 0.218978102189781,
+            "TP": 15,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 107
+          },
+          {
+            "F": 0.3298969072164948,
+            "TP": 16,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 28
+          },
+          {
+            "F": 0.526829268292683,
+            "TP": 54,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 76
+          },
+          {
+            "F": 0.7259259259259259,
+            "TP": 49,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 76
+          },
+          {
+            "F": 0.8695652173913043,
+            "TP": 130,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 162
+          },
+          {
+            "F": 0.8504672897196263,
+            "TP": 91,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 100
+          },
+          {
+            "F": 0.3888888888888889,
+            "TP": 21,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 81
+          },
+          {
+            "F": 0.875,
+            "TP": 28,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 33
+          },
+          {
+            "F": 0.9688888888888889,
+            "TP": 109,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 111
+          },
+          {
+            "F": 0.7755102040816327,
+            "TP": 57,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 65
+          },
+          {
+            "F": 0.9863013698630138,
+            "TP": 36,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 36
+          }
+        ],
+        "parca_ort_F": 0.6832956420416582,
+        "tahmin": 875
+      },
+      "snare": {
+        "F30": 0.44679527069072805,
+        "F50": 0.46235220908525204,
+        "GA": [0.36063385212894217, 0.5809047311245022],
+        "P": 0.6233221476510067,
+        "R": 0.367457962413452,
+        "TP": 743,
+        "isaret": 2022,
+        "ortanca_fark_ms": 3.4467120181407296,
+        "parca": [
+          {
+            "F": 0.29525483304042177,
+            "TP": 84,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 156
+          },
+          {
+            "F": 0.15662650602409636,
+            "TP": 26,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 46
+          },
+          {
+            "F": 0.3542600896860987,
+            "TP": 79,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 117
+          },
+          {
+            "F": 0.6635514018691588,
+            "TP": 71,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 105
+          },
+          {
+            "F": 0.5185185185185186,
+            "TP": 63,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 120
+          },
+          {
+            "F": 0.6324786324786325,
+            "TP": 111,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 152
+          },
+          {
+            "F": 0.551578947368421,
+            "TP": 131,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 234
+          },
+          {
+            "F": 0.9152542372881356,
+            "TP": 27,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 28
+          },
+          {
+            "F": 0.684931506849315,
+            "TP": 50,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 79
+          },
+          {
+            "F": 0.5345345345345345,
+            "TP": 89,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 133
+          },
+          {
+            "F": 0.5217391304347826,
+            "TP": 12,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 22
+          }
+        ],
+        "parca_ort_F": 0.5298843943720105,
+        "tahmin": 1192
+      }
+    },
+    "C1": {
+      "hihat": {
+        "F30": 0.7188139059304703,
+        "F50": 0.7300613496932515,
+        "GA": [0.5183059485219419, 0.8570015937409446],
+        "P": 0.8686131386861314,
+        "R": 0.6296296296296297,
+        "TP": 714,
+        "isaret": 1134,
+        "ortanca_fark_ms": -9.999999999999787,
+        "parca": [
+          {
+            "F": 0.7945205479452055,
+            "TP": 174,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 252
+          },
+          {
+            "F": 0.5344827586206896,
+            "TP": 31,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 34
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9295774647887324,
+            "TP": 132,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 142
+          },
+          {
+            "F": 0.8043478260869564,
+            "TP": 74,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 74
+          },
+          {
+            "F": 0.7253521126760564,
+            "TP": 103,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 105
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9758454106280193,
+            "TP": 101,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 102
+          },
+          {
+            "F": 0.8813559322033897,
+            "TP": 78,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 92
+          },
+          {
+            "F": 0.5121951219512195,
+            "TP": 21,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 21
+          }
+        ],
+        "parca_ort_F": 0.5597888340818425,
+        "tahmin": 822
+      },
+      "kick": {
+        "F30": 0.7238095238095238,
+        "F50": 0.7439153439153439,
+        "GA": [0.5715832407634175, 0.8966303854231708],
+        "P": 0.6625824693685203,
+        "R": 0.8480096501809409,
+        "TP": 703,
+        "isaret": 829,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.23863636363636362,
+            "TP": 21,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 146
+          },
+          {
+            "F": 0.591304347826087,
+            "TP": 34,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 46
+          },
+          {
+            "F": 0.5562913907284768,
+            "TP": 84,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 173
+          },
+          {
+            "F": 0.9491525423728814,
+            "TP": 56,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 59
+          },
+          {
+            "F": 0.8921933085501859,
+            "TP": 120,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 132
+          },
+          {
+            "F": 0.9487179487179489,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 120
+          },
+          {
+            "F": 0.33548387096774196,
+            "TP": 26,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 128
+          },
+          {
+            "F": 0.96875,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 33
+          },
+          {
+            "F": 0.9779735682819383,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 113
+          },
+          {
+            "F": 0.923076923076923,
+            "TP": 72,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 74
+          },
+          {
+            "F": 1.0,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 37
+          }
+        ],
+        "parca_ort_F": 0.7619618421962315,
+        "tahmin": 1061
+      },
+      "snare": {
+        "F30": 0.6343061346039309,
+        "F50": 0.6384752829064919,
+        "GA": [0.5214400488848273, 0.7747414222645844],
+        "P": 0.8023952095808383,
+        "R": 0.5301681503461919,
+        "TP": 1072,
+        "isaret": 2022,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.36541598694942906,
+            "TP": 112,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 200
+          },
+          {
+            "F": 0.4712041884816754,
+            "TP": 90,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 96
+          },
+          {
+            "F": 0.60546875,
+            "TP": 155,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 183
+          },
+          {
+            "F": 0.8888888888888888,
+            "TP": 88,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 89
+          },
+          {
+            "F": 0.7378640776699028,
+            "TP": 76,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 83
+          },
+          {
+            "F": 0.8529411764705881,
+            "TP": 174,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 209
+          },
+          {
+            "F": 0.719836400817996,
+            "TP": 176,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 248
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9618320610687023,
+            "TP": 63,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 64
+          },
+          {
+            "F": 0.5863192182410423,
+            "TP": 90,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 107
+          },
+          {
+            "F": 0.68,
+            "TP": 17,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 26
+          }
+        ],
+        "parca_ort_F": 0.7154337044171113,
+        "tahmin": 1336
+      }
+    },
+    "C1k": {
+      "hihat": {
+        "F30": 0.7298405466970387,
+        "F50": 0.7398633257403189,
+        "GA": [0.5706667970184416, 0.8559404234281973],
+        "P": 0.765315739868049,
+        "R": 0.7160493827160493,
+        "TP": 812,
+        "isaret": 1134,
+        "ortanca_fark_ms": -9.999999999999787,
+        "parca": [
+          {
+            "F": 0.7283702213279678,
+            "TP": 181,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 311
+          },
+          {
+            "F": 0.8407643312101911,
+            "TP": 66,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 75
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9288135593220339,
+            "TP": 137,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 153
+          },
+          {
+            "F": 0.7830188679245282,
+            "TP": 83,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 102
+          },
+          {
+            "F": 0.7583892617449663,
+            "TP": 113,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 119
+          },
+          {
+            "F": 0.022222222222222223,
+            "TP": 2,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 3
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9765258215962442,
+            "TP": 104,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 108
+          },
+          {
+            "F": 0.743362831858407,
+            "TP": 84,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 141
+          },
+          {
+            "F": 0.7636363636363637,
+            "TP": 42,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 49
+          }
+        ],
+        "parca_ort_F": 0.5950094073493568,
+        "tahmin": 1061
+      },
+      "kick": {
+        "F30": 0.6797752808988764,
+        "F50": 0.699438202247191,
+        "GA": [0.5108137409265585, 0.88361589528824],
+        "P": 0.5715378729915838,
+        "R": 0.9010856453558505,
+        "TP": 747,
+        "isaret": 829,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.1935483870967742,
+            "TP": 24,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 218
+          },
+          {
+            "F": 0.6717557251908397,
+            "TP": 44,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 62
+          },
+          {
+            "F": 0.5449438202247191,
+            "TP": 97,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 227
+          },
+          {
+            "F": 0.8976377952755905,
+            "TP": 57,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 68
+          },
+          {
+            "F": 0.9285714285714285,
+            "TP": 130,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 143
+          },
+          {
+            "F": 0.896,
+            "TP": 112,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 136
+          },
+          {
+            "F": 0.2608695652173913,
+            "TP": 27,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 180
+          },
+          {
+            "F": 0.8857142857142858,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 39
+          },
+          {
+            "F": 0.9779735682819383,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 113
+          },
+          {
+            "F": 0.9277108433734941,
+            "TP": 77,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 84
+          },
+          {
+            "F": 1.0,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 37
+          }
+        ],
+        "parca_ort_F": 0.7440659471769512,
+        "tahmin": 1307
+      },
+      "snare": {
+        "F30": 0.5883854499042757,
+        "F50": 0.5922144224633057,
+        "GA": [0.47831373809940986, 0.7403471484236628],
+        "P": 0.8345323741007195,
+        "R": 0.4589515331355094,
+        "TP": 928,
+        "isaret": 2022,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.34459459459459457,
+            "TP": 102,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 179
+          },
+          {
+            "F": 0.38309859154929576,
+            "TP": 68,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 69
+          },
+          {
+            "F": 0.5245202558635395,
+            "TP": 123,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 140
+          },
+          {
+            "F": 0.8586387434554975,
+            "TP": 82,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 82
+          },
+          {
+            "F": 0.7254901960784315,
+            "TP": 74,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 81
+          },
+          {
+            "F": 0.8253968253968252,
+            "TP": 156,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 179
+          },
+          {
+            "F": 0.6187050359712231,
+            "TP": 129,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 176
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9538461538461538,
+            "TP": 62,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 63
+          },
+          {
+            "F": 0.5782312925170068,
+            "TP": 85,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 94
+          },
+          {
+            "F": 0.761904761904762,
+            "TP": 16,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 18
+          }
+        ],
+        "parca_ort_F": 0.6885842228343027,
+        "tahmin": 1112
+      }
+    },
+    "C2": {
+      "hihat": {
+        "F30": 0.7473342605470561,
+        "F50": 0.7510431154381085,
+        "GA": [0.5724617026587805, 0.8621210616592939],
+        "P": 0.7917888563049853,
+        "R": 0.7142857142857143,
+        "TP": 810,
+        "isaret": 1134,
+        "ortanca_fark_ms": -10.000000000001563,
+        "parca": [
+          {
+            "F": 0.8518518518518517,
+            "TP": 161,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 192
+          },
+          {
+            "F": 0.6533864541832669,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 169
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9391891891891893,
+            "TP": 139,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 154
+          },
+          {
+            "F": 0.8350515463917525,
+            "TP": 81,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 84
+          },
+          {
+            "F": 0.7702702702702703,
+            "TP": 114,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 117
+          },
+          {
+            "F": 0.0111731843575419,
+            "TP": 1,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 2
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9246231155778896,
+            "TP": 92,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 94
+          },
+          {
+            "F": 0.7488584474885845,
+            "TP": 82,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 134
+          },
+          {
+            "F": 0.8405797101449275,
+            "TP": 58,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 77
+          }
+        ],
+        "parca_ort_F": 0.5977257972232067,
+        "tahmin": 1023
+      },
+      "kick": {
+        "F30": 0.8372641509433962,
+        "F50": 0.8620283018867925,
+        "GA": [0.720442533104589, 0.9446755443558149],
+        "P": 0.8431372549019608,
+        "R": 0.8817852834740652,
+        "TP": 731,
+        "isaret": 829,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.5714285714285713,
+            "TP": 18,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 33
+          },
+          {
+            "F": 0.16091954022988506,
+            "TP": 7,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 18
+          },
+          {
+            "F": 0.853932584269663,
+            "TP": 114,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 138
+          },
+          {
+            "F": 0.9833333333333333,
+            "TP": 59,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 61
+          },
+          {
+            "F": 0.9273356401384083,
+            "TP": 134,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 152
+          },
+          {
+            "F": 0.9658119658119658,
+            "TP": 113,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 120
+          },
+          {
+            "F": 0.5,
+            "TP": 26,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 77
+          },
+          {
+            "F": 0.9253731343283582,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 36
+          },
+          {
+            "F": 0.9779735682819383,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 113
+          },
+          {
+            "F": 0.9878048780487805,
+            "TP": 81,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 82
+          },
+          {
+            "F": 1.0,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 37
+          }
+        ],
+        "parca_ort_F": 0.8049012014428094,
+        "tahmin": 867
+      },
+      "snare": {
+        "F30": 0.7141590304463494,
+        "F50": 0.7194797516996748,
+        "GA": [0.5824978602960366, 0.8645223439983745],
+        "P": 0.8941954445260838,
+        "R": 0.6018793273986153,
+        "TP": 1217,
+        "isaret": 2022,
+        "ortanca_fark_ms": -10.000000000000009,
+        "parca": [
+          {
+            "F": 0.39506172839506176,
+            "TP": 112,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 154
+          },
+          {
+            "F": 0.5192802056555269,
+            "TP": 101,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 103
+          },
+          {
+            "F": 0.728937728937729,
+            "TP": 199,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 217
+          },
+          {
+            "F": 0.966824644549763,
+            "TP": 102,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 102
+          },
+          {
+            "F": 0.8392857142857143,
+            "TP": 94,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 101
+          },
+          {
+            "F": 0.8909952606635072,
+            "TP": 188,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 223
+          },
+          {
+            "F": 0.9135802469135802,
+            "TP": 222,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 245
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9618320610687023,
+            "TP": 63,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 64
+          },
+          {
+            "F": 0.576158940397351,
+            "TP": 87,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 102
+          },
+          {
+            "F": 0.8372093023255814,
+            "TP": 18,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 19
+          }
+        ],
+        "parca_ort_F": 0.7844696211993196,
+        "tahmin": 1361
+      }
+    },
+    "C2k": {
+      "hihat": {
+        "F30": 0.7127003699136868,
+        "F50": 0.7168105219893136,
+        "GA": [0.5635961311861745, 0.8308050440436795],
+        "P": 0.6712856043110085,
+        "R": 0.7689594356261023,
+        "TP": 872,
+        "isaret": 1134,
+        "ortanca_fark_ms": -10.000000000001563,
+        "parca": [
+          {
+            "F": 0.7552742616033756,
+            "TP": 179,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 288
+          },
+          {
+            "F": 0.5412541254125413,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 221
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 3
+          },
+          {
+            "F": 0.9337748344370862,
+            "TP": 141,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 160
+          },
+          {
+            "F": 0.7802690582959642,
+            "TP": 87,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 113
+          },
+          {
+            "F": 0.8201892744479495,
+            "TP": 130,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 138
+          },
+          {
+            "F": 0.10471204188481674,
+            "TP": 10,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 14
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.951923076923077,
+            "TP": 99,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 103
+          },
+          {
+            "F": 0.6640316205533597,
+            "TP": 84,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 168
+          },
+          {
+            "F": 0.7894736842105262,
+            "TP": 60,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 91
+          }
+        ],
+        "parca_ort_F": 0.5764456343426088,
+        "tahmin": 1299
+      },
+      "kick": {
+        "F30": 0.8302540415704388,
+        "F50": 0.8579676674364896,
+        "GA": [0.7219077726976895, 0.9405462409064023],
+        "P": 0.82281284606866,
+        "R": 0.8962605548854041,
+        "TP": 743,
+        "isaret": 829,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.6376811594202899,
+            "TP": 22,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 39
+          },
+          {
+            "F": 0.22916666666666666,
+            "TP": 11,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 27
+          },
+          {
+            "F": 0.8478260869565216,
+            "TP": 117,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 147
+          },
+          {
+            "F": 0.9833333333333333,
+            "TP": 59,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 61
+          },
+          {
+            "F": 0.9241379310344828,
+            "TP": 134,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 153
+          },
+          {
+            "F": 0.9617021276595745,
+            "TP": 113,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 121
+          },
+          {
+            "F": 0.4859813084112149,
+            "TP": 26,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 80
+          },
+          {
+            "F": 0.8493150684931507,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 42
+          },
+          {
+            "F": 0.9779735682819383,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 113
+          },
+          {
+            "F": 0.993939393939394,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 83
+          },
+          {
+            "F": 1.0,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 37
+          }
+        ],
+        "parca_ort_F": 0.8082778767451425,
+        "tahmin": 903
+      },
+      "snare": {
+        "F30": 0.7310499719258844,
+        "F50": 0.7377877596855699,
+        "GA": [0.60319454499737, 0.8677535066559456],
+        "P": 0.8532467532467533,
+        "R": 0.6498516320474778,
+        "TP": 1314,
+        "isaret": 2022,
+        "ortanca_fark_ms": -10.000000000000009,
+        "parca": [
+          {
+            "F": 0.40816326530612246,
+            "TP": 120,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 175
+          },
+          {
+            "F": 0.583941605839416,
+            "TP": 120,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 125
+          },
+          {
+            "F": 0.81,
+            "TP": 243,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 271
+          },
+          {
+            "F": 0.9719626168224299,
+            "TP": 104,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 105
+          },
+          {
+            "F": 0.8558951965065502,
+            "TP": 98,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 106
+          },
+          {
+            "F": 0.8558758314855877,
+            "TP": 193,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 252
+          },
+          {
+            "F": 0.9080234833659491,
+            "TP": 232,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 270
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9618320610687023,
+            "TP": 63,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 64
+          },
+          {
+            "F": 0.5732087227414331,
+            "TP": 92,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 121
+          },
+          {
+            "F": 0.8181818181818182,
+            "TP": 18,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 20
+          }
+        ],
+        "parca_ort_F": 0.795189509210728,
+        "tahmin": 1540
+      }
+    },
+    "F1": {
+      "hihat": {
+        "F30": 0.7188139059304703,
+        "F50": 0.7300613496932515,
+        "GA": [0.5183059485219419, 0.8570015937409446],
+        "P": 0.8686131386861314,
+        "R": 0.6296296296296297,
+        "TP": 714,
+        "isaret": 1134,
+        "ortanca_fark_ms": -9.999999999999787,
+        "parca": [
+          {
+            "F": 0.7945205479452055,
+            "TP": 174,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 252
+          },
+          {
+            "F": 0.5344827586206896,
+            "TP": 31,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 34
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9295774647887324,
+            "TP": 132,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 142
+          },
+          {
+            "F": 0.8043478260869564,
+            "TP": 74,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 74
+          },
+          {
+            "F": 0.7253521126760564,
+            "TP": 103,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 105
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9758454106280193,
+            "TP": 101,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 102
+          },
+          {
+            "F": 0.8813559322033897,
+            "TP": 78,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 92
+          },
+          {
+            "F": 0.5121951219512195,
+            "TP": 21,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 21
+          }
+        ],
+        "parca_ort_F": 0.5597888340818425,
+        "tahmin": 822
+      },
+      "kick": {
+        "F30": 0.8402976531196337,
+        "F50": 0.8551803091013166,
+        "GA": [0.717908001480459, 0.9365079365079365],
+        "P": 0.8137254901960784,
+        "R": 0.9010856453558505,
+        "TP": 747,
+        "isaret": 829,
+        "ortanca_fark_ms": -6.553287981859057,
+        "parca": [
+          {
+            "F": 0.5000000000000001,
+            "TP": 26,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 74
+          },
+          {
+            "F": 0.2616822429906542,
+            "TP": 14,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 38
+          },
+          {
+            "F": 0.9163346613545817,
+            "TP": 115,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 122
+          },
+          {
+            "F": 0.8740740740740741,
+            "TP": 59,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 76
+          },
+          {
+            "F": 0.8874172185430464,
+            "TP": 134,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 165
+          },
+          {
+            "F": 0.9741379310344828,
+            "TP": 113,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 118
+          },
+          {
+            "F": 0.6097560975609756,
+            "TP": 25,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 55
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9779735682819383,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 113
+          },
+          {
+            "F": 0.9590643274853802,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 89
+          },
+          {
+            "F": 1.0,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 37
+          }
+        ],
+        "parca_ort_F": 0.8145854655750121,
+        "tahmin": 918
+      },
+      "snare": {
+        "F30": 0.6343061346039309,
+        "F50": 0.6384752829064919,
+        "GA": [0.5214400488848273, 0.7747414222645844],
+        "P": 0.8023952095808383,
+        "R": 0.5301681503461919,
+        "TP": 1072,
+        "isaret": 2022,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.36541598694942906,
+            "TP": 112,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 200
+          },
+          {
+            "F": 0.4712041884816754,
+            "TP": 90,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 96
+          },
+          {
+            "F": 0.60546875,
+            "TP": 155,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 183
+          },
+          {
+            "F": 0.8888888888888888,
+            "TP": 88,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 89
+          },
+          {
+            "F": 0.7378640776699028,
+            "TP": 76,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 83
+          },
+          {
+            "F": 0.8529411764705881,
+            "TP": 174,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 209
+          },
+          {
+            "F": 0.719836400817996,
+            "TP": 176,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 248
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9618320610687023,
+            "TP": 63,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 64
+          },
+          {
+            "F": 0.5863192182410423,
+            "TP": 90,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 107
+          },
+          {
+            "F": 0.68,
+            "TP": 17,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 26
+          }
+        ],
+        "parca_ort_F": 0.7154337044171113,
+        "tahmin": 1336
+      }
+    },
+    "F2": {
+      "hihat": {
+        "F30": 0.7188139059304703,
+        "F50": 0.7300613496932515,
+        "GA": [0.5183059485219419, 0.8570015937409446],
+        "P": 0.8686131386861314,
+        "R": 0.6296296296296297,
+        "TP": 714,
+        "isaret": 1134,
+        "ortanca_fark_ms": -9.999999999999787,
+        "parca": [
+          {
+            "F": 0.7945205479452055,
+            "TP": 174,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 252
+          },
+          {
+            "F": 0.5344827586206896,
+            "TP": 31,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 34
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9295774647887324,
+            "TP": 132,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 142
+          },
+          {
+            "F": 0.8043478260869564,
+            "TP": 74,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 74
+          },
+          {
+            "F": 0.7253521126760564,
+            "TP": 103,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 105
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9758454106280193,
+            "TP": 101,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 102
+          },
+          {
+            "F": 0.8813559322033897,
+            "TP": 78,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 92
+          },
+          {
+            "F": 0.5121951219512195,
+            "TP": 21,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 21
+          }
+        ],
+        "parca_ort_F": 0.5597888340818425,
+        "tahmin": 822
+      },
+      "kick": {
+        "F30": 0.8328611898016998,
+        "F50": 0.8509915014164305,
+        "GA": [0.7133620560959734, 0.9416499809228139],
+        "P": 0.8023504273504274,
+        "R": 0.9059107358262968,
+        "TP": 751,
+        "isaret": 829,
+        "ortanca_fark_ms": -10.000000000000675,
+        "parca": [
+          {
+            "F": 0.41269841269841273,
+            "TP": 26,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 96
+          },
+          {
+            "F": 0.36538461538461536,
+            "TP": 19,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 35
+          },
+          {
+            "F": 0.8646616541353384,
+            "TP": 115,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 137
+          },
+          {
+            "F": 0.9279999999999999,
+            "TP": 58,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 66
+          },
+          {
+            "F": 0.9241379310344828,
+            "TP": 134,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 153
+          },
+          {
+            "F": 0.9826086956521738,
+            "TP": 113,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 116
+          },
+          {
+            "F": 0.5263157894736842,
+            "TP": 25,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 68
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9779735682819383,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 113
+          },
+          {
+            "F": 0.9879518072289156,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 84
+          },
+          {
+            "F": 1.0,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 37
+          }
+        ],
+        "parca_ort_F": 0.815430224899051,
+        "tahmin": 936
+      },
+      "snare": {
+        "F30": 0.6343061346039309,
+        "F50": 0.6384752829064919,
+        "GA": [0.5214400488848273, 0.7747414222645844],
+        "P": 0.8023952095808383,
+        "R": 0.5301681503461919,
+        "TP": 1072,
+        "isaret": 2022,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.36541598694942906,
+            "TP": 112,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 200
+          },
+          {
+            "F": 0.4712041884816754,
+            "TP": 90,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 96
+          },
+          {
+            "F": 0.60546875,
+            "TP": 155,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 183
+          },
+          {
+            "F": 0.8888888888888888,
+            "TP": 88,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 89
+          },
+          {
+            "F": 0.7378640776699028,
+            "TP": 76,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 83
+          },
+          {
+            "F": 0.8529411764705881,
+            "TP": 174,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 209
+          },
+          {
+            "F": 0.719836400817996,
+            "TP": 176,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 248
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9618320610687023,
+            "TP": 63,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 64
+          },
+          {
+            "F": 0.5863192182410423,
+            "TP": 90,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 107
+          },
+          {
+            "F": 0.68,
+            "TP": 17,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 26
+          }
+        ],
+        "parca_ort_F": 0.7154337044171113,
+        "tahmin": 1336
+      }
+    },
+    "F3": {
+      "hihat": {
+        "F30": 0.7188139059304703,
+        "F50": 0.7300613496932515,
+        "GA": [0.5183059485219419, 0.8570015937409446],
+        "P": 0.8686131386861314,
+        "R": 0.6296296296296297,
+        "TP": 714,
+        "isaret": 1134,
+        "ortanca_fark_ms": -9.999999999999787,
+        "parca": [
+          {
+            "F": 0.7945205479452055,
+            "TP": 174,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 252
+          },
+          {
+            "F": 0.5344827586206896,
+            "TP": 31,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 34
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9295774647887324,
+            "TP": 132,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 142
+          },
+          {
+            "F": 0.8043478260869564,
+            "TP": 74,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 74
+          },
+          {
+            "F": 0.7253521126760564,
+            "TP": 103,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 105
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9758454106280193,
+            "TP": 101,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 102
+          },
+          {
+            "F": 0.8813559322033897,
+            "TP": 78,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 92
+          },
+          {
+            "F": 0.5121951219512195,
+            "TP": 21,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 21
+          }
+        ],
+        "parca_ort_F": 0.5597888340818425,
+        "tahmin": 822
+      },
+      "kick": {
+        "F30": 0.6529968454258676,
+        "F50": 0.6593059936908517,
+        "GA": [0.38735498536362, 0.8338408701548288],
+        "P": 0.9521640091116174,
+        "R": 0.5042219541616405,
+        "TP": 418,
+        "isaret": 829,
+        "ortanca_fark_ms": -9.999999999999787,
+        "parca": [
+          {
+            "F": 0.23529411764705882,
+            "TP": 4,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 4
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.43636363636363634,
+            "TP": 36,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 36
+          },
+          {
+            "F": 0.923076923076923,
+            "TP": 54,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 58
+          },
+          {
+            "F": 0.9314079422382672,
+            "TP": 129,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 140
+          },
+          {
+            "F": 0.45333333333333325,
+            "TP": 34,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 36
+          },
+          {
+            "F": 0.3125,
+            "TP": 5,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 5
+          },
+          {
+            "F": 0.0625,
+            "TP": 1,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 1
+          },
+          {
+            "F": 0.9694323144104805,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 115
+          },
+          {
+            "F": 0.17777777777777776,
+            "TP": 8,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 8
+          },
+          {
+            "F": 0.9863013698630138,
+            "TP": 36,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 36
+          }
+        ],
+        "parca_ort_F": 0.49890794679186284,
+        "tahmin": 439
+      },
+      "snare": {
+        "F30": 0.6343061346039309,
+        "F50": 0.6384752829064919,
+        "GA": [0.5214400488848273, 0.7747414222645844],
+        "P": 0.8023952095808383,
+        "R": 0.5301681503461919,
+        "TP": 1072,
+        "isaret": 2022,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.36541598694942906,
+            "TP": 112,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 200
+          },
+          {
+            "F": 0.4712041884816754,
+            "TP": 90,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 96
+          },
+          {
+            "F": 0.60546875,
+            "TP": 155,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 183
+          },
+          {
+            "F": 0.8888888888888888,
+            "TP": 88,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 89
+          },
+          {
+            "F": 0.7378640776699028,
+            "TP": 76,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 83
+          },
+          {
+            "F": 0.8529411764705881,
+            "TP": 174,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 209
+          },
+          {
+            "F": 0.719836400817996,
+            "TP": 176,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 248
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9618320610687023,
+            "TP": 63,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 64
+          },
+          {
+            "F": 0.5863192182410423,
+            "TP": 90,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 107
+          },
+          {
+            "F": 0.68,
+            "TP": 17,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 26
+          }
+        ],
+        "parca_ort_F": 0.7154337044171113,
+        "tahmin": 1336
+      }
+    },
+    "F4": {
+      "hihat": {
+        "F30": 0.7473342605470561,
+        "F50": 0.7510431154381085,
+        "GA": [0.5724617026587805, 0.8621210616592939],
+        "P": 0.7917888563049853,
+        "R": 0.7142857142857143,
+        "TP": 810,
+        "isaret": 1134,
+        "ortanca_fark_ms": -10.000000000001563,
+        "parca": [
+          {
+            "F": 0.8518518518518517,
+            "TP": 161,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 192
+          },
+          {
+            "F": 0.6533864541832669,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 169
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9391891891891893,
+            "TP": 139,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 154
+          },
+          {
+            "F": 0.8350515463917525,
+            "TP": 81,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 84
+          },
+          {
+            "F": 0.7702702702702703,
+            "TP": 114,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 117
+          },
+          {
+            "F": 0.0111731843575419,
+            "TP": 1,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 2
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9246231155778896,
+            "TP": 92,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 94
+          },
+          {
+            "F": 0.7488584474885845,
+            "TP": 82,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 134
+          },
+          {
+            "F": 0.8405797101449275,
+            "TP": 58,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 77
+          }
+        ],
+        "parca_ort_F": 0.5977257972232067,
+        "tahmin": 1023
+      },
+      "kick": {
+        "F30": 0.8640192539109507,
+        "F50": 0.8892900120336944,
+        "GA": [0.7596278348145878, 0.9582807672644013],
+        "P": 0.8871548619447779,
+        "R": 0.8914354644149578,
+        "TP": 739,
+        "isaret": 829,
+        "ortanca_fark_ms": -10.000000000005116,
+        "parca": [
+          {
+            "F": 0.6571428571428571,
+            "TP": 23,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 40
+          },
+          {
+            "F": 0.19780219780219782,
+            "TP": 9,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 22
+          },
+          {
+            "F": 0.9098039215686274,
+            "TP": 116,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 126
+          },
+          {
+            "F": 0.9747899159663865,
+            "TP": 58,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 60
+          },
+          {
+            "F": 0.9305555555555556,
+            "TP": 134,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 151
+          },
+          {
+            "F": 0.9781659388646288,
+            "TP": 112,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 115
+          },
+          {
+            "F": 0.65,
+            "TP": 26,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 53
+          },
+          {
+            "F": 0.9841269841269841,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 32
+          },
+          {
+            "F": 0.9779735682819383,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 113
+          },
+          {
+            "F": 0.9879518072289156,
+            "TP": 82,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 84
+          },
+          {
+            "F": 1.0,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 37
+          }
+        ],
+        "parca_ort_F": 0.8407557042307356,
+        "tahmin": 833
+      },
+      "snare": {
+        "F30": 0.7141590304463494,
+        "F50": 0.7194797516996748,
+        "GA": [0.5824978602960366, 0.8645223439983745],
+        "P": 0.8941954445260838,
+        "R": 0.6018793273986153,
+        "TP": 1217,
+        "isaret": 2022,
+        "ortanca_fark_ms": -10.000000000000009,
+        "parca": [
+          {
+            "F": 0.39506172839506176,
+            "TP": 112,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 154
+          },
+          {
+            "F": 0.5192802056555269,
+            "TP": 101,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 103
+          },
+          {
+            "F": 0.728937728937729,
+            "TP": 199,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 217
+          },
+          {
+            "F": 0.966824644549763,
+            "TP": 102,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 102
+          },
+          {
+            "F": 0.8392857142857143,
+            "TP": 94,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 101
+          },
+          {
+            "F": 0.8909952606635072,
+            "TP": 188,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 223
+          },
+          {
+            "F": 0.9135802469135802,
+            "TP": 222,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 245
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9618320610687023,
+            "TP": 63,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 64
+          },
+          {
+            "F": 0.576158940397351,
+            "TP": 87,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 102
+          },
+          {
+            "F": 0.8372093023255814,
+            "TP": 18,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 19
+          }
+        ],
+        "parca_ort_F": 0.7844696211993196,
+        "tahmin": 1361
+      }
+    },
+    "F5": {
+      "hihat": {
+        "F30": 0.7188139059304703,
+        "F50": 0.7300613496932515,
+        "GA": [0.5183059485219419, 0.8570015937409446],
+        "P": 0.8686131386861314,
+        "R": 0.6296296296296297,
+        "TP": 714,
+        "isaret": 1134,
+        "ortanca_fark_ms": -9.999999999999787,
+        "parca": [
+          {
+            "F": 0.7945205479452055,
+            "TP": 174,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 252
+          },
+          {
+            "F": 0.5344827586206896,
+            "TP": 31,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 34
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9295774647887324,
+            "TP": 132,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 142
+          },
+          {
+            "F": 0.8043478260869564,
+            "TP": 74,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 74
+          },
+          {
+            "F": 0.7253521126760564,
+            "TP": 103,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 105
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9758454106280193,
+            "TP": 101,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 102
+          },
+          {
+            "F": 0.8813559322033897,
+            "TP": 78,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 92
+          },
+          {
+            "F": 0.5121951219512195,
+            "TP": 21,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 21
+          }
+        ],
+        "parca_ort_F": 0.5597888340818425,
+        "tahmin": 822
+      },
+      "kick": {
+        "F30": 0.7173586793396698,
+        "F50": 0.7293646823411706,
+        "GA": [0.5497257619565938, 0.8894786281511485],
+        "P": 0.6230769230769231,
+        "R": 0.879372738238842,
+        "TP": 729,
+        "isaret": 829,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.2439024390243902,
+            "TP": 25,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 175
+          },
+          {
+            "F": 0.6218487394957984,
+            "TP": 37,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 50
+          },
+          {
+            "F": 0.5483870967741936,
+            "TP": 85,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 181
+          },
+          {
+            "F": 0.9047619047619047,
+            "TP": 57,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 67
+          },
+          {
+            "F": 0.9333333333333333,
+            "TP": 133,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 148
+          },
+          {
+            "F": 0.9333333333333333,
+            "TP": 112,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 126
+          },
+          {
+            "F": 0.287292817679558,
+            "TP": 26,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 154
+          },
+          {
+            "F": 0.96875,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 33
+          },
+          {
+            "F": 0.9487179487179489,
+            "TP": 111,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 120
+          },
+          {
+            "F": 0.9375000000000001,
+            "TP": 75,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 78
+          },
+          {
+            "F": 0.9866666666666666,
+            "TP": 37,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 38
+          }
+        ],
+        "parca_ort_F": 0.7558631163442843,
+        "tahmin": 1170
+      },
+      "snare": {
+        "F30": 0.6343061346039309,
+        "F50": 0.6384752829064919,
+        "GA": [0.5214400488848273, 0.7747414222645844],
+        "P": 0.8023952095808383,
+        "R": 0.5301681503461919,
+        "TP": 1072,
+        "isaret": 2022,
+        "ortanca_fark_ms": -9.99999999999801,
+        "parca": [
+          {
+            "F": 0.36541598694942906,
+            "TP": 112,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 200
+          },
+          {
+            "F": 0.4712041884816754,
+            "TP": 90,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 96
+          },
+          {
+            "F": 0.60546875,
+            "TP": 155,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 183
+          },
+          {
+            "F": 0.8888888888888888,
+            "TP": 88,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 89
+          },
+          {
+            "F": 0.7378640776699028,
+            "TP": 76,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 83
+          },
+          {
+            "F": 0.8529411764705881,
+            "TP": 174,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 209
+          },
+          {
+            "F": 0.719836400817996,
+            "TP": 176,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 248
+          },
+          {
+            "F": 1.0,
+            "TP": 31,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 31
+          },
+          {
+            "F": 0.9618320610687023,
+            "TP": 63,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 64
+          },
+          {
+            "F": 0.5863192182410423,
+            "TP": 90,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 107
+          },
+          {
+            "F": 0.68,
+            "TP": 17,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 26
+          }
+        ],
+        "parca_ort_F": 0.7154337044171113,
+        "tahmin": 1336
+      }
+    },
+    "_adtof_lk": {
+      "hihat": {
+        "F30": 0.0,
+        "F50": 0.0,
+        "GA": [0.0, 0.0],
+        "P": 0.0,
+        "R": 0.0,
+        "TP": 0,
+        "isaret": 1134,
+        "ortanca_fark_ms": null,
+        "parca": [
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 186,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 82,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 7,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 142,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 110,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 179,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 177,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 0,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 105,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 85,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 61,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 0
+          }
+        ],
+        "parca_ort_F": 0.0,
+        "tahmin": 0
+      },
+      "kick": {
+        "F30": 0.4622467771639042,
+        "F50": 0.46408839779005523,
+        "GA": [0.1747604219434429, 0.6953425526275935],
+        "P": 0.980544747081712,
+        "R": 0.3039806996381182,
+        "TP": 252,
+        "isaret": 829,
+        "ortanca_fark_ms": -9.999999999999787,
+        "parca": [
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 30,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 69,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.08888888888888888,
+            "TP": 6,
+            "isaret": 129,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 6
+          },
+          {
+            "F": 0.6956521739130436,
+            "TP": 32,
+            "isaret": 59,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 33
+          },
+          {
+            "F": 0.5714285714285714,
+            "TP": 56,
+            "isaret": 137,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 59
+          },
+          {
+            "F": 0.21875,
+            "TP": 14,
+            "isaret": 114,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 14
+          },
+          {
+            "F": 0.07142857142857142,
+            "TP": 1,
+            "isaret": 27,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 1
+          },
+          {
+            "F": 0.0625,
+            "TP": 1,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 1
+          },
+          {
+            "F": 0.9592760180995474,
+            "TP": 106,
+            "isaret": 114,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 107
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 82,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.9863013698630138,
+            "TP": 36,
+            "isaret": 37,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 36
+          }
+        ],
+        "parca_ort_F": 0.332202326692876,
+        "tahmin": 257
+      },
+      "snare": {
+        "F30": 0.0,
+        "F50": 0.0,
+        "GA": [0.0, 0.0],
+        "P": 0.0,
+        "R": 0.0,
+        "TP": 0,
+        "isaret": 2022,
+        "ortanca_fark_ms": null,
+        "parca": [
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 413,
+            "parca": "MusicDelta_BebopJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 286,
+            "parca": "MusicDelta_CoolJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 329,
+            "parca": "MusicDelta_FreeJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 109,
+            "parca": "MusicDelta_FunkJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 123,
+            "parca": "MusicDelta_FusionJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 199,
+            "parca": "MusicDelta_LatinJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 241,
+            "parca": "MusicDelta_ModalJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 31,
+            "parca": "MusicDelta_Shadows",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 67,
+            "parca": "MusicDelta_SpeedMetal",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 200,
+            "parca": "MusicDelta_SwingJazz",
+            "tahmin": 0
+          },
+          {
+            "F": 0.0,
+            "TP": 0,
+            "isaret": 24,
+            "parca": "MusicDelta_Zeppelin",
+            "tahmin": 0
+          }
+        ],
+        "parca_ort_F": 0.0,
+        "tahmin": 0
+      }
+    }
+  },
+  "aile": [
+    "C1:kick",
+    "B2:kick",
+    "F1:kick",
+    "F2:kick",
+    "F3:kick",
+    "F4:kick",
+    "F5:kick",
+    "C1:snare",
+    "C1:hihat"
+  ],
+  "ayar": {
+    "B2": {
+      "hihat": {
+        "dis_ayar": {
+          "delta": 0.5,
+          "tau_ms": -10.0
+        }
+      },
+      "kick": {
+        "dis_ayar": {
+          "delta": 2.0,
+          "tau_ms": 0.0
+        }
+      },
+      "snare": {
+        "dis_ayar": {
+          "delta": 1.85,
+          "tau_ms": 0.0
+        }
+      }
+    },
+    "B3": {
+      "hihat": {
+        "dis_ayar": {
+          "delta": 0.5,
+          "tau_ms": -10.0
+        }
+      },
+      "kick": {
+        "dis_ayar": {
+          "delta": 1.6,
+          "tau_ms": 0.0
+        }
+      },
+      "snare": {
+        "dis_ayar": {
+          "delta": 1.35,
+          "tau_ms": 10.0
+        }
+      }
+    }
+  },
+  "karsilastirma": [
+    {
+      "GA": [-0.04780376241638009, 0.03404993795394141],
+      "aday": "B2",
+      "dF": -0.006847992785475876,
+      "holm": "anlamsız",
+      "p": 0.7672,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.0808936083784764, -0.03827921927889907],
+      "aday": "B2",
+      "dF": -0.06015182585958212,
+      "holm": "aile dışı",
+      "p": 0.0001,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.37970550465234293, -0.057017869549170555],
+      "aday": "B2",
+      "dF": -0.22581672475246817,
+      "holm": "aile dışı",
+      "p": 0.0114,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [-0.25216037408497605, -0.06525647845702352],
+      "aday": "B3",
+      "dF": -0.1507606962529896,
+      "holm": "aile dışı",
+      "p": 0.0004,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.3294597142305894, -0.17183413412060794],
+      "aday": "B3",
+      "dF": -0.2571275426144228,
+      "holm": "aile dışı",
+      "p": 0.0001,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.36519675059218815, -0.03610490459637197],
+      "aday": "B3",
+      "dF": -0.20974258819733527,
+      "holm": "aile dışı",
+      "p": 0.0192,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [-0.23070189084896287, 0.00020319945777743485],
+      "aday": "C1",
+      "dF": -0.1181129579714486,
+      "holm": "anlamsız",
+      "p": 0.0508,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.12160249957985853, -0.03930184117537171],
+      "aday": "C1",
+      "dF": -0.0810044687931829,
+      "holm": "anlamlı",
+      "p": 0.0001,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.08259769026416088, 0.02741646633837846],
+      "aday": "C1",
+      "dF": -0.020981765744856995,
+      "holm": "anlamsız",
+      "p": 0.355,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [-0.29462371407854404, -0.012028709377182733],
+      "aday": "C1k",
+      "dF": -0.16259009963960147,
+      "holm": "aile dışı",
+      "p": 0.032,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.18782959132613017, -0.06314795485817437],
+      "aday": "C1k",
+      "dF": -0.12726532923636913,
+      "holm": "aile dışı",
+      "p": 0.0001,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.06422334939939675, 0.05048548991020121],
+      "aday": "C1k",
+      "dF": -0.011179789697789655,
+      "holm": "aile dışı",
+      "p": 0.7066,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [-0.012338952211181909, 0.005215410117971325],
+      "aday": "C2k",
+      "dF": -0.0040606344503029135,
+      "holm": "aile dışı",
+      "p": 0.3584,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.009002628869973781, 0.046158731772169996],
+      "aday": "C2k",
+      "dF": 0.018308007985895047,
+      "holm": "aile dışı",
+      "p": 0.2288,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.07734898957281194, 0.015890008576874008],
+      "aday": "C2k",
+      "dF": -0.034232593448794923,
+      "holm": "aile dışı",
+      "p": 0.1844,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [-0.04780376241638009, 0.03404993795394141],
+      "aday": "F1",
+      "dF": -0.006847992785475876,
+      "holm": "anlamsız",
+      "p": 0.7672,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.12160249957985853, -0.03930184117537171],
+      "aday": "F1",
+      "dF": -0.0810044687931829,
+      "holm": "aile dışı",
+      "p": 0.0001,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.08259769026416088, 0.02741646633837846],
+      "aday": "F1",
+      "dF": -0.020981765744856995,
+      "holm": "aile dışı",
+      "p": 0.355,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [-0.06555910045782297, 0.026258689472571015],
+      "aday": "F2",
+      "dF": -0.01103680047036193,
+      "holm": "anlamsız",
+      "p": 0.747,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.12160249957985853, -0.03930184117537171],
+      "aday": "F2",
+      "dF": -0.0810044687931829,
+      "holm": "aile dışı",
+      "p": 0.0001,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.08259769026416088, 0.02741646633837846],
+      "aday": "F2",
+      "dF": -0.020981765744856995,
+      "holm": "aile dışı",
+      "p": 0.355,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [-0.4312616753504236, -0.04756290583806426],
+      "aday": "F3",
+      "dF": -0.20272230819594073,
+      "holm": "anlamlı",
+      "p": 0.0068,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.12160249957985853, -0.03930184117537171],
+      "aday": "F3",
+      "dF": -0.0810044687931829,
+      "holm": "aile dışı",
+      "p": 0.0001,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.08259769026416088, 0.02741646633837846],
+      "aday": "F3",
+      "dF": -0.020981765744856995,
+      "holm": "aile dışı",
+      "p": 0.355,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [0.0050237722252928696, 0.05892289807087711],
+      "aday": "F4",
+      "dF": 0.02726171014690193,
+      "holm": "anlamlı",
+      "p": 0.0002,
+      "sinif": "kick"
+    },
+    {
+      "GA": [0.0, 0.0],
+      "aday": "F4",
+      "dF": 0.0,
+      "holm": "aile dışı",
+      "p": 1.0,
+      "sinif": "snare"
+    },
+    {
+      "GA": [0.0, 0.0],
+      "aday": "F4",
+      "dF": 0.0,
+      "holm": "aile dışı",
+      "p": 1.0,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [-0.2522763605628018, -0.003762711963237893],
+      "aday": "F5",
+      "dF": -0.1326636195456219,
+      "holm": "anlamsız",
+      "p": 0.043,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.12160249957985853, -0.03930184117537171],
+      "aday": "F5",
+      "dF": -0.0810044687931829,
+      "holm": "aile dışı",
+      "p": 0.0001,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.08259769026416088, 0.02741646633837846],
+      "aday": "F5",
+      "dF": -0.020981765744856995,
+      "holm": "aile dışı",
+      "p": 0.355,
+      "sinif": "hihat"
+    },
+    {
+      "GA": [-0.6553668591198156, -0.17961173402000039],
+      "aday": "_adtof_lk",
+      "dF": -0.39793990409673724,
+      "holm": "aile dışı",
+      "p": 0.0002,
+      "sinif": "kick"
+    },
+    {
+      "GA": [-0.8645223439983746, -0.5824978602960366],
+      "aday": "_adtof_lk",
+      "dF": -0.7194797516996748,
+      "holm": "aile dışı",
+      "p": 0.0001,
+      "sinif": "snare"
+    },
+    {
+      "GA": [-0.862121061659294, -0.5724617026587812],
+      "aday": "_adtof_lk",
+      "dF": -0.7510431154381085,
+      "holm": "aile dışı",
+      "p": 0.0001,
+      "sinif": "hihat"
+    }
+  ],
+  "parca": 11,
+  "pencere": null,
+  "referans": "C2"
+}
