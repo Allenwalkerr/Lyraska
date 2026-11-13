@@ -48,6 +48,12 @@ function controls(over: Partial<HeadphoneControls> = {}): HeadphoneControls {
   };
 }
 
+function nth(list: HTMLElement[], i: number): HTMLElement {
+  const element = list[i];
+  if (!element) throw new Error(`${i}. seçenek yok`);
+  return element;
+}
+
 function box() {
   return screen.getByRole("combobox", { name: "Kulaklığını ara" });
 }
@@ -61,11 +67,13 @@ describe("HeadphoneSearch", () => {
     const options = await screen.findAllByRole("option");
     expect(hp.search).toHaveBeenCalledWith("hd 100");
     expect(options).toHaveLength(2);
-    expect(options[0].textContent).toContain("oratory1990 / Harman kulak üstü 2018 · önerilen");
-    expect(options[1].textContent).toContain("crinacle (GRAS 43AG-7)");
+    expect(nth(options, 0).textContent).toContain(
+      "oratory1990 / Harman kulak üstü 2018 · önerilen",
+    );
+    expect(nth(options, 1).textContent).toContain("crinacle (GRAS 43AG-7)");
     expect(box().getAttribute("aria-expanded")).toBe("true");
-    expect(box().getAttribute("aria-activedescendant")).toBe(options[0].id);
-    expect(options[0].getAttribute("aria-selected")).toBe("true");
+    expect(box().getAttribute("aria-activedescendant")).toBe(nth(options, 0).id);
+    expect(nth(options, 0).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("status").textContent).toBe("2 sonuç.");
   });
 
@@ -76,7 +84,7 @@ describe("HeadphoneSearch", () => {
     fireEvent.change(box(), { target: { value: "hd" } });
     const options = await screen.findAllByRole("option");
     fireEvent.keyDown(box(), { key: "ArrowDown" });
-    expect(box().getAttribute("aria-activedescendant")).toBe(options[1].id);
+    expect(box().getAttribute("aria-activedescendant")).toBe(nth(options, 1).id);
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(hp.applyPreset).toHaveBeenCalledWith(presets[1]);
     expect((box() as HTMLInputElement).value).toBe("");
@@ -94,8 +102,8 @@ describe("HeadphoneSearch", () => {
     fireEvent.keyDown(box(), { key: "Escape" });
     expect((box() as HTMLInputElement).value).toBe("");
     fireEvent.change(box(), { target: { value: "hd" } });
-    const options = await screen.findAllByRole("option");
-    fireEvent.click(options[0]);
+    const [first] = await screen.findAllByRole("option");
+    fireEvent.click(first as HTMLElement);
     expect(hp.applyPreset).toHaveBeenCalledWith(presets[0]);
   });
 

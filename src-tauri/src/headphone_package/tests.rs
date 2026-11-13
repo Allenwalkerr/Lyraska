@@ -114,6 +114,9 @@ fn paket_dosyasi_kurulur_ayni_baytlar_yazilir() {
     assert_eq!(std::fs::read(&source).unwrap(), bytes);
 }
 
+/// Bozma tablosunda beklenen hata.
+type Expected = fn(&PackageError) -> bool;
+
 /// Bozma tablosu: her bozuk paket reddedilir, kurulu pakete dokunulmaz, iz kalmaz.
 #[test]
 fn bozuk_paketler_reddedilir_kurulu_pakete_dokunmaz() {
@@ -154,7 +157,7 @@ fn bozuk_paketler_reddedilir_kurulu_pakete_dokunmaz() {
     let mut bad_commit = good.clone();
     bad_commit.source_commit = Some("a\u{0}b".into());
 
-    let cases: Vec<(&str, Vec<u8>, fn(&PackageError) -> bool)> = vec![
+    let cases: Vec<(&str, Vec<u8>, Expected)> = vec![
         ("boş dosya", Vec::new(), |e| {
             matches!(e, PackageError::NotPackage)
         }),

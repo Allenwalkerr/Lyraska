@@ -14,8 +14,11 @@ export const SEARCH_DELAY_MS = 150;
 export function HeadphoneSearch({ headphone }: { headphone: HeadphoneControls }) {
   const { search, applyPreset, busy } = headphone;
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<HeadphonePreset[]>([]);
-  const [searched, setSearched] = useState(false);
+  // Son aramanın sonucu ve hangi metnin sonucu olduğu: kutudaki metne ait değilse gösterilmez.
+  const [found, setFound] = useState<{ text: string; list: HeadphonePreset[] }>({
+    text: "",
+    list: [],
+  });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const ask = useRef(0);
@@ -25,23 +28,21 @@ export function HeadphoneSearch({ headphone }: { headphone: HeadphoneControls })
   useEffect(() => {
     const text = query.trim();
     const turn = ++ask.current;
-    if (!text) {
-      setResults([]);
-      setSearched(false);
-      setActive(-1);
-      return;
-    }
+    // Kutu boşken sonuçlar gösterilmez (aşağıda `shown`); yeni arama gerekmez.
+    if (!text) return;
     const timer = window.setTimeout(() => {
-      void search(text).then((found) => {
+      void search(text).then((hits) => {
         // Arada yeni harf yazıldıysa eski sonuç gösterilmez.
         if (turn !== ask.current) return;
-        setResults(found);
-        setSearched(true);
-        setActive(found.length > 0 ? 0 : -1);
+        setFound({ text, list: hits });
+        setActive(hits.length > 0 ? 0 : -1);
       });
     }, SEARCH_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [query, search]);
+
+  const searched = query.trim() !== "" && found.text === query.trim();
+  const results = searched ? found.list : [];
 
   const choose = (preset: HeadphonePreset | undefined) => {
     if (!preset || busy) return;
