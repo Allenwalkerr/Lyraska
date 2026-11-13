@@ -21,7 +21,7 @@
 //!   programın özellik çıkarımı (`analysis::key_features`) `<çıktı>/<ad>.f32` olarak yazılır (`ag`'nin girdisi).
 //! - `paket <referans.jsonl> <ses kökü> <paket klasörü> <sonuç.jsonl>`: ürünün yolu Ton paketiyle (3. ölçüm).
 //!   Parçalar ve etiketler ton v2'nin sonuç dosyasından (`referans.jsonl`); ses `<kök>/<tür>/<parça>.wav`
-//!   (GTZAN) ya da `<kök>/<parça>.wav` (GiantSteps). `<paket klasörü>/ton-modeli.onnx` programdaki gibi açılır;
+//!   (GTZAN) ya da `<kök>/<parça>.wav` veya `.mp3` (GiantSteps). `<paket klasörü>/ton-modeli.onnx` programdaki gibi açılır;
 //!   satırlar `cikar`'ınkiyle aynı biçimde (`degerlendir` okur), ek olarak `kaynak`, `referans` ve `ayni`.
 
 use lyraska_lib::analysis::key::{key_relation, MarkedKey, KEY_CONFIDENCE_MIN};
@@ -395,7 +395,13 @@ fn with_package(reference: &str, audio: &str, package: &str, out: &str) -> Resul
         let file = if set == "gtzan" {
             Path::new(audio).join(&genre).join(format!("{id}.wav"))
         } else {
-            Path::new(audio).join(format!("{id}.wav"))
+            // GiantSteps: WAV (yansı) ya da mp3 (asıl önizlemeler; mp3 çözücüsünün denetimi).
+            let wav = Path::new(audio).join(format!("{id}.wav"));
+            if wav.is_file() {
+                wav
+            } else {
+                Path::new(audio).join(format!("{id}.mp3"))
+            }
         };
         tracks.push((
             set.to_owned(),

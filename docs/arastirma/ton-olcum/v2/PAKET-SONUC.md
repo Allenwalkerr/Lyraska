@@ -41,6 +41,16 @@ gösterir: ton v2'nin kalibrasyonu p ≥ 0,30'da GiantSteps %93,0, GTZAN %90,7 k
 74,6'sı iki yönlü beşliyle hesaplanır; buradaki bütün puanlar mir_eval'in tek yönlü kuralıyla (GTZAN'da iki yönlü
 kuralla 72,2, `degerlendirme-gtzan-ton-paketi.txt`).
 
+## Ek denetimler (ön kayıt dışı; ana oturumun isteği)
+
+- **Yansının kimlikleri ve etiketleri:** yansı manifestindeki 604 parça kimliği ton v2'nin 604'üyle aynı küme, 604'ünün
+  etiketi (`targets.key`) ton v2'nin etiketiyle aynı ton.
+- **mp3 çözücüsü:** yansı WAV olduğu için GiantSteps'teki 3. ölçüm programın mp3 çözücüsünü (symphonia) sınamaz; GTZAN
+  da WAV'dır (orada sınanan yeniden örnekleme). Bu yüzden iki yığının 46 parçası ffmpeg/libmp3lame ile 128 kb/sn mp3'e
+  kodlandı ve **aynı mp3'te** madmom'un yolu (ffmpeg çözme → int16 → numpy aktarımı, [`paket_mp3.py`](paket_mp3.py))
+  ile programın yolu (`ton_olcum paket`: symphonia çözme) karşılaştırıldı: **46/46 aynı ton**; ton v2'nin asıl LOFI
+  mp3'lerdeki tahminiyle de 46/46 (`sonuclar/giantsteps-ton-paketi-mp3.jsonl`). Asıl Beatport mp3'leri burada yok.
+
 ## Uyuşmayan
 
 | Set   | Parça        | Ürünün yolu          | Ton v2                 | Neden                                                                                                                                                                                                                                |
