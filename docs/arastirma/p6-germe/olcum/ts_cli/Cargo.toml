@@ -1,0 +1,15 @@
+# P6 ölçümü: timestretch 0.16.0'ı (saf Rust) germe_cli.cpp ile aynı biçimde çalıştıran araç.
+# Ana workspace'e girmez, CI derlemez; build.sh derler.
+[package]
+name = "germe_ts"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+timestretch = { version = "=0.16.0", default-features = false }
+
+[workspace]
+
+[profile.release]
+opt-level = 3

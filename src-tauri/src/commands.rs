@@ -354,6 +354,13 @@ impl ListeningState {
 pub struct BackgroundState(pub Option<BackgroundAnalysis>);
 
 impl BackgroundState {
+    /// Bekleyen iş değişti (ör. ton paketi kuruldu): arka plan analizi beklemeden yeniden baksın.
+    pub fn wake(&self) {
+        if let Some(background) = &self.0 {
+            background.wake();
+        }
+    }
+
     /// Program kapanırken süren arka plan analizini durdurur.
     pub fn shutdown(&self) {
         if let Some(background) = &self.0 {
@@ -570,6 +577,57 @@ pub async fn lyrics_package_install(
         Ok(())
     })
     .await
+}
+
+/// Ton paketi (tonu madmom'un ağıyla bulan yerel model) kurulu ve açılabiliyor mu?
+#[tauri::command]
+pub async fn key_package_installed() -> Result<bool, String> {
+    blocking(|| Ok(crate::analysis::key_net::shared().is_some())).await
+}
+
+/// Kullanıcının seçtiği dosyayı ton paketi olarak kurar: boyutu ve SHA-256'sı denetlenir, Lyraska'nın klasörüne
+/// kopyalanır (seçilen dosyaya dokunulmaz). Kütüphanede yalnızca tonlar arka planda yeniden hesaplanır.
+#[tauri::command]
+pub async fn key_package_install(
+    path: PathBuf,
+    big: State<'_, BigDataDir>,
+    background: State<'_, BackgroundState>,
+) -> Result<(), String> {
+    let dir = key_package_dir(&big)?;
+    let result = blocking(move || {
+        crate::analysis::key_package::install(&path, &dir, crate::analysis::key_package::PRODUCT)
+            .map_err(|e| reported(e.to_string()))?;
+        crate::analysis::key_net::reload();
+        if crate::analysis::key_net::shared().is_some() {
+            return Ok(());
+        }
+        // Açılamayan paket klasörde kalmasın (arayüz onu "kurulu değil" gösterir, kaldırılamazdı).
+        let _ = crate::analysis::key_package::uninstall(&dir);
+        crate::analysis::key_net::reload();
+        Err(reported(
+            "Ton paketi açılamadı ve kurulmadı; ayrıntı günlükte (Ayarlar → Program).",
+        ))
+    })
+    .await;
+    background.wake();
+    result
+}
+
+/// Ton paketini kaldırır: ton yeniden programın kendi yoluyla bulunur (kütüphanede arka planda).
+#[tauri::command]
+pub async fn key_package_uninstall(
+    big: State<'_, BigDataDir>,
+    background: State<'_, BackgroundState>,
+) -> Result<(), String> {
+    let dir = key_package_dir(&big)?;
+    blocking(move || {
+        crate::analysis::key_package::uninstall(&dir).map_err(|e| reported(e.to_string()))?;
+        crate::analysis::key_net::reload();
+        Ok(())
+    })
+    .await?;
+    background.wake();
+    Ok(())
 }
 
 /// Düzenlenmiş sözleri siler: şarkının kendi sözlerine (yan `.lrc`, gömülü) dönülür.
@@ -826,6 +884,14 @@ fn package_dir(big: &BigDataDir) -> Result<PathBuf, String> {
     big.0
         .as_ref()
         .map(|dir| dir.join(PACKAGE_DIR))
+        .map_err(|e| reported(format!("Uygulama klasörü bulunamadı: {e}")))
+}
+
+/// Ton paketinin klasörü (büyük veri klasöründe).
+fn key_package_dir(big: &BigDataDir) -> Result<PathBuf, String> {
+    big.0
+        .as_ref()
+        .map(|dir| dir.join(crate::analysis::key_package::PACKAGE_DIR))
         .map_err(|e| reported(format!("Uygulama klasörü bulunamadı: {e}")))
 }
 

@@ -14,7 +14,9 @@ use rustfft::{Fft, FftPlanner};
 use super::beats::{self, BeatGrid, OnsetDetector};
 use super::cache::CachedAnalysis;
 use super::grid_fit;
-use super::key::{ChromaAnalyzer, KeyAnalysis, MusicalKey};
+use super::key::{ChromaAnalyzer, KeyAnalysis, KeySource, MusicalKey};
+use super::key_features::{self, KeyFeatures};
+use super::key_net::{self, KeyNet};
 use super::levels::{self, ChannelLevels, LevelAccumulator, VALUES_PER_FRAME};
 use super::meter;
 use super::net_rhythm::NetRhythm;
@@ -799,12 +801,126 @@ impl NetAudio {
     }
 }
 
-/// [`analyze_source`]; ritim modeli açıkça verilir (testler deneme modeliyle).
+/// "Ton paketi"nin girişi: şarkının 44,1 kHz mono kopyası, çözerken parça parça özellik çıkarımına akar
+/// ([`key_features`]; bellekte yalnızca kareler durur). Ağ için çok uzun şarkıda kareler bırakılır.
+struct KeyNetAudio {
+    converter: Converter,
+    mono: Vec<Sample>,
+    features: KeyFeatures,
+    broken: bool,
+}
+
+impl KeyNetAudio {
+    const BLOCK: usize = 8192;
+
+    fn new(sample_rate: u32) -> Option<Self> {
+        Some(Self {
+            converter: Converter::new(sample_rate, 1, key_features::SAMPLE_RATE, 1).ok()?,
+            mono: Vec::with_capacity(Self::BLOCK),
+            features: KeyFeatures::new(key_net::MAX_FRAMES),
+            broken: false,
+        })
+    }
+
+    fn add(&mut self, sample: Sample) {
+        if self.broken {
+            return;
+        }
+        self.mono.push(sample);
+        if self.mono.len() >= Self::BLOCK {
+            self.flush();
+        }
+    }
+
+    fn flush(&mut self) {
+        // Alanlar ayrı ödünç alınır: dönüştürücünün çıktısı kopyalanmadan özellik çıkarımına akar.
+        match self.converter.process(&self.mono) {
+            Ok(samples) => {
+                for &v in samples {
+                    self.features.add(v);
+                }
+            }
+            Err(_) => self.broken = true,
+        }
+        self.mono.clear();
+        // Ağ için çok uzun şarkıda (> 20 dk) yeniden örnekleme sürdürülmez.
+        if self.features.is_full() {
+            self.broken = true;
+        }
+    }
+
+    /// Kareler; dönüştürme bozulduysa ya da şarkı ağ için çok uzunsa `None`.
+    fn finish(mut self) -> Option<Vec<key_features::KeyFrame>> {
+        self.flush();
+        match self.converter.finish() {
+            Ok(samples) => {
+                for &v in samples {
+                    self.features.add(v);
+                }
+            }
+            Err(_) => self.broken = true,
+        }
+        if self.broken {
+            return None;
+        }
+        self.features.finish()
+    }
+}
+
+/// Kroma yolunun ton analizine ton paketinin sonucunu koyar: ağ cevap verirse şarkının tonu ağınkidir
+/// ([`KeySource::Net`]); paket yoksa analiz olduğu gibi kalır. Paket varken ağ cevap veremezse (şarkı çok kısa ya
+/// da çok uzun, hata) ton kroma yolundandır ama [`KeySource::NetSkipped`] işaretlenir (önbellek yeniden denemez).
+fn finish_key(
+    analysis: KeyAnalysis,
+    net: Option<&KeyNet>,
+    audio: Option<KeyNetAudio>,
+) -> KeyAnalysis {
+    let Some(net) = net else {
+        return analysis;
+    };
+    let skipped = KeyAnalysis {
+        source: KeySource::NetSkipped,
+        ..analysis.clone()
+    };
+    let Some(frames) = audio.and_then(KeyNetAudio::finish) else {
+        return skipped;
+    };
+    match net.key(&frames) {
+        Ok(Some(key)) => KeyAnalysis {
+            key: Some(key),
+            source: KeySource::Net,
+            ..analysis
+        },
+        Ok(None) => skipped,
+        // Geçici bir hata (iş parçacığı açılamadı, tract hatası) da bilerek `NetSkipped` saklanır: şarkı her taramada
+        // yeniden denenmez (sonsuz yeniden analiz yok); paket kaldırılıp yeniden kurulunca ya da `key_net` sürümü
+        // artınca yeniden denenir.
+        Err(e) => {
+            crate::diagnostics::error(&format!("Ton paketi bu şarkıda çalışmadı: {e}"));
+            skipped
+        }
+    }
+}
+
+/// [`analyze_source`]; ritim modeli açıkça verilir (testler deneme modeliyle). Ton paketi kuruluysa
+/// ([`key_net::shared`]) ton onunla bulunur.
 pub fn analyze_source_with(
     decoder: &mut dyn ChunkSource,
     target: &Spectrogram,
     pace: &mut dyn FnMut(),
     net: Option<NetRun>,
+) {
+    let key = key_net::shared();
+    analyze_source_with_key(decoder, target, pace, net, key.as_deref());
+}
+
+/// [`analyze_source_with`]; ton paketinin ağı da açıkça verilir (testler deneme modeliyle).
+pub fn analyze_source_with_key(
+    decoder: &mut dyn ChunkSource,
+    target: &Spectrogram,
+    pace: &mut dyn FnMut(),
+    net: Option<NetRun>,
+    key_net: Option<&KeyNet>,
 ) {
     let info = decoder.info().clone();
     let channels = info.channels.max(1);
@@ -834,6 +950,8 @@ pub fn analyze_source_with(
     let mut chroma = ChromaAnalyzer::new(info.sample_rate);
     // Ritim modelinin girişi (model varsa).
     let mut net_audio = net.and_then(|_| NetAudio::new(info.sample_rate, info.duration_secs));
+    // Ton paketinin girişi (paket varsa).
+    let mut key_audio = key_net.and_then(|_| KeyNetAudio::new(info.sample_rate));
 
     loop {
         if target.cancelled.load(Ordering::Acquire) {
@@ -855,6 +973,9 @@ pub fn analyze_source_with(
             let mono = frame.iter().sum::<Sample>() / channels as Sample;
             chroma.add(mono);
             if let Some(audio) = net_audio.as_mut() {
+                audio.add(mono);
+            }
+            if let Some(audio) = key_audio.as_mut() {
                 audio.add(mono);
             }
             window[head] = mono;
@@ -888,11 +1009,15 @@ pub fn analyze_source_with(
     // Kareler ve karelerden ritim hemen yayımlanır (görseller modeli beklemez); model sonra
     // ritmi yeniler.
     target.net_pending.store(net.is_some(), Ordering::Release);
+    // Ton paketinin ağı kısa sürer (120 sn'lik şarkıda ≈ 0,1 sn); iptal ya da yarıda kalan analizde çalışmaz
+    // (sonuç saklanmaz).
+    let key_net = key_net.filter(|_| !(target.is_cancelled() || target.is_truncated()));
+    let key = finish_key(chroma.finish(), key_net, key_audio);
     target.finish(
         info.sample_rate,
         loudness.finish(),
         bass_peaks.finish(),
-        Some(chroma.finish()),
+        Some(key),
     );
     if let Some(net) = net {
         if target.is_cancelled() || target.is_truncated() {
@@ -1049,13 +1174,27 @@ pub fn refresh_paced(
     })
 }
 
-/// [`refresh_paced`]; ritim modeli açıkça verilir (testler deneme modeliyle).
+/// [`refresh_paced`]; ritim modeli açıkça verilir (testler deneme modeliyle). Ton paketi kuruluysa
+/// ([`key_net::shared`]) eskiyen ton onunla bulunur.
 pub fn refresh_paced_with(
     cached: CachedAnalysis,
     open: &mut dyn FnMut() -> Option<Decoder>,
     target: &Spectrogram,
     pace: &mut dyn FnMut(),
     net: Option<NetRun>,
+) -> bool {
+    let key = key_net::shared();
+    refresh_paced_with_key(cached, open, target, pace, net, key.as_deref())
+}
+
+/// [`refresh_paced_with`]; ton paketinin ağı da açıkça verilir (testler deneme modeliyle).
+pub fn refresh_paced_with_key(
+    cached: CachedAnalysis,
+    open: &mut dyn FnMut() -> Option<Decoder>,
+    target: &Spectrogram,
+    pace: &mut dyn FnMut(),
+    net: Option<NetRun>,
+    key_net: Option<&KeyNet>,
 ) -> bool {
     // Model ancak varsa çalışır: yoksa eski kaydın modelsiz ritmi karelerden yeniden hesaplanır.
     let net = net.filter(|_| cached.stale.net);
@@ -1099,6 +1238,9 @@ pub fn refresh_paced_with(
             .bass
             .then(|| BassPeakMeter::new(info.sample_rate, channels));
         let mut chroma = stale.key.then(|| ChromaAnalyzer::new(info.sample_rate));
+        let mut key_audio = key_net
+            .filter(|_| stale.key)
+            .and_then(|_| KeyNetAudio::new(info.sample_rate));
         net_audio = net.and_then(|_| NetAudio::new(info.sample_rate, info.duration_secs));
         loop {
             if target.is_cancelled() {
@@ -1129,6 +1271,9 @@ pub fn refresh_paced_with(
                     if let Some(audio) = net_audio.as_mut() {
                         audio.add(mono);
                     }
+                    if let Some(audio) = key_audio.as_mut() {
+                        audio.add(mono);
+                    }
                 }
             }
         }
@@ -1139,7 +1284,8 @@ pub fn refresh_paced_with(
             bass_peaks = meter.finish();
         }
         if let Some(chroma) = chroma {
-            key = Some(chroma.finish());
+            let key_net = key_net.filter(|_| !(target.is_cancelled() || target.is_truncated()));
+            key = Some(finish_key(chroma.finish(), key_net, key_audio));
         }
     }
 

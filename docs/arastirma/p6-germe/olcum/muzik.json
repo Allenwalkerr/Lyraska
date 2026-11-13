@@ -1,0 +1,112 @@
+[
+  {
+    "kod": "m01",
+    "ad": "EDM Detection Mode",
+    "sanatci": "Kevin MacLeod",
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/EDM Detection Mode.mp3",
+    "lisans": "CC BY 4.0",
+    "lisans_url": "https://creativecommons.org/licenses/by/4.0/",
+    "kaynak": "incompetech.com",
+    "sha256": "746f7b1d4dad9c949a67bc063e0ca79da34452c69cd98f4ab9c16a712e92e951"
+  },
+  {
+    "kod": "m02",
+    "ad": "Brain Dance",
+    "sanatci": "Kevin MacLeod",
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Brain Dance.mp3",
+    "lisans": "CC BY 4.0",
+    "lisans_url": "https://creativecommons.org/licenses/by/4.0/",
+    "kaynak": "incompetech.com",
+    "sha256": "59daa6423c9d61238dd9c31f7139606267238b6e448dc42e12e0d6d77d663b8e"
+  },
+  {
+    "kod": "m03",
+    "ad": "Disco Medusae",
+    "sanatci": "Kevin MacLeod",
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Disco Medusae.mp3",
+    "lisans": "CC BY 4.0",
+    "lisans_url": "https://creativecommons.org/licenses/by/4.0/",
+    "kaynak": "incompetech.com",
+    "sha256": "1b54c9d99110f5ad3e8ced322681f0f81d18c919434e55375b40dc75c8bb09f3"
+  },
+  {
+    "kod": "m04",
+    "ad": "Rocket Power",
+    "sanatci": "Kevin MacLeod",
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Rocket Power.mp3",
+    "lisans": "CC BY 4.0",
+    "lisans_url": "https://creativecommons.org/licenses/by/4.0/",
+    "kaynak": "incompetech.com",
+    "sha256": "05512c3f7b43479557b0ccf62ed088a7902c3afd2e97c609179ac6a0951d696e"
+  },
+  {
+    "kod": "m05",
+    "ad": "Night in Venice",
+    "sanatci": "Kevin MacLeod",
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Night in Venice.mp3",
+    "lisans": "CC BY 4.0",
+    "lisans_url": "https://creativecommons.org/licenses/by/4.0/",
+    "kaynak": "incompetech.com",
+    "sha256": "c61435f6f86853b5aefcf4479f3a1266f8887da97d8022c8f1137798076129e4"
+  },
+  {
+    "kod": "m06",
+    "ad": "Porch Swing Days - faster",
+    "sanatci": "Kevin MacLeod",
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Porch Swing Days - faster.mp3",
+    "lisans": "CC BY 4.0",
+    "lisans_url": "https://creativecommons.org/licenses/by/4.0/",
+    "kaynak": "incompetech.com",
+    "sha256": "38e98f0283949dc4713fc0cde8afe447094bd0d9ee873a7d8a2fc4aa9f8b9b81"
+  },
+  {
+    "kod": "m07",
+    "ad": "The Entertainer",
+    "sanatci": "Kevin MacLeod",
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The Entertainer.mp3",
+    "lisans": "CC BY 4.0",
+    "lisans_url": "https://creativecommons.org/licenses/by/4.0/",
+    "kaynak": "incompetech.com",
+    "sha256": "a7297aacdb0702cacdcd086a018e4419cf56c98dea08bfa70a50665fd7ce80c1"
+  },
+  {
+    "kod": "m08",
+    "ad": "Hall of the Mountain King",
+    "sanatci": "Kevin MacLeod",
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Hall of the Mountain King.mp3",
+    "lisans": "CC BY 4.0",
+    "lisans_url": "https://creativecommons.org/licenses/by/4.0/",
+    "kaynak": "incompetech.com",
+    "sha256": "2e73e3525158b1ec0ff2b1abe30bbe01d8871823880f2c2327fbe04b349f5e43"
+  },
+  {
+    "kod": "m09",
+    "ad": "Desert City",
+    "sanatci": "Kevin MacLeod",
+    "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Desert City.mp3",
+    "lisans": "CC BY 4.0",
+    "lisans_url": "https://creativecommons.org/licenses/by/4.0/",
+    "kaynak": "incompetech.com",
+    "sha256": "aeefb582c77059aaf5b10d1e9125d7b19adca07cd841f3654e74aed7da9a3a71"
+  },
+  {
+    "kod": "m10",
+    "ad": "Sunshine (feat Andres Franco)",
+    "sanatci": "Funnywico",
+    "url": "https://ccmixter.org/content/Funnywico/Funnywico_-_Sunshine_(feat_Andres_Franco).mp3",
+    "lisans": "CC BY 3.0",
+    "lisans_url": "http://creativecommons.org/licenses/by/3.0/",
+    "kaynak": "ccmixter.org",
+    "sha256": "f1723be13a1feb93ddfaabae50b639ef3bf04ea9e60ce35d89b74891b99fa8cc"
+  },
+  {
+    "kod": "m11",
+    "ad": "Runaway",
+    "sanatci": "gpunkz",
+    "url": "https://ccmixter.org/content/gpunkz/gpunkz_-_Runaway.mp3",
+    "lisans": "CC BY 3.0",
+    "lisans_url": "http://creativecommons.org/licenses/by/3.0/",
+    "kaynak": "ccmixter.org",
+    "sha256": "b1da0624d03feb4e66ffb0cdcc3af2b8ab544facafb21cf6b2ea177da6b34bbb"
+  }
+]

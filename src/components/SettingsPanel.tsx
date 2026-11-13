@@ -15,6 +15,7 @@ import {
 } from "../lib/lyrics";
 import { LYRIC_EFFECTS } from "../lib/lyricMotion";
 import { BackupSettings } from "./BackupSettings";
+import { KeyPackageSettings } from "./KeyPackageSettings";
 import { ListeningSettings } from "./ListeningSettings";
 import { SKY_LOOKS } from "../lib/sky";
 import type { PlaybackOptionsControls } from "../hooks/usePlaybackOptions";
@@ -323,6 +324,8 @@ export function SettingsPanel({
       </div>
 
       {available && <ListeningSettings />}
+
+      {available && <KeyPackageSettings />}
 
       {available && <BackupSettings />}
 
