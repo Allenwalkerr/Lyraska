@@ -7,7 +7,7 @@
         Spleeter 4stems (resmî `spleeter` paketi, Python 3.11 ortamı) → <çıktı kökü>/<parça>/drums.wav
     python adaylar.py larsnet <larsnet kod klasörü> <girdi> <çıktı kökü> <sure.jsonl>
         <girdi>: sesler.tsv (yalnız davul sesi) ya da Demucs çıktı kökü (<parça>/drums.wav). Resmî LarsNet sınıfı,
-        varsayılan (α-Wiener yok) → <çıktı kökü>/<parça>/{kick,snare,hihat,toms,cymbals}.wav
+        varsayılan (α-Wiener yok); beş kökün hepsi hesaplanır, kick, snare, hihat yazılır → <çıktı kökü>/<parça>/{kick,snare,hihat}.wav
 
 Süre: duvar saati ve işlem süresi (bütün iş parçacıkları), sesin süresiyle birlikte `sure.jsonl`'e satır satır.
 """
@@ -105,7 +105,8 @@ def run_larsnet(code: Path, source: Path, out: Path, times: Path):
         wall, cpu = time.perf_counter() - w, time.process_time() - c
         folder.mkdir(parents=True, exist_ok=True)
         for stem, wave in stems.items():
-            sf.write(str(folder / f"{stem}.wav"), wave.cpu().numpy().T, model.sr)
+            if stem in ("kick", "snare", "hihat"):  # toms ve cymbals ölçülmez (disk)
+                sf.write(str(folder / f"{stem}.wav"), wave.cpu().numpy().T, model.sr)
         log(times, {"asama": "larsnet", "parca": name, "ses": x.shape[1] / sr, "duvar": wall, "islem": cpu})
 
 
