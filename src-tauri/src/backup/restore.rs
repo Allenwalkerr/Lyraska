@@ -19,12 +19,13 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
-use super::container::{Reader, FOLDERS, SETTINGS_ENTRY};
+use super::container::{Reader, CROSSFADE_TEST_ENTRY, FOLDERS, SETTINGS_ENTRY};
 use super::userdata::{self, UserData};
 use super::{
     folder_dir, list_files, sync_dir, sync_file, unix_now, BackupError, RestoreReport, AUTO_DIR,
     AUTO_KEEP, FILE_EXTENSION, PENDING_RESTORE, REPORT_FILE, RUNNING_RESTORE,
 };
+use crate::audio::crossfade_abx::RESULTS_FILE_NAME;
 use crate::data_dirs::DataDirs;
 
 /// Yarım kalan geri yüklemenin günlüğü (büyük veri klasöründe).
@@ -496,12 +497,20 @@ fn stage_all(dirs: &DataDirs, reader: &mut Reader) -> Result<Vec<Pair>, BackupEr
         }
         sync_dir(&new).map_err(io)?;
     }
-    if let Some(bytes) = reader.read_named(SETTINGS_ENTRY)? {
-        let target = dirs.roaming.join("settings.json");
+    // Tek dosyalar yalnızca yedekte varsa değişir; yoksa mevcut dosyaya dokunulmaz (`backup/mod.rs`).
+    for (entry, target) in single_files(dirs) {
+        let Some(bytes) = reader.read_named(entry)? else {
+            continue;
+        };
         let new = with_suffix(&target, SIDE_SUFFIX);
         remove_any(&new).map_err(io)?;
         std::fs::create_dir_all(&dirs.roaming).map_err(io)?;
-        write_synced(&new, &merge_settings(&bytes, &target)).map_err(io)?;
+        let bytes = if entry == SETTINGS_ENTRY {
+            merge_settings(&bytes, &target)
+        } else {
+            bytes
+        };
+        write_synced(&new, &bytes).map_err(io)?;
         pairs.push(Pair {
             old: with_suffix(&target, OLD_SUFFIX),
             had_old: target.exists(),
@@ -510,6 +519,14 @@ fn stage_all(dirs: &DataDirs, reader: &mut Reader) -> Result<Vec<Pair>, BackupEr
         });
     }
     Ok(pairs)
+}
+
+/// Yedekteki tek dosyalar ve yerleri (Roaming).
+fn single_files(dirs: &DataDirs) -> [(&'static str, PathBuf); 2] {
+    [
+        (SETTINGS_ENTRY, dirs.roaming.join("settings.json")),
+        (CROSSFADE_TEST_ENTRY, dirs.roaming.join(RESULTS_FILE_NAME)),
+    ]
 }
 
 fn unique_name(base: &Path) -> PathBuf {
@@ -588,9 +605,16 @@ fn carry_extras(pair: &Pair) -> Vec<String> {
 }
 
 /// Eski kopya (`pair.old`) otomatik yedekte var mı? Klasörlerde yedeğe girmeyen dosyaları
-/// [`carry_extras`] taşır; ayar dosyası ise okunamaz ya da çok büyükse yedeğe hiç girmez.
+/// [`carry_extras`] taşır; ayar dosyası ise okunamaz ya da çok büyükse yedeğe hiç girmez. Geçiş
+/// testi dosyası okunamazsa otomatik yedek hiç alınmaz; yine de özete bakılır.
 fn in_auto_backup(dirs: &DataDirs, pair: &Pair, summary: &super::BackupSummary) -> bool {
-    pair.target != dirs.roaming.join("settings.json") || summary.settings
+    if pair.target == dirs.roaming.join("settings.json") {
+        summary.settings
+    } else if pair.target == dirs.roaming.join(RESULTS_FILE_NAME) {
+        summary.crossfade_test
+    } else {
+        true
+    }
 }
 
 /// Değişimi geri alır. Başarısız olan adımlar listelenir.
@@ -787,10 +811,9 @@ fn discard_sides(dirs: &DataDirs) {
     for folder in FOLDERS {
         let _ = remove_any(&with_suffix(&folder_dir(dirs, folder), SIDE_SUFFIX));
     }
-    let _ = remove_any(&with_suffix(
-        &dirs.roaming.join("settings.json"),
-        SIDE_SUFFIX,
-    ));
+    for (_, target) in single_files(dirs) {
+        let _ = remove_any(&with_suffix(&target, SIDE_SUFFIX));
+    }
 }
 
 /// Açılışta yarım kalmış bir geri yüklemeyi (günlük, çalıştırma işareti) ve kalıntı `.onceki`'leri
@@ -932,7 +955,7 @@ fn recover(dirs: &DataDirs) -> (Option<RestoreReport>, bool) {
 
     // Kalıntı `.onceki`'ler: hedef yoksa geri adlandır; ikisi de varsa dokunma, söyle.
     let mut targets: Vec<PathBuf> = FOLDERS.iter().map(|f| folder_dir(dirs, f)).collect();
-    targets.push(dirs.roaming.join("settings.json"));
+    targets.extend(single_files(dirs).into_iter().map(|(_, target)| target));
     for target in targets {
         let old = with_suffix(&target, OLD_SUFFIX);
         if !old.exists() {
