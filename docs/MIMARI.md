@@ -369,7 +369,9 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   yalnızca kareler); şarkı bitince ağ kısa ömürlü bir iş parçacığında çalışır (120 sn'de ≈ 0,1 sn). Kroma ve akort
   yine hesaplanır (parmak izi); bölüm bölüm ton ağla verilmez (`KeySource::Net`). Ağın olasılığı p ürünün güven
   ölçeğine taşınır (0,30 ↔ 0,35; seçici ve kütüphane aynı eşiği kullanır). Paket yoksa ya da ağ cevap veremezse
-  (< 1,6 sn, > 20 dk) ton kroma yoluyla bulunur.
+  (< 1,6 sn, > 20 dk) ton kroma yoluyla bulunur. Ağın geçici bir hatası (iş parçacığı açılamadı, tract hatası) da
+  bilerek kalıcı saklanır (`KeySource::NetSkipped`, paketli sürüm): sonsuz yeniden analiz olmasın diye; şarkı paket
+  kaldırılıp yeniden kurulunca ya da `key_net` sürümü artınca yeniden denenir (aynı paketi yeniden kurmak sürümü değiştirmez).
 - Açık şarkı haritası (`analysis/map_file.rs`, biçim belgesi `SARKI-HARITASI.md`): harita JSON olarak dışa ve içe
   aktarılır; ses içermez. Eşleşme ses parmak iziyle (`analysis/fingerprint.rs`): analiz karelerinden Haitsma–Kalker
   bant bitleri (15 kare/sn, 24 bit) ve kromadan armoni bitleri (saniyede 12 bit); şarkı yeniden çözülmez. İçe

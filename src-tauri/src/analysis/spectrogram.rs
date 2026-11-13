@@ -892,6 +892,9 @@ fn finish_key(
             ..analysis
         },
         Ok(None) => skipped,
+        // Geçici bir hata (iş parçacığı açılamadı, tract hatası) da bilerek `NetSkipped` saklanır: şarkı her taramada
+        // yeniden denenmez (sonsuz yeniden analiz yok); paket kaldırılıp yeniden kurulunca ya da `key_net` sürümü
+        // artınca yeniden denenir.
         Err(e) => {
             crate::diagnostics::error(&format!("Ton paketi bu şarkıda çalışmadı: {e}"));
             skipped

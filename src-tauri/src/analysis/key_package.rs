@@ -235,6 +235,41 @@ mod tests {
         assert_eq!(PRODUCT.sha256.len(), 64);
     }
 
+    /// Paketi hazırlayan betikler programın beklediği dosyayı üretir: üçünde de aynı özet. `hazirla.ps1` Windows
+    /// PowerShell 5.1'de dış programın hatasında durur (her `& ` çağrısının ardından `$LASTEXITCODE`), "Bitti"yi
+    /// yalnızca dosya ve özeti denetlendikten sonra yazar ve UTF-8 BOM'ludur (5.1 BOM'suz Türkçeyi bozar). Betik bu
+    /// ortamda çalıştırılamadığı için metni denetlenir.
+    #[test]
+    fn hazirlama_betikleri_ayni_ozeti_bekler_ve_hatada_durur() {
+        let ps1 = include_str!("../../ton-modeli/hazirla.ps1");
+        let py = include_str!("../../ton-modeli/onnx_cevir.py");
+        assert!(ps1.starts_with('\u{feff}'), "BOM yok");
+        assert!(ps1.contains(&format!("$expected = \"{MODEL_SHA256}\"")));
+        assert!(py.contains(&format!("ONNX_SHA256 = \"{MODEL_SHA256}\"")));
+        let lines: Vec<&str> = ps1
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        let mut calls = 0;
+        for (i, line) in lines.iter().enumerate() {
+            if line.starts_with("& ") {
+                calls += 1;
+                let next = lines.get(i + 1).copied().unwrap_or("");
+                assert!(next.contains("$LASTEXITCODE"), "denetimsiz çağrı: {line}");
+            }
+        }
+        assert_eq!(calls, 5, "py, python, venv, pip, hazirla.py");
+        let at = |text: &str| {
+            ps1.find(text)
+                .unwrap_or_else(|| panic!("betikte yok: {text}"))
+        };
+        let done = at("Write-Host \"Bitti.");
+        assert!(at("Test-Path $onnx") < done);
+        assert!(at("Get-FileHash -Algorithm SHA256 $onnx") < done);
+        assert!(at("Python 3.12 bulunamadı") < at("-m venv"));
+    }
+
     #[test]
     fn ayni_anda_kurulumlar_birbirini_bozmaz() {
         let toy = Toy::new();
