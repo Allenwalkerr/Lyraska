@@ -98,6 +98,18 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   (symphonia etiketi bütünüyle atlar; FFmpeg gecikmeyi ve dolguyu CRC'ye bakmadan kullanır) değerleri biz okuruz.
   Analizler aynı çözücüyü kullandığı için kırpma onlara da yansır; MP3 düzeltmesinden etkilenen dosyaların analizi göç
   19'un yeniden okumasıyla eskitilir (`TrackInfo::own_mp3_trim`; testler `formats.rs` `lame_…`, `crc_si_bozuk_…`).
+  Çözülen sesin zaman çizgisine göre saklanan kullanıcı verisi (`decode::TIMELINE`; dosyada `timeline`, eskisinde yok
+  = 0) ve kararlar:
+  - **İşaretler** (`isaretler/`) ve **içe aktarılmış haritalar** (`haritalar/`; eşleşme yerel şarkının o günkü
+    analizine göre yapılmıştı): eski sese göre. İlk okunuşta, şarkı etkileniyorsa bir kez `−gecikme/hız` kaydırılır,
+    `timeline` 1 yazılır (bölünmez, deponun yazma sırasında); eksiye düşen vuruş ve drop atılır, bölüm başı 0'a
+    kırpılır (`MapFile::shifted`). Şarkı açılamıyorsa dokunulmaz, sonra yeniden denenir. Yedekten dönen eski dosya
+    alanı taşımaz, yine kaydırılır (testler `eski_surumun_…_bir_kez_geri_kaydirilir`).
+  - **Kaydırılmayanlar:** kullanıcının sözleri (`sozler/`; zamanlar LRCLIB'den, yapıştırılan LRC'den ya da elle
+    yazılmış olabilir, kaynağı bilinmez; dışarıdan gelen gerçek sese göredir, düzeltmeyle doğru olur), şarkı başına
+    söz kaydırması (arayüzde, 50 ms adımlı; kullanıcı neyi telafi ettiğini bilinmez), kör geçiş testinin sonuçları
+    (geçmişin kaydı, yeniden çalınmaz), oturum kaydındaki konum (≤ 25 ms, kapanışta yeniden yazılır). Dinleme
+    günlüğü zaman çizgisi taşımaz (süreler).
 - **Oturum geçişi** (`player/transition.rs`: yeni şarkı, sarma, durdurma, aygıt değişimi): kilit altında başlar,
   hazırlık (dosya, ön dolum, aygıt) kilit dışında, takma kilit altında. Üst üste gelen geçişler (ör. "Önceki"ye
   iki hızlı basış) tek sırada hazırlanır: ses aygıtında aynı anda tek akış vardır, eskimiş hazırlık aygıtı

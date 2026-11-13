@@ -395,6 +395,9 @@ kısaltılır.
   etiketinde symphonia CRC'ye hiç bakmaz: deney dosyası için kodlayıcı adı "LAME" yapılmalı. Kod yolu çözülen sesi
   değiştirince spektrum sürümü artırılmaz (bütün kütüphane): yalnızca etkilenen dosyaları bulan ucuz bir yol aranır
   (burada göçle yeniden okuma + çözücünün bayrağı). mp3gain 1.6.2 Info çerçevesini atlar (kaynakta `Xingcheck`), CRC'yi bozmaz.
+  Çözülen ses kayınca kullanıcının o sese göre kaydettiği zamanlar da kayar (orkestratörün kararı: bırakılmaz,
+  düzeltilir): "kaydırıldı" işareti verinin **kendi dosyasında** durur (`timeline`), ayrı bir kayıtta değil; böylece
+  yedekten dönen eski dosya da bir kez kaydırılır. Kaynağı belirsiz zaman (sözler) kaydırılmaz.
 
 ## 6. Lisans dersleri
 

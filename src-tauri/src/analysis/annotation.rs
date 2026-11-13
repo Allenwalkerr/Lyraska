@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::evaluate::BeatEvaluation;
 use super::key::MarkedKey;
-use crate::audio::decode::TrackInfo;
+use crate::audio::decode::{self, TrackInfo, TIMELINE};
 
 /// Dosya biçiminin sürümü (alanlar değişirse artar).
 pub const FORMAT: u32 = 1;
@@ -37,6 +37,11 @@ pub struct Annotation {
     /// Son "doğruluğu ölç" sonucu.
     #[serde(default)]
     pub evaluation: Option<BeatEvaluation>,
+    /// Zamanların hangi çözülen sese göre olduğu ([`TIMELINE`]); alanı olmayan eski dosya 0. Eski dosya
+    /// ilk okunuşta bir kez bugünkü sese kaydırılır ([`AnnotationStore::load`]). Arayüze gerekmez.
+    #[serde(default)]
+    #[cfg_attr(test, ts(skip))]
+    pub timeline: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -82,7 +87,20 @@ impl Annotation {
             drops: clean_times(drops),
             key: key.filter(|k| k.tonic < 12),
             evaluation: None,
+            timeline: TIMELINE,
         }
+    }
+
+    /// Eski zaman çizgisindeki işaretler bugünkü sese: bütün zamanlara `shift_secs` eklenir. Eksiye düşen
+    /// işaret atılır (0'a kırpılmaz): eski sesin baştaki kodlayıcı boşluğuna düşen dokunuşun bugünkü seste
+    /// karşılığı yoktur, 0'a yığılsa şarkının başında olmayan bir vuruş uydururdu. Ölçüm sonucu kalır: işaretler
+    /// de analiz de aynı kaymayla yeniden hesaplanır.
+    fn shifted_to_current(mut self, shift_secs: f64) -> Self {
+        let shift = |times: &[f64]| clean_times(times.iter().map(|t| t + shift_secs).collect());
+        self.beats = shift(&self.beats);
+        self.drops = shift(&self.drops);
+        self.timeline = TIMELINE;
+        self
     }
 }
 
@@ -159,7 +177,7 @@ impl AnnotationStore {
             .lock()
             .map_err(|_| EvaluationSaveError::Io(std::io::Error::other("kilit")))?;
         let current = self
-            .load(&measured.track)
+            .load_locked(&measured.track)
             .ok_or(EvaluationSaveError::MarksChanged)?;
         if current.beats != measured.beats
             || current.drops != measured.drops
@@ -190,7 +208,38 @@ impl AnnotationStore {
 
     /// Şarkının kayıtlı işaretleri (yoksa ya da okunamazsa `None`). Dosya adı etiketten
     /// gelir; etiket değiştiyse dosya, adının sonundaki şarkı yolu özetinden bulunur.
+    ///
+    /// Eski zaman çizgisindeki kayıt ([`TIMELINE`]) şarkının çözülen sesi o zamandan beri kaydıysa (MP3'te
+    /// CRC'si tutmayan LAME etiketi) bir kez bugünkü sese kaydırılıp yazılır (yazmalarla aynı sırada, bölünmez).
+    /// Şarkı açılamıyorsa karar verilemez: kayıt olduğu gibi döner, sonra yeniden denenir. Yedekten dönen eski
+    /// dosya alanı taşımadığı için yine kaydırılır.
     pub fn load(&self, track: &AnnotatedTrack) -> Option<Annotation> {
+        match self.writes.lock() {
+            Ok(_turn) => self.load_locked(track),
+            Err(_) => self.find(track),
+        }
+    }
+
+    /// [`Self::load`]; yazma sırası tutulurken.
+    fn load_locked(&self, track: &AnnotatedTrack) -> Option<Annotation> {
+        let found = self.find(track)?;
+        if found.timeline >= TIMELINE {
+            return Some(found);
+        }
+        match decode::legacy_timeline_shift(&found.track.path) {
+            Ok(Some(shift)) => {
+                let current = found.shifted_to_current(shift.secs);
+                if let Err(e) = self.write(&current) {
+                    // Gösterilen yine doğru; dosya eski kaldığı için sonraki okumada yeniden denenir.
+                    crate::diagnostics::error(&format!("İşaretler yeni zamana yazılamadı: {e}"));
+                }
+                Some(current)
+            }
+            Ok(None) | Err(_) => Some(found),
+        }
+    }
+
+    fn find(&self, track: &AnnotatedTrack) -> Option<Annotation> {
         let current = self.file_for(&track.path, &label(track))?;
         read(&current)
             .filter(|a| a.track.path == track.path)
@@ -293,6 +342,78 @@ mod tests {
         assert_ne!(a, b, "aynı adlı farklı dosyalar karışmaz");
         assert!(file_name(Path::new("x"), "  ...  ").starts_with("sarki."));
         assert_eq!(label(&track("x")), "Lyra - Gece: Otoyol?");
+    }
+
+    fn fixture(name: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data")
+            .join(name)
+    }
+
+    /// Eski sürümün (zaman çizgisi 0, `timeline` alanı yok) yazdığı işaret dosyası.
+    fn write_legacy(store: &AnnotationStore, track: AnnotatedTrack, beats: &[f64], drops: &[f64]) {
+        let annotation = Annotation::new(track, beats.to_vec(), drops.to_vec(), None);
+        let mut value = serde_json::to_value(&annotation).unwrap();
+        value.as_object_mut().unwrap().remove("timeline");
+        let path = store
+            .file_for(&annotation.track.path, &label(&annotation.track))
+            .unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    }
+
+    fn on_disk(store: &AnnotationStore, track: &AnnotatedTrack) -> serde_json::Value {
+        let path = store.file_for(&track.path, &label(track)).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    /// CRC'si bozuk LAME etiketli MP3'te eski sürüm sesi 1 105 örnek (44,1 kHz) geç çözüyordu.
+    const LEGACY_DELAY: f64 = 1_105.0 / 44_100.0;
+
+    #[test]
+    fn eski_surumun_isaretleri_etkilenen_mp3te_bir_kez_geri_kaydirilir() {
+        let dir = temp_path("isaretler-zaman").with_extension("");
+        let store = AnnotationStore::new(dir.clone());
+        let mut song = track("x");
+        song.path = fixture("lame-gecikme-crc-bozuk.mp3");
+        // 0,01 sn'deki vuruş eski sesin baştaki boşluğundaydı: bugünkü seste yeri yok, atılır.
+        write_legacy(&store, song.clone(), &[0.01, 0.2, 0.4], &[0.3]);
+        let loaded = store.load(&song).unwrap();
+        let expected = |times: &[f64]| times.iter().map(|t| t - LEGACY_DELAY).collect::<Vec<_>>();
+        assert_eq!(loaded.beats, expected(&[0.2, 0.4]));
+        assert_eq!(loaded.drops, expected(&[0.3]));
+        assert_eq!(loaded.timeline, crate::audio::decode::TIMELINE);
+        // Diske bölünmez yazıldı; ikinci okuma bir daha kaydırmaz.
+        assert_eq!(on_disk(&store, &song)["timeline"], 1);
+        assert_eq!(store.load(&song), Some(loaded.clone()));
+        assert_eq!(store.load(&song), Some(loaded));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn etkilenmeyen_ya_da_acilamayan_sarkinin_eski_isaretlerine_dokunulmaz() {
+        let dir = temp_path("isaretler-zaman-yok").with_extension("");
+        let store = AnnotationStore::new(dir.clone());
+        // Sağlam LAME etiketi (symphonia zaten kırpıyordu), etiketsiz MP3 ve bulunamayan dosya.
+        for name in ["lame-gecikme.mp3", "lame-gecikme-etiketsiz.mp3", "yok.mp3"] {
+            let mut song = track("x");
+            song.path = fixture(name);
+            write_legacy(&store, song.clone(), &[0.01, 0.2], &[0.3]);
+            let loaded = store.load(&song).unwrap();
+            assert_eq!(loaded.beats, [0.01, 0.2], "{name}");
+            assert_eq!(loaded.drops, [0.3], "{name}");
+            assert!(
+                on_disk(&store, &song).get("timeline").is_none(),
+                "{name}: dosyaya yazılmadı"
+            );
+        }
+        // Bugünkü sürümün kaydı etkilenen dosyada da olduğu gibi kalır.
+        let mut song = track("x");
+        song.path = fixture("lame-gecikme-crc-bozuk.mp3");
+        let current = Annotation::new(song.clone(), vec![0.01, 0.2], vec![], None);
+        store.save(&current).unwrap();
+        assert_eq!(store.load(&song), Some(current));
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]

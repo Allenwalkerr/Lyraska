@@ -420,6 +420,33 @@ fn positioned_order(labels: &[symphonia::core::audio::ChannelLabel]) -> Option<(
     Some((bits, keyed.into_iter().map(|(_, index)| index).collect()))
 }
 
+/// Kullanıcının kaydettiği zamanların (işaretler, içe aktarılmış haritalar) hangi çözülen sese göre olduğu.
+/// Dosyada `timeline` alanı olarak durur; alanı olmayan eski dosya 0'dır.
+///
+/// - 0: MP3'te symphonia'nın CRC'si tutmayan LAME etiketini atladığı sürümler: o dosyaların sesi baştan
+///   ~25 ms geç başlıyordu ([`gapless::mp3_lame_trim`]).
+/// - 1: gecikme etiketten alınıyor. Eski kayıt ilk okunuşta bir kez [`legacy_timeline_shift`] kadar kaydırılır.
+pub const TIMELINE: u32 = 1;
+
+/// Eski zaman çizgisinden bugünküne geçiş: zamanlara eklenecek kayma (saniye, eksi) ve şarkının bugünkü süresi.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimelineShift {
+    pub secs: f64,
+    pub duration_secs: Option<f64>,
+}
+
+/// Zaman çizgisi 0'daki bir kaydın bu dosyada kaydırılması gerekiyor mu? Gerekmiyorsa `Ok(None)`; dosya
+/// açılamıyorsa (disk takılı değil, silinmiş) hata: karar verilemez, kayıt olduğu gibi kalmalı.
+pub fn legacy_timeline_shift(path: &Path) -> Result<Option<TimelineShift>, AudioError> {
+    let decoder = Decoder::open(path)?;
+    Ok(decoder
+        .legacy_timeline_delay_secs()
+        .map(|delay| TimelineShift {
+            secs: -delay,
+            duration_secs: decoder.info().duration_secs,
+        }))
+}
+
 impl Decoder {
     /// Dosyayı açar, biçimini tanır ve çözücüyü hazırlar.
     pub fn open(path: &Path) -> Result<Self, AudioError> {
@@ -622,6 +649,13 @@ impl Decoder {
     /// Şarkı bilgileri.
     pub fn info(&self) -> &TrackInfo {
         &self.info
+    }
+
+    /// Eski zaman çizgisinde ([`TIMELINE`] 0) bu dosyanın sesi bugünkünden kaç saniye geç başlıyordu: MP3'te
+    /// symphonia'nın atladığı LAME gecikmesi (`trim.delay` / hız, tam değer). Dosya etkilenmiyorsa `None`.
+    pub fn legacy_timeline_delay_secs(&self) -> Option<f64> {
+        let trim = self.trim.filter(|_| self.info.own_mp3_trim)?;
+        Some(trim.delay as f64 / f64::from(self.info.sample_rate))
     }
 
     /// Kaynağın örnek çözünürlüğü (bit); kodek bildirmiyorsa `None`.
