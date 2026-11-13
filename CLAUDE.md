@@ -120,7 +120,7 @@ lyraska/
 │   │   │   ├── lyrics.rs     #   şarkı sözleri: kullanıcının düzenlediği, yan .lrc ya da gömülü; LRC, kelime zamanları, Türkçe kodlamalar
 │   │   │   ├── tag_meta.rs   #   etiketten tür ve yıl (saf metin): ID3v1 tür numaraları, "(13)", çok türlü değerler (";", "/", NUL), büyük-küçük harf ve boşluk temizliği, "2019-03-05" / "05.03.2019" gibi tarihlerden yıl
 │   │   │   ├── matroska.rs   #   Matroska/WebM'den symphonia'nın vermediği iki bilgi: Segment başlığı ve son bloğun DiscardPadding'i (dosya yalnızca gereken yerlerden okunur)
-│   │   │   ├── gapless.rs    #   boşluksuz çalma: MP4/AAC kodlayıcı dolgusu (iTunSMPB, elst)
+│   │   │   ├── gapless.rs    #   boşluksuz çalma: MP4/AAC kodlayıcı dolgusu (iTunSMPB, elst); MP3'te symphonia'nın CRC'si tutmayınca atladığı LAME gecikmesi ve dolgusu (FFmpeg'in kuralı, yalnızca dosyanın başı okunur)
 │   │   │   ├── eq.rs         #   10 bant ekolayzer: taşma düzeltmeli tasarım, kilitsiz ayar, yumuşak geçiş
 │   │   │   ├── bass.rs       #   bas düğmesi (raf, 0–18 dB), derinlik (alt oktav), küçük hoparlör bası, bas tepesi ölçümü
 │   │   │   ├── punch.rs      #   vuruş: davulun ilk anını güçlendiren dinamik bas rafı (sürekli bas aynen kalır)

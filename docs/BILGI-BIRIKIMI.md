@@ -416,6 +416,22 @@ kısaltılır.
   varsayılan sınıfını (`HKCU\Software\Classes\.mp3`) kendisine çevirir, `OpenWithProgids` yazmaz. Yalnızca "Birlikte
   aç" listesine girmek için `installerHooks` (`src-tauri/windows/hooks.nsh`) kullanıldı; video kapları (mp4, webm)
   kasıtlıca kayıtta yok.
+- **Tuzak: symphonia CRC'si tutmayan LAME etiketini bütünüyle atar** (13 Kasım 2026, bağımsız incelemenin bulgusu):
+  gecikme ve dolgu da gider, MP3 baştan ~25 ms geç ve sondaki dolguyla çalar (boşluksuz albümde şarkı arası boşluk,
+  LRCLIB sözleri ve içe aktarılan haritalar +25 ms). FFmpeg (`mp3dec.c`) gecikmeyi CRC'ye bakmadan kullanır, CRC
+  yalnızca ReplayGain'i onaylar; Lyraska da öyle yapar (`gapless::mp3_lame_trim`). FFmpeg'in kendi yazdığı "Lavc"
+  etiketinde symphonia CRC'ye hiç bakmaz: deney dosyası için kodlayıcı adı "LAME" yapılmalı. Kod yolu çözülen sesi
+  değiştirince spektrum sürümü artırılmaz (bütün kütüphane): yalnızca etkilenen dosyaları bulan ucuz bir yol aranır
+  (burada göçle yeniden okuma + çözücünün bayrağı). mp3gain 1.6.2 Info çerçevesini atlar (kaynakta `Xingcheck`), CRC'yi bozmaz.
+  Çözülen ses kayınca kullanıcının o sese göre kaydettiği zamanlar da kayar (orkestratörün kararı: bırakılmaz,
+  düzeltilir): "kaydırıldı" işareti verinin **kendi dosyasında** durur (`timeline`), ayrı bir kayıtta değil; böylece
+  yedekten dönen eski dosya da bir kez kaydırılır. Kaynağı belirsiz zaman (sözler) kaydırılmaz.
+- **Kod yolu çözülen sesi değiştirince önbellek "eski" olmalı, ama bütün kütüphane değil** (13 Kasım 2026, mp3-gecikme
+  incelemesi): spektrum sürümünü artırmak tüm kütüphaneyi yeniden analiz ettirir. Yalnızca etkilenen dosyalar için
+  `analyses` tablosuna `timeline` sütunu konuldu: kütüphane içi dosya göç + yeniden okumayla (`apply_changes` yalnızca
+  `timeline < TIMELINE` olanı eskitir, idempotent — `own_mp3_trim` kalıcı özellik, tek başına "sil" demek değil),
+  kütüphane dışı dosya çalınınca (`track_analysis` önbelleği atlar) yenilenir; etkilenmeyen dosya bir kez damgalanır.
+  Eski analize göre eşleşen harita `timeline: 1` yazıp kalıcı bozulmasın diye önce analiz güncellenir.
 - **Herkesin kullandığı test seti, önceden eğitilmiş modelde üst sınır olabilir; yeni tarihli kayıtla ölçülür** (13 Kasım 2026, S3c): GTZAN'da
   CLAP %86,6, EffNet %82,1, MERT %80,3; modellerin eğitim tarihinden sonra yayımlanmış Jamendo parçalarında (sanatçıya
   göre bölme) %66,7, %49,4, %47,2: sıralama bile değişti. Gömme seçimi yeni tarihli kayıtla ön kayıtlı ölçülür.
