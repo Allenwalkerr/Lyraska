@@ -209,6 +209,7 @@ lyraska/
 │   │   │   ├── rhythm_net.rs #   ritim modelini tract ile çalıştırma: SHA-256 denetimli dosya, 30 sn parçalar kısa ömürlü iş parçacıklarında, vuruş ve ölçü başı zamanları
 │   │   │   ├── net_rhythm.rs #   modelin sonucundan vuruş ızgarası (tempo, değişken tempo) ve ölçü (modelin ölçü başlarıyla en çok uyuşan düzenli ölçü, güven)
 │   │   │   ├── key.rs        #   ton tespiti: kroma, akort, Krumhansl–Kessler, Camelot, bölüm bölüm
+│   │   │   ├── key_bgate.rs  #   Essentia KeyExtractor'ın (HPCP, bgate profili; AGPL-3.0) saf Rust aktarımı: 4096'lık çerçeveler, tayf tepeleri, beyazlatma, 12 kutulu HPCP, profil ilintisi; ürüne henüz bağlı değil (ölçüm `ton_olcum bgate`)
 │   │   │   ├── cache.rs      #   analiz önbelleği (SQLite; yol + boyut + değişme zamanı; parça sürümleri)
 │   │   │   └── background.rs #   kütüphanenin arka plan analizi (düşük öncelik; çalan → sıradaki → geri kalan)
 │   │   ├── director/         # Görsel Yönetmen: şarkı haritasından koreografi (atmosfer, ritim, doku),
@@ -221,7 +222,7 @@ lyraska/
 │   │                         # gözetimsiz ölçümü (analiz, ses yolu, sözler; şarkı başına ayrı süreç, kaldığı yerden);
 │   │                         # ritim_olcum.rs: ritim analizinin standart setlerde ölçümü (vuruş, ölçü başı, tempo)
 │   │                         # gecis_olcum.rs: akıllı geçişin ölçümü (M2: vuruş farkı, bas, LUFS, dBTP, tık, zaman tabanı)
-│   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu)
+│   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu; bgate aktarımının ölçümü)
 │   │                         # tini_olcum.rs: tını vektörünün GTZAN karnesi (k-NN tür isabeti, fault-filtered bölme, bootstrap)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
 │   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli

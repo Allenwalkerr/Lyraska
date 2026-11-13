@@ -8,6 +8,7 @@
 //! - [`structure`]: ölçü başları, bölümler, droplar ve enerji eğrisi.
 //! - [`meter`]: aksak ölçüler (5/8, 7/8, 9/8): sekizlik ızgarası ve gruplama.
 //! - [`key`]: ton tespiti (kroma, Krumhansl–Kessler profilleri, Camelot kodu, bölüm bölüm).
+//! - [`key_bgate`]: Essentia `KeyExtractor`'ının (HPCP, `bgate` profili) saf Rust aktarımı; ürüne henüz bağlı değil.
 //! - [`evaluate`]: analizin doğruluğunu insan işaretlerine göre ölçme (F-ölçüsü).
 //! - [`separation_eval`]: kaynak ayrıştırmanın ölçümü (SI-SDR, BSS Eval v4; SiSEC'in ölçütü).
 //! - [`cache`]: analiz sonuçlarının SQLite önbelleği (yol + boyut + değiştirilme
@@ -32,6 +33,7 @@ pub mod fingerprint;
 pub mod grid_fit;
 pub mod hpss;
 pub mod key;
+pub mod key_bgate;
 pub mod levels;
 pub mod lyrics_align;
 pub mod lyrics_cache;
