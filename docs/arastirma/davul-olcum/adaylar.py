@@ -13,6 +13,7 @@ Süre: duvar saati ve işlem süresi (bütün iş parçacıkları), sesin süres
 """
 
 import json
+import shutil
 import os
 import sys
 import time
@@ -56,6 +57,7 @@ def run_demucs(sounds: Path, out: Path, times: Path):
         produced = out / "_gecici" / "htdemucs" / audio.stem / "drums.wav"
         target.parent.mkdir(parents=True, exist_ok=True)
         os.replace(produced, target)
+        shutil.rmtree(produced.parent)  # no_drums.wav (disk)
         log(times, {"asama": "demucs", "parca": name, "ses": sf.info(str(audio)).duration, "duvar": wall, "islem": cpu})
 
 

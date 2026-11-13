@@ -40,8 +40,8 @@ def main(code: Path, source: Path, out: Path, times: Path, stems, stage: str):
     os.chdir(cwd)
     for name, audio in tracks_from(source):
         folder = out / name
-        if all((folder / f"{s}.wav").exists() for s in stems):
-            continue
+        if all((folder / f"{s}.wav").exists() for s in stems) or (folder / ".tamam").exists():
+            continue  # .tamam: kökler yazıldı; zarfı çıkarılan snare / hi-hat diskten silinmiş olabilir
         x, sr = sf.read(str(audio), dtype="float32", always_2d=True)
         assert sr == model.sr, (audio, sr)
         x = torch.from_numpy(x.T.copy())
@@ -57,6 +57,7 @@ def main(code: Path, source: Path, out: Path, times: Path, stems, stage: str):
             with open(times, "a") as f:
                 f.write(json.dumps({"asama": f"{stage}:{stem}", "parca": name, "ses": x.shape[1] / sr, "duvar": wall,
                                     "islem": cpu, "tepe_bellek_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024}) + "\n")
+        (folder / ".tamam").touch()
 
 
 if __name__ == "__main__":

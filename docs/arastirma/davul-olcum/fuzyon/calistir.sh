@@ -40,6 +40,8 @@ modeller() { # <set>
   "$PY" -I "$BURASI/larsnet_kok.py" "$VERI/larsnet-kod" "$O/$S/sesler.tsv" "$O/$S/kok/lk_karisim" "$SURE" kick,snare,hihat larsnet_karisim
   kok_zarf "$O/$S/kok/lk_demucs" "$S" B2
   kok_zarf "$O/$S/kok/lk_karisim" "$S" B3
+  # Disk: zarfı çıkarılan snare / hi-hat kökleri silinir (füzyon yalnızca kick kökünü kullanır).
+  rm -f "$O/$S"/kok/lk_*/*/snare.wav "$O/$S"/kok/lk_*/*/hihat.wav
   adtof "$O/$S/sesler.tsv" "$O/$S/aday/C1"
   adtof "$K/${S}_demucs" "$O/$S/aday/C2"
   kick_listesi "$O/$S/kok/lk_demucs" > "$O/$S/lk_kick.tsv"
