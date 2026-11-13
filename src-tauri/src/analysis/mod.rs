@@ -8,6 +8,7 @@
 //! - [`structure`]: ölçü başları, bölümler, droplar ve enerji eğrisi.
 //! - [`meter`]: aksak ölçüler (5/8, 7/8, 9/8): sekizlik ızgarası ve gruplama.
 //! - [`key`]: ton tespiti (kroma, Krumhansl–Kessler profilleri, Camelot kodu, bölüm bölüm).
+//! - [`key_bgate`]: Essentia `KeyExtractor`'ının (HPCP, `bgate` profili) saf Rust aktarımı; ürüne henüz bağlı değil.
 //! - [`key_features`], [`key_net`], [`key_package`]: "Ton paketi" (yerel, madmom'un ton ağı): madmom'la birebir
 //!   giriş, ağın `tract` ile çalıştırılması, paketin kurulumu.
 //! - [`evaluate`]: analizin doğruluğunu insan işaretlerine göre ölçme (F-ölçüsü).
@@ -34,6 +35,7 @@ pub mod fingerprint;
 pub mod grid_fit;
 pub mod hpss;
 pub mod key;
+pub mod key_bgate;
 pub mod key_features;
 pub mod key_net;
 pub mod key_package;

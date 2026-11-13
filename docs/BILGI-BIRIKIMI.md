@@ -168,6 +168,11 @@ kısaltılır.
 - **Paketli ton sürümü** (aynı gün): beklenen sürüm paketin varlığına bağlı olunca "ağ bu şarkıya cevap veremedi"
   durumu da paketli sürümle saklanmalı (`KeySource::NetSkipped`); yoksa kısa ya da uzun şarkı her taramada
   yeniden analiz edilir.
+- **Aktarımı başvurunun kendi çözdüğü seste de sına** (13 Kasım 2026, Essentia bgate → Rust): programın yolunda
+  1441 parçadan 1'i farklı ton, 34 mp3'te güven 0,025'e kadar farklıydı; Essentia'nın `MonoLoader` çıktısı f32
+  dosyasına yazılıp aynı aktarıma verilince 1441/1441 aynı (güven farkı ≤ 4·10⁻⁵). Farkın hepsi çözücüdendi: symphonia
+  bazı mp3'lerde FFmpeg'den 1105+ örnek uzun ses veriyor (kodlayıcı gecikmesi olabilir), 22 050 Hz sesi rubato ve
+  libsamplerate farklı çeviriyor. Algoritma hatası ile çözücü farkı böyle ayrılır (`ton_olcum bgate-ham`).
 - **Saf modülün bozma sınaması küçük kopya projede** (6 Kasım 2026): `mut.py` her bozmada bütün `lyraska_lib`'i
   (tract, Tauri) yeniden derliyordu; 16 bozma ~1 saat. Yalnızca `rustfft`'e bağlı `rhythm_model.rs` aynı sürümlü
   bağımlılıkla tek dosyalık bir projeye kopyalanınca 45 sn. Kopyanın SHA'sı asılla aynı olmalı; test eklenince
