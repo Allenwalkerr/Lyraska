@@ -18,7 +18,8 @@ Süreç bir şarkıda kapanırsa (bellek), o şarkı yeniden başlatmada kayda "
 {"set", "parca", "yontem": "songformer", "msa": [[başlangıç, etiket], …, [son, "end"]], "analiz_sn"}.
 
 Kullanım (SongFormer'ın `src/SongFormer` klasöründen, PYTHONPATH=../third_party:.):
-  python songformer_olc.py <SongFormBench.jsonl> <ses kökü> <sira.txt> <sonuç.jsonl> <iş parçacığı>
+  python songformer_olc.py <SongFormBench.jsonl> <ses kökü> <sira.txt> <sonuç.jsonl> <iş parçacığı> [--bellek-dostu] [--gpu]
+(`--gpu`: resmî kodun kendi aygıtı, CUDA; sahibinin bilgisayarında. Bulut ölçümü `--bellek-dostu` ile CPU'daydı.)
 """
 
 import json
@@ -32,11 +33,11 @@ from argparse import Namespace
 from pathlib import Path
 
 
-def load_official_inference():
+def load_official_inference(device="cpu"):
     source = Path("infer/infer.py").read_text()
     old = 'device = f"cuda:{rank}"'
     assert source.count(old) == 1, "resmî infer.py beklenen biçimde değil"
-    source = source.replace(old, 'device = "cpu"')
+    source = source.replace(old, f'device = "{device}"')
     namespace = {"__name__": "songformer_infer", "__file__": str(Path("infer/infer.py").resolve())}
     exec(compile(source, "infer/infer.py", "exec"), namespace)
     return namespace["inference"]
@@ -70,7 +71,8 @@ def memory_friendly_attention():
 
 def main():
     friendly = "--bellek-dostu" in sys.argv
-    sys.argv = [a for a in sys.argv if a != "--bellek-dostu"]
+    device = "cuda" if "--gpu" in sys.argv else "cpu"
+    sys.argv = [a for a in sys.argv if a not in ("--bellek-dostu", "--gpu")]
     bench, root, order_path, out_path, threads = sys.argv[1:6]
     import torch
 
@@ -102,7 +104,7 @@ def main():
     todo = [i for i in order if i not in done]
     print(f"{len(order)} şarkı, {len(done)} tanesi dosyada", file=sys.stderr)
 
-    inference = load_official_inference()
+    inference = load_official_inference(device)
     work = tempfile.mkdtemp(prefix="songformer-")
     args = Namespace(
         output_dir=work, win_size=420, hop_size=420, num_classes=128, model="SongFormer",

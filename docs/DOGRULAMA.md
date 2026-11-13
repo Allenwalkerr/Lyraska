@@ -782,6 +782,16 @@ parçacığı, 32 GB, RTX 4050, Windows 11 Pro). Burada sizden bir şey beklenme
 - Düzeltmeden sonra: aynı ses **91 sn** (4 iş parçacığı), açılışta en çok 2,8 GB bellek.
 - Doğruluk: eski yolla aynı konuşma kaydında harflerin %98,96'sı aynı, 6 satırın başlangıcı birebir aynı.
 
+**G3. Yapı karnesini tamamla (13 Kasım 2026'da eklendi; Claude yapar)**
+
+- Ne: bulutta yalnızca ara sonuç çıktı (GPU yok; SongFormer 170, All-In-One 102 şarkıda;
+  `docs/arastirma/yapi-olcum/SONUC.md`). Kalan şarkılar bu bilgisayarda, aynı ön kayıtla (`ON-KAYIT.md`) ölçülür.
+- Nasıl: bilgisayardaki Claude oturumuna "yapı karnesini tamamla" demeniz yeter; adımlar `SONUC.md` §8'de. Veriler
+  `D:\Lyraska-calisma\yapi-karnesi\` altına (C: kullanılmaz); ses ~2,5 GB, depoya girmez.
+- Süre (tahmin, ölçülmedi): SongFormer ekran kartıyla bir-iki saat, işlemciyle 3–5 saat; All-In-One işlemciyle (WSL2)
+  ~1,5 gün. Bilgisayar bu sürede açık kalmalı; başka iş yaparken yavaşlayabilir.
+- Sonuç: kesin karar (yerel "Yapı paketi" SongFormer mi) `SONUC.md`'ye yazılır.
+
 ---
 
 ## H. Son haftalarda eklenenler (11 Kasım 2026'da yazıldı)

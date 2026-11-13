@@ -98,7 +98,7 @@ GiantSteps 604/604; ürünün kendi çözme yoluyla 1440/1441 aynı ton, puan Gi
 (`docs/arastirma/ton-olcum/v2/PAKET-SONUC.md`). Güven p 0,30 ↔ ürünün 0,35'i; seçici aynı eşikle okur. Seçicinin ton
 ağırlığı yeni tonla henüz yeniden ölçülmedi.
 
-## Yapı karnesi (13 Kasım 2026)
+## Yapı karnesi (13 Kasım 2026; ara sonuç)
 
 `docs/arastirma/yapi-olcum/` (ön kayıt önce, `e825257`): SongFormBench (Harmonix'ten 200 + Çince 100 şarkı),
 mir_eval/msaf ölçüleri. Lyraska'nın kurulumdaki yolu (ritim modelli) BHX'te HR.5F 0,415, HR3F 0,621, PWF 0,568, Sf 0,604
