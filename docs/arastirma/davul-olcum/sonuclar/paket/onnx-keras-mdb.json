@@ -1,0 +1,147 @@
+{
+ "en_buyuk": {
+  "elle_keras": 2.7120113372802734e-06,
+  "tf2onnx_keras": 2.7120113372802734e-06,
+  "elle_tf2onnx": 0.0
+ },
+ "parcalar": {
+  "MusicDelta_80sRock": {
+   "kare": 3692,
+   "elle_keras": 6.556510925292969e-07,
+   "tf2onnx_keras": 6.556510925292969e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Beatles": {
+   "kare": 3638,
+   "elle_keras": 1.5795230865478516e-06,
+   "tf2onnx_keras": 1.5795230865478516e-06,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_BebopJazz": {
+   "kare": 10296,
+   "elle_keras": 7.748603820800781e-07,
+   "tf2onnx_keras": 7.748603820800781e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Britpop": {
+   "kare": 3679,
+   "elle_keras": 7.450580596923828e-07,
+   "tf2onnx_keras": 7.450580596923828e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_CoolJazz": {
+   "kare": 10157,
+   "elle_keras": 7.450580596923828e-07,
+   "tf2onnx_keras": 7.450580596923828e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Country1": {
+   "kare": 3475,
+   "elle_keras": 9.5367431640625e-07,
+   "tf2onnx_keras": 9.5367431640625e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Disco": {
+   "kare": 12478,
+   "elle_keras": 6.258487701416016e-07,
+   "tf2onnx_keras": 6.258487701416016e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_FreeJazz": {
+   "kare": 10433,
+   "elle_keras": 9.387731552124023e-07,
+   "tf2onnx_keras": 9.387731552124023e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_FunkJazz": {
+   "kare": 4939,
+   "elle_keras": 5.960464477539062e-07,
+   "tf2onnx_keras": 5.960464477539062e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_FusionJazz": {
+   "kare": 11099,
+   "elle_keras": 9.5367431640625e-07,
+   "tf2onnx_keras": 9.5367431640625e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Gospel": {
+   "kare": 7574,
+   "elle_keras": 7.301568984985352e-07,
+   "tf2onnx_keras": 7.301568984985352e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Grunge": {
+   "kare": 4186,
+   "elle_keras": 5.811452865600586e-07,
+   "tf2onnx_keras": 5.811452865600586e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Hendrix": {
+   "kare": 1985,
+   "elle_keras": 9.238719940185547e-07,
+   "tf2onnx_keras": 9.238719940185547e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_LatinJazz": {
+   "kare": 6697,
+   "elle_keras": 8.344650268554688e-07,
+   "tf2onnx_keras": 8.344650268554688e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_ModalJazz": {
+   "kare": 10378,
+   "elle_keras": 8.940696716308594e-07,
+   "tf2onnx_keras": 8.940696716308594e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Punk": {
+   "kare": 2877,
+   "elle_keras": 1.1324882507324219e-06,
+   "tf2onnx_keras": 1.1324882507324219e-06,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Reggae": {
+   "kare": 1747,
+   "elle_keras": 7.748603820800781e-07,
+   "tf2onnx_keras": 7.748603820800781e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Rock": {
+   "kare": 1310,
+   "elle_keras": 5.364418029785156e-07,
+   "tf2onnx_keras": 5.364418029785156e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Rockabilly": {
+   "kare": 2595,
+   "elle_keras": 6.258487701416016e-07,
+   "tf2onnx_keras": 6.258487701416016e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Shadows": {
+   "kare": 3350,
+   "elle_keras": 8.344650268554688e-07,
+   "tf2onnx_keras": 8.344650268554688e-07,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_SpeedMetal": {
+   "kare": 3601,
+   "elle_keras": 1.6689300537109375e-06,
+   "tf2onnx_keras": 1.6689300537109375e-06,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_SwingJazz": {
+   "kare": 8952,
+   "elle_keras": 1.6093254089355469e-06,
+   "tf2onnx_keras": 1.6093254089355469e-06,
+   "elle_tf2onnx": 0.0
+  },
+  "MusicDelta_Zeppelin": {
+   "kare": 1748,
+   "elle_keras": 2.7120113372802734e-06,
+   "tf2onnx_keras": 2.7120113372802734e-06,
+   "elle_tf2onnx": 0.0
+  }
+ }
+}
