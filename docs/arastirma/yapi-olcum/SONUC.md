@@ -227,7 +227,10 @@ Yöntem, set, ölçüler, eşikler ve karar kuralları değişmedi. Çalıştır
    `955717e8` = `htdemucs`). All-In-One için ayrıca NATTEN 0.17.5'te kaldırılmış eski fonksiyon adlarına ad köprüsü
    gerekti (`natten_eski_ad.py`; `natten_sina.py` NATTEN'in tanımına göre döngüyle hesaplananla karşılaştırır: fark 0).
 
-5. **Ölçümün durdurulması (sahibinin kararı).** Bulutta GPU yok; adaylar işlemciyle şarkı başına dakikalar sürüyor
+5. **Ölçümün durdurulması (sahibinin kararı).** Sahibi 13 Kasım 2026 20:35'te şunu dedi: "yapı karnesini şimdiki
+   sonucu ile ele alalım, ileride benim bilgisayara geçeceğiz, o zaman deneriz". Bu yüzden sonuç **ara sonuçtur**;
+   kesin karar sahibinin bilgisayarında 300 şarkının hepsiyle verilecek (§8; sahibinin tahmini: Aralık 2026 ortası).
+   Bulutta GPU yok; adaylar işlemciyle şarkı başına dakikalar sürüyor
    (SongFormer ortanca 225 sn, All-In-One 647 sn). Sahibi 20:35'te şimdiki sonuçla yetinmeye karar verdi; karar
    sonuçlara bakılarak verilmedi (karşılaştırmalar o sırada yapılmamıştı). Ölçümler ön kayıttaki 12 saatlik bütçenin
    sonunda durdu (SongFormer 21:31, All-In-One 21:46 ve 23:23; kararın iletisi bu oturuma 23:47'de ulaştı, arada plan
@@ -253,24 +256,24 @@ Yöntem, set, ölçüler, eşikler ve karar kuralları değişmedi. Çalıştır
 
 Ham çıktılar (`sonuclar/*.jsonl`) yalnızca şarkı kimliği, bölüm zamanları ve etiketleri taşır; ses yoktur.
 
-## 8. Sahibinin bilgisayarında tamamlama (kesin karar için)
+## 8. Sahibinin bilgisayarında tamamlama (kesin karar için; DOGRULAMA I8)
 
 Ön kayıt (`ON-KAYIT.md`, `e825257`) **aynen** geçerlidir: aynı set (SongFormBench `acd574ec`), aynı sıra (`sira.txt`),
 aynı ölçüler, eşikler, eşli testler ve öneri kuralı. Betikler bitmiş şarkıları atlar; buluttaki sonuçlar
-(`sonuclar/*.jsonl`) yerinde kalır, kalan şarkılar eklenir. Bütün veriler **`D:\Lyraska-calisma\yapi-karnesi\`**
+(`sonuclar/*.jsonl`) yerinde kalır, kalan şarkılar eklenir. Bütün veriler **`D:\Lyraska-calisma\yapi-olcum\`**
 altında (C: kullanılmaz). İşi bilgisayardaki Claude oturumu yapar; sahibinin "yapı karnesini tamamla" demesi yeter.
 
-1. Ses (bir kez, ~2,5 GB): `python docs\arastirma\yapi-olcum\ses_indir.py D:\Lyraska-calisma\yapi-karnesi\ses`
+1. Ses (bir kez, ~2,5 GB): `python docs\arastirma\yapi-olcum\ses_indir.py D:\Lyraska-calisma\yapi-olcum\ses`
    ("ses tamam: 300 / 300" yazmalı; her dosya SHA-256 denetimli).
 2. Lyraska: bulutta 300/300 bitti, yeniden gerekmez. İstenirse aynı araçla Windows'ta da çalıştırılır
    (`cargo run --release --example yapi_olcum -- cikar …`, `LYRASKA_RITIM_MODELI` ritim modelini gösterir) ve buluttaki
    çıktıyla karşılaştırılır.
 3. SongFormer (kalan 130 şarkı; Python 3.11, Space `e5665266` kodu, `ckpts/md5sum.txt` denetimli ağırlıklar,
-   `D:\Lyraska-calisma\yapi-karnesi\songformer\`): `songformer_olc.py … sonuclar\songformer.jsonl 8 --bellek-dostu --gpu`.
+   `D:\Lyraska-calisma\yapi-olcum\songformer\`): `songformer_olc.py … sonuclar\songformer.jsonl 8 --bellek-dostu --gpu`.
    RTX 4050 (6 GB) ile tahmin şarkı başına onlarca saniye (makale: L40'ta 2–4 sn; **ölçülmedi**); GPU belleği yetmezse
    `--gpu`'suz işlemcide (Ryzen 7 7435HS, 32 GB) tahmini 1–2 dk/şarkı, ~3–5 saat.
 4. All-In-One (kalan ~198 şarkı): NATTEN Windows'ta derlenmiyor; **WSL2 (Ubuntu)** içinde `a1_kur.sh` ve
-   `a1_calistir.sh <iş> 0 2 …` / `… 1 2 …` (iş klasörü `/mnt/d/Lyraska-calisma/yapi-karnesi/a1`). İşlemcide şarkı başına
+   `a1_calistir.sh <iş> 0 2 …` / `… 1 2 …` (iş klasörü `/mnt/d/Lyraska-calisma/yapi-olcum/a1`). İşlemcide şarkı başına
    ~10 dk (bulutta 4 iş parçacığıyla ölçülen), 198 şarkı ~1,5 gün; CUDA'lı NATTEN ile çok daha kısa (**denenmedi**).
 5. Değerlendirme: `yapi_olcum degerlendir` (her yöntem), `mireval_denetim.py` (fark 0 olmalı), `karsilastir.py`
    (aynı şarkılar), `esdeger_denetim.py` (GPU çıktısı buluttaki CPU çıktısıyla ilk şarkılarda karşılaştırılır: aygıt

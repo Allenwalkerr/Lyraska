@@ -30,7 +30,7 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 
 - `docs/dj/YEREL-OTURUM.md` (Y1, Y2; yalnızca D:), gerçek çiftte planlı geçiş ve bas takası (kör tercih: 20 çiftte
   < 12 ise bas takası varsayılan olmaz), Faz 8 ölçümleri, kör testler.
-- DOGRULAMA: A7–A15, B6/B11 bit-perfect (sesi kısık), B12b/B12c/B12d.
+- DOGRULAMA: A7–A15, B6/B11 bit-perfect (sesi kısık), B12b/B12c/B12d. Yapı: SongFormer'ı yerel "Yapı paketi" olarak bağlama kararı, sahibinin bilgisayarına geçince (sahibinin tahmini: Aralık 2026 ortası) hız/bellek ve 300 şarkı ölçüldükten sonra (DOGRULAMA I8; ara sonuç `yapi-olcum/SONUC.md`).
 - Denensin: Davul paketi (I5), "Sözü internette ara", "Kendi resmin" söz ayarları, ritim modeli (kütüphane bir kez yeniden analiz;
   Türk aksak/maksumda ölçü ve tempo), 5–10 Türkçe şarkıda söz hizalama (paket test sürümü sayfasında; `docs/arastirma/soz-hizalama/`).
 

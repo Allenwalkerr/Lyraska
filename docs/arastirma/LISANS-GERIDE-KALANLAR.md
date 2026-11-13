@@ -26,7 +26,7 @@ pakette.
 2. **L2 Tını / stil (Otomatik DJ S3b).** NC modeller (Discogs-EffNet, MERT) ön kayıtla ölçülüyor. Ara sonuç: Discogs-EffNet
    %82,1, PANNs (programa girebilir) %77,9, bugünkü v1 %48,6. Zaten yolda; kabul çıkarsa yerel paket.
 3. **L3 Şarkı yapısı (bölüm sınırı ve "nakarat / drop" etiketi): SongFormer.** MuQ ağırlıkları CC BY-NC 4.0 → yerel
-   paket. **Ölçüldü, ara sonuç (13 Kasım 2026, `yapi-olcum/SONUC.md`; 300 şarkı sahibinin bilgisayarında tamamlanacak):** SongFormBench-BHX HR.5F Lyraska 0,415 (kendi sınıfı
+   paket. Yayımlanmış HR.5F 0,696; All-In-One 0,596. **Ölçüldü, ara sonuç (13 Kasım 2026, `yapi-olcum/SONUC.md`; 300 şarkı sahibinin bilgisayarında tamamlanacak):** SongFormBench-BHX HR.5F Lyraska 0,415 (kendi sınıfı
    düzeyinde, kabul), SongFormer 0,708, All-In-One 0,561 (kat dışı); öneri SongFormer yerel "Yapı paketi". Paket yapılmadı.
 4. **L4 Hazır kulaklık profilleri (AutoEq).** Yapıldı (13 Kasım 2026): yerel "Kulaklık paketi" (`headphone_package.rs`;
    lisans bulguları `LISANSLAR.md`). Kod MIT doğrulandı; veri lisansı belirsiz kaldı → yerel paket.

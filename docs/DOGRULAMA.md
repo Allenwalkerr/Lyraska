@@ -782,16 +782,6 @@ parçacığı, 32 GB, RTX 4050, Windows 11 Pro). Burada sizden bir şey beklenme
 - Düzeltmeden sonra: aynı ses **91 sn** (4 iş parçacığı), açılışta en çok 2,8 GB bellek.
 - Doğruluk: eski yolla aynı konuşma kaydında harflerin %98,96'sı aynı, 6 satırın başlangıcı birebir aynı.
 
-**G3. Yapı karnesini tamamla (13 Kasım 2026'da eklendi; Claude yapar)**
-
-- Ne: bulutta yalnızca ara sonuç çıktı (GPU yok; SongFormer 170, All-In-One 102 şarkıda;
-  `docs/arastirma/yapi-olcum/SONUC.md`). Kalan şarkılar bu bilgisayarda, aynı ön kayıtla (`ON-KAYIT.md`) ölçülür.
-- Nasıl: bilgisayardaki Claude oturumuna "yapı karnesini tamamla" demeniz yeter; adımlar `SONUC.md` §8'de. Veriler
-  `D:\Lyraska-calisma\yapi-karnesi\` altına (C: kullanılmaz); ses ~2,5 GB, depoya girmez.
-- Süre (tahmin, ölçülmedi): SongFormer ekran kartıyla bir-iki saat, işlemciyle 3–5 saat; All-In-One işlemciyle (WSL2)
-  ~1,5 gün. Bilgisayar bu sürede açık kalmalı; başka iş yaparken yavaşlayabilir.
-- Sonuç: kesin karar (yerel "Yapı paketi" SongFormer mi) `SONUC.md`'ye yazılır.
-
 ---
 
 ## H. Son haftalarda eklenenler (11 Kasım 2026'da yazıldı)
@@ -1049,6 +1039,25 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   uyanınca şerit boş kalmıyor mu (boş kalırsa Klasik şerit görünmeli). (5) Şeride tıklayıp sürükleyince ve ←/→ ile
   sarma çalışıyor mu.
 - Bildirin: hangi görünümde takılma oldu (sahne adıyla), hangisini kullanmak istiyorsunuz.
+
+**I8. Yapı karnesinin 300 şarkısı ve SongFormer'ın hızı/belleği (13 Kasım 2026)**
+
+- Ne zaman: sahibinin bilgisayarına geçince (sahibinin tahmini: Aralık 2026 ortası). Acele yok.
+- Neden: bulutta GPU olmadığı için yapı karnesi **ara sonuçla** kapandı (Lyraska 300 şarkıda, SongFormer 170,
+  All-In-One 102; `docs/arastirma/yapi-olcum/SONUC.md`). Kesin karar, ikisi de **300 şarkının hepsinde** aynı ön kayıtla
+  (`docs/arastirma/yapi-olcum/ON-KAYIT.md`, commit `e825257`) ölçülünce verilir: SongFormer yerel "Yapı paketi" olsun mu.
+- Betik: tek tıklık PowerShell betiği **henüz yok; yapı paketi işinde gelecek** (PowerShell 5.1: UTF-8 BOM,
+  `$ErrorActionPreference = "Stop"`, her komuttan sonra `$LASTEXITCODE` denetimi, "Bitti" yalnız denetimden sonra). O
+  zamana kadar bilgisayardaki Claude oturumuna "yapı karnesini tamamla" demeniz yeter; Claude `SONUC.md` §8'deki
+  adımları yapar (var olan parçalar: `ses_indir.py`, `songformer_olc.py --gpu`, WSL2'de `a1_kur.sh` / `a1_calistir.sh`,
+  `yapi_olcum degerlendir`, `karsilastir.py`).
+- Klasör: `D:\Lyraska-calisma\yapi-olcum\` (C: kullanılmaz). Ses ~2,5 GB, model ağırlıkları ~2,8 GB; hiçbiri depoya
+  girmez.
+- Neye bakılır: (1) SongFormer'ın şarkı başına süresi ve tepe belleği **RTX 4050 ile** (bulutta işlemciyle ölçülen:
+  ortanca 225 sn, tepe 13,2 GB; ekran kartında ölçülmedi). (2) Ekran kartı belleği (6 GB) yetiyor mu; yetmezse işlemciyle
+  süre. (3) All-In-One'ın süresi (bulutta ~10 dk/şarkı). (4) 300 şarkıda sonuçların ara sonuçla aynı yönde olup olmadığı.
+- Bildirin: Claude'un yazdığı sonuç tablosunu (`SONUC.md`'deki kesin karar bölümü) ve ölçüm sırasında bilgisayarın
+  yavaşlayıp yavaşlamadığını.
 
 ---
 
