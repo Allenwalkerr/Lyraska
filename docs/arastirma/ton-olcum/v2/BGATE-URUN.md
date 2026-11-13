@@ -91,3 +91,31 @@ ağırlığı (0,12) ve 0,35 değişmedi; yalnızca ölçek eşlendi.
   gösterir ama gösterdiği çok daha doğru.
 - **`key.rs` kapsamasına denk eşik:** bgate ızgarada %79,6 kapsamayı t ≈ 0,80'de verir (kapsama %81,1, puan 74,2):
   key.rs'in gösterdiği kadar tonu, 49,1 yerine 74,2 doğrulukla. Eşik yine de 0,85: kural doğruluğu hedefler.
+
+## Ürüne bağlama (13 Kasım 2026)
+
+- **Yol:** Ton paketi yokken tam analiz ve eskiyen tonun yenilenmesi, kanal ortalamasını aynı çözme geçişinde 8192
+  örneklik bloklarla `Converter`'dan 44,1 kHz'e geçirip `BgateAnalyzer`'a akıtır (`spectrogram.rs` `BgateAudio`;
+  ölçüm aracının `to_bgate_rate` yoluyla aynı hesap). Şarkının tonu bgate'ten (`KeySource::Bgate`); bgate ton
+  veremezse (sessiz/boş ses) kroma yolunun tonu kalır (`Chroma`). Kroma her durumda hesaplanır (parmak izi ve harita
+  dosyası onu kullanır). Ton paketi kuruluysa bgate çalışmaz; ağın cevap veremediği şarkıda yedek önceki gibi kroma
+  (`NetSkipped`). Bgate yolunda bölüm tonu verilmez (şarkıya tek ton; bölüm bölüm ton ölçülmedi).
+- **Önbellek:** yalnızca paketsiz ton sürümü `VERSIONS.key` 1 → 2. Bgate ve kroma kaynağı aynı paketsiz slotta;
+  paketli sürüm (`KEY_NET_BASE + key_net`) değişmedi, paket kurulu kütüphanede yeniden hesap olmaz. Paketsiz kütüphanede
+  her şarkı bir kez yalnız ton için çözülür; yenilenene kadar o şarkının Camelot kodu listede boş görünür (gösterilen
+  ton sürümleri 2 ve 1001).
+- **Hız (sürüm derlemesi, bu bulut makinesi, 4 çekirdek; 3 dk sentetik stereo, 5 tekrarın ortancası):** tam paketsiz
+  analiz 44,1 kHz wav 1,44 sn, 48 kHz wav 1,64 sn, 44,1 kHz mp3 1,58 sn; içinde bgate'in payı (dönüştürme dahil, aynı
+  örneklerde ayrı ölçüldü) 0,15 / 0,27 / 0,15 sn. Yani şarkı başına ≈ +150 ms (44,1 kHz) ile +270 ms (48 kHz), tam
+  analizin %10–17'si; dakika başına ≈ 50–90 ms. Kroma ayrıca hesaplanmaya devam ettiği için bu tamamen ek süredir.
+- **Testlerin bozma denemesi:** her bozmada ilgili test düştü.
+
+| Bozma                                                         | Yakalayan test                                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `VERSIONS.key` 2 → 1 (sürüm artmadı)                          | `cache` `paketsiz_eski_ton_surumu_yalniz_tonu_eskitir_sarki_cozulerek`        |
+| bgate paket varken çalışır (yanlış yol)                       | `key_package` `paketle_ton_agdan_…` ve `paket_kurulunca_…`                    |
+| yenilemede bgate paket varken çalışır (paketsiz yenileme yok) | `key_package` `paket_kurulunca_yalniz_ton_yeniden_hesaplanir_…`               |
+| güven eşlenmeden ham `strength`                               | `key_bgate` `programin_ton_turune_cevrilir`                                   |
+| bgate yolunda bölüm tonu açık                                 | `key` `bolum_bolum_ton_degisimi_gorunur`                                      |
+| bgate paketli sürüm slotunda                                  | `cache` `bgate_ve_kroma_tonu_ayni_paketsiz_surumde_saklanir`                  |
+| eşik 0,85 → 0,80                                              | `key_bgate` `esik_on_kayitli_kalibrasyonun_sonucu` (ilk turda kaçtı, eklendi) |

@@ -125,7 +125,7 @@ bgate, `key.rs`'in kromasından ~1,5 kat yavaş (GS), şarkının bir dakikası 
 
 ### Kalan (sonraki PR)
 
-- Ürüne bağlama: tam analiz geçişinde `BgateAnalyzer::push` (durum 12 sayı; 44,1 kHz değilse dönüştürücüyle),
+- **Yapıldı (13 Kasım 2026, [`BGATE-URUN.md`](BGATE-URUN.md)): eşik 0,85, ürünün paketsiz yolu.** Ürüne bağlama: tam analiz geçişinde `BgateAnalyzer::push` (durum 12 sayı; 44,1 kHz değilse dönüştürücüyle),
   önbellekte yalnız ton parçasının sürümü; seçicinin ton ağırlığı ve güven eşiği yeni güvene göre (ton v2: eşik 0,85).
 - symphonia'nın bazı mp3'lerde kodlayıcı gecikmesini atmaması (tonu değiştirmedi; başka analizler için ayrıca bakılmalı).
 
