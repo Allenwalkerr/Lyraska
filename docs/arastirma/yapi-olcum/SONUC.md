@@ -11,12 +11,12 @@ yalnızca sonuçları ve önceden yazılı kurallara göre kararı verir; ön ka
 
 SongFormBench (BHX 200 + BC 100), 300 şarkının hepsi; hiçbir şarkı atılmadı. Ortalama, şarkı üzerinden bootstrap %95 GA.
 
-| Yol | Küme | HR.5F | HR3F | PWF | Sf | HRt.5F | HRt3F | Bölüm (tahmin / başvuru) |
-| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: |
-| **lyraska-modelli** (kurulumdaki) | **BHX** | **0,415** (0,391–0,437) | **0,621** (0,600–0,641) | **0,568** (0,551–0,584) | **0,604** (0,588–0,621) | 0,341 | 0,566 | 9,3 / 11,2 |
-| lyraska-modelli | BC | 0,339 (0,315–0,364) | 0,563 (0,538–0,588) | 0,612 (0,586–0,637) | 0,652 (0,628–0,675) | 0,217 | 0,474 | 8,9 / 12,9 |
-| lyraska (modelsiz) | BHX | 0,375 (0,350–0,399) | 0,624 (0,603–0,646) | 0,565 (0,549–0,581) | 0,600 (0,582–0,617) | 0,290 | 0,569 | 8,9 / 11,2 |
-| lyraska (modelsiz) | BC | 0,345 (0,320–0,371) | 0,570 (0,543–0,596) | 0,614 (0,589–0,639) | 0,649 (0,623–0,674) | 0,226 | 0,484 | 9,2 / 12,9 |
+| Yol                               | Küme    | HR.5F                   | HR3F                    | PWF                     | Sf                      | HRt.5F | HRt3F | Bölüm (tahmin / başvuru) |
+| --------------------------------- | ------- | ----------------------- | ----------------------- | ----------------------- | ----------------------- | -----: | ----: | -----------------------: |
+| **lyraska-modelli** (kurulumdaki) | **BHX** | **0,415** (0,391–0,437) | **0,621** (0,600–0,641) | **0,568** (0,551–0,584) | **0,604** (0,588–0,621) |  0,341 | 0,566 |               9,3 / 11,2 |
+| lyraska-modelli                   | BC      | 0,339 (0,315–0,364)     | 0,563 (0,538–0,588)     | 0,612 (0,586–0,637)     | 0,652 (0,628–0,675)     |  0,217 | 0,474 |               8,9 / 12,9 |
+| lyraska (modelsiz)                | BHX     | 0,375 (0,350–0,399)     | 0,624 (0,603–0,646)     | 0,565 (0,549–0,581)     | 0,600 (0,582–0,617)     |  0,290 | 0,569 |               8,9 / 11,2 |
+| lyraska (modelsiz)                | BC      | 0,345 (0,320–0,371)     | 0,570 (0,543–0,596)     | 0,614 (0,589–0,639)     | 0,649 (0,623–0,674)     |  0,226 | 0,484 |               9,2 / 12,9 |
 
 HRt: kırpılmış (ilk ve son sınır atılmış; bilgi). Ayrıntı: `sonuclar/degerlendirme-*.txt`, şarkı başına
 `sonuclar/*.puan.jsonl`. Modelsiz yolda 4 şarkıda harita çıkmadı (tek bölüm sayıldı); modelli yolda 0. Süre (bulut,
@@ -24,12 +24,12 @@ HRt: kırpılmış (ilk ve son sınır atılmış; bilgi). Ayrıntı: `sonuclar/
 
 ### Kabul (ön kayıt §5; `lyraska-modelli`, BHX, nokta tahmini)
 
-| Ölçü | Eşik (MSAF SF + 2D-FMC) | Lyraska | GA alt sınırı | Hüküm |
-| --- | ---: | ---: | ---: | --- |
-| HR.5F | 0,264 | 0,415 | 0,391 | geçti |
-| HR3F | 0,599 | 0,621 | 0,600 | geçti |
-| PWF | 0,549 | 0,568 | 0,551 | geçti |
-| Sf | 0,589 | 0,604 | 0,588 | geçti, **sınırda** (GA alt sınırı eşiğin 0,001 altında) |
+| Ölçü  | Eşik (MSAF SF + 2D-FMC) | Lyraska | GA alt sınırı | Hüküm                                                   |
+| ----- | ----------------------: | ------: | ------------: | ------------------------------------------------------- |
+| HR.5F |                   0,264 |   0,415 |         0,391 | geçti                                                   |
+| HR3F  |                   0,599 |   0,621 |         0,600 | geçti                                                   |
+| PWF   |                   0,549 |   0,568 |         0,551 | geçti                                                   |
+| Sf    |                   0,589 |   0,604 |         0,588 | geçti, **sınırda** (GA alt sınırı eşiğin 0,001 altında) |
 
 **Sınır kabulü: geçti. Etiket kabulü: geçti (Sf sınırda). Lyraska kendi sınıfının yayımlanmış düzeyinde.**
 En belirgin fark ±0,5 sn'lik sınırda (0,415 ↔ 0,264): bölümler ölçü başlarına oturtulduğu için sınırlar ya tam isabet
@@ -39,13 +39,13 @@ unutulmamalı (ön kayıt §2).
 
 ### Ritim modeli yapıya ne kattı (bilgi; `lyraska-modelli` − `lyraska`, eşli)
 
-| Küme | Ölçü | Fark (eşli bootstrap %95 GA) | Wilcoxon p |
-| --- | --- | --- | ---: |
-| BHX | HR.5F | **+0,040** (+0,022 – +0,058) | 0,00011 |
-| BHX | HR3F | −0,004 (−0,016 – +0,009) | 0,52 |
-| BHX | PWF / Sf | +0,003 / +0,004 | 0,84 / 0,8 |
-| BC | HR.5F | −0,006 (−0,025 – +0,013) | 0,26 |
-| BC | HR3F | −0,007 (−0,024 – +0,009) | 0,58 |
+| Küme | Ölçü     | Fark (eşli bootstrap %95 GA) | Wilcoxon p |
+| ---- | -------- | ---------------------------- | ---------: |
+| BHX  | HR.5F    | **+0,040** (+0,022 – +0,058) |    0,00011 |
+| BHX  | HR3F     | −0,004 (−0,016 – +0,009)     |       0,52 |
+| BHX  | PWF / Sf | +0,003 / +0,004              | 0,84 / 0,8 |
+| BC   | HR.5F    | −0,006 (−0,025 – +0,013)     |       0,26 |
+| BC   | HR3F     | −0,007 (−0,024 – +0,009)     |       0,58 |
 
 Model ölçü başlarını düzelttiği için BHX'te sınırlar ±0,5 sn'de daha sık isabet ediyor; ±3 sn'de ve etiketlerde fark yok.
 BC'de fark yok.

@@ -17,12 +17,12 @@ ayrıca **droplar** ve güvenleri.
 
 Alanın ölçüleriyle karşılığı:
 
-| Lyraska çıktısı                         | Standart ölçü (mir_eval 0.8.2, msaf 0.1.80)                                       | Bu karnede                    |
-| --------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------- |
-| Bölüm sınırları                         | `segment.detection` hit rate F: **HR.5F** (±0,5 sn), **HR3F** (±3 sn)             | **birincil** (kabul)          |
-| Bölüm etiketi (kümeleme)                | `segment.pairwise` (**PWF**), `segment.nce` (**Sf**; So, Su)                      | **birincil** (kabul)          |
-| İşlev adı (intro/verse/chorus…)         | ACC (SongFormer `calc_acc`: etiketi doğru zaman payı)                             | **uygulanmaz** (Lyraska vermez); adaylarda bilgi |
-| Drop                                    | Standart set ve ölçü yok                                                          | bilgi (aşağıda §8)            |
+| Lyraska çıktısı                 | Standart ölçü (mir_eval 0.8.2, msaf 0.1.80)                           | Bu karnede                                       |
+| ------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------ |
+| Bölüm sınırları                 | `segment.detection` hit rate F: **HR.5F** (±0,5 sn), **HR3F** (±3 sn) | **birincil** (kabul)                             |
+| Bölüm etiketi (kümeleme)        | `segment.pairwise` (**PWF**), `segment.nce` (**Sf**; So, Su)          | **birincil** (kabul)                             |
+| İşlev adı (intro/verse/chorus…) | ACC (SongFormer `calc_acc`: etiketi doğru zaman payı)                 | **uygulanmaz** (Lyraska vermez); adaylarda bilgi |
+| Drop                            | Standart set ve ölçü yok                                              | bilgi (aşağıda §8)                               |
 
 Ölçülen iki yol:
 
@@ -92,10 +92,10 @@ aynılık iki yoldan gösterilir:
 
 ## 4. Adaylar (resmî kodla)
 
-| Aday | Kod / ağırlık | Çalıştırma | Çıktının çevrilmesi |
-| --- | --- | --- | --- |
-| **SongFormer** | Kod CC BY 4.0 (README "Our code is released under CC-BY-4.0"); SongFormer ağırlığı CC BY 4.0 (HF model kartı); MuQ-large-msd-iter ağırlığı **CC BY-NC 4.0** (MuQ `LICENSE_weights`, HF kartı), MuQ kodu MIT; MusicFM-MSD ağırlığı MIT (HF `minzwon/MusicFM` kartı), kodu MIT + Apache-2.0 | Space `e5665266`'nın `infer/infer.py`'si; **tek değişiklik** aygıt (`cuda` → `cpu`; `songformer_olc.py`), pencere 420 sn, kural tabanlı son işlem açık (varsayılan); ağırlıklar `ckpts/md5sum.txt` ile denetlendi | Çıktının 8 sınıfı aynen (`pre-chorus` → `verse` değerlendirmede) |
-| **All-In-One** | Kod MIT (allin1 1.1.0, PyPI); ağırlık MIT (HF `taejunkim/allinone` kartı, `379e5fd0`); girdisi Demucs `htdemucs` ile ayrılmış 4 ses: Demucs kodu MIT, **ağırlığın lisansı belli değil** (Demucs README; MUSDB araştırma şartı) | `allin1.analyze` varsayılanı (`harmonix-all`); BHX'te ek olarak kat dışı tek model. Demucs ağırlığı `dl.fbaipublicfiles.com`'dan (bu ortamdan kapalı) değil, HF aynası `anchor-flux/demucs-htdemucs`'tan; SHA-256 öneki `8726e21a` Demucs'un kendi adlandırmasıyla (`955717e8-8726e21a.th`) ve indirirken yaptığı önek denetimiyle aynıdır | SongFormer makalesinin kuralı: `start`/`end` → `silence`, `break`/`solo` → `inst` |
+| Aday           | Kod / ağırlık                                                                                                                                                                                                                                                                             | Çalıştırma                                                                                                                                                                                                                                                                                                                                 | Çıktının çevrilmesi                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| **SongFormer** | Kod CC BY 4.0 (README "Our code is released under CC-BY-4.0"); SongFormer ağırlığı CC BY 4.0 (HF model kartı); MuQ-large-msd-iter ağırlığı **CC BY-NC 4.0** (MuQ `LICENSE_weights`, HF kartı), MuQ kodu MIT; MusicFM-MSD ağırlığı MIT (HF `minzwon/MusicFM` kartı), kodu MIT + Apache-2.0 | Space `e5665266`'nın `infer/infer.py`'si; **tek değişiklik** aygıt (`cuda` → `cpu`; `songformer_olc.py`), pencere 420 sn, kural tabanlı son işlem açık (varsayılan); ağırlıklar `ckpts/md5sum.txt` ile denetlendi                                                                                                                          | Çıktının 8 sınıfı aynen (`pre-chorus` → `verse` değerlendirmede)                  |
+| **All-In-One** | Kod MIT (allin1 1.1.0, PyPI); ağırlık MIT (HF `taejunkim/allinone` kartı, `379e5fd0`); girdisi Demucs `htdemucs` ile ayrılmış 4 ses: Demucs kodu MIT, **ağırlığın lisansı belli değil** (Demucs README; MUSDB araştırma şartı)                                                            | `allin1.analyze` varsayılanı (`harmonix-all`); BHX'te ek olarak kat dışı tek model. Demucs ağırlığı `dl.fbaipublicfiles.com`'dan (bu ortamdan kapalı) değil, HF aynası `anchor-flux/demucs-htdemucs`'tan; SHA-256 öneki `8726e21a` Demucs'un kendi adlandırmasıyla (`955717e8-8726e21a.th`) ve indirirken yaptığı önek denetimiyle aynıdır | SongFormer makalesinin kuralı: `start`/`end` → `silence`, `break`/`solo` → `inst` |
 
 **Çalışma ortamı (hesabı değiştirmeyen uyumluluk düzeltmeleri):** SongFormer: Python 3.11, torch 2.4.0, Space'in
 `requirements.txt` sürümleri (eğitim/arayüz paketleri hariç), msaf için `scipy.inf = np.inf` (resmî `infer.py`'nin
@@ -117,12 +117,12 @@ iki yöntemini kullanır: sınır için **Structural Features** (Serrà 2014), e
 şarkı başına sonuçlar depoda (`urinieto/harmonixset` `results/segmentation/korz_beats.csv`, Korzeniowski vuruşları:
 gerçek kullanımdaki gibi kestirilmiş vuruş). 912 şarkının ortalaması (CSV'den hesaplandı):
 
-| Ölçü | Eşik (MSAF SF + 2D-FMC, Korzeniowski vuruşu, Harmonix 912) | Aynı CSV'de BHX'in 200 şarkısı (bilgi) |
-| --- | --- | --- |
-| HR.5F | **0,264** | 0,286 |
-| HR3F | **0,599** | 0,607 |
-| PWF | **0,549** | 0,548 |
-| Sf | **0,589** | 0,589 |
+| Ölçü  | Eşik (MSAF SF + 2D-FMC, Korzeniowski vuruşu, Harmonix 912) | Aynı CSV'de BHX'in 200 şarkısı (bilgi) |
+| ----- | ---------------------------------------------------------- | -------------------------------------- |
+| HR.5F | **0,264**                                                  | 0,286                                  |
+| HR3F  | **0,599**                                                  | 0,607                                  |
+| PWF   | **0,549**                                                  | 0,548                                  |
+| Sf    | **0,589**                                                  | 0,589                                  |
 
 (Eşikler 912 şarkıdan alınır, 200'lük alt küme sayısından değil: alt küme seçimi sonuca bakılmadan yapılmış olsa da
 yayımlanmış ölçü bütün settir. CSV'nin özgün etiketleri ve özgün sesi kullandığı, BHX'in ise düzeltilmiş etiket ve
