@@ -29,6 +29,10 @@ marks: number,
  */
 maps: number, settings: boolean, 
 /**
+ * Kör geçiş testinin sonuçları.
+ */
+crossfadeTest: boolean, 
+/**
  * Yedek dosyasının boyutu (bayt).
  */
 sizeBytes: number, };

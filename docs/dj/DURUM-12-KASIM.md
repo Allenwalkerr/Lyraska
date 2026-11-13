@@ -50,6 +50,11 @@ F1=S2 #271 (~12 ms Linux) · F2=S3 1. parça ölçüldü, **red** (GTZAN fault-f
    ama arayüz ("Seti çal"), `ListenSource` bağları ve yedekten geri yüklemede bilinmeyen kodun eski sürümde okunması
    birlikte değişir.
 10. Ağırlıklar: plan "tını > tempo > ton"; kodda hedef 0,30 > tempo 0,25, tını 0.
+11. **Giderildi:** süreyle istenen set 200 şarkı tavanını aşıyordu (tavan yalnızca sayı isteğinde uygulanıyordu; seçicinin
+    kendi tavanı 2000). Ortalama < 108 sn şarkılarla panelin 360 dk'sı, < 180 sn ile çekirdeğin 600 dk'sı 200'ü aşıyor,
+    o sette "Buradan değiştir" her adımda "Set çok uzun" hatası veriyordu. Artık `SelectionRequest::max_tracks` sayı ve
+    süre isteğine aynı uygulanır; set 200'de durur ve notta "600 dakika istendi; set en çok 200 şarkı olabildiği için
+    6 sa 40 dk süren set kuruldu" yazar (`auto_dj/tests.rs` `sureyle_*`).
 
 Belge çelişkileri: DJ sayısı (20/36/8+12); kör test boyu (20 vs 30 çift; M4b ↔ S5; 20 çiftte güç 0,62); K9 ve DOGRULAMA
 B18/H10 eskimiş; TAS:6-9 eskimiş; ROADMAP birkaç satır eskimiş; ACIK:17 P7'yi P6'dan önce yazıyor; YOL hâlâ "taslak".
@@ -75,11 +80,11 @@ varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa
 3. F6 v1 PR'ı (main'e oturtma, K8 önizleme, ROADMAP/YOL).
 4. ~~Seçici–motor tutarlılığı (S7 hafif); M3 assert'leri~~ yapıldı; "Otomatik DJ" bağlamı ayrı iş (yukarıda 9).
 5. ~~S3 tını vektörü + GTZAN karnesi~~ (yapıldı: red, %48,6); S3b (yerel paket gömmesi, aynı `tini_olcum degerlendir`);
-   ardından ton karnesi ve P6 1. PR.
+   ~~ton karnesi~~ (yapıldı: red, 46,5; aşağıda); ardından P6 1. PR.
 
 ## Ton karnesi (12 Kasım 2026)
 
 `docs/arastirma/ton-olcum/README.md` (yöntem önce, `afb7d74`): GiantSteps Key MIREX ağırlıklı puan **46,5** (GA
 43,2–49,8; tam doğru %33,8; Camelot komşuluğu %56,1) → önceden yazılı kabul (≥ 59,30, KeyFinder) **red**. GTZAN 50,8.
 Asıl hata minörü majör sanmak (GiantSteps minörlerinin %41'i). Güven eşiği kuralı (≥ t'de puan ≥ 74,6, kapsama ≥ %20)
-hiçbir t vermedi: yeni eşik önerilmez. Öneri (uygulanmadı): seçicide ton ağırlığı düşürülsün; iyileştirme ayrı iş.
+hiçbir t vermedi: yeni eşik önerilmez. Öneri (uygulanmadı): seçicide ton ağırlığı düşürülsün ama 0'a değil (çift düzeyinde ton bilgi taşıyor: "komşu" bulunan çiftin %43,7'si gerçekten komşu, "komşu değil" bulunanın %16,9'u); iyileştirme ayrı iş.

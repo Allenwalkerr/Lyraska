@@ -66,7 +66,12 @@ analiz hattının aynısı; kroma aynı geçişte `ChromaAnalyzer` ile toplanır
     ile üretilir ve testte sabit olarak durur); (b) [`mireval_denetim.py`](mireval_denetim.py) sonuç jsonl'undaki her
     parçanın puanını mir_eval'le yeniden hesaplar ve aracın yazdığıyla karşılaştırır.
   - Not: Knees 2015'in Tablo 5'i "MIREX-style"dır; beşliyi tek yönlü sayıp saymadığını makale yazmıyor. mir_eval'in
-    kuralı (yalnızca yukarı beşli) MIREX 2015 wiki tanımıyla aynıdır ve Korzeniowski–Widmer 2018 de mir_eval kullanır.
+    kuralının (yalnızca yukarı beşli) MIREX 2015 wiki tanımıyla aynı olduğu **doğrulanamadı** (music-ir.org'un
+    sertifikasının süresi dolmuş, sayfa açılmadı). **Düzeltme (12 Kasım 2026, bağımsız inceleme sonrası; yöntem ve
+    eşik değişmedi):** ilk sürümde "Korzeniowski–Widmer 2018 de mir_eval kullanır" yazıyordu; yanlış. Makale (§3.2,
+    arXiv 1808.05340, PDF okundu) beşliyi **iki yönlü** tanımlıyor ("the fifth of the target (or vice versa)") ve
+    mir_eval adını geçirmiyor. Bu yüzden iki yönlü beşliyle puan da bilgi olarak yazılır (aşağıda); kabul mir_eval
+    kuralıyla kalır.
 - **Tam doğru oranı.**
 - **Camelot komşuluğu oranı:** aynı ton, Camelot çarkında aynı harfle bir yan (iki yönlü beşli) ya da aynı sayı öteki
   harf (göreli). Ürünün kendi tanımı: `key::key_relation(..).is_hit()`. DJ için "uyumlu geçiş" sayılan ilişki budur.
@@ -135,6 +140,8 @@ GiantSteps'in 604 sesinin hepsi md5 denetiminden geçti ve açıldı; GTZAN'ın 
 (`jazz.00054` etiketsiz olduğu için zaten ölçüme girmiyordu). Analiz süresi parça başına 0,79 sn (GiantSteps, 120 sn
 mp3) ve 0,11 sn (GTZAN, 30 sn wav); tek iş parçacığı, bulut makinesi, tam analiz dahil.
 
+- **Kesik analiz:** çözmesi yarıda kesilen (`Spectrogram::is_truncated`) parça iki sette de 0 (kayıtta `kesik` alanı;
+  inceleme sonrası eklendi, iki set yeniden çıkarıldı ve süre dışında her alan ilk çıkarımla aynı çıktı).
 - **Ham sonuçlar:** [`giantsteps-2026-11-12.jsonl`](giantsteps-2026-11-12.jsonl),
   [`gtzan-2026-11-12.jsonl`](gtzan-2026-11-12.jsonl) (parça başına etiket, tahmin, güven, akort, MIREX sınıfı ve puanı).
   Değerlendirme çıktıları (tür tablosu, eşik ızgarası, katlar):
@@ -157,6 +164,10 @@ KeyFinder 59,30 < Mixed-In-Key 74,60 < Rekordbox 79,55.
 ### Karar: **red** (önceden yazılı eşik 59,30; Lyraska 46,5, GA'nın üst sınırı bile 49,8)
 
 Lyraska kendi sınıfının (kroma + profil) en iyisinin 13 puan gerisinde; Essentia düzeyinde.
+
+**İki yönlü beşliyle (bilgi, Korzeniowski–Widmer'in tanımı):** GiantSteps 47,4 (44,1–50,7), GTZAN 51,9 (49,1–54,6);
+güven eşiği ızgarasında en yüksek GiantSteps 65,1 (t = 0,90; kapsama şartıyla 58,7, t = 0,75), GTZAN 69,6 (t = 0,95;
+kapsama şartıyla 65,6, t = 0,85). Karar değişmez: iki yönlü sayımla da 59,30'un ve 74,6'nın altında.
 
 ### Hata dağılımı (ham)
 
@@ -208,18 +219,34 @@ Bugünkü eşik 0,35 (ham cevap, %95 GA):
 | güven < 0,35 | 123 (%20,4)      | 36,3 (28,9–43,7) | 27,6 (19,5–35,8) | 260 (%31,1) | 33,9 (29,1–38,7) | 22,7 (17,7–27,7) |
 
 - Güven doğrulukla **birlikte artıyor ama zayıf ve düzensiz**: en üst dilimde (0,9–1) bile tam doğru %55,7 / %53,6;
-  GiantSteps'te 0,4–0,6 dilimleri 0,2–0,4'ten iyi değil. 0,35 eşiği GTZAN'da iki kümeyi açıkça ayırıyor (GA'lar
-  örtüşmüyor), GiantSteps'te ayrım zayıf (GA'lar örtüşüyor).
+  GiantSteps'te 0,4–0,6 dilimleri 0,2–0,4'ten iyi değil. 0,35 eşiği GTZAN'da iki kümeyi hem ağırlıklı puanda hem tam
+  doğruda ayırıyor (GA'lar örtüşmüyor). GiantSteps'te ağırlıklı puanda ayırıyor (45,4–52,8 ile 28,9–43,7, örtüşmüyor),
+  tam doğruda ayıramıyor (31,2–39,7 ile 19,5–35,8, örtüşüyor).
 - **Eşik kuralı:** hiçbir t'de ağırlıklı puan 74,6'ya ulaşmadı (GiantSteps'te en yüksek 65,1, t = 0,90, kapsama %11,6;
   GTZAN'da en yüksek 69,6, t = 0,95, kapsama %12,7). 5 katın hiçbirinde eğitimde eşik çıkmadı. Kurala göre **eşik
   önerilmez**.
 
 ### Öneri (ürüne uygulanmadı; seçici başka oturumda değişiyor)
 
-1. **Seçicide ton ağırlığı düşürülsün** (önerim: ton terimi 0'a ya da tie-breaker düzeyine indirilir; bugün 0,12).
-   Gerekçe: Camelot uyumu %56, tam doğru %34 ve en güvenli dilimde bile %56;
-   eşik kuralı hiçbir güven düzeyinde "en iyi araçlar kadar güvenilir" bir alt küme bulamadı. Güven ağırlığıyla
-   çarpılması bunu düzeltmiyor (güven iyi kalibre değil).
+1. **Seçicide ton ağırlığı düşürülsün** (bugün 0,12; ne kadar düşürüleceği bu ölçümle belirlenmez, seçicinin kendi
+   ölçümüyle). **0'a indirilmesi önerilmez:** seçici tonu çift düzeyinde kullanıyor ve orada ton bilgi taşıyor (aşağıdaki
+   tablo). Düşürme gerekçesi: parça düzeyinde tam doğru %34, en güvenli dilimde bile %56; eşik kuralı hiçbir güven
+   düzeyinde "en iyi araçlar kadar güvenilir" bir alt küme bulamadı; güven iyi kalibre değil.
+
+   **Çift düzeyi ton uyumu** (inceleme sonrası eklendi; araç `degerlendir` çıktısında): tahmini olan bütün parça
+   çiftlerinde, bulunan iki ton Camelot komşusuysa etiketlerin de komşu olma oranı.
+
+   | Set, cevap             | "Komşu" bulunan çift | gerçekten komşu | "Komşu değil" bulunan | gerçekten komşu | Taban | Kat  |
+   | ---------------------- | -------------------- | --------------- | --------------------- | --------------- | ----- | ---- |
+   | GiantSteps, ham        | 32 794               | %43,7           | 149 312               | %16,9           | %21,7 | 2,59 |
+   | GiantSteps, gösterilen | 20 723               | %46,0           | 94 717                | %16,0           | %21,4 | 2,87 |
+   | GTZAN, ham             | 66 878               | %41,7           | 282 988               | %13,6           | %18,9 | 3,08 |
+   | GTZAN, gösterilen      | 32 111               | %46,6           | 134 065               | %12,3           | %18,9 | 3,80 |
+
+   Yani "uyumlu" denen çiftlerin yarısından azı gerçekten uyumlu, ama bu oran rastgele çiftin ~2 katı ve "uyumsuz"
+   denenin 2,6–3,8 katı: ton terimi zayıf ama sıfır olmayan bir sinyal. Çiftler bağımsız değildir (aynı parça birçok
+   çiftte); bu oranlara GA verilmedi.
+
 2. **Güven eşiği önerilmez:** önceden yazılı kural hiçbir t vermedi. 0,35 olduğu gibi kalır (gösterim için); yeni bir
    değer bu ölçümle gerekçelendirilemez.
 3. **Ton tespitini iyileştirme ayrı iş:** önce minör→majör hatası (EDM/modal profiller, Temperley; ya da yerel pakette ton

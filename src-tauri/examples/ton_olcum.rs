@@ -182,6 +182,56 @@ fn descending_fifth(reference: Key, estimate: Option<Key>) -> bool {
     })
 }
 
+/// İki yönlü beşliyle puan (Korzeniowski–Widmer 2018 §3.2'nin tanımı: tahmin etiketin beşlisi "ya da
+/// tersi"): MIREX puanının aynısı, yalnız aşağı beşli de 0,5. Bilgi için; kabul mir_eval kuralıyla.
+fn score_two_way(reference: Key, estimate: Option<Key>) -> f64 {
+    if descending_fifth(reference, estimate) {
+        0.5
+    } else {
+        mirex_class(reference, estimate).score()
+    }
+}
+
+/// Çift düzeyi ton uyumu (seçicinin kullandığı biçim): tahmini olan her parça çifti için bulunan iki
+/// tonun Camelot komşusu olup olmadığı ile etiketlerin komşu olup olmadığı.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct PairStats {
+    /// Tahminleri komşu bulunan çiftler ve bunların etiketleri de komşu olanları.
+    found_compatible: (u64, u64),
+    /// Tahminleri komşu bulunmayan çiftler ve bunların etiketleri komşu olanları.
+    found_incompatible: (u64, u64),
+}
+
+impl PairStats {
+    /// Etiketlere göre bütün çiftlerde komşuluk payı (taban).
+    fn base_rate(&self) -> f64 {
+        let n = self.found_compatible.0 + self.found_incompatible.0;
+        (self.found_compatible.1 + self.found_incompatible.1) as f64 / n.max(1) as f64
+    }
+}
+
+/// `items`: (etiket, tahmin). Tahmini olmayan parça çiftlere girmez.
+fn pair_stats(items: &[(Key, Option<Key>)]) -> PairStats {
+    let known: Vec<(Key, Key)> = items
+        .iter()
+        .filter_map(|&(label, estimate)| estimate.map(|e| (label, e)))
+        .collect();
+    let mut stats = PairStats::default();
+    for (i, &(label_a, found_a)) in known.iter().enumerate() {
+        for &(label_b, found_b) in &known[i + 1..] {
+            let truth = u64::from(camelot_hit(label_a, Some(label_b)));
+            let slot = if camelot_hit(found_a, Some(found_b)) {
+                &mut stats.found_compatible
+            } else {
+                &mut stats.found_incompatible
+            };
+            slot.0 += 1;
+            slot.1 += truth;
+        }
+    }
+    stats
+}
+
 /// Camelot sayısı (1…12): Do majör 8B, la minör 8A.
 fn camelot_number(key: Key) -> u8 {
     // Minör tonun sayısı göreli majörününkidir (3 yarım ton yukarı); Do majör 8, her beşli +1.
@@ -494,6 +544,8 @@ fn measure(track: &Track, mut record: Value) -> Value {
     let duration = decoder.info().duration_secs;
     let spectrogram = Spectrogram::new();
     analyze(decoder, &spectrogram);
+    // Çözme yarıda kesildiyse (bozuk kare) analiz o ana kadarki sesle yapılmıştır: kayda yazılır.
+    record["kesik"] = json!(spectrogram.is_truncated());
     let Some(analysis) = spectrogram.key() else {
         record["hata"] = json!("ton analizi yok");
         return record;
@@ -683,6 +735,7 @@ struct Item {
     estimate: Option<Key>,
     confidence: f64,
     seconds: f64,
+    truncated: bool,
 }
 
 impl Item {
@@ -767,6 +820,7 @@ fn load(path: &str) -> Result<(Vec<Item>, usize, String), String> {
             estimate: value_key(&v["tahmin"]),
             confidence: v["guven"].as_f64().unwrap_or(0.0),
             seconds: v["analiz_sn"].as_f64().unwrap_or(0.0),
+            truncated: v["kesik"].as_bool().unwrap_or(false),
         });
     }
     Ok((items, failed, set))
@@ -802,6 +856,76 @@ fn evaluate(path: &str, fixed: Option<f64>) -> Result<(), String> {
         println!(
             "\nÖnceden yazılı kabul (ham ağırlıklı puan ≥ {ACCEPT:.2}): {:.2} → **{verdict}**",
             raw
+        );
+    }
+
+    println!(
+        "\nÇözmesi yarıda kesilen (analizi kısmi) parça: {}",
+        items.iter().filter(|i| i.truncated).count()
+    );
+
+    println!("\n## İki yönlü beşliyle (bilgi; Korzeniowski–Widmer 2018 §3.2 tanımı, kabul mir_eval kuralıyla)\n");
+    let two_way: Vec<f64> = items
+        .iter()
+        .map(|i| score_two_way(i.label, i.estimate))
+        .collect();
+    println!("Ağırlıklı puan (ham): {}", with_ci(&two_way, SEED + 5));
+    let best = candidates()
+        .filter_map(|t| {
+            let chosen: Vec<f64> = items
+                .iter()
+                .zip(&two_way)
+                .filter(|(i, _)| i.confidence >= t - 1e-12)
+                .map(|(_, s)| *s)
+                .collect();
+            (chosen.len() as f64 >= RULE_MIN_COVERAGE * items.len() as f64 && !chosen.is_empty())
+                .then(|| (t, mean(&chosen)))
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((t, score)) = best {
+        println!(
+            "Eşik ızgarasında (kapsama ≥ %20) en yüksek: {} (t = {t:.2})",
+            pct(score)
+        );
+    }
+    let any_best = candidates()
+        .filter_map(|t| {
+            let chosen: Vec<f64> = items
+                .iter()
+                .zip(&two_way)
+                .filter(|(i, _)| i.confidence >= t - 1e-12)
+                .map(|(_, s)| *s)
+                .collect();
+            (!chosen.is_empty()).then(|| (t, mean(&chosen)))
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((t, score)) = any_best {
+        println!(
+            "Eşik ızgarasında (kapsama şartsız) en yüksek: {} (t = {t:.2})",
+            pct(score)
+        );
+    }
+
+    println!("\n## Çift düzeyi ton uyumu (Camelot komşuluğu; seçicinin kullandığı biçim)\n");
+    for (name, answer) in [
+        (
+            "ham",
+            &(|i: &Item| i.estimate) as &dyn Fn(&Item) -> Option<Key>,
+        ),
+        ("gösterilen (güven ≥ 0,35)", &|i: &Item| i.shown()),
+    ] {
+        let pairs: Vec<(Key, Option<Key>)> = items.iter().map(|i| (i.label, answer(i))).collect();
+        let stats = pair_stats(&pairs);
+        let rate = |(n, hit): (u64, u64)| hit as f64 / n.max(1) as f64;
+        println!(
+            "- {name}: komşu bulunan {} çiftte gerçekten komşu oranı %{}; komşu bulunmayan {} çiftte \
+             %{}; taban (bütün çiftler) %{}; oran {:.2} kat",
+            stats.found_compatible.0,
+            pct(rate(stats.found_compatible)),
+            stats.found_incompatible.0,
+            pct(rate(stats.found_incompatible)),
+            pct(stats.base_rate()),
+            rate(stats.found_compatible) / rate(stats.found_incompatible).max(1e-12)
         );
     }
 
@@ -1194,6 +1318,40 @@ mod tests {
         assert_eq!(rule(90.0, 0.5), None);
         assert_eq!(rule(74.6, 0.6), None);
         assert_eq!(choose_threshold(&[], 74.6, 0.2), None);
+    }
+
+    #[test]
+    fn iki_yonlu_besli() {
+        let k = |tonic, minor| Key { tonic, minor };
+        // Do majör etiket: Sol majör (yukarı) ve Fa majör (aşağı) beşli ikisi de 0,5.
+        assert_eq!(score_two_way(k(0, false), Some(k(7, false))), 0.5);
+        assert_eq!(score_two_way(k(0, false), Some(k(5, false))), 0.5);
+        // Öteki sınıflar MIREX'le aynı.
+        assert_eq!(score_two_way(k(0, false), Some(k(0, false))), 1.0);
+        assert_eq!(score_two_way(k(0, false), Some(k(9, true))), 0.3);
+        assert_eq!(score_two_way(k(0, false), Some(k(0, true))), 0.2);
+        assert_eq!(score_two_way(k(0, false), Some(k(2, false))), 0.0);
+        assert_eq!(score_two_way(k(0, false), None), 0.0);
+    }
+
+    #[test]
+    fn cift_duzeyi_uyum() {
+        let k = |tonic, minor| Key { tonic, minor };
+        // Etiketler: Do majör (8B), Sol majör (9B), Re bemol majör (3B). Tahminler: 1. ve 2. doğru;
+        // 3. Fa majör (7B) bulunmuş; 4. parçanın tahmini yok (çiftlere girmez).
+        let items = [
+            (k(0, false), Some(k(0, false))),
+            (k(7, false), Some(k(7, false))),
+            (k(1, false), Some(k(5, false))),
+            (k(0, false), None),
+        ];
+        let stats = pair_stats(&items);
+        // Çiftler: (1,2) bulunan 8B–9B komşu, etiket komşu; (1,3) 8B–7B komşu, etiket 8B–3B değil;
+        // (2,3) 9B–7B komşu değil, etiket 9B–3B değil.
+        assert_eq!(stats.found_compatible, (2, 1));
+        assert_eq!(stats.found_incompatible, (1, 0));
+        assert!((stats.base_rate() - 1.0 / 3.0).abs() < 1e-12);
+        assert_eq!(pair_stats(&[]), PairStats::default());
     }
 
     #[test]
