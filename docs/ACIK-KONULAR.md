@@ -12,6 +12,8 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 2. Kaynak ayrıştırma (6 Kasım kararı: bütün modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): ölçü aleti
    #226; MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve harman karşılaştırması sürüyor (SDR + başlangıç F1 +
    zarf), sonra kazananın yolu (tract ya da RTX 4050 için GPU: sahibine sorulur). HRPS (#222) klasik yedek.
+   Davul (13 Kasım, sahibi: "ADTOF, sonra Demucs"; LarsNet yok): Davul paketi 1. parça (üretim, paket, önbellek;
+   `davul-olcum/PAKET-SONUC.md`); sırada 2. parça (Görsel Yönetmen, plan §6), sonra HTDemucs + ADTOF'un ön kayıtlı ölçümü.
 3. **Otomatik DJ** (Faz 6–7; `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim `SECIM-ARASTIRMASI.md`, geçiş
    `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5, S1, S2, beğen düğmesi, S4 sessiz seçici ve P6
    ön çalışması (#277, öneri Signalsmith Stretch) birleşti. Akıllı geçiş düğmesi (#287) ve F6 Otomatik DJ paneli v1 (#292) birleşti. Sırada: S3 tını vektörü karnesi (GTZAN), P7 yankı/süzgeç. Sonra Sahneler v2 (yeni sahne önce
@@ -29,7 +31,7 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
 - `docs/dj/YEREL-OTURUM.md` (Y1, Y2; yalnızca D:), gerçek çiftte planlı geçiş ve bas takası (kör tercih: 20 çiftte
   < 12 ise bas takası varsayılan olmaz), Faz 8 ölçümleri, kör testler.
 - DOGRULAMA: A7–A15, B6/B11 bit-perfect (sesi kısık), B12b/B12c/B12d.
-- Denensin: "Sözü internette ara", "Kendi resmin" söz ayarları, ritim modeli (kütüphane bir kez yeniden analiz;
+- Denensin: Davul paketi (I5), "Sözü internette ara", "Kendi resmin" söz ayarları, ritim modeli (kütüphane bir kez yeniden analiz;
   Türk aksak/maksumda ölçü ve tempo), 5–10 Türkçe şarkıda söz hizalama (paket test sürümü sayfasında; `docs/arastirma/soz-hizalama/`).
 
 ## Ele alınmayı bekleyen geri bildirim ve bulgular

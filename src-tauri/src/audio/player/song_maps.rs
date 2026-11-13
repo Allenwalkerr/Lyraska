@@ -86,6 +86,7 @@ impl Player {
             source_name: source_name.to_owned(),
             similarity: verdict.similarity(),
             offset_secs: verdict.offset_secs,
+            timeline: crate::audio::decode::TIMELINE,
             map: map.shifted(verdict.offset_secs, duration),
         };
         if let Some(maps) = self.map_store() {

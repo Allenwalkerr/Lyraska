@@ -1,0 +1,22 @@
+Ton paketi (Lyraska) — lisanslar
+
+Bu klasör yalnızca çevirme betiklerini içerir (onnx_cevir.py, hazirla.py, hazirla.ps1; Lyraska'nın kendi kodu,
+GPL-3.0-only). Ürettikleri ton-modeli.onnx dosyası madmom'un ton ağının ağırlıklarını içerir ve bu depoya, kurulum
+dosyasına ve herkese açık sürüme GİRMEZ (Lyraska CLAUDE.md "Yerel model paketleri"); yalnızca kullanıcının kendi
+bilgisayarında durur.
+
+1. Model ağırlıkları: madmom_models, models/key/2018/key_cnn.pkl
+   Filip Korzeniowski ve Gerhard Widmer, "Genre-Agnostic Key Classification with Convolutional Neural Networks",
+   ISMIR 2018. Lisans: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0), metni
+   LICENSE-modeller.txt (madmom 0.16.1 kaynak paketindeki madmom/models/LICENSE, değiştirilmeden).
+   Değişiklik bildirimi (CC BY-NC-SA "indicate if changes were made"): ağırlıklar ONNX biçimine çevrildi;
+   evrişim çekirdekleri ters çevrildi (gerçek evrişim → ONNX ilintisi), toplu normalleştirme bir çarpma ve bir
+   toplamaya katlandı (float32). Sayısal sonuç madmom'unkiyle aynıdır (fark ≤ 3·10⁻⁷).
+
+2. madmom kaynak kodu (Lyraska'nın src/analysis/key_features.rs'i madmom'un ön işlemcilerinin hesabını Rust'ta
+   yeniden yazar): BSD lisansı (madmom 0.16.1 PKG-INFO "License: BSD"; README.rst "all source code files are
+   published under the BSD license"). Telif sahibi madmom'un geliştiricileri (CPJKU, Johannes Kepler Üniversitesi
+   Linz). BSD lisans metni madmom'un GitHub deposundaki LICENSE dosyasındadır; kaynak paketine girmemiş ve bu
+   klasörü hazırlayan ortamdan GitHub açılamadığı için metin burada kopyalanmadı (doğrulanacak:
+   https://github.com/CPJKU/madmom/blob/main/LICENSE). Lyraska madmom'un kodunu içermez; hesabı kendi kodunda
+   yeniden yazar ve kaynağını belirtir.

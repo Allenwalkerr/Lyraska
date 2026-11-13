@@ -11,6 +11,17 @@
 //!   ortalaması).
 //! - `karsilastir <a.jsonl> <tam|taban> <oklid|kosinus> <b.jsonl> <tam|taban> <oklid|kosinus>`: A'nın
 //!   aynı test parçalarında eşli karşılaştırma (isabet farkı, eşli bootstrap %95 GA, McNemar kesin p).
+//! - `dogrula <a.jsonl> [<b.jsonl> …]`: S3b için (ör. gömme modelinin katmanı) aday tanımlar arasından
+//!   yalnız A'nın doğrulama kümesiyle seçim (başvuru = eğitim, Öklid, aynı k ızgarası); test kümesi
+//!   okunmaz ve hiçbir sayı yazılmaz. Her dosyanın en iyi doğrulama isabeti; en yükseği seçilir,
+//!   eşitlikte listede önce gelen.
+//! - `komsu <a.jsonl> [<b.jsonl>]`: S3c için "aynı etiketli komşu" oranı, sanatçı dışarıda (leave-one-artist-out):
+//!   her parça için başvuru = başka sanatçıların bütün parçaları (standartlaştırma da onlardan), en yakın komşu
+//!   (standartlaştırılmış Öklid) aynı `tur` etiketliyse isabet. Sanatçı `sanatci` alanından; bölme kullanılmaz.
+//!   %95 GA sanatçı kümeli bootstrap (10 000), şans düzeyi (başvurudaki aynı etiket payının ortalaması), etiket
+//!   başına oran. `b` verilirse aynı parçalarda eşli fark (sanatçı kümeli bootstrap GA) ve McNemar kesin p.
+//! - `bolumler <ses klasörü> <sonuç.jsonl>`: S3c pencere tanımı için klasördeki her ses dosyasını programın
+//!   analiziyle (`spectrogram::analyze`) açar, şarkı haritasının bölümlerini (başlangıç, bitiş, etiket) yazar.
 
 use lyraska_lib::analysis::spectrogram::{analyze, Spectrogram};
 use lyraska_lib::analysis::timbre::{cosine, euclidean, timbre_vector, Standardizer};
@@ -38,7 +49,12 @@ fn main() {
             evaluate(&args[1], args.get(2).map(String::as_str) == Some("taban"))
         }
         Some("karsilastir") if args.len() == 7 => compare(&args[1..4], &args[4..7]),
-        _ => Err("kullanım: tini_olcum cikar <genres> <bölme> <sonuç.jsonl> | degerlendir <sonuç.jsonl> [taban] | karsilastir <a.jsonl> <tam|taban> <oklid|kosinus> <b.jsonl> <tam|taban> <oklid|kosinus>".into()),
+        Some("dogrula") if args.len() >= 2 => select_on_validation(&args[1..]),
+        Some("komsu") if (2..=3).contains(&args.len()) => {
+            same_label_neighbour(&args[1], args.get(2).map(String::as_str))
+        }
+        Some("bolumler") if args.len() == 3 => sections(&args[1], &args[2]),
+        _ => Err("kullanım: tini_olcum cikar <genres> <bölme> <sonuç.jsonl> | degerlendir <sonuç.jsonl> [taban] | karsilastir <a.jsonl> <tam|taban> <oklid|kosinus> <b.jsonl> <tam|taban> <oklid|kosinus> | dogrula <a.jsonl> [<b.jsonl> …] | komsu <a.jsonl> [<b.jsonl>] | bolumler <ses klasörü> <sonuç.jsonl>".into()),
     };
     if let Err(e) = result {
         eprintln!("hata: {e}");
@@ -152,6 +168,7 @@ struct Item {
     id: String,
     genre: usize,
     split: String,
+    artist: String,
     vector: Vec<f64>,
 }
 
@@ -316,14 +333,46 @@ fn load(path: &str, baseline: bool) -> Result<Loaded, String> {
             }
         };
         let split = v["bolme"].as_str().unwrap_or("yok").to_owned();
+        let artist = v["sanatci"].as_str().unwrap_or("").to_owned();
         items.push(Item {
             id,
             genre,
             split,
+            artist,
             vector,
         });
     }
     Ok((items, genres, skipped))
+}
+
+/// Yalnız doğrulama kümesiyle aday seçimi (S3b ön kaydı): test parçaları tahmin edilmez.
+fn select_on_validation(paths: &[String]) -> Result<(), String> {
+    let mut best: Option<(usize, f64)> = None;
+    for (n, path) in paths.iter().enumerate() {
+        let (items, genres, _) = load(path, false)?;
+        let by_split =
+            |s: &str| -> Vec<usize> { (0..items.len()).filter(|&i| items[i].split == s).collect() };
+        let (train, valid) = (by_split("egitim"), by_split("dogrulama"));
+        let preds = predict_all(&items, &train, &valid, euclidean, genres.len());
+        let scores: Vec<f64> = preds.iter().map(|p| accuracy(&items, &valid, p)).collect();
+        let ki = best_k(&scores);
+        println!(
+            "{path}: doğrulamada k isabetleri {:?} → en iyi {:.4} (k = {})",
+            KS.iter()
+                .zip(&scores)
+                .map(|(k, s)| format!("{k}:{s:.3}"))
+                .collect::<Vec<_>>(),
+            scores[ki],
+            KS[ki]
+        );
+        if best.is_none_or(|(_, b)| scores[ki] > b + 1e-12) {
+            best = Some((n, scores[ki]));
+        }
+    }
+    if let Some((n, s)) = best {
+        println!("SECILEN {} (doğrulama {s:.4})", paths[n]);
+    }
+    Ok(())
 }
 
 fn evaluate(path: &str, baseline: bool) -> Result<(), String> {
@@ -522,6 +571,186 @@ fn compare(a: &[String], b: &[String]) -> Result<(), String> {
         "fark {:+.4} (eşli bootstrap %95 GA {lo:+.4}…{hi:+.4}); yalnız a doğru {only_a}, yalnız b doğru {only_b}; McNemar kesin p = {p:.2e}",
         acc_a - acc_b
     );
+    Ok(())
+}
+
+/// Sanatçı dışarıda en yakın komşu: her parça için (isabet, başvurudaki aynı etiket payı).
+fn loao_hits(items: &[Item]) -> Result<Vec<(bool, f64)>, String> {
+    if items.iter().any(|i| i.artist.is_empty()) {
+        return Err("komsu: her satırda `sanatci` alanı gerekir".into());
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for q in items {
+        let reference: Vec<usize> = (0..items.len())
+            .filter(|&i| items[i].artist != q.artist)
+            .collect();
+        let Some(std) = Standardizer::fit(reference.iter().map(|&i| items[i].vector.as_slice()))
+        else {
+            return Err("komsu: başvuru kümesi boş".into());
+        };
+        let query = std.apply(&q.vector);
+        let mut best: Option<(f64, usize)> = None;
+        for &i in &reference {
+            let d = euclidean(&std.apply(&items[i].vector), &query);
+            // Kararlı: eşit uzaklıkta dosyada önce gelen kalır.
+            if best.is_none_or(|(b, _)| d < b) {
+                best = Some((d, i));
+            }
+        }
+        let same = reference
+            .iter()
+            .filter(|&&i| items[i].genre == q.genre)
+            .count() as f64
+            / reference.len().max(1) as f64;
+        out.push((best.is_some_and(|(_, i)| items[i].genre == q.genre), same));
+    }
+    Ok(out)
+}
+
+/// Sanatçı kümeli bootstrap: sanatçılar yerine konarak yeniden örneklenir, değer = toplam / parça sayısı.
+fn cluster_bootstrap(groups: &[Vec<f64>], seed: u64) -> (f64, f64) {
+    if groups.is_empty() {
+        return (0.0, 0.0);
+    }
+    let mut rng = Rng(seed);
+    let mut means: Vec<f64> = (0..BOOTSTRAP)
+        .map(|_| {
+            let (mut sum, mut n) = (0.0, 0usize);
+            for _ in 0..groups.len() {
+                let g = &groups[rng.below(groups.len())];
+                sum += g.iter().sum::<f64>();
+                n += g.len();
+            }
+            sum / n.max(1) as f64
+        })
+        .collect();
+    means.sort_by(f64::total_cmp);
+    (
+        means[BOOTSTRAP * 25 / 1000],
+        means[BOOTSTRAP * 975 / 1000 - 1],
+    )
+}
+
+/// Sanatçıya göre gruplanmış değerler (sanatçılar ad sırasıyla).
+fn by_artist(items: &[Item], values: &[f64]) -> Vec<Vec<f64>> {
+    let mut groups: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+    for (item, &v) in items.iter().zip(values) {
+        groups.entry(item.artist.as_str()).or_default().push(v);
+    }
+    groups.into_values().collect()
+}
+
+fn same_label_neighbour(a: &str, b: Option<&str>) -> Result<(), String> {
+    let (items, genres, skipped) = load(a, false)?;
+    let hits = loao_hits(&items)?;
+    let artists: HashSet<&str> = items.iter().map(|i| i.artist.as_str()).collect();
+    let rate = hits.iter().filter(|h| h.0).count() as f64 / hits.len().max(1) as f64;
+    let chance = hits.iter().map(|h| h.1).sum::<f64>() / hits.len().max(1) as f64;
+    let values: Vec<f64> = hits.iter().map(|h| f64::from(u8::from(h.0))).collect();
+    let (lo, hi) = cluster_bootstrap(&by_artist(&items, &values), SEED ^ 3);
+    println!(
+        "dosya {a}: {} parça, {} sanatçı, {} etiket; atlanan {}",
+        items.len(),
+        artists.len(),
+        genres.len(),
+        skipped.len()
+    );
+    println!(
+        "aynı etiketli en yakın komşu (sanatçı dışarıda) {rate:.4} (%95 GA, sanatçı kümeli {lo:.4}–{hi:.4}); şans {chance:.4}"
+    );
+    let mut per = BTreeMap::new();
+    for (g, name) in genres.iter().enumerate() {
+        let mine: Vec<bool> = items
+            .iter()
+            .zip(&hits)
+            .filter(|(i, _)| i.genre == g)
+            .map(|(_, h)| h.0)
+            .collect();
+        let r = mine.iter().filter(|&&h| h).count() as f64 / mine.len().max(1) as f64;
+        println!("{name:>16} {r:.3} ({} parça)", mine.len());
+        per.insert(name.clone(), json!({"oran": r, "parca": mine.len()}));
+    }
+    let mut summary =
+        json!({"dosya": a, "oran": rate, "ga": [lo, hi], "sans": chance, "etiket": per});
+    if let Some(b) = b {
+        let (other, other_genres, _) = load(b, false)?;
+        let ids_a: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        let ids_b: Vec<&str> = other.iter().map(|i| i.id.as_str()).collect();
+        let same_labels = items
+            .iter()
+            .zip(&other)
+            .all(|(x, y)| genres[x.genre] == other_genres[y.genre] && x.artist == y.artist);
+        if ids_a != ids_b || !same_labels {
+            return Err(
+                "iki dosyanın parçaları, sırası, etiketleri ya da sanatçıları aynı değil".into(),
+            );
+        }
+        let hits_b = loao_hits(&other)?;
+        let only_a = hits
+            .iter()
+            .zip(&hits_b)
+            .filter(|(x, y)| x.0 && !y.0)
+            .count();
+        let only_b = hits
+            .iter()
+            .zip(&hits_b)
+            .filter(|(x, y)| !x.0 && y.0)
+            .count();
+        let rate_b = hits_b.iter().filter(|h| h.0).count() as f64 / hits_b.len().max(1) as f64;
+        let diffs: Vec<f64> = hits
+            .iter()
+            .zip(&hits_b)
+            .map(|(x, y)| f64::from(u8::from(x.0)) - f64::from(u8::from(y.0)))
+            .collect();
+        let (dlo, dhi) = cluster_bootstrap(&by_artist(&items, &diffs), SEED ^ 4);
+        let p = mcnemar_exact(only_a, only_b);
+        println!(
+            "eşli: {a} {rate:.4} ↔ {b} {rate_b:.4}; fark {:+.4} (sanatçı kümeli %95 GA {dlo:+.4}…{dhi:+.4}); yalnız a {only_a}, yalnız b {only_b}; McNemar kesin p = {p:.2e}",
+            rate - rate_b
+        );
+        summary["esli"] =
+            json!({"b": b, "oran_b": rate_b, "fark": rate - rate_b, "ga": [dlo, dhi], "p": p});
+    }
+    println!("\nOZET {summary}");
+    Ok(())
+}
+
+/// Klasördeki ses dosyalarının şarkı haritası bölümleri (dosya adı sırasıyla; kaldığı yerden sürmez).
+fn sections(dir: &str, out: &str) -> Result<(), String> {
+    let mut songs: Vec<_> = std::fs::read_dir(dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .collect();
+    songs.sort();
+    let mut file = std::fs::File::create(out).map_err(|e| e.to_string())?;
+    for song in songs {
+        let id = song
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_owned();
+        let record = match Decoder::open(&song) {
+            Err(e) => json!({"parca": id, "hata": format!("açılamadı: {e}")}),
+            Ok(decoder) => {
+                let duration = decoder.info().duration_secs;
+                let spectrogram = Spectrogram::new();
+                analyze(decoder, &spectrogram);
+                match spectrogram.analysis_song_map() {
+                    None => json!({"parca": id, "sure": duration, "hata": "şarkı haritası yok"}),
+                    Some(map) => json!({
+                        "parca": id, "sure": duration,
+                        "bolumler": map.sections.iter().map(|s| json!([s.start, s.end, s.label])).collect::<Vec<_>>(),
+                    }),
+                }
+            }
+        };
+        if record.get("hata").is_some() {
+            eprintln!("bölüm yok {id}: {}", record["hata"]);
+        }
+        writeln!(file, "{record}").map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 

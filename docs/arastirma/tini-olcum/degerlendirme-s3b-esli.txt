@@ -1,0 +1,14 @@
+A eşli: gtzan-panns-2026-11-13.jsonl tam oklid (k 7) 0.7793  ↔  gtzan-tini-v1-2026-11-12.jsonl tam oklid (k 15) 0.4862; 290 parça
+fark +0.2931 (eşli bootstrap %95 GA +0.2310…+0.3552); yalnız a doğru 98, yalnız b doğru 13; McNemar kesin p = 2.66e-17
+A eşli: gtzan-clap-2026-11-13.jsonl tam oklid (k 9) 0.8655  ↔  gtzan-tini-v1-2026-11-12.jsonl tam oklid (k 15) 0.4862; 290 parça
+fark +0.3793 (eşli bootstrap %95 GA +0.3172…+0.4414); yalnız a doğru 118, yalnız b doğru 8; McNemar kesin p = 3.16e-26
+A eşli: gtzan-effnet-2026-11-13.jsonl tam oklid (k 5) 0.8207  ↔  gtzan-tini-v1-2026-11-12.jsonl tam oklid (k 15) 0.4862; 290 parça
+fark +0.3345 (eşli bootstrap %95 GA +0.2690…+0.3966); yalnız a doğru 111, yalnız b doğru 14; McNemar kesin p = 6.57e-20
+A eşli: gtzan-mert-katman-07-2026-11-13.jsonl tam oklid (k 21) 0.8034  ↔  gtzan-tini-v1-2026-11-12.jsonl tam oklid (k 15) 0.4862; 290 parça
+fark +0.3172 (eşli bootstrap %95 GA +0.2552…+0.3793); yalnız a doğru 103, yalnız b doğru 11; McNemar kesin p = 6.92e-20
+A eşli: gtzan-clap-2026-11-13.jsonl tam oklid (k 9) 0.8655  ↔  gtzan-panns-2026-11-13.jsonl tam oklid (k 7) 0.7793; 290 parça
+fark +0.0862 (eşli bootstrap %95 GA +0.0414…+0.1310); yalnız a doğru 36, yalnız b doğru 11; McNemar kesin p = 3.46e-4
+A eşli: gtzan-effnet-2026-11-13.jsonl tam oklid (k 5) 0.8207  ↔  gtzan-clap-2026-11-13.jsonl tam oklid (k 9) 0.8655; 290 parça
+fark -0.0448 (eşli bootstrap %95 GA -0.0931…+0.0034); yalnız a doğru 20, yalnız b doğru 33; McNemar kesin p = 9.84e-2
+A eşli: gtzan-mert-katman-07-2026-11-13.jsonl tam oklid (k 21) 0.8034  ↔  gtzan-clap-2026-11-13.jsonl tam oklid (k 9) 0.8655; 290 parça
+fark -0.0621 (eşli bootstrap %95 GA -0.1034…-0.0207); yalnız a doğru 11, yalnız b doğru 29; McNemar kesin p = 6.43e-3

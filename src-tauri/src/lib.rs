@@ -25,6 +25,7 @@ pub mod data_dirs;
 pub mod diagnostics;
 pub mod director;
 pub mod file_manager;
+pub mod headphone_package;
 pub mod launch;
 pub mod library;
 pub mod media_keys;
@@ -164,6 +165,9 @@ pub fn run() {
                 }
             };
             app.manage(commands::BigDataDir(big.clone()));
+            app.manage(std::sync::Arc::new(headphone_package::PackageCache::new(
+                big.clone(),
+            )));
             app.manage(commands::RoamingDataDir(roaming.clone()));
             // Ritim modeli (Beat This) kurulum dosyasıyla gelir; geliştirme derlemesinde yoktur.
             match app.path().resolve(
@@ -184,6 +188,13 @@ pub fn run() {
                 _ => {
                     diagnostics::info("Ritim modeli kurulumda yok; ritim kendi analiziyle bulunur")
                 }
+            }
+            // Ton paketi (yerel, ticari olmayan lisanslı madmom ağı) kullanıcının veri klasöründe; kuruluysa ilk
+            // istendiğinde açılır.
+            if let Ok(dir) = &big {
+                analysis::key_net::set_package_dir(dir.join(analysis::key_package::PACKAGE_DIR));
+                // Davul paketi (yerel, ticari olmayan lisanslı ADTOF ağı) de öyle.
+                analysis::drum_net::set_package_dir(dir.join(analysis::drum_package::PACKAGE_DIR));
             }
             // Kütüphane açılır açılmaz arka planda güncellenir.
             // Etiketi okunurken programı kapatan dosya her açılışta yeniden kapatmasın.
@@ -213,17 +224,12 @@ pub fn run() {
                 }
                 Err(error) => diagnostics::error(&format!("Kütüphane açılamadı: {error}")),
             }
-            // Dinleme günlüğü: oynatıcı biten dinlemeyi kanala bırakır, ayrı iş parçacığı yazar
-            // (oynatıcının kilidi altında veritabanı işi yapılmaz).
-            let listening = service
-                .as_ref()
-                .ok()
-                .and_then(|service| library::listening::ListeningWriter::start(service.clone()));
-            if let Some(sender) = listening.as_ref().and_then(|writer| writer.sender()) {
-                app.state::<commands::PlayerState>()
-                    .set_listening_sink(sender);
-            }
-            app.manage(commands::ListeningState(listening));
+            // Dinleme günlüğü: oynatıcı biten dinlemeyi kanala bırakır, ayrı iş parçacığı yazar.
+            let listening = commands::ListeningState::connect(
+                &app.state::<commands::PlayerState>(),
+                service.as_ref().ok(),
+            );
+            app.manage(listening);
             app.manage(commands::LibraryState::new(service));
 
             // "Birlikte aç". KARAR (11 Kasım 2026): dosyayla açılış, kaldığı yerden sürdürmenin önüne
@@ -389,6 +395,12 @@ pub fn run() {
             commands::track_lyrics_clear,
             commands::lyrics_package_installed,
             commands::lyrics_package_install,
+            commands::key_package_installed,
+            commands::key_package_install,
+            commands::key_package_uninstall,
+            commands::drum_package_installed,
+            commands::drum_package_install,
+            commands::drum_package_uninstall,
             commands::track_lyrics_search_online,
             commands::session_load,
             commands::session_save,
@@ -462,6 +474,11 @@ pub fn run() {
             commands::headphone_import,
             commands::headphone_set_enabled,
             commands::headphone_clear,
+            commands::headphone_package_info,
+            commands::headphone_package_install,
+            commands::headphone_package_uninstall,
+            commands::headphone_package_search,
+            commands::headphone_package_apply,
             commands::parametric_get,
             commands::parametric_set,
             commands::parametric_compare,

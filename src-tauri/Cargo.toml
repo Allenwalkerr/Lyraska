@@ -112,6 +112,11 @@ opt-level = 1
 name = "ton_olcum"
 test = true
 
+# Davul karnesinin saf hesaplarının (eşleşme, vuruş seçici, Holm) testleri `cargo test` ile çalışsın.
+[[example]]
+name = "davul_olcum"
+test = true
+
 # Yapı karnesinin değerlendiricisi (mir_eval / msaf ile birebirlik testi) `cargo test` ile çalışsın.
 [[example]]
 name = "yapi_olcum"

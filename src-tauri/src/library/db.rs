@@ -408,6 +408,32 @@ impl Library {
                     info.year,
                 ])?;
             }
+            // Çözücünün bu dosyada sesi değişti (MP3'ün LAME dolgusu, `TrackInfo::own_mp3_trim`): eski analiz,
+            // söz zamanlaması ve davul vuruşları kaymış sesten hesaplanmıştı, bir kez yeniden yapılır. Yalnızca
+            // eski zaman çizgisindeki (`analyses.timeline < TIMELINE`) kayıt eskitilir ve aynı adımda güncel çizgiye yazılır:
+            // böylece ileride bir etiket göçü aynı dosyaları yeniden sildirmez (idempotent). `own_mp3_trim`
+            // kalıcı bir özelliktir ("değişti" bilgisi değil); eskitme kararı bu sütunla verilir.
+            let timeline = i64::from(crate::audio::decode::TIMELINE);
+            let mut stale_analysis = tx.prepare_cached(
+                "UPDATE analyses SET spectrum_version = 0, timeline = ?2
+                 WHERE path = ?1 AND timeline < ?2",
+            )?;
+            let mut stale_emissions =
+                tx.prepare_cached("DELETE FROM lyrics_emissions WHERE path = ?1")?;
+            let mut stale_alignment =
+                tx.prepare_cached("DELETE FROM lyrics_alignments WHERE path = ?1")?;
+            // Davul paketinin vuruşları da aynı sesten (`analysis::drums`, ayrı tablo): paket kuruluysa arka plan
+            // analizi yeniden bulur.
+            let mut stale_drums = tx.prepare_cached("DELETE FROM drum_hits WHERE path = ?1")?;
+            for (info, _) in upserts.iter().filter(|(info, _)| info.own_mp3_trim) {
+                let path = info.path.to_string_lossy();
+                // Yalnızca gerçekten eskiyen kayıt için sözleri de sil (yoksa her taramada boşa silinirdi).
+                if stale_analysis.execute(params![&path, timeline])? > 0 {
+                    stale_emissions.execute([&path])?;
+                    stale_alignment.execute([&path])?;
+                    stale_drums.execute([&path])?;
+                }
+            }
             let mut delete = tx.prepare_cached("DELETE FROM tracks WHERE path = ?1")?;
             for path in removed {
                 delete.execute([path])?;
@@ -438,13 +464,14 @@ impl Library {
             .map(|w| format!("%{}%", escape_like(w)))
             .collect();
         // Analizle: ?1–?5 analiz parçalarının sürümleri, arama kelimeleri ?6'dan başlar.
+        let shown_key = crate::analysis::cache::shown_key_condition("a.key_version");
         let (mut sql, mut values): (String, Vec<rusqlite::types::Value>) = if with_analysis {
             (
                 format!(
                     "SELECT t.id, t.path, COALESCE(t.title, t.file_name), t.artist, t.album,
                             t.album_artist, t.track_number, t.duration_secs, t.codec, a.bpm,
                             a.path IS NOT NULL AND {FULLY_CURRENT},
-                            CASE WHEN a.key_version = ?5 THEN a.camelot END, t.disc_number
+                            CASE WHEN {shown_key} THEN a.camelot END, t.disc_number
                      FROM tracks t LEFT {VALID_ANALYSIS_JOIN}"
                 ),
                 analysis_versions().into_iter().map(Into::into).collect(),
@@ -511,8 +538,11 @@ impl Library {
     ) -> Result<Vec<AlbumRow>, LibraryError> {
         // SQLite'ta tek MIN() ile seçilen satırın öteki sütunları (path) o satırdan gelir; arama
         // koşulu bu yüzden MIN/MAX değil SUM ile sayılır.
+        // Albüm sorgusu yalnızca `?1`–`?2`'yi (kareler ve ritim, [`VALID_ANALYSIS_JOIN`]) kullanır: ton sürümü
+        // sütunda bağlamasız koşulla ([`crate::analysis::cache::shown_key_condition`]). Kullanılmayan bir parametre
+        // bağlanırsa SQLite sayıyı reddeder ve albümler sessizce analizsiz listelenir.
         let versions: Vec<rusqlite::types::Value> = if with_analysis {
-            analysis_versions().into_iter().map(Into::into).collect()
+            analysis_versions()[..2].iter().map(|&v| v.into()).collect()
         } else {
             Vec::new()
         };
@@ -525,10 +555,11 @@ impl Library {
              ORDER BY first LIMIT {}",
             limit.min(MAX_RESULTS)
         );
+        let shown_key = crate::analysis::cache::shown_key_condition("a.key_version");
         let sql = if with_analysis {
             format!(
                 "SELECT g.album, g.who, g.n, g.dur, g.path, a.bpm,
-                        CASE WHEN a.key_version = ?5 THEN a.camelot END
+                        CASE WHEN {shown_key} THEN a.camelot END
                  FROM ({grouped}) g JOIN tracks t ON t.path = g.path LEFT {VALID_ANALYSIS_JOIN}
                  ORDER BY g.first"
             )
@@ -630,14 +661,15 @@ const VALID_ANALYSIS_JOIN: &str = "JOIN analyses a ON a.path = t.path
 const FULLY_CURRENT: &str =
     "a.loudness_version = ?3 AND a.bass_version = ?4 AND a.key_version = ?5";
 
-/// Sorgulardaki `?1`–`?5`: spektrum, ritim, ses yüksekliği, bas tepeleri ve ton sürümleri.
+/// Sorgulardaki `?1`–`?5`: spektrum, ritim, ses yüksekliği, bas tepeleri ve ton sürümleri. Tonun sürümü kurulu
+/// "Ton paketi"ne göre ([`crate::analysis::cache::current_key_version`]).
 fn analysis_versions() -> [i64; 5] {
     [
         VERSIONS.spectrum,
         VERSIONS.rhythm,
         VERSIONS.loudness,
         VERSIONS.bass,
-        VERSIONS.key,
+        crate::analysis::cache::current_key_version(),
     ]
 }
 
@@ -836,6 +868,7 @@ mod tests {
             sample_rate: 44_100,
             channels: 2,
             channel_layout: None,
+            own_mp3_trim: false,
             duration_secs: Some(200.0),
         }
     }
@@ -844,6 +877,97 @@ mod tests {
         size: 1000,
         modified: 1,
     };
+
+    #[test]
+    fn cozulen_sesi_degisen_mp3un_analizi_ve_soz_zamanlamasi_eskir() {
+        let mut lib = Library::open_in_memory().unwrap();
+        let folder = lib.add_folder("C:/Müzik").unwrap();
+        let songs = ["C:/Müzik/a.mp3", "C:/Müzik/b.mp3"];
+        let infos: Vec<_> = songs
+            .iter()
+            .map(|p| (track(p, None, None, None, None), STAMP))
+            .collect();
+        lib.apply_changes(folder.id, &infos, &[]).unwrap();
+        for path in songs {
+            lib.conn
+                .execute(
+                    "INSERT INTO analyses (path, file_size, modified, version, frames, levels, meters,
+                         onset, spectrum_version, rhythm_version, loudness_version, bass_version,
+                         key_version)
+                     VALUES (?1, 1000, 1, 6, 0, x'', x'', x'', 2, 10, 1, 1, 1)",
+                    [path],
+                )
+                .unwrap();
+            lib.conn
+                .execute(
+                    "INSERT INTO lyrics_emissions (path, file_size, modified, model_sha256, version,
+                         frames, frame_secs, columns, model_letters, data)
+                     VALUES (?1, 1000, 1, 'x', 1, 0, 0.02, '', '', x'')",
+                    [path],
+                )
+                .unwrap();
+            lib.conn
+                .execute(
+                    "INSERT INTO lyrics_alignments (path, file_size, modified, model_sha256, version,
+                         text_sha256, result)
+                     VALUES (?1, 1000, 1, 'x', 1, 'y', '{}')",
+                    [path],
+                )
+                .unwrap();
+            // Davul paketinin vuruşları da kaymış sesten bulunmuştu (göç 21).
+            lib.conn
+                .execute(
+                    "INSERT INTO drum_hits (path, file_size, modified, version, status, hits)
+                     VALUES (?1, 1000, 1, 1, 0, x'')",
+                    [path],
+                )
+                .unwrap();
+        }
+        // Yeniden okuma: a.mp3'te çözücü LAME dolgusunu artık kendisi uyguluyor, b.mp3'te değişen yok.
+        let mut changed = track(songs[0], None, None, None, None);
+        changed.own_mp3_trim = true;
+        let same = track(songs[1], None, None, None, None);
+        let rescan = |lib: &mut Library| {
+            lib.apply_changes(
+                folder.id,
+                &[(changed.clone(), STAMP), (same.clone(), STAMP)],
+                &[],
+            )
+            .unwrap();
+        };
+        fn state(lib: &Library, path: &str) -> (i64, i64, i64, i64) {
+            lib.conn
+                .query_row(
+                    "SELECT (SELECT spectrum_version FROM analyses WHERE path = ?1),
+                            (SELECT COUNT(*) FROM lyrics_emissions WHERE path = ?1),
+                            (SELECT COUNT(*) FROM lyrics_alignments WHERE path = ?1),
+                            (SELECT COUNT(*) FROM drum_hits WHERE path = ?1)",
+                    [path],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .unwrap()
+        }
+        rescan(&mut lib);
+        assert_eq!(state(&lib, songs[0]), (0, 0, 0, 0));
+        assert_eq!(state(&lib, songs[1]), (2, 1, 1, 1));
+
+        // Idempotentlik (item 2): eskitilen kayıt güncel zaman çizgisine yazıldı; sözler yeniden
+        // eklendiyse ikinci bir yeniden okuma (ör. ileride bir etiket göçü) onları silmemeli.
+        lib.conn
+            .execute(
+                "INSERT INTO lyrics_emissions (path, file_size, modified, model_sha256, version,
+                     frames, frame_secs, columns, model_letters, data)
+                 VALUES (?1, 1000, 1, 'x', 1, 0, 0.02, '', '', x'')",
+                [songs[0]],
+            )
+            .unwrap();
+        rescan(&mut lib);
+        assert_eq!(
+            state(&lib, songs[0]).1,
+            1,
+            "güncel çizgili kayıtta sözler bir daha silinmez"
+        );
+    }
 
     #[test]
     fn klasorun_altinda_sarki_olup_olmadigi_bilinir() {
@@ -1174,11 +1298,11 @@ mod tests {
         assert_eq!(lib.analyzed_count().unwrap(), 1);
         assert_eq!(row("/muzik/a.flac").key.as_deref(), Some("8A"));
 
-        // Yalnızca ton eskidi (ör. ton hesabı değişti): BPM kalır, ton gösterilmez.
+        // Yalnızca ton eskidi ve gösterilmeyen bir sürümde (0: ton hesaplanamadı): BPM kalır, ton gösterilmez.
         analyze(
             "/muzik/a.flac",
             size,
-            [v.spectrum, v.rhythm, v.loudness, v.bass, v.key - 1],
+            [v.spectrum, v.rhythm, v.loudness, v.bass, 0],
             Some(128.0),
         );
         assert_eq!(
@@ -1186,6 +1310,15 @@ mod tests {
             (Some(128.0), false)
         );
         assert_eq!(row("/muzik/a.flac").key, None);
+        // Bgate'ten önceki paketsiz ton (sürüm 1): analiz "bekliyor" (yenilenecek) ama ton yenilenene kadar görünür.
+        analyze(
+            "/muzik/a.flac",
+            size,
+            [v.spectrum, v.rhythm, v.loudness, v.bass, 1],
+            Some(128.0),
+        );
+        assert!(!row("/muzik/a.flac").analyzed);
+        assert_eq!(row("/muzik/a.flac").key.as_deref(), Some("8A"));
         assert_eq!(row("/muzik/b.flac").key.as_deref(), Some("8A"));
 
         // Dosya değişti ya da ritim eskidi: BPM gösterilmez.
@@ -1389,6 +1522,34 @@ mod tests {
             (album(&lib).bpm, album(&lib).key.as_deref()),
             (Some(128.0), Some("8A"))
         );
+        // Ton paketinin (paketli sürüm) bulduğu ton da gösterilir, aramada da; eski bir sürümünki gösterilmez.
+        let set_key_version = |version: i64| {
+            lib.conn
+                .execute("UPDATE analyses SET key_version = ?1", [version])
+                .unwrap();
+        };
+        let packaged = crate::analysis::cache::key_version(crate::analysis::key::KeySource::Net);
+        set_key_version(packaged);
+        assert_eq!(album(&lib).key.as_deref(), Some("8A"));
+        assert_eq!(lib.albums("a", 10).unwrap()[0].key.as_deref(), Some("8A"));
+        let path = album(&lib).cover_path;
+        let track = |lib: &Library| {
+            lib.search("", 100)
+                .unwrap()
+                .into_iter()
+                .find(|t| t.path == path)
+                .unwrap()
+        };
+        assert_eq!(track(&lib).key.as_deref(), Some("8A"));
+        set_key_version(v.key + 5);
+        assert_eq!(album(&lib).key, None);
+        assert_eq!(track(&lib).key, None);
+        assert_eq!(album(&lib).bpm, Some(128.0), "eski ton BPM'i gizlemez");
+        // Bgate'ten önceki paketsiz ton (key.rs, sürüm 1) yenilenene kadar gösterilir: Camelot kodları boşalmaz.
+        set_key_version(1);
+        assert_eq!(album(&lib).key.as_deref(), Some("8A"));
+        assert_eq!(track(&lib).key.as_deref(), Some("8A"));
+        set_key_version(v.key);
         // Önbellek okunamıyorsa albümler yine listelenir (tempo ve tonsuz); arama da çalışır.
         lib.execute_for_test("DROP TRIGGER analyses_follow_tracks; DROP TABLE analyses;");
         assert_eq!((album(&lib).bpm, album(&lib).key), (None, None));

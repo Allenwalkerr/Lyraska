@@ -299,6 +299,15 @@ D, I-047/48)**.
   `signalsmith-stretch` tempoyu tam tutuyor ve perdeyi korur, en ucuzu (≈ 0,015× gerçek zaman), ≈ 120 ms sabit gecikme;
   `wsola` vuruşu 6–17 ms oynatır; `timestretch` (saf Rust) "perde korunur" kipinde tempoyu %0,1–0,2 yuvarlar. Öneri: PR 1'de
   Signalsmith (dev-bağımlılık olarak ölçüldü, program bağımlılığı değil). Windows derlemesi ve kör test açık.
+- **Ölçüm ve karar (13 Kasım 2026, **(D)**, bulut, ön kayıtlı):** [p6-germe/SONUC.md](../arastirma/p6-germe/SONUC.md)
+  (kurallar önce: [ON-KAYIT.md](../arastirma/p6-germe/ON-KAYIT.md)). Rubber Band R3/R2 (sahibinin onayıyla, K5),
+  Signalsmith, Bungee, `timestretch`; 11 açık lisanslı gerçek parça + sentetik, ±%2–8. Ön kayıtlı kural (sonuçlardan
+  önce yazılan parça ortalaması okuması) Signalsmith'i seçerdi (Bungee'yle eşdeğer, maliyet). **Öneri Bungee**
+  (MPL-2.0), sonradan verilmiş kalite kararı: Signalsmith bir parçada yavaşlatırken 125 Hz'de 2,6 dB bas kaybediyor,
+  Bungee hiçbir koşuda 1,12 dB'i geçmiyor; spektral uzaklıkta ikisi eşdeğer (%1,5). Bağlama PR'ının kabulü: MSVC'de
+  derleme ve bağlama (Bungee statik CRT zorluyor). Rubber Band R3 varsayılanla stereo ortayı bozuyor, "kanallar
+  birlikte" ayarıyla da %22 kötü ve en pahalısı (0,10×). Sahibinin iki zorunlu kör tercihi: Bungee ↔ Signalsmith
+  (gizli adlı dosyalar; ABX hizalayamıyor) ve germe ↔ varispeed (kör geçiş testi), ±%4'te. Kulakla dinleme yok.
 
 - **Adaylar (K):** `signalsmith-stretch` 0.1.3 (Rust sarmalayıcı; C++ kodunu `cc`/`bindgen` ile derler; MIT) ve
   `ssstretch` 0.1.0 (`cxx`, C++14). **Saf Rust portu bulamadım (K).** Rubber Band: GPL-2.0-or-later ya da ticari
@@ -409,18 +418,18 @@ Yerel oturuma verilen her iş için koordinatör önce depoya **tam komutu ve be
 
 ## 5. Sahibine sorulacak kararlar (toplu; her biri seçenek + öneri ile sorulur)
 
-| #   | Karar                                                    | Önerim                                              | Ne zaman            |
-| --- | -------------------------------------------------------- | --------------------------------------------------- | ------------------- |
-| K1  | Küçük varispeed (≤ %2, perde ≤ 34 sent) serbest mi       | **Karar (7 Kasım): evet**; büyükte zaman germe de   | P4 başlamadan       |
-| K2  | 8 DJ'den sonra imza yoksa 20'de ısrar mı                 | Ara raporla sor; veri bolluğuna göre                | Y2 ara raporu       |
-| K3  | D: sürücüsünde boş alan ve indirme için gece saatleri    | **D: 194 GB boş; C: kullanılmaz** (7 Kasım)         | Y2'den önce         |
-| K4  | İlk sürümde geçiş stilleri                               | **Karar (11 Kasım)**: düz, cümle hizalı, bas takası | P5'ten önce         |
-| K5  | Rubber Band lisansı (`deny.toml` GPL-2.0-or-later)       | Yalnızca Signalsmith ölçülebilir kötüyse            | P6 ölçümünden sonra |
-| K6  | Çıkış modu: özel modda karışım yok                       | **Karar (7 Kasım): evet** — sıralar, karıştırmaz    | Faz 7 başında (E)   |
-| K7  | Tezler (Aşama C) seçimi                                  | T1, T2, T3, T7, T9                                  | C v1                |
-| K8  | Otomatik DJ arayüzünün yeri ve görünümü                  | Çekmecede panel; önizleme ile                       | F6                  |
-| K9  | Faz 6 bitince geçişin varsayılanı (kapalı mı, 8 ölçü mü) | Sahibinin kör testinden sonra                       | P8                  |
-| K10 | Tür etiketini taramada okumak                            | Evet (küçük PR)                                     | F1                  |
+| #   | Karar                                                    | Önerim                                              | Ne zaman          |
+| --- | -------------------------------------------------------- | --------------------------------------------------- | ----------------- |
+| K1  | Küçük varispeed (≤ %2, perde ≤ 34 sent) serbest mi       | **Karar (7 Kasım): evet**; büyükte zaman germe de   | P4 başlamadan     |
+| K2  | 8 DJ'den sonra imza yoksa 20'de ısrar mı                 | Ara raporla sor; veri bolluğuna göre                | Y2 ara raporu     |
+| K3  | D: sürücüsünde boş alan ve indirme için gece saatleri    | **D: 194 GB boş; C: kullanılmaz** (7 Kasım)         | Y2'den önce       |
+| K4  | İlk sürümde geçiş stilleri                               | **Karar (11 Kasım)**: düz, cümle hizalı, bas takası | P5'ten önce       |
+| K5  | Rubber Band lisansı (`deny.toml` GPL-2.0-or-later)       | **Karar (13 Kasım): izin**; ölçüldü, seçilmedi      | kapandı           |
+| K6  | Çıkış modu: özel modda karışım yok                       | **Karar (7 Kasım): evet** — sıralar, karıştırmaz    | Faz 7 başında (E) |
+| K7  | Tezler (Aşama C) seçimi                                  | T1, T2, T3, T7, T9                                  | C v1              |
+| K8  | Otomatik DJ arayüzünün yeri ve görünümü                  | Çekmecede panel; önizleme ile                       | F6                |
+| K9  | Faz 6 bitince geçişin varsayılanı (kapalı mı, 8 ölçü mü) | Sahibinin kör testinden sonra                       | P8                |
+| K10 | Tür etiketini taramada okumak                            | Evet (küçük PR)                                     | F1                |
 
 ---
 

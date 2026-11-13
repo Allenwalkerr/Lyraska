@@ -14,7 +14,10 @@ use rustfft::{Fft, FftPlanner};
 use super::beats::{self, BeatGrid, OnsetDetector};
 use super::cache::CachedAnalysis;
 use super::grid_fit;
-use super::key::{ChromaAnalyzer, KeyAnalysis, MusicalKey};
+use super::key::{ChromaAnalyzer, KeyAnalysis, KeySource, MusicalKey};
+use super::key_bgate::{self, BgateAnalyzer};
+use super::key_features::{self, KeyFeatures};
+use super::key_net::{self, KeyNet};
 use super::levels::{self, ChannelLevels, LevelAccumulator, VALUES_PER_FRAME};
 use super::meter;
 use super::net_rhythm::NetRhythm;
@@ -799,12 +802,198 @@ impl NetAudio {
     }
 }
 
-/// [`analyze_source`]; ritim modeli açıkça verilir (testler deneme modeliyle).
+/// "Ton paketi"nin girişi: şarkının 44,1 kHz mono kopyası, çözerken parça parça özellik çıkarımına akar
+/// ([`key_features`]; bellekte yalnızca kareler durur). Ağ için çok uzun şarkıda kareler bırakılır.
+struct KeyNetAudio {
+    converter: Converter,
+    mono: Vec<Sample>,
+    features: KeyFeatures,
+    broken: bool,
+}
+
+impl KeyNetAudio {
+    const BLOCK: usize = 8192;
+
+    fn new(sample_rate: u32) -> Option<Self> {
+        Some(Self {
+            converter: Converter::new(sample_rate, 1, key_features::SAMPLE_RATE, 1).ok()?,
+            mono: Vec::with_capacity(Self::BLOCK),
+            features: KeyFeatures::new(key_net::MAX_FRAMES),
+            broken: false,
+        })
+    }
+
+    fn add(&mut self, sample: Sample) {
+        if self.broken {
+            return;
+        }
+        self.mono.push(sample);
+        if self.mono.len() >= Self::BLOCK {
+            self.flush();
+        }
+    }
+
+    fn flush(&mut self) {
+        // Alanlar ayrı ödünç alınır: dönüştürücünün çıktısı kopyalanmadan özellik çıkarımına akar.
+        match self.converter.process(&self.mono) {
+            Ok(samples) => {
+                for &v in samples {
+                    self.features.add(v);
+                }
+            }
+            Err(_) => self.broken = true,
+        }
+        self.mono.clear();
+        // Ağ için çok uzun şarkıda (> 20 dk) yeniden örnekleme sürdürülmez.
+        if self.features.is_full() {
+            self.broken = true;
+        }
+    }
+
+    /// Kareler; dönüştürme bozulduysa ya da şarkı ağ için çok uzunsa `None`.
+    fn finish(mut self) -> Option<Vec<key_features::KeyFrame>> {
+        self.flush();
+        match self.converter.finish() {
+            Ok(samples) => {
+                for &v in samples {
+                    self.features.add(v);
+                }
+            }
+            Err(_) => self.broken = true,
+        }
+        if self.broken {
+            return None;
+        }
+        self.features.finish()
+    }
+}
+
+/// "Ton paketi"nin girişi gibi, bgate'in girişi: şarkının 44,1 kHz mono kopyası çözerken parça parça
+/// [`BgateAnalyzer`]'a akar (bellekte yalnızca 12 HPCP toplamı ve bir çerçevelik tampon durur; şarkı tutulmaz).
+struct BgateAudio {
+    converter: Converter,
+    analyzer: BgateAnalyzer,
+    mono: Vec<Sample>,
+    broken: bool,
+}
+
+impl BgateAudio {
+    const BLOCK: usize = 8192;
+
+    fn new(sample_rate: u32) -> Option<Self> {
+        Some(Self {
+            converter: Converter::new(sample_rate, 1, key_bgate::SAMPLE_RATE, 1).ok()?,
+            analyzer: BgateAnalyzer::new(),
+            mono: Vec::with_capacity(Self::BLOCK),
+            broken: false,
+        })
+    }
+
+    fn add(&mut self, sample: Sample) {
+        if self.broken {
+            return;
+        }
+        self.mono.push(sample);
+        if self.mono.len() >= Self::BLOCK {
+            self.flush();
+        }
+    }
+
+    fn flush(&mut self) {
+        match self.converter.process(&self.mono) {
+            Ok(samples) => self.analyzer.push(samples),
+            Err(_) => self.broken = true,
+        }
+        self.mono.clear();
+    }
+
+    /// Bulunan ton (ürünün ton türüne çevrilmiş; güven [`key_bgate::confidence`] ile eşlenmiş). Dönüştürme bozulduysa
+    /// ya da ses sessiz/boşsa `None`.
+    fn finish(mut self) -> Option<MusicalKey> {
+        self.flush();
+        match self.converter.finish() {
+            Ok(samples) => self.analyzer.push(samples),
+            Err(_) => self.broken = true,
+        }
+        if self.broken {
+            return None;
+        }
+        self.analyzer.finish().map(|k| k.musical_key())
+    }
+}
+
+/// Şarkının tonunu koyar. Ton paketi kuruluysa ağ önceliklidir ([`finish_key_net`]); değilse paketsiz yolun şarkı
+/// tonu bgate'tendir ([`KeySource::Bgate`]). Bgate cevap veremezse (ses sessiz/boş ya da dönüştürme bozuk) ton kroma
+/// yolundan kalır ([`KeySource::Chroma`]); kroma ([`KeyAnalysis::chroma`]) her iki yolda da bu modülden gelir (parmak
+/// izi ve bölüm tonları için).
+fn finish_key(
+    analysis: KeyAnalysis,
+    net: Option<&KeyNet>,
+    net_audio: Option<KeyNetAudio>,
+    bgate_audio: Option<BgateAudio>,
+) -> KeyAnalysis {
+    if let Some(net) = net {
+        return finish_key_net(analysis, net, net_audio);
+    }
+    match bgate_audio.and_then(BgateAudio::finish) {
+        Some(key) => KeyAnalysis {
+            key: Some(key),
+            source: KeySource::Bgate,
+            ..analysis
+        },
+        // Bgate ton veremedi (sessiz ya da boş ses): kroma yolunun tonu olduğu gibi kalır (`Chroma`). Paketsiz sürüm
+        // slotunda saklanır, her taramada yeniden denenmez.
+        None => analysis,
+    }
+}
+
+/// Ton paketinin ağının sonucunu koyar: ağ cevap verirse şarkının tonu ağınkidir ([`KeySource::Net`]). Ağ cevap
+/// veremezse (şarkı çok kısa ya da çok uzun, hata) ton kroma yolundandır ama [`KeySource::NetSkipped`] işaretlenir
+/// (önbellek yeniden denemez).
+fn finish_key_net(analysis: KeyAnalysis, net: &KeyNet, audio: Option<KeyNetAudio>) -> KeyAnalysis {
+    let skipped = KeyAnalysis {
+        source: KeySource::NetSkipped,
+        ..analysis.clone()
+    };
+    let Some(frames) = audio.and_then(KeyNetAudio::finish) else {
+        return skipped;
+    };
+    match net.key(&frames) {
+        Ok(Some(key)) => KeyAnalysis {
+            key: Some(key),
+            source: KeySource::Net,
+            ..analysis
+        },
+        Ok(None) => skipped,
+        // Geçici bir hata (iş parçacığı açılamadı, tract hatası) da bilerek `NetSkipped` saklanır: şarkı her taramada
+        // yeniden denenmez (sonsuz yeniden analiz yok); paket kaldırılıp yeniden kurulunca ya da `key_net` sürümü
+        // artınca yeniden denenir.
+        Err(e) => {
+            crate::diagnostics::error(&format!("Ton paketi bu şarkıda çalışmadı: {e}"));
+            skipped
+        }
+    }
+}
+
+/// [`analyze_source`]; ritim modeli açıkça verilir (testler deneme modeliyle). Ton paketi kuruluysa
+/// ([`key_net::shared`]) ton onunla bulunur.
 pub fn analyze_source_with(
     decoder: &mut dyn ChunkSource,
     target: &Spectrogram,
     pace: &mut dyn FnMut(),
     net: Option<NetRun>,
+) {
+    let key = key_net::shared();
+    analyze_source_with_key(decoder, target, pace, net, key.as_deref());
+}
+
+/// [`analyze_source_with`]; ton paketinin ağı da açıkça verilir (testler deneme modeliyle).
+pub fn analyze_source_with_key(
+    decoder: &mut dyn ChunkSource,
+    target: &Spectrogram,
+    pace: &mut dyn FnMut(),
+    net: Option<NetRun>,
+    key_net: Option<&KeyNet>,
 ) {
     let info = decoder.info().clone();
     let channels = info.channels.max(1);
@@ -834,6 +1023,13 @@ pub fn analyze_source_with(
     let mut chroma = ChromaAnalyzer::new(info.sample_rate);
     // Ritim modelinin girişi (model varsa).
     let mut net_audio = net.and_then(|_| NetAudio::new(info.sample_rate, info.duration_secs));
+    // Ton paketinin girişi (paket varsa).
+    let mut key_audio = key_net.and_then(|_| KeyNetAudio::new(info.sample_rate));
+    // Bgate'in girişi (paketsiz yol: paket yokken şarkının tonu bgate'ten). Paket varsa çalışmaz (çift örnekleme yok).
+    let mut bgate_audio = key_net
+        .is_none()
+        .then(|| BgateAudio::new(info.sample_rate))
+        .flatten();
 
     loop {
         if target.cancelled.load(Ordering::Acquire) {
@@ -855,6 +1051,12 @@ pub fn analyze_source_with(
             let mono = frame.iter().sum::<Sample>() / channels as Sample;
             chroma.add(mono);
             if let Some(audio) = net_audio.as_mut() {
+                audio.add(mono);
+            }
+            if let Some(audio) = key_audio.as_mut() {
+                audio.add(mono);
+            }
+            if let Some(audio) = bgate_audio.as_mut() {
                 audio.add(mono);
             }
             window[head] = mono;
@@ -888,11 +1090,17 @@ pub fn analyze_source_with(
     // Kareler ve karelerden ritim hemen yayımlanır (görseller modeli beklemez); model sonra
     // ritmi yeniler.
     target.net_pending.store(net.is_some(), Ordering::Release);
+    // Ton paketinin ağı kısa sürer (120 sn'lik şarkıda ≈ 0,1 sn); iptal ya da yarıda kalan analizde çalışmaz
+    // (sonuç saklanmaz). Bgate de aynı: yarıda kalan sesten ton çıkarılmaz, kroma yolunun tonu kalır.
+    let unbroken = !(target.is_cancelled() || target.is_truncated());
+    let key_net = key_net.filter(|_| unbroken);
+    let bgate_audio = bgate_audio.filter(|_| unbroken);
+    let key = finish_key(chroma.finish(), key_net, key_audio, bgate_audio);
     target.finish(
         info.sample_rate,
         loudness.finish(),
         bass_peaks.finish(),
-        Some(chroma.finish()),
+        Some(key),
     );
     if let Some(net) = net {
         if target.is_cancelled() || target.is_truncated() {
@@ -1049,13 +1257,27 @@ pub fn refresh_paced(
     })
 }
 
-/// [`refresh_paced`]; ritim modeli açıkça verilir (testler deneme modeliyle).
+/// [`refresh_paced`]; ritim modeli açıkça verilir (testler deneme modeliyle). Ton paketi kuruluysa
+/// ([`key_net::shared`]) eskiyen ton onunla bulunur.
 pub fn refresh_paced_with(
     cached: CachedAnalysis,
     open: &mut dyn FnMut() -> Option<Decoder>,
     target: &Spectrogram,
     pace: &mut dyn FnMut(),
     net: Option<NetRun>,
+) -> bool {
+    let key = key_net::shared();
+    refresh_paced_with_key(cached, open, target, pace, net, key.as_deref())
+}
+
+/// [`refresh_paced_with`]; ton paketinin ağı da açıkça verilir (testler deneme modeliyle).
+pub fn refresh_paced_with_key(
+    cached: CachedAnalysis,
+    open: &mut dyn FnMut() -> Option<Decoder>,
+    target: &Spectrogram,
+    pace: &mut dyn FnMut(),
+    net: Option<NetRun>,
+    key_net: Option<&KeyNet>,
 ) -> bool {
     // Model ancak varsa çalışır: yoksa eski kaydın modelsiz ritmi karelerden yeniden hesaplanır.
     let net = net.filter(|_| cached.stale.net);
@@ -1064,7 +1286,7 @@ pub fn refresh_paced_with(
     if target.ready_frames() == 0 {
         publish_cached(target, &cached);
     }
-    let CachedAnalysis { saved, stale } = cached;
+    let CachedAnalysis { saved, stale, .. } = cached;
     let mut sample_rate = saved.sample_rate;
     let mut loudness = saved.loudness;
     let mut bass_peaks = saved.bass_peaks;
@@ -1099,6 +1321,13 @@ pub fn refresh_paced_with(
             .bass
             .then(|| BassPeakMeter::new(info.sample_rate, channels));
         let mut chroma = stale.key.then(|| ChromaAnalyzer::new(info.sample_rate));
+        let mut key_audio = key_net
+            .filter(|_| stale.key)
+            .and_then(|_| KeyNetAudio::new(info.sample_rate));
+        // Ton eskidiyse ve paket yoksa bgate'ten yeniden bulunur (paket varsa ağ önceliklidir, bgate çalışmaz).
+        let mut bgate_audio = (stale.key && key_net.is_none())
+            .then(|| BgateAudio::new(info.sample_rate))
+            .flatten();
         net_audio = net.and_then(|_| NetAudio::new(info.sample_rate, info.duration_secs));
         loop {
             if target.is_cancelled() {
@@ -1129,6 +1358,12 @@ pub fn refresh_paced_with(
                     if let Some(audio) = net_audio.as_mut() {
                         audio.add(mono);
                     }
+                    if let Some(audio) = key_audio.as_mut() {
+                        audio.add(mono);
+                    }
+                    if let Some(audio) = bgate_audio.as_mut() {
+                        audio.add(mono);
+                    }
                 }
             }
         }
@@ -1139,7 +1374,10 @@ pub fn refresh_paced_with(
             bass_peaks = meter.finish();
         }
         if let Some(chroma) = chroma {
-            key = Some(chroma.finish());
+            let unbroken = !(target.is_cancelled() || target.is_truncated());
+            let key_net = key_net.filter(|_| unbroken);
+            let bgate_audio = bgate_audio.filter(|_| unbroken);
+            key = Some(finish_key(chroma.finish(), key_net, key_audio, bgate_audio));
         }
     }
 
@@ -1341,6 +1579,138 @@ mod tests {
         spectrogram
     }
 
+    /// Paketsiz ürün yolunun ton analizi (ritim modeli ve ton paketi yok).
+    fn plain_key(path: &Path) -> KeyAnalysis {
+        let spectrogram = Spectrogram::new();
+        let mut decoder = Decoder::open(path).unwrap();
+        analyze_source_with_key(&mut decoder, &spectrogram, &mut || {}, None, None);
+        KeyAnalysis::clone(&spectrogram.key().unwrap())
+    }
+
+    /// Dosyanın kanal ortalaması, kendi hızında (ürünün ve ölçüm aracının karışımı).
+    fn mono_of(path: &Path) -> (Vec<Sample>, u32) {
+        let mut decoder = Decoder::open(path).unwrap();
+        let rate = decoder.info().sample_rate;
+        let channels = decoder.info().channels.max(1);
+        let mut mono = Vec::new();
+        while let Some(chunk) = decoder.next_chunk().unwrap() {
+            mono.extend(
+                chunk
+                    .chunks_exact(channels)
+                    .map(|f| f.iter().sum::<Sample>() / channels as Sample),
+            );
+        }
+        (mono, rate)
+    }
+
+    /// Ölçüm aracının yolu (`ton_olcum bgate`, BGATE-RUST.md'nin kabul aldığı yol): kanal ortalaması, 44,1 kHz değilse
+    /// 8192'lik bloklarla dönüştürücü, `key_bgate::estimate`, `musical_key`.
+    fn bgate_reference(path: &Path) -> Option<MusicalKey> {
+        let (mono, rate) = mono_of(path);
+        let samples = if rate == key_bgate::SAMPLE_RATE {
+            mono
+        } else {
+            let mut converter = Converter::new(rate, 1, key_bgate::SAMPLE_RATE, 1).unwrap();
+            let mut out = Vec::new();
+            for block in mono.chunks(8192) {
+                out.extend_from_slice(converter.process(block).unwrap());
+            }
+            out.extend_from_slice(converter.finish().unwrap());
+            out
+        };
+        key_bgate::estimate(&samples).map(|k| k.musical_key())
+    }
+
+    /// La minör akorları (i–iv–v–i), iki kanal farklı karışımla: kanal ortalaması da sınanır.
+    fn a_minor_song(rate: u32) -> std::path::PathBuf {
+        let path = temp_path(&format!("bgate-la-minor-{rate}")).with_extension("wav");
+        let chords: [[f64; 3]; 4] = [
+            [220.0, 261.63, 329.63],
+            [146.83, 174.61, 220.0],
+            [164.81, 196.0, 246.94],
+            [220.0, 261.63, 329.63],
+        ];
+        let seconds = 8.0;
+        write_wav(
+            &path,
+            rate,
+            2,
+            (seconds * f64::from(rate)) as usize,
+            |i, channel| {
+                let t = i as f64 / f64::from(rate);
+                let chord = chords[((t / 2.0) as usize).min(3)];
+                let gains = if channel == 0 {
+                    [0.2, 0.1, 0.15]
+                } else {
+                    [0.1, 0.2, 0.1]
+                };
+                chord
+                    .iter()
+                    .zip(gains)
+                    .map(|(&f, g)| {
+                        g * ((2.0 * std::f64::consts::PI * f * t).sin()
+                            + 0.4 * (4.0 * std::f64::consts::PI * f * t).sin())
+                    })
+                    .sum()
+            },
+        );
+        path
+    }
+
+    #[test]
+    fn paketsiz_urun_yolunun_tonu_olcum_aracininkiyle_ayni() {
+        // Ön kayıt (BGATE-URUN.md "Veri"): ürün yolu (`BgateAudio`) ölçüm aracıyla aynı hesabı yapar; eşik o aracın
+        // sonuçlarıyla seçildi. 48 kHz'te dönüştürme atlanırsa perde ~1,5 yarım ses kayar.
+        for rate in [44_100, 48_000] {
+            let path = a_minor_song(rate);
+            let product = plain_key(&path);
+            assert_eq!(product.source, KeySource::Bgate, "{rate} Hz");
+            let reference = bgate_reference(&path);
+            assert!(reference.is_some());
+            assert_eq!(product.key, reference, "{rate} Hz");
+            let key = product.key.unwrap();
+            assert_eq!((key.tonic, key.minor), (9, true), "{rate} Hz: {key:?}");
+        }
+    }
+
+    #[test]
+    fn bgate_ton_veremezse_kroma_yolunun_tonu_kalir() {
+        // Sessiz şarkı: bgate ton vermez (tepe yok). Ton kroma yolununki (aynı sesten `ChromaAnalyzer`), kaynak `Chroma`.
+        let path = temp_path("bgate-sessiz").with_extension("wav");
+        write_wav(&path, 44_100, 2, 44_100 * 4, |_, _| 0.0);
+        assert_eq!(bgate_reference(&path), None);
+        let (mono, rate) = mono_of(&path);
+        let mut chroma = ChromaAnalyzer::new(rate);
+        for &x in &mono {
+            chroma.add(x);
+        }
+        let expected = chroma.finish();
+        let product = plain_key(&path);
+        assert_eq!(product.source, KeySource::Chroma);
+        assert_eq!(product, expected);
+    }
+
+    #[test]
+    fn bgate_cevapsizken_kroma_analizi_aynen_doner() {
+        // Kroma yolunun bir tonu varken bgate ton vermezse (sessiz giriş) analiz olduğu gibi kalır: ton silinmez,
+        // kaynak bgate'e dönmez.
+        let analysis = KeyAnalysis {
+            chroma: vec![[255; 12]; 3],
+            key: Some(MusicalKey::new(9, true, 0.8)),
+            tuning: 0.01,
+            source: KeySource::Chroma,
+        };
+        let mut silent = BgateAudio::new(48_000).unwrap();
+        for _ in 0..48_000 {
+            silent.add(0.0);
+        }
+        assert_eq!(
+            finish_key(analysis.clone(), None, None, Some(silent)),
+            analysis
+        );
+        assert_eq!(finish_key(analysis.clone(), None, None, None), analysis);
+    }
+
     /// Çözme ortasında hata veren kaynak (ağ kopması, okunamayan disk).
     struct Kopan {
         decoder: Decoder,
@@ -1416,7 +1786,11 @@ mod tests {
         if stale.key {
             saved.key = None;
         }
-        CachedAnalysis { saved, stale }
+        CachedAnalysis {
+            saved,
+            stale,
+            timeline: crate::audio::decode::TIMELINE,
+        }
     }
 
     #[test]

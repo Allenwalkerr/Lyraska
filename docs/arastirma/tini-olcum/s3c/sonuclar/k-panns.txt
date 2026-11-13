@@ -1,0 +1,16 @@
+dosya j-panns-alt.jsonl: 216 parça, 152 sanatçı, 12 etiket; atlanan 0
+aynı etiketli en yakın komşu (sanatçı dışarıda) 0.3426 (%95 GA, sanatçı kümeli 0.2765–0.4123); şans 0.0792
+        hardrock 0.667 (18 parça)
+          techno 0.167 (18 parça)
+     darkambient 0.444 (18 parça)
+      futurebass 0.056 (18 parça)
+    neoclassical 0.444 (18 parça)
+       symphonic 0.444 (18 parça)
+      jazzfusion 0.444 (18 parça)
+            trap 0.389 (18 parça)
+            lofi 0.278 (18 parça)
+       synthwave 0.222 (18 parça)
+           house 0.222 (18 parça)
+         dubstep 0.333 (18 parça)
+
+OZET {"dosya":"j-panns-alt.jsonl","etiket":{"darkambient":{"oran":0.4444444444444444,"parca":18},"dubstep":{"oran":0.3333333333333333,"parca":18},"futurebass":{"oran":0.05555555555555555,"parca":18},"hardrock":{"oran":0.6666666666666666,"parca":18},"house":{"oran":0.2222222222222222,"parca":18},"jazzfusion":{"oran":0.4444444444444444,"parca":18},"lofi":{"oran":0.2777777777777778,"parca":18},"neoclassical":{"oran":0.4444444444444444,"parca":18},"symphonic":{"oran":0.4444444444444444,"parca":18},"synthwave":{"oran":0.2222222222222222,"parca":18},"techno":{"oran":0.16666666666666666,"parca":18},"trap":{"oran":0.3888888888888889,"parca":18}},"ga":[0.2764976958525346,0.41232227488151657],"oran":0.3425925925925926,"sans":0.07919254355002332}

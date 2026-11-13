@@ -1,0 +1,48 @@
+dosya j-clap-ana-tohum1.jsonl: 560 parça, 512 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.6687 (%95 GA 0.5964–0.7410)
+dosya j-clap-ana-tohum2.jsonl: 560 parça, 512 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.7136 (%95 GA 0.6505–0.7718)
+dosya j-clap-ana-tohum3.jsonl: 560 parça, 512 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.6517 (%95 GA 0.5871–0.7164)
+dosya j-clap-ana-tohum4.jsonl: 560 parça, 512 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.7262 (%95 GA 0.6548–0.7917)
+dosya j-effnet-ana-tohum1.jsonl: 560 parça, 1280 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.5241 (%95 GA 0.4518–0.5964)
+dosya j-effnet-ana-tohum2.jsonl: 560 parça, 1280 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.6408 (%95 GA 0.5728–0.7039)
+dosya j-effnet-ana-tohum3.jsonl: 560 parça, 1280 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.5075 (%95 GA 0.4378–0.5771)
+dosya j-effnet-ana-tohum4.jsonl: 560 parça, 1280 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.5714 (%95 GA 0.4940–0.6488)
+dosya j-mert-ana-tohum1.jsonl: 560 parça, 768 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.4157 (%95 GA 0.3434–0.4880)
+dosya j-mert-ana-tohum2.jsonl: 560 parça, 768 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.5097 (%95 GA 0.4417–0.5777)
+dosya j-mert-ana-tohum3.jsonl: 560 parça, 768 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.4428 (%95 GA 0.3731–0.5124)
+dosya j-mert-ana-tohum4.jsonl: 560 parça, 768 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.5357 (%95 GA 0.4583–0.6131)
+dosya j-mfcc-ana-tohum1.jsonl: 560 parça, 40 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.3072 (%95 GA 0.2410–0.3795)
+dosya j-mfcc-ana-tohum2.jsonl: 560 parça, 40 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.3641 (%95 GA 0.3010–0.4272)
+dosya j-mfcc-ana-tohum3.jsonl: 560 parça, 40 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.3234 (%95 GA 0.2587–0.3881)
+dosya j-mfcc-ana-tohum4.jsonl: 560 parça, 40 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.3155 (%95 GA 0.2440–0.3869)
+dosya j-panns-ana-tohum1.jsonl: 560 parça, 2048 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.6024 (%95 GA 0.5301–0.6747)
+dosya j-panns-ana-tohum2.jsonl: 560 parça, 2048 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.6505 (%95 GA 0.5874–0.7184)
+dosya j-panns-ana-tohum3.jsonl: 560 parça, 2048 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.5224 (%95 GA 0.4527–0.5920)
+dosya j-panns-ana-tohum4.jsonl: 560 parça, 2048 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.6190 (%95 GA 0.5417–0.6905)
+dosya j-v1-ana-tohum1.jsonl: 560 parça, 107 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.3373 (%95 GA 0.2651–0.4096)
+dosya j-v1-ana-tohum2.jsonl: 560 parça, 107 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.3204 (%95 GA 0.2573–0.3883)
+dosya j-v1-ana-tohum3.jsonl: 560 parça, 107 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.3532 (%95 GA 0.2886–0.4179)
+dosya j-v1-ana-tohum4.jsonl: 560 parça, 107 boyut, 8 tür; atlanan 0: []
+[oklid] A test isabeti 0.3929 (%95 GA 0.3214–0.4643)

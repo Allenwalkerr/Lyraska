@@ -277,20 +277,27 @@ impl RawRow {
     }
 }
 
-/// Analizli sorgu: `?1`–`?5` analiz parçalarının sürümleri ([`crate::library::db`] ile aynı sıra).
-/// Ritim ve karelerin güncelliği birleşimde, ses yüksekliği ve ton sütun başına denetlenir.
-const WITH_ANALYSIS: &str = "
+/// Analizli sorgu: `?1`–`?3` spektrum, ritim ve ses yüksekliği sürümleri ([`crate::library::db`] ile aynı sıra).
+/// Ritim ve karelerin güncelliği birleşimde, ses yüksekliği ve ton sütun başına denetlenir; ton iki yolun
+/// (paketsiz, "Ton paketi") güncel sürümlerinden biriyle bulunduysa okunur
+/// ([`crate::analysis::cache::shown_key_condition`]).
+fn with_analysis_sql() -> String {
+    let shown_key = crate::analysis::cache::shown_key_condition("a.key_version");
+    format!(
+        "
 SELECT t.path, COALESCE(t.title, t.file_name), t.artist, t.album, t.album_artist, t.duration_secs,
        t.genre, t.year, a.path IS NOT NULL, a.bpm, a.song_map,
        CASE WHEN a.loudness_version = ?3 THEN a.loudness_lufs END,
-       CASE WHEN a.key_version = ?5 THEN a.musical_key END,
+       CASE WHEN {shown_key} THEN a.musical_key END,
        CASE WHEN json_valid(l.result) THEN json_extract(l.result, '$.verdict') END
 FROM tracks t
 LEFT JOIN analyses a ON a.path = t.path AND a.file_size = t.file_size AND a.modified = t.modified
     AND a.spectrum_version = ?1 AND a.rhythm_version = ?2
 LEFT JOIN lyrics_alignments l ON l.path = t.path AND l.file_size = t.file_size
     AND l.modified = t.modified
-ORDER BY t.sort_key";
+ORDER BY t.sort_key"
+    )
+}
 
 /// Analiz önbelleği okunamıyorsa (tablosu bozuk) yalnızca etiketler.
 const WITHOUT_ANALYSIS: &str = "
@@ -305,7 +312,7 @@ impl Library {
     /// kütüphane önbelleksiz de çalışır.
     pub fn feature_cards(&self) -> Result<Vec<FeatureCard>, LibraryError> {
         let mut cards = self
-            .read_cards(WITH_ANALYSIS, true)
+            .read_cards(&with_analysis_sql(), true)
             .or_else(|_| self.read_cards(WITHOUT_ANALYSIS, false))?;
         // Dinleme günlüğü okunamazsa kartlar sayısız gelir: seçici dinleme bilgisiz de çalışır.
         let listening: HashMap<String, _> = self
@@ -330,13 +337,7 @@ impl Library {
         let mut stmt = self.conn().prepare(sql)?;
         let rows = if with_analysis {
             stmt.query_map(
-                params![
-                    VERSIONS.spectrum,
-                    VERSIONS.rhythm,
-                    VERSIONS.loudness,
-                    VERSIONS.bass,
-                    VERSIONS.key
-                ],
+                params![VERSIONS.spectrum, VERSIONS.rhythm, VERSIONS.loudness],
                 RawRow::read,
             )?
             .collect::<Result<Vec<_>, _>>()?
@@ -609,6 +610,7 @@ mod tests {
             info("/m/ritim-eski.flac"),
             info("/m/ses-eski.flac"),
             info("/m/ton-eski.flac"),
+            info("/m/ton-keyrs.flac"),
             info("/m/degismis.flac"),
         ]);
         let map = serde_json::to_string(&sample_map()).unwrap();
@@ -625,11 +627,16 @@ mod tests {
         old_rhythm[1] -= 1;
         let mut old_loudness = current();
         old_loudness[2] -= 1;
+        // Gösterilmeyen ton sürümü (0: ton parçası hesaplanamadı).
         let mut old_key = current();
-        old_key[4] -= 1;
+        old_key[4] = 0;
+        // Bgate'ten önceki paketsiz ton (key.rs, sürüm 1): yenilenene kadar gösterilir.
+        let mut keyrs = current();
+        keyrs[4] = crate::analysis::cache::LEGACY_SHOWN_KEY_VERSIONS[0];
         analyze(&lib, "/m/ritim-eski.flac", &base(old_rhythm, 1000));
         analyze(&lib, "/m/ses-eski.flac", &base(old_loudness, 1000));
         analyze(&lib, "/m/ton-eski.flac", &base(old_key, 1000));
+        analyze(&lib, "/m/ton-keyrs.flac", &base(keyrs, 1000));
         analyze(&lib, "/m/degismis.flac", &base(current(), 999));
 
         let cards = lib.feature_cards().unwrap();
@@ -648,6 +655,9 @@ mod tests {
         let t = card(&cards, "/m/ton-eski.flac");
         assert!(t.analyzed && t.bpm.is_some() && t.loudness_lufs.is_some());
         assert_eq!(t.key, None);
+        // Eski paketsiz ton: seçici güncellemeden önceki gibi onu (kendi güveniyle) görür.
+        let k = card(&cards, "/m/ton-keyrs.flac");
+        assert_eq!(k.key.map(|k| (k.tonic, k.minor)), Some((9, true)));
         // Dosya değişmiş (boyut tutmuyor): hiçbir analiz alanı yok.
         let d = card(&cards, "/m/degismis.flac");
         assert!(!d.analyzed);

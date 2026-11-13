@@ -92,6 +92,34 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
 ```
 
 - İç işlem 64-bit kayan noktadır; dönüşüm yalnızca çözme girişinde ve aygıt çıkışında yapılır.
+- **Boşluksuz kırpma** (`audio/decode.rs`, `audio/gapless.rs`): baştaki kodlayıcı gecikmesi ve sondaki dolgu atılır;
+  sarma ve şarkı süresi kırpılmış zamana göredir. Vorbis'te ve sağlam LAME etiketli MP3'te symphonia kırpar; MP4'te
+  (iTunSMPB, elst), Opus'ta (ön boşluk, Matroska'nın DiscardPadding'i) ve LAME etiketinin CRC'si tutmayan MP3'te
+  (symphonia etiketi bütünüyle atlar; FFmpeg gecikmeyi ve dolguyu CRC'ye bakmadan kullanır) değerleri biz okuruz.
+  Analizler aynı çözücüyü kullandığı için kırpma onlara da yansır; MP3 düzeltmesinden etkilenen dosyaların analizi göç
+  19'un yeniden okumasıyla eskitilir (`TrackInfo::own_mp3_trim`; testler `formats.rs` `lame_…`, `crc_si_bozuk_…`).
+  Çözülen sesin zaman çizgisine göre saklanan kullanıcı verisi (`decode::TIMELINE`; dosyada `timeline`, eskisinde yok
+  = 0) ve kararlar:
+  - **İşaretler** (`isaretler/`) ve **içe aktarılmış haritalar** (`haritalar/`; eşleşme yerel şarkının o günkü
+    analizine göre yapılmıştı): eski sese göre. İlk okunuşta, şarkı etkileniyorsa bir kez `−gecikme/hız` kaydırılır,
+    `timeline` 1 yazılır (bölünmez, deponun yazma sırasında); eksiye düşen vuruş ve drop atılır, bölüm başı 0'a
+    kırpılır (`MapFile::shifted`). Şarkı açılamıyorsa dokunulmaz, sonra yeniden denenir. Yedekten dönen eski dosya
+    alanı taşımaz, yine kaydırılır (testler `eski_surumun_…_bir_kez_geri_kaydirilir`).
+  - **Kaydırılmayanlar:** kullanıcının sözleri (`sozler/`; zamanlar LRCLIB'den, yapıştırılan LRC'den ya da elle
+    yazılmış olabilir, kaynağı bilinmez; dışarıdan gelen gerçek sese göredir, düzeltmeyle doğru olur), şarkı başına
+    söz kaydırması (arayüzde, 50 ms adımlı; kullanıcı neyi telafi ettiğini bilinmez), kör geçiş testinin sonuçları
+    (geçmişin kaydı, yeniden çalınmaz), oturum kaydındaki konum (≤ 25 ms, kapanışta yeniden yazılır). Dinleme
+    günlüğü zaman çizgisi taşımaz (süreler).
+  - **Analiz önbelleği** (`analyses.timeline`, göç 20): kaydın kareleri hangi çözülen sese göre hesaplandı. Eski
+    zaman çizgisindeki (0) kayıt, dosya gerçekten etkileniyorsa (`own_mp3_trim`) eski sayılır: kütüphane içi dosya
+    göç 19'un yeniden okumasıyla (`apply_changes`, yalnızca `timeline < TIMELINE` olanı, idempotent), kütüphane
+    dışı dosya çalınınca (`track_analysis::start_analysis`, önbellek atlanır) yeniden analiz edilir. Etkilenmeyen
+    dosya bir kez güncel çizgiyle damgalanır (`cache::touch_timeline`), bir daha açılmaz. Harita içe aktarma bitmiş
+    (bu yüzden güncel) analize göre eşleştiği için doğru kayma ile yazılır.
+  - **Sınır — eski sürüme dönüş:** `timeline` alanları `serde(default)` olduğu için eski program sürümü işaret ve
+    harita dosyalarını alanı olmadan yeniden yazar; sonra yeni sürüme dönülürse kayıt bir kez daha kaydırılır (çift
+    kayma). Test sürümü hep ileri gittiği için (sürüm = commit sayısı) bu gerçekte olmaz; yine de kullanıcı elle eski
+    bir kuruluma dönerse olabilir. Düşük risk, bilerek kabul edildi.
 - **Oturum geçişi** (`player/transition.rs`: yeni şarkı, sarma, durdurma, aygıt değişimi): kilit altında başlar,
   hazırlık (dosya, ön dolum, aygıt) kilit dışında, takma kilit altında. Üst üste gelen geçişler (ör. "Önceki"ye
   iki hızlı basış) tek sırada hazırlanır: ses aygıtında aynı anda tek akış vardır, eskimiş hazırlık aygıtı
@@ -139,6 +167,22 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
 - **Kulaklık profili okuma** (`audio/peq.rs`): Equalizer APO biçimi, APO'nun kaynak kodundaki anlamlarla: LSC/HSC
   orta frekanslı, LS/HS köşe frekanslı raf; eğim ("6 dB" → S = 0,5) ya da Q'suz rafta S = 0,9; tepe süzgecinde
   "BW Oct"; LP/HP/BP'de Q yoksa 0,707, çentikte 30.
+- **Kulaklık paketi** (`headphone_package.rs`; arayüz `HeadphoneSearch.tsx`): AutoEq'in hazır profilleri, lisansı
+  belirsiz veri olduğu için yalnızca sahibinin bilgisayarında yerel paket (`docs/LISANSLAR.md`); program indirmez. Kurulum
+  AutoEq klasöründen (`results/<kaynak>/<düzenek biçim>/<ad>/<ad> ParametricEQ.txt`; okunamayan profil atlanır) ya da
+  `examples/kulaklik_paketi.rs`'nin ürettiği tek JSON dosyasından (sürümlü biçim; bir profil bile okunamazsa reddedilir,
+  sınırlar: 64 MB, 50 000 profil, profil 16 KB); veri klasörüne `kulaklik-paketi/` bölünmez yazılır, kurulu paket ancak
+  yenisi tamamen doğrulanınca değişir. Arama çekirdekte, bellekte: `library::search_key` (Türkçe harfler, aksan,
+  büyük-küçük harf) + yalnızca harf ve rakam ("hd650" = "HD-650"), her sözcük adda geçmeli, adda geçmeyen marka
+  kısaltmaları açılır ("b&o"); sıra tam eşleşme, baştan eşleşme, sonra AutoEq'in kaynak önceliği (önerilen önce). Seçilen
+  profil `HeadphoneProfile::parse` ile uygulanır: elle yüklemeyle aynı yol, yeni DSP yok; uygulanacak ölçüm sıra numarası,
+  ad, kaynak, düzenek ve biçimle doğrulanır. Kaldırma yalnızca paket dosyasını siler: uygulanmış düzeltme `settings.json`'da
+  kendi başına durur ve kalır. Kurulum ve kaldırma bellekteki paketi diskle aynı kilit altında değiştirir (yarışan
+  kurulumlarda bellek = disk). Paketin hazırlanması programın dışında: `src-tauri/kulaklik-paketi/hazirla.ps1` (sahibinin
+  bilgisayarında; AutoEq'in sabit commit'inden yalnızca ParametricEQ.txt, git özetiyle; liste bir kez GitHub'dan alınıp
+  `liste.json`'da saklanır, saatlik sınır önce sorulur). Yayına girmediğini `check:rules`
+  (`scripts/lib/localPackages.mjs`) denetler. Testler `headphone_package::tests` (bozma tablosu, yarış dahil),
+  `HeadphoneSearch.test.tsx`, `useHeadphone.test.ts`, `localPackages.test.mjs`.
 - **Ses yüksekliği eşitlemesi** (`audio/loudness.rs`, `audio/normalize.rs`):
   - Her şarkının EBU R128 yüksekliği (LUFS) ve gerçek tepesi (dBTP) analizde ölçülür, önbellekte saklanır.
     Önbellekte yoksa şarkı açılınca ayrı bir hızlı ölçüm yapılır.
@@ -356,11 +400,50 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   bağlı değil (önbellekte parçası yok, seçicinin tını terimi 0): GTZAN fault-filtered k-NN karnesi %48,6, önceden yazılı
   eşik %60 tutmadı (`docs/arastirma/tini-olcum/`, `examples/tini_olcum.rs`); sıradaki S3b (yerel paket gömmesi).
 - Ton (`analysis/key.rs`): tam analizle aynı geçişte uzun pencereli (~0,37 sn) FFT'den kroma; akort kayması
-  dairesel ortalamayla bulunur; Krumhansl–Kessler profilleriyle ilinti. Şarkının tonu 15 sn'lik pencerelerin
-  oylamasıyla seçilir (ton değiştiren şarkıda iki tonun ortasındaki komşu ton çıkmasın), bölümlerin tonu ayrıca
-  hesaplanır. Güveni düşük ton gösterilmez. Arayüz `song_key` ile alır; kütüphane listesi Camelot kodunu
-  önbellekteki `camelot` sütunundan okur. Ton herkesin dilinde gösterilir ("La minör"); Otomatik DJ paneli DJ
-  görünümü sayılır: orada ad yanında Camelot kodu parantezde durur ("La minör (8A)", `autoDj.stepKeyText`).
+  dairesel ortalamayla bulunur; Krumhansl–Kessler profilleriyle ilinti. Kroma (saniye başına 12 perde) her zaman
+  hesaplanır ve saklanır (parmak izi ve bölüm tonları için). Şarkının tonu için bu yol yalnızca yedektir: paketsiz
+  yolun şarkı tonu artık Essentia bgate'ten gelir (aşağıda); kroma yolu yalnızca bgate cevap veremediğinde (sessiz/boş
+  ses) şarkının tonunu bulur (`KeySource::Chroma`). Güveni düşük ton gösterilmez. Arayüz `song_key` ile alır;
+  kütüphane listesi Camelot kodunu önbellekteki `camelot` sütunundan okur. Ton herkesin dilinde gösterilir
+  ("La minör"); Otomatik DJ paneli DJ görünümü sayılır: orada ad yanında Camelot kodu parantezde durur
+  ("La minör (8A)", `autoDj.stepKeyText`).
+- Ton paketi (yerel; `analysis/key_features.rs`, `key_net.rs`, `key_package.rs`; ölçüm `docs/arastirma/ton-olcum/v2/`):
+  kullanıcı Ayarlar → Ton paketi'nden madmom'un ton ağının ONNX'ini kurarsa (ağırlıklar CC BY-NC-SA 4.0: programla
+  gelmez, `ton-modeli/hazirla.py` kullanıcının bilgisayarında üretir; boyut + SHA-256 denetimli, veri klasöründe
+  `ton-paketi/`) şarkının tonu o ağla bulunur. Aynı çözme geçişinde kanal ortalaması 44,1 kHz'e çevrilir, int16'ya
+  yuvarlanır ve madmom'un ön işlemcileriyle birebir log-filtreli spektrograma akar (5 kare/sn, 105 bant; bellekte
+  yalnızca kareler); şarkı bitince ağ kısa ömürlü bir iş parçacığında çalışır (120 sn'de ≈ 0,1 sn). Kroma ve akort
+  yine hesaplanır (parmak izi); bölüm bölüm ton ağla verilmez (`KeySource::Net`). Ağın olasılığı p ürünün güven
+  ölçeğine taşınır (0,30 ↔ 0,35; seçici ve kütüphane aynı eşiği kullanır). Paket yoksa ton paketsiz yoldan (bgate,
+  aşağıda) gelir. Paket varken ağ cevap veremezse (< 1,6 sn, > 20 dk) ton kroma yolunun yedeğinden alınır (bgate paketli
+  yolda çalışmaz, maliyet için). Ağın geçici bir hatası (iş parçacığı açılamadı, tract hatası) da bilerek kalıcı
+  saklanır (`KeySource::NetSkipped`, paketli sürüm): sonsuz yeniden analiz olmasın diye; şarkı paket kaldırılıp yeniden
+  kurulunca ya da `key_net` sürümü artınca yeniden denenir (aynı paketi yeniden kurmak sürümü değiştirmez).
+- Davul paketi (yerel; `analysis/drum_features.rs`, `drum_net.rs`, `drum_peaks.rs`, `drums.rs`, `drum_package.rs`;
+  seçim `docs/arastirma/davul-olcum/SONUC.md`, eşdeğerlik `PAKET-SONUC.md`): kullanıcı Ayarlar → Davul paketi'nden
+  ADTOF'un davul ağının ONNX'ini kurarsa (ağırlıklar CC BY-NC-SA 4.0: programla gelmez, `davul-modeli/hazirla.py`
+  kullanıcının bilgisayarında üretir; boyut + SHA-256 denetimli, veri klasöründe `davul-paketi/`; iş akışlarına, kuruluma
+  ve depoya girmediğini `check:rules` denetler) arka plan analizi, öbür bütün parçalar güncellendikten sonra her
+  kütüphane şarkısında **ayrı bir çözme geçişiyle** bas davul, trampet ve hi-hat vuruşlarını bulur: kanal ortalaması
+  44,1 kHz'e, int16'ya; madmom'un ön işlemcileriyle birebir log-filtreli spektrogram (100 kare/sn, 84 bant); ağ
+  4 000 karelik örtüşen pencerelerle (ısınma 412, son pencere şarkının sonuna hizalı; tract'ın GRU'su sabit uzunluk
+  ister) kısa ömürlü iş parçacığında; ADTOF'un tepe seçicisi ve eşikleri. Sonuç kendi tablosunda (`drum_hits`, göç 21,
+  `VERSIONS.drums`): yalnızca vuruşun karesi ve gücü. Analiz kaydına dokunulmaz; paket kurulunca yalnızca bu parça
+  hesaplanır, kaldırılınca saklanan vuruşlar silinir. Davul ağında kapanan dosya kendi çökme iziyle (`davul-…`)
+  atlanır. Görsel Yönetmen'e henüz bağlı değil (2. parça).
+- Ton, paketsiz yolun şarkı tonu (`analysis/key_bgate.rs`): Essentia `KeyExtractor`'ın varsayılanının (HPCP + `bgate`
+  profili, Faraldo 2017) saf Rust aktarımı; AGPL-3.0 kaynağından (commit `36ec3d929402`) satır satır, her adımın
+  yorumunda dosya ve satır. 44,1 kHz tek kanal, 4096'lık örtüşmesiz çerçeveler (ilki −2048'de), Hann, 25–3500 Hz'te en
+  güçlü 60 tayf tepesi, spektrum zarfına göre beyazlatma, 4 harmonikli 12 kutulu HPCP; çerçevelerin ortalaması en büyüğe
+  bölünüp 0,2'nin altı sıfırlanır, 24 tonun profiliyle ilinti, güven ilintinin kendisi (`strength`). Akan sese uygun
+  (`BgateAnalyzer::push`), durum çerçeve başına 12 sayı; aynı çözme geçişinde kanal ortalaması 44,1 kHz'e çevrilip
+  (`BgateAudio`) ağa benzer biçimde akar (Ton paketi kuruluysa çalışmaz: çift örnekleme yok). Güven, ürünün
+  gösterme ölçeğine taşınır (`key_bgate::confidence`: 0 ↔ 0, `strength` 0,85 ↔ 0,35, 1 ↔ 1; eşik ton v2'nin
+  kalibrasyonundan, `docs/arastirma/ton-olcum/v2/BGATE-URUN.md`), yani bir bgate tonu ancak `strength ≥ 0,85` iken
+  gösterilir; seçici ve kütüphane aynı 0,35 eşiğini kullanır. Şarkıya tek ton verdiği için bölüm tonları verilmez
+  (`KeySource::Bgate`, ağ gibi). Önbellekte paketsiz ton parçasının sürümü (`cache::VERSIONS.key`, 2); eski `key.rs` tonu (sürüm 1) yenilenene
+  kadar gösterilir (`cache::LEGACY_SHOWN_KEY_VERSIONS`), Camelot boşalmaz. Paketsiz GiantSteps
+  46,5 → 68,0, GTZAN 50,8 → 69,3. Resmî Essentia ile aynılığı `ton_olcum bgate` ölçer (`BGATE-RUST.md`).
 - Açık şarkı haritası (`analysis/map_file.rs`, biçim belgesi `SARKI-HARITASI.md`): harita JSON olarak dışa ve içe
   aktarılır; ses içermez. Eşleşme ses parmak iziyle (`analysis/fingerprint.rs`): analiz karelerinden Haitsma–Kalker
   bant bitleri (15 kare/sn, 24 bit) ve kromadan armoni bitleri (saniyede 12 bit); şarkı yeniden çözülmez. İçe
@@ -911,6 +994,13 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | Ritim yenilenirken şarkı çözülmez, sonuç tam analizle aynı                                                                                                                                                                                                                                                                                                         | `analysis::spectrogram` testi `eskiyen_ritim_…`                                                                                                                                                                                                                                                                                                                                                                             |
 | Tonsuz eski kayıtta yalnızca ton hesaplanır, geri kalanı aynı kalır                                                                                                                                                                                                                                                                                                | `analysis::background` testi `tonsuz_eski_kayitlarda_…`, spektrum testleri                                                                                                                                                                                                                                                                                                                                                  |
 | Ton 24 tonun hepsinde, akort kaymasında ve davul gürültüsünde bulunur                                                                                                                                                                                                                                                                                              | `analysis::key` testleri (sentetik akor dizileri)                                                                                                                                                                                                                                                                                                                                                                           |
+| Ton paketinin girişi madmom 0.16.1'inkiyle aynı (süzgeç takımı, kare yeri, numpy'den okunan değerler, sinüs ve akor)                                                                                                                                                                                                                                               | `analysis::key_features` testleri; GTZAN/GiantSteps ölçümü `docs/arastirma/ton-olcum/v2/PAKET-SONUC.md`                                                                                                                                                                                                                                                                                                                     |
+| Ton paketi yalnızca bilinen dosyayla kurulur (yanlış özet, yarım, uzun, eksik dosya reddi; kurulu pakete dokunulmaz)                                                                                                                                                                                                                                               | `analysis::key_package` testleri, `analysis::key_net` testi `bilinmeyen_model_acilmaz`                                                                                                                                                                                                                                                                                                                                      |
+| Ton paketi kurulunca yalnızca ton yeniden hesaplanır, kaldırılınca eski yol; paketsizken davranış aynı                                                                                                                                                                                                                                                             | `analysis::key_package` testleri `paket_kurulunca_…`, `paketle_ton_agdan_…`                                                                                                                                                                                                                                                                                                                                                 |
+| Davul paketinin girişi madmom'unkiyle, tepe seçicisi madmom'un `NotePeakPickingProcessor`'ıyla aynı; pencereli ağ tek seferdekiyle uyuşur                                                                                                                                                                                                                          | `analysis::drum_features`, `drum_peaks`, `drum_net` testleri; MDB/ENST ölçümü `docs/arastirma/davul-olcum/PAKET-SONUC.md`                                                                                                                                                                                                                                                                                                   |
+| Davul paketi yalnızca bilinen dosyayla kurulur; hazırlama betikleri aynı özeti bekler ve hatada durur                                                                                                                                                                                                                                                              | `analysis::drum_package` testleri                                                                                                                                                                                                                                                                                                                                                                                           |
+| Davul paketi kuruluyken yalnızca davul parçası hesaplanır, analiz kaydı değişmez; paket yokken hiç beklenmez                                                                                                                                                                                                                                                       | `analysis::background` testi `davul_paketi_kuruluyken_…`, `analysis::drums` testleri                                                                                                                                                                                                                                                                                                                                        |
+| Yerel paketler (ton, davul) iş akışlarına, kurulum dosyasına ve depoya girmez                                                                                                                                                                                                                                                                                      | `npm run check:rules` (`scripts/lib/modelPackages.mjs`, testleri `modelPackages.test.mjs`)                                                                                                                                                                                                                                                                                                                                  |
 | Güveni düşük ton hiçbir yerde gösterilmez (kütüphane, bilgi kartı)                                                                                                                                                                                                                                                                                                 | `analysis::key` testleri, `library::db` testi `bpm_ve_ton_…`                                                                                                                                                                                                                                                                                                                                                                |
 | Eski tek sürümlü kayıtlar göçte yeniden analiz ettirmez                                                                                                                                                                                                                                                                                                            | `storage.rs` testi `eski_analiz_kayitlari_…` (göç 5)                                                                                                                                                                                                                                                                                                                                                                        |
 | Güveni düşük drop hiçbir yerde drop sayılmaz (tek eşik)                                                                                                                                                                                                                                                                                                            | `analysis::structure`, `director` testleri, bileşen testleri                                                                                                                                                                                                                                                                                                                                                                |
@@ -1000,6 +1090,12 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
   - `loudness`, `bass`: şarkı bir kez çözülür, FFT yapılmaz; yalnızca o ölçüm yapılır.
   - `key`: ton (kroma ve tahmin). Şarkı bir kez çözülür, yalnızca uzun pencereli kroma FFT'si yapılır; bant
     kareleri ve ritim yeniden hesaplanmaz.
+  - `key_net`: ton paketinin ağı ya da girişi. Paketli ton `KEY_NET_BASE + key_net` sürümüyle saklanır; beklenen
+    sürüm paketin varlığına göre seçilir (`AnalysisCache::expected_key_version`), paket kurulup kaldırılınca yalnızca
+    ton parçası yeniden hesaplanır. Kütüphane listesi ve özellik kartı iki yolun güncel tonunu da gösterir
+    (`cache::shown_key_condition`), "analizi tam" sayımı yalnızca beklenen sürümü.
+  - `drums`: davul paketinin ağı, girişi, pencerelemesi ya da tepe seçicisi. Ayrı tablodadır (`drum_hits`); yalnızca
+    paket kuruluyken ve yalnızca bu parça yeniden hesaplanır (şarkı çözülür, ağ çalışır).
   - `spectrum`: yalnızca karelerin kendisi (bantlar, kanal seviyeleri, başlangıç gücü) değişirse. Bütün kütüphane
     baştan analiz edilir; çok büyük kütüphanelerde saatler sürer, kaçınılmalıdır.
 - Sonuç yeni bir alansa önbellek kaydına ekleyin (gerekirse göç adımı).

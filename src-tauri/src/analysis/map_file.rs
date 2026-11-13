@@ -14,6 +14,7 @@
 //!   ([`MapFile::validate`]). Daha yeni bir sürümün dosyası anlaşılır bir hatayla reddedilir.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,7 @@ use super::cache::FileStamp;
 use super::fingerprint::{self, BandPrint, ChromaPrint, TrackPrint, Verdict};
 use super::key::MusicalKey;
 use super::structure::{Section, SongMap};
+use crate::audio::decode::{self, TIMELINE};
 
 /// Dosyanın biçim adı (`format` alanı).
 pub const FORMAT_NAME: &str = "lyraska-sarki-haritasi";
@@ -591,6 +593,11 @@ pub struct ImportedMap {
     pub source_name: String,
     pub similarity: f64,
     pub offset_secs: f64,
+    /// Haritanın zamanlarının hangi çözülen sese göre olduğu ([`TIMELINE`]); alanı olmayan eski dosya 0. Eşleşme
+    /// yerel şarkının o günkü analizine göre yapıldığı için eski dosya ilk okunuşta bir kez bugünkü sese
+    /// kaydırılır ([`MapStore::load`]).
+    #[serde(default)]
+    pub timeline: u32,
     /// Kaydırılmış (yerel şarkının zamanlarına çevrilmiş) harita.
     pub map: MapFile,
 }
@@ -630,19 +637,27 @@ pub struct ImportedMapStatus {
     pub beats: usize,
 }
 
-/// İçe aktarılan haritaların deposu.
+/// İçe aktarılan haritaların deposu. Yazmalar sıraya girer (`writes`): eski haritanın bugünkü sese kaydırılması
+/// ([`Self::load`]) aynı anda içe aktarılan yeni haritanın üstüne yazılamaz.
 pub struct MapStore {
     dir: Option<PathBuf>,
+    writes: Mutex<()>,
 }
 
 impl MapStore {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir: Some(dir) }
+        Self {
+            dir: Some(dir),
+            writes: Mutex::new(()),
+        }
     }
 
     /// Klasörü bilinmeyen depo (uygulama veri klasörü bulunamadıysa).
     pub fn unavailable() -> Self {
-        Self { dir: None }
+        Self {
+            dir: None,
+            writes: Mutex::new(()),
+        }
     }
 
     fn file_for(&self, track_path: &Path) -> Option<PathBuf> {
@@ -652,7 +667,47 @@ impl MapStore {
 
     /// Şarkıya uygulanmış harita; yoksa, okunamıyorsa, başka şarkınınkiyse (özet çakışması) ya
     /// da şarkı dosyası değiştiyse `None`.
+    ///
+    /// Eski zaman çizgisindeki harita ([`TIMELINE`]) şarkının çözülen sesi o zamandan beri kaydıysa (MP3'te CRC'si
+    /// tutmayan LAME etiketi) bir kez bugünkü sese kaydırılıp yazılır; uygulanan kayma (`offset_secs`) da ona göre.
+    /// Yedekten dönen eski dosya alanı taşımadığı için yine kaydırılır. Şarkı açılamıyorsa kayıt olduğu gibi döner.
     pub fn load(&self, track_path: &Path) -> Option<ImportedMap> {
+        let Ok(_turn) = self.writes.lock() else {
+            return self.find(track_path);
+        };
+        let mut imported = self.find(track_path)?;
+        if imported.timeline >= TIMELINE {
+            return Some(imported);
+        }
+        match decode::legacy_timeline_shift(track_path) {
+            Ok(Some(shift)) => {
+                let duration = shift
+                    .duration_secs
+                    .unwrap_or(imported.map.track.duration_secs);
+                imported.map = imported.map.shifted(shift.secs, duration);
+                imported.offset_secs += shift.secs;
+                imported.timeline = TIMELINE;
+                if let Err(e) = self.write(&imported) {
+                    crate::diagnostics::error(&format!(
+                        "Şarkı haritası yeni zamana yazılamadı: {e}"
+                    ));
+                }
+            }
+            // Etkilenmiyor: zamanlar doğru, yalnızca güncel çizgiyle damgalanır (sonraki okumalar dosyayı
+            // yeniden açmasın; `song_maps` oynatıcı kilidi altında okur).
+            Ok(None) => {
+                imported.timeline = TIMELINE;
+                if let Err(e) = self.write(&imported) {
+                    crate::diagnostics::error(&format!("Şarkı haritası damgalanamadı: {e}"));
+                }
+            }
+            // Açılamadı: karar verilemez, olduğu gibi döner.
+            Err(_) => {}
+        }
+        Some(imported)
+    }
+
+    fn find(&self, track_path: &Path) -> Option<ImportedMap> {
         let text = std::fs::read_to_string(self.file_for(track_path)?).ok()?;
         let imported: ImportedMap = serde_json::from_str(&text).ok()?;
         (imported.track_path == track_path
@@ -663,6 +718,14 @@ impl MapStore {
 
     /// Saklar (bölünmez yazma, `atomic_file`).
     pub fn save(&self, imported: &ImportedMap) -> std::io::Result<()> {
+        let _turn = self
+            .writes
+            .lock()
+            .map_err(|_| std::io::Error::other("kilit"))?;
+        self.write(imported)
+    }
+
+    fn write(&self, imported: &ImportedMap) -> std::io::Result<()> {
         let path = self
             .file_for(&imported.track_path)
             .ok_or_else(|| std::io::Error::other("uygulama veri klasörü bulunamadı"))?;
@@ -672,6 +735,11 @@ impl MapStore {
 
     /// Şarkının haritasını kaldırır (yoksa bir şey yapmaz).
     pub fn remove(&self, track_path: &Path) -> std::io::Result<()> {
+        // Sırayla: aynı anda süren bir kaydırma silinen haritayı geri yazmasın.
+        let _turn = self
+            .writes
+            .lock()
+            .map_err(|_| std::io::Error::other("kilit"))?;
         match self.file_for(track_path) {
             Some(path) if path.exists() => std::fs::remove_file(path),
             _ => Ok(()),
@@ -1059,6 +1127,95 @@ mod tests {
     }
 
     #[test]
+    fn eski_surumun_ice_aktardigi_harita_etkilenen_mp3te_bir_kez_geri_kaydirilir() {
+        let dir = temp_path("haritalar-zaman");
+        let store = MapStore::new(dir.clone());
+        // Şarkı dosyası kopyalanır: damga (boyut + zaman) bu kopyanınki.
+        let track = temp_path("gecikme.mp3");
+        let source =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/lame-gecikme-crc-bozuk.mp3");
+        std::fs::copy(source, &track).unwrap();
+        let stamp = FileStamp::of(&track).unwrap();
+        let mut map = small();
+        map.track.duration_secs = 0.55;
+        map.beats = vec![0.01, 0.1, 0.2, 0.3, 0.4];
+        map.downbeats = vec![0.1];
+        map.meter.first_downbeat = 1;
+        map.sections[0].end = 0.25;
+        map.sections[1].start = 0.25;
+        map.sections[1].end = 0.55;
+        map.drops[0].time = 0.3;
+        map.energy = vec![0.5];
+        map.fingerprint.bands = "000001".repeat(10);
+        map.fingerprint.chroma = Some("001".repeat(2));
+        map.validate().unwrap();
+        let imported = ImportedMap {
+            track_path: track.clone(),
+            size_bytes: stamp.size,
+            modified: stamp.modified,
+            imported_at: "2026-10-22 10:00:00".into(),
+            source_name: "gece.lyraska-harita.json".into(),
+            similarity: 0.93,
+            offset_secs: 0.2,
+            timeline: 0,
+            map: map.clone(),
+        };
+        // Eski sürümün dosyası: `timeline` alanı yok.
+        let mut value = serde_json::to_value(&imported).unwrap();
+        value.as_object_mut().unwrap().remove("timeline");
+        let file = store.file_for(&track).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&file, value.to_string()).unwrap();
+
+        let shift = -1_105.0 / 44_100.0;
+        let loaded = store.load(&track).unwrap();
+        assert_eq!(loaded.timeline, crate::audio::decode::TIMELINE);
+        assert_eq!(loaded.map, map.shifted(shift, 0.5));
+        assert_eq!(
+            loaded.map.beats.len(),
+            4,
+            "0,01 sn'deki vuruş bugünkü sesin dışında"
+        );
+        assert!((loaded.map.beats[0] - (0.1 + shift)).abs() < 1e-12);
+        assert!((loaded.map.drops[0].time - (0.3 + shift)).abs() < 1e-12);
+        assert_eq!(loaded.map.sections[0].start, 0.0);
+        assert!((loaded.offset_secs - (0.2 + shift)).abs() < 1e-12);
+        // Diske yazıldı; ikinci okuma bir daha kaydırmaz.
+        let disk: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(disk["timeline"], 1);
+        assert_eq!(store.load(&track), Some(loaded.clone()));
+        assert_eq!(store.load(&track), Some(loaded));
+
+        // Etkilenmeyen dosyada (sağlam LAME etiketi) harita kaymaz; yalnızca güncel çizgiyle damgalanır.
+        let sound = temp_path("saglam.mp3");
+        std::fs::copy(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/lame-gecikme.mp3"),
+            &sound,
+        )
+        .unwrap();
+        let stamp = FileStamp::of(&sound).unwrap();
+        let mut value = serde_json::to_value(ImportedMap {
+            track_path: sound.clone(),
+            size_bytes: stamp.size,
+            modified: stamp.modified,
+            ..imported
+        })
+        .unwrap();
+        value.as_object_mut().unwrap().remove("timeline");
+        let file = store.file_for(&sound).unwrap();
+        std::fs::write(&file, value.to_string()).unwrap();
+        let loaded = store.load(&sound).unwrap();
+        assert_eq!(
+            (loaded.timeline, &loaded.map, loaded.offset_secs),
+            (crate::audio::decode::TIMELINE, &map, 0.2)
+        );
+        // Damgalandı: ikinci okuma dosyayı yeniden açmaz, aynı sonucu verir.
+        assert_eq!(store.load(&sound), Some(loaded));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
     fn depo_saklar_sarki_degisince_uygulamaz() {
         let dir = temp_path("haritalar-deposu");
         let store = MapStore::new(dir.clone());
@@ -1073,6 +1230,7 @@ mod tests {
             source_name: "gece.lyraska-harita.json".into(),
             similarity: 0.93,
             offset_secs: 0.0,
+            timeline: crate::audio::decode::TIMELINE,
             map: small(),
         };
         assert_eq!(store.load(&track), None);

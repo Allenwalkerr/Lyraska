@@ -157,6 +157,10 @@ majör parçaları biraz daha sık minör sanmak (GS'nin %85'i minör olduğunda
 | B   | Resmî Essentia kodu ölçüldü.                                                                                                                                                                                                                                                                                                                                                                                                                                           | Essentia `KeyExtractor`'ın (çerçeve 4096/4096, Hann, tayf tepeleri, beyazlatma, 12 kutulu HPCP, ayar düzeltmesi, bgate profili) saf Rust aktarımı; ölçüt: bu sonuç dosyalarındaki Essentia tonlarıyla GS/GTZAN/GSMTG'de ≥ %99 aynı ton. C++'ı bağlamak `unsafe` FFI ister: kural dışı. |
 | C   | Python aktarımı libKeyFinder'ın birim testleriyle aynı; algoritma küçük (FIR + FFT + 72 bant çekirdek + kosinüs).                                                                                                                                                                                                                                                                                                                                                      | Gerekirse saf Rust aktarımı (B'nin yedeği; GS'de B'den farkı yok, GTZAN'da 8 puan geride).                                                                                                                                                                                             |
 
+**B'nin Rust aktarımı yapıldı (13 Kasım 2026):** [`BGATE-RUST.md`](BGATE-RUST.md), `analysis/key_bgate.rs`. Programın
+çözme yoluyla resmî Essentia ile GS'de 604/604, GTZAN'da 836/837 aynı ton (MIREX farkı +0,00 / +0,12); Essentia'nın
+çözdüğü örneklerde 1441/1441. Ürüne bağlama ayrı iş.
+
 ## Öneri
 
 1. **Programın içine Essentia bgate'in Rust aktarımı** (AGPL-3.0; CLAUDE.md'ye göre serbest): `key.rs`'in yerine ya da

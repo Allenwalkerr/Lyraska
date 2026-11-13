@@ -1,0 +1,33 @@
+dosya gtzan-clap-2026-11-13.jsonl: 999 parça, 512 boyut, 10 tür; atlanan 1: ["jazz.00054"]
+
+[oklid] A fault-filtered: eğitim 442 / doğrulama 197 / test 290; doğrulamada k isabetleri ["1:0.807", "3:0.782", "5:0.802", "7:0.812", "9:0.827", "11:0.822", "15:0.827", "21:0.817"] → k = 9
+[oklid] A test isabeti 0.8655 (%95 GA 0.8241–0.9034)
+karışıklık (satır gerçek, sütun tahmin): blues classical country disco hiphop jazz metal pop reggae rock
+     blues [30, 0, 0, 0, 0, 1, 0, 0, 0, 0] isabet 0.968
+ classical [0, 31, 0, 0, 0, 0, 0, 0, 0, 0] isabet 1.000
+   country [2, 0, 25, 0, 0, 0, 0, 1, 0, 2] isabet 0.833
+     disco [0, 0, 0, 29, 0, 0, 0, 0, 0, 0] isabet 1.000
+    hiphop [0, 0, 1, 1, 23, 0, 0, 2, 0, 0] isabet 0.852
+      jazz [0, 0, 0, 0, 0, 27, 0, 0, 0, 0] isabet 1.000
+     metal [0, 0, 0, 0, 0, 0, 27, 0, 0, 0] isabet 1.000
+       pop [0, 0, 1, 2, 1, 0, 0, 24, 0, 2] isabet 0.800
+    reggae [0, 0, 1, 1, 3, 0, 0, 0, 20, 1] isabet 0.769
+      rock [4, 0, 1, 4, 1, 0, 4, 2, 1, 15] isabet 0.469
+[oklid] B rastgele 10 kat: isabet 0.9029 (%95 GA 0.8849–0.9209); katlarda k [1, 5, 5, 5, 9, 1, 3, 1, 7, 5]
+
+[kosinus] A fault-filtered: eğitim 442 / doğrulama 197 / test 290; doğrulamada k isabetleri ["1:0.772", "3:0.777", "5:0.797", "7:0.807", "9:0.822", "11:0.817", "15:0.807", "21:0.802"] → k = 9
+[kosinus] A test isabeti 0.8690 (%95 GA 0.8310–0.9069)
+karışıklık (satır gerçek, sütun tahmin): blues classical country disco hiphop jazz metal pop reggae rock
+     blues [29, 0, 0, 0, 0, 2, 0, 0, 0, 0] isabet 0.935
+ classical [0, 31, 0, 0, 0, 0, 0, 0, 0, 0] isabet 1.000
+   country [3, 0, 25, 0, 0, 0, 0, 1, 0, 1] isabet 0.833
+     disco [0, 0, 0, 29, 0, 0, 0, 0, 0, 0] isabet 1.000
+    hiphop [0, 0, 1, 1, 23, 0, 0, 2, 0, 0] isabet 0.852
+      jazz [0, 0, 0, 0, 0, 27, 0, 0, 0, 0] isabet 1.000
+     metal [0, 0, 0, 0, 0, 0, 27, 0, 0, 0] isabet 1.000
+       pop [0, 0, 0, 1, 1, 0, 0, 27, 0, 1] isabet 0.900
+    reggae [0, 0, 2, 1, 3, 0, 0, 1, 19, 0] isabet 0.731
+      rock [4, 0, 1, 1, 0, 0, 5, 5, 1, 15] isabet 0.469
+[kosinus] B rastgele 10 kat: isabet 0.9109 (%95 GA 0.8929–0.9279); katlarda k [7, 5, 1, 7, 1, 1, 3, 5, 5, 5]
+
+OZET {"atlanan":["jazz.00054"],"boyut":512,"dosya":"gtzan-clap-2026-11-13.jsonl","kosinus":{"A":{"dogrulama":[0.7715736040609137,0.7766497461928934,0.7969543147208121,0.8071065989847716,0.8223350253807107,0.817258883248731,0.8071065989847716,0.8020304568527918],"ga":[0.8310344827586207,0.906896551724138],"isabet":0.8689655172413793,"k":9,"karisiklik":[[29,0,0,0,0,2,0,0,0,0],[0,31,0,0,0,0,0,0,0,0],[3,0,25,0,0,0,0,1,0,1],[0,0,0,29,0,0,0,0,0,0],[0,0,1,1,23,0,0,2,0,0],[0,0,0,0,0,27,0,0,0,0],[0,0,0,0,0,0,27,0,0,0],[0,0,0,1,1,0,0,27,0,1],[0,0,2,1,3,0,0,1,19,0],[4,0,1,1,0,0,5,5,1,15]],"tur":{"blues":{"isabet":0.9354838709677419,"parca":31},"classical":{"isabet":1.0,"parca":31},"country":{"isabet":0.8333333333333334,"parca":30},"disco":{"isabet":1.0,"parca":29},"hiphop":{"isabet":0.8518518518518519,"parca":27},"jazz":{"isabet":1.0,"parca":27},"metal":{"isabet":1.0,"parca":27},"pop":{"isabet":0.9,"parca":30},"reggae":{"isabet":0.7307692307692307,"parca":26},"rock":{"isabet":0.46875,"parca":32}},"turler":["blues","classical","country","disco","hiphop","jazz","metal","pop","reggae","rock"],"yanlislar":["blues.00072→jazz","blues.00099→jazz","country.00030→blues","country.00039→blues","country.00040→rock","country.00048→blues","country.00057→pop","hiphop.00000→disco","hiphop.00040→pop","hiphop.00044→country","hiphop.00045→pop","pop.00014→rock","pop.00043→disco","pop.00069→hiphop","reggae.00040→country","reggae.00052→hiphop","reggae.00079→hiphop","reggae.00082→hiphop","reggae.00083→country","reggae.00087→pop","reggae.00088→disco","rock.00010→pop","rock.00011→pop","rock.00012→pop","rock.00013→pop","rock.00014→disco","rock.00015→pop","rock.00030→reggae","rock.00033→blues","rock.00035→blues","rock.00039→metal","rock.00040→metal","rock.00042→blues","rock.00043→metal","rock.00045→blues","rock.00047→metal","rock.00088→metal","rock.00090→country"]},"B":{"ga":[0.8928928928928929,0.9279279279279279],"isabet":0.9109109109109109,"k":[7,5,1,7,1,1,3,5,5,5]}},"oklid":{"A":{"dogrulama":[0.8071065989847716,0.7817258883248731,0.8020304568527918,0.8121827411167513,0.8274111675126904,0.8223350253807107,0.8274111675126904,0.817258883248731],"ga":[0.8241379310344827,0.903448275862069],"isabet":0.8655172413793103,"k":9,"karisiklik":[[30,0,0,0,0,1,0,0,0,0],[0,31,0,0,0,0,0,0,0,0],[2,0,25,0,0,0,0,1,0,2],[0,0,0,29,0,0,0,0,0,0],[0,0,1,1,23,0,0,2,0,0],[0,0,0,0,0,27,0,0,0,0],[0,0,0,0,0,0,27,0,0,0],[0,0,1,2,1,0,0,24,0,2],[0,0,1,1,3,0,0,0,20,1],[4,0,1,4,1,0,4,2,1,15]],"tur":{"blues":{"isabet":0.967741935483871,"parca":31},"classical":{"isabet":1.0,"parca":31},"country":{"isabet":0.8333333333333334,"parca":30},"disco":{"isabet":1.0,"parca":29},"hiphop":{"isabet":0.8518518518518519,"parca":27},"jazz":{"isabet":1.0,"parca":27},"metal":{"isabet":1.0,"parca":27},"pop":{"isabet":0.8,"parca":30},"reggae":{"isabet":0.7692307692307693,"parca":26},"rock":{"isabet":0.46875,"parca":32}},"turler":["blues","classical","country","disco","hiphop","jazz","metal","pop","reggae","rock"],"yanlislar":["blues.00072→jazz","country.00030→blues","country.00039→rock","country.00040→rock","country.00048→blues","country.00057→pop","hiphop.00000→disco","hiphop.00040→pop","hiphop.00044→country","hiphop.00045→pop","pop.00014→rock","pop.00043→disco","pop.00065→disco","pop.00069→hiphop","pop.00072→rock","pop.00079→country","reggae.00040→rock","reggae.00052→hiphop","reggae.00079→hiphop","reggae.00082→hiphop","reggae.00083→country","reggae.00088→disco","rock.00011→blues","rock.00012→pop","rock.00013→pop","rock.00014→disco","rock.00015→hiphop","rock.00030→reggae","rock.00032→disco","rock.00035→blues","rock.00036→disco","rock.00039→metal","rock.00042→blues","rock.00043→metal","rock.00045→blues","rock.00046→disco","rock.00047→metal","rock.00088→metal","rock.00090→country"]},"B":{"ga":[0.8848848848848849,0.9209209209209209],"isabet":0.9029029029029029,"k":[1,5,5,5,9,1,3,1,7,5]}},"parca":999}

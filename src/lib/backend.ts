@@ -35,6 +35,9 @@ import type { DropOutcome } from "./bindings/DropOutcome";
 import type { EqSettings } from "./bindings/EqSettings";
 import type { EqState } from "./bindings/EqState";
 import type { HeadphoneFilter } from "./bindings/HeadphoneFilter";
+import type { HeadphonePackageInfo } from "./bindings/HeadphonePackageInfo";
+import type { HeadphonePreset } from "./bindings/HeadphonePreset";
+import type { HeadphoneSearchResult } from "./bindings/HeadphoneSearchResult";
 import type { HeadphoneProfile } from "./bindings/HeadphoneProfile";
 import type { HeadphoneState } from "./bindings/HeadphoneState";
 import type { ImportedMapStatus } from "./bindings/ImportedMapStatus";
@@ -124,6 +127,9 @@ export type {
   EqSettings,
   EqState,
   HeadphoneFilter,
+  HeadphonePackageInfo,
+  HeadphonePreset,
+  HeadphoneSearchResult,
   HeadphoneProfile,
   HeadphoneState,
   ImportedMapStatus,
@@ -228,6 +234,45 @@ export async function isLyricsPackageInstalled(): Promise<boolean> {
  */
 export function installLyricsPackage(path: string): Promise<void> {
   return invoke<void>("lyrics_package_install", { path });
+}
+
+/** Ton paketi (tonu madmom'un ağıyla bulan yerel model) kurulu ve çalışıyor mu? */
+export async function isKeyPackageInstalled(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("key_package_installed");
+}
+
+/**
+ * Kullanıcının seçtiği dosyayı ton paketi olarak kurar (boyutu ve özeti denetlenir; seçilen dosyaya
+ * dokunulmaz). Dosya paket değilse hata metniyle reddedilir. Kütüphanenin tonları arka planda yeniden
+ * hesaplanır.
+ */
+export function installKeyPackage(path: string): Promise<void> {
+  return invoke<void>("key_package_install", { path });
+}
+
+/** Ton paketini kaldırır; ton yeniden programın kendi yoluyla bulunur. */
+export function uninstallKeyPackage(): Promise<void> {
+  return invoke<void>("key_package_uninstall");
+}
+
+/** Davul paketi (bas davul, trampet ve hi-hat vuruşlarını ADTOF'un ağıyla bulan yerel model) kurulu ve çalışıyor mu? */
+export async function isDrumPackageInstalled(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("drum_package_installed");
+}
+
+/**
+ * Kullanıcının seçtiği dosyayı davul paketi olarak kurar (boyutu ve özeti denetlenir; seçilen dosyaya
+ * dokunulmaz). Dosya paket değilse hata metniyle reddedilir. Kütüphanenin davul vuruşları arka planda hesaplanır.
+ */
+export function installDrumPackage(path: string): Promise<void> {
+  return invoke<void>("drum_package_install", { path });
+}
+
+/** Davul paketini ve saklanan davul vuruşlarını kaldırır. */
+export function uninstallDrumPackage(): Promise<void> {
+  return invoke<void>("drum_package_uninstall");
 }
 
 /** Çalan şarkının yapısı; analiz bitmediyse `null`. */
@@ -1031,6 +1076,67 @@ export async function pickHeadphoneProfile(): Promise<string | null> {
   return typeof selected === "string" ? selected : null;
 }
 
+export const NO_HEADPHONE_PACKAGE: HeadphonePackageInfo = {
+  installed: false,
+  profiles: 0,
+  sourceCommit: null,
+  skipped: 0,
+  problem: null,
+};
+
+/** Kulaklık paketi (AutoEq'in hazır profilleri) kurulu mu? Tarayıcı önizlemesinde kurulu değil. */
+export async function getHeadphonePackage(): Promise<HeadphonePackageInfo> {
+  if (!isTauri()) return NO_HEADPHONE_PACKAGE;
+  return invoke<HeadphonePackageInfo>("headphone_package_info");
+}
+
+/**
+ * Kullanıcının seçtiği AutoEq klasörünü ya da paket dosyasını kulaklık paketi olarak kurar (denetlenir,
+ * Lyraska'nın klasörüne yazılır; seçilene dokunulmaz, program internete bağlanmaz).
+ */
+export function installHeadphonePackage(path: string): Promise<HeadphonePackageInfo> {
+  return invoke<HeadphonePackageInfo>("headphone_package_install", { path });
+}
+
+/**
+ * Kulaklık paketini kaldırır. Uygulanmış kulaklık düzeltmesi kalır (profil ayarlarda kendi başına durur);
+ * yalnızca arama kapanır.
+ */
+export function uninstallHeadphonePackage(): Promise<HeadphonePackageInfo> {
+  return invoke<HeadphonePackageInfo>("headphone_package_uninstall");
+}
+
+/**
+ * Kulaklık paketinde ada göre arar (Türkçe harf, büyük-küçük harf, boşluk fark etmez). Sonuç sınırlıdır;
+ * `truncated` daha fazlası olduğunu söyler.
+ */
+export function searchHeadphonePackage(query: string): Promise<HeadphoneSearchResult> {
+  return invoke<HeadphoneSearchResult>("headphone_package_search", { query });
+}
+
+/**
+ * Aramadan seçilen profili uygular (elle yüklemeyle aynı yol) ve düzeltmeyi açar. Çekirdek sıra numarası,
+ * ad, kaynak ve düzeneği karşılaştırır: arada paket değiştiyse başka ölçüm uygulanmaz.
+ */
+export function applyHeadphonePreset(preset: HeadphonePreset): Promise<HeadphoneState> {
+  return invoke<HeadphoneState>("headphone_package_apply", { preset });
+}
+
+/** Kulaklık paketi kaynağı seçme penceresi: AutoEq klasörü ya da paket dosyası. */
+export async function pickHeadphonePackage(kind: "folder" | "file"): Promise<string | null> {
+  const selected = await open(
+    kind === "folder"
+      ? { title: "AutoEq klasörünü seçin", multiple: false, directory: true }
+      : {
+          title: "Lyraska kulaklık paketini seçin",
+          multiple: false,
+          directory: false,
+          filters: [{ name: "Lyraska kulaklık paketi", extensions: ["json"] }],
+        },
+  );
+  return typeof selected === "string" ? selected : null;
+}
+
 /** Elle parametrik ekolayzer. Tarayıcı önizlemesinde `null`: eğriyi arayüz yaklaşık çizer. */
 export async function getParametric(): Promise<ParametricState | null> {
   if (!isTauri()) return null;
@@ -1118,6 +1224,28 @@ export async function pickLyricsPackageFile(): Promise<string | null> {
     multiple: false,
     directory: false,
     filters: [{ name: "Lyraska söz paketi", extensions: ["onnx"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Ton paketi dosyası seçme penceresi. */
+export async function pickKeyPackageFile(): Promise<string | null> {
+  const selected = await open({
+    title: "Lyraska ton paketini seçin",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Lyraska ton paketi", extensions: ["onnx"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Davul paketi dosyası (`davul-modeli.onnx`) seçme penceresi. */
+export async function pickDrumPackageFile(): Promise<string | null> {
+  const selected = await open({
+    title: "Lyraska davul paketini seçin",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Lyraska davul paketi", extensions: ["onnx"] }],
   });
   return typeof selected === "string" ? selected : null;
 }

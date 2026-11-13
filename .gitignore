@@ -10,6 +10,15 @@ src-tauri/target/
 src-tauri/gen/schemas/
 # Ritim modeli CI'da üretilir (scripts/ritim-modeli.sh), depoya girmez.
 src-tauri/ritim-modeli/*.onnx
+# Ton paketi (madmom ağırlıkları, CC BY-NC-SA 4.0) yalnızca kullanıcının bilgisayarında durur, asla depoya girmez.
+src-tauri/ton-modeli/*.onnx
+src-tauri/ton-modeli/*.pkl
+src-tauri/ton-modeli/__pycache__/
+# Davul paketi (ADTOF ağırlıkları, CC BY-NC-SA 4.0) yalnızca kullanıcının bilgisayarında durur, asla depoya girmez.
+src-tauri/davul-modeli/*.onnx
+src-tauri/davul-modeli/*.index
+src-tauri/davul-modeli/*.data-*
+src-tauri/davul-modeli/__pycache__/
 
 # Editors / OS
 .vscode/*
@@ -80,3 +89,6 @@ __pycache__/
 
 # Zaman germe ölçüm paketi (workspace dışı)
 docs/arastirma/akilli-gecis/germe-olcum/target/
+
+# Kulaklık paketi (AutoEq profilleri) yerel pakettir: depoya girmez (docs/LISANSLAR.md).
+kulaklik-paketi.json
