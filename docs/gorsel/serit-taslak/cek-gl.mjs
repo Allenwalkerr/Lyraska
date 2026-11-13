@@ -66,6 +66,34 @@ async function stripClip(page) {
   return { x: box.x - 24, y: box.y - 70, width: box.width + 48, height: box.height + 80 };
 }
 
+/** Kayıt: drop yaklaşırken gerilim (fitil), drop anında açılım; 5 sn, ölçek 1, animasyonlu WebP. */
+async function record(style, drop, name) {
+  const { context, page } = await open(style, DROP - 2.6, { dsf: 1, drop });
+  const clip = await stripClip(page);
+  rmSync(TMP, { recursive: true, force: true });
+  mkdirSync(TMP, { recursive: true });
+  const frames = Math.round(5 * FPS);
+  for (let i = 0; i < frames; i++) {
+    await advance(page, 1);
+    await page.screenshot({ path: join(TMP, `${String(i).padStart(3, "0")}.png`), clip });
+  }
+  await context.close();
+  const out = join(OUT, name);
+  const py = `
+import glob, sys
+from PIL import Image
+files = sorted(glob.glob(sys.argv[1] + "/*.png"))
+frames = [Image.open(f).convert("RGB") for f in files]
+w = 1280
+frames = [f.resize((w, round(f.height * w / f.width)), Image.LANCZOS) for f in frames]
+frames[0].save(sys.argv[2], save_all=True, append_images=frames[1:], duration=${STEP}, loop=0, quality=72, method=6)
+`;
+  writeFileSync(join(TMP, "yap.py"), py);
+  execFileSync("python3", ["-I", join(TMP, "yap.py"), TMP, out]);
+  rmSync(TMP, { recursive: true, force: true });
+  console.log(`kayıt: ${out}`);
+}
+
 const results = [];
 // Drop efektlerinin anları: D neonda şimşek (+0,15 sn) ve süpernova (çöküş −0,08 sn, patlama +0,3 sn).
 if (args.includes("--efekt")) {
@@ -76,13 +104,16 @@ if (args.includes("--efekt")) {
     ["supernova", "supernova", 0.3],
     ["supernova-2", "supernova", 0.9],
   ]) {
-    const { context, page } = await open("d", DROP - 0.6 + at, { drop });
+    // Sayfa hazırlanırken (0,6 sn) drop geçmesin: 1,2 sn önceden açılıp ileri sarılır.
+    const { context, page } = await open("d", DROP - 1.2, { drop });
+    await advance(page, Math.round((at + 0.6) * FPS));
     await page.screenshot({ path: join(OUT, `efekt-${name}.png`), clip: await stripClip(page) });
     if (name === "supernova")
       await page.screenshot({ path: join(OUT, `efekt-${name}-pencere.png`) });
     await context.close();
     console.log(`efekt ${name}`);
   }
+  for (const drop of ["simsek", "supernova"]) await record("d", drop, `efekt-${drop}-kayit.webp`);
 }
 for (const style of STYLES) {
   // Durgun görüntüler: güçlü drop'tan 0,35 sn sonra (patlama sürüyor).
@@ -115,33 +146,7 @@ for (const style of STYLES) {
     await context.close();
   }
   if (quick) continue;
-  // Kayıt: drop yaklaşırken gerilim, drop anında açılım (5 sn, ölçek 1).
-  {
-    const { context, page } = await open(style, DROP - 2.6, { dsf: 1 });
-    const clip = await stripClip(page);
-    rmSync(TMP, { recursive: true, force: true });
-    mkdirSync(TMP, { recursive: true });
-    const frames = Math.round(5 * FPS);
-    for (let i = 0; i < frames; i++) {
-      await advance(page, 1);
-      await page.screenshot({ path: join(TMP, `${String(i).padStart(3, "0")}.png`), clip });
-    }
-    await context.close();
-    const out = join(OUT, `${style}-kayit.webp`);
-    const py = `
-import glob, sys
-from PIL import Image
-files = sorted(glob.glob(sys.argv[1] + "/*.png"))
-frames = [Image.open(f).convert("RGB") for f in files]
-w = 1280
-frames = [f.resize((w, round(f.height * w / f.width)), Image.LANCZOS) for f in frames]
-frames[0].save(sys.argv[2], save_all=True, append_images=frames[1:], duration=${STEP}, loop=0, quality=72, method=6)
-`;
-    writeFileSync(join(TMP, "yap.py"), py);
-    execFileSync("python3", ["-I", join(TMP, "yap.py"), TMP, out]);
-    rmSync(TMP, { recursive: true, force: true });
-    console.log(`[${style}] kayıt: ${out}`);
-  }
+  await record(style, "isik", `${style}-kayit.webp`);
 }
 writeFileSync(join(OUT, "kare-sureleri.json"), JSON.stringify(results, null, 2) + "\n");
 await browser.close();

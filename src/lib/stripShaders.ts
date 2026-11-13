@@ -81,9 +81,9 @@ float trackV(vec2 px) { return (px.y - uTrack.y) / uTrack.w; }
 // Çalınan kısım (yumuşak kenarlı).
 float pastMask(float u) { return clamp((uHead - u) * uTrack.z / (1.5 * uDpr) + 0.5, 0.0, 1.0); }
 // Tuvalin üst kenarına yaklaşan ışık yumuşakça söner (kesik kenar görünmesin).
-float topFade(float v) { float vMax = (uRes.y - uTrack.y) / uTrack.w; return smoothstep(vMax, vMax - 0.45, v); }
+float topFade(float v) { float vMax = (uRes.y - uTrack.y) / uTrack.w; return smoothstep(vMax, vMax - 1.3, v); }
 // Şeridin iki ucunda yumuşak sönüş.
-float edgeFade(float u) { return smoothstep(-0.006, 0.004, u) * smoothstep(1.006, 0.996, u); }
+float edgeFade(float u) { return smoothstep(-0.009, 0.03, u) * smoothstep(1.009, 0.97, u); }
 // Sıradaki drop'un sırası (yoksa -1).
 int nextDrop() {
   int best = -1;
@@ -270,8 +270,10 @@ vec3 supernova(vec2 px, vec2 o, vec3 tint) {
   float e = t;
   // Beyaz küre: hızla büyür, söner.
   float R = e * (900.0 + 500.0 * s) * D;
-  float sphere = smoothstep(R, R * 0.6, r) * exp(-e * 5.0);
-  acc += hot * sphere * 1.4;
+  // Kabuk: parlak kenarlı, içi saydamlaşan küre (düz bir sis değil).
+  float rim = exp(-pow((r - R * 0.86) / (R * 0.12 + 4.0 * D), 2.0));
+  float inner = smoothstep(R, 0.0, r);
+  acc += mix(hot, tint, 0.25) * (rim * 1.6 + inner * inner * 0.35) * exp(-e * 4.0);
   acc += hot * exp(-r / ((50.0 + 60.0 * s) * D)) * exp(-e * 4.0) * 3.0;
   // Parça halkası: kutupsal hücrelerde savrulan ışık kırıntıları.
   float ang = atan(rel.y, rel.x);
@@ -287,7 +289,7 @@ vec3 supernova(vec2 px, vec2 o, vec3 tint) {
   acc += mix(hot, tint, 0.3) * ring * 1.3;
   float neb = fbm(vec2(ang * 2.0, r / (60.0 * D) - e * 0.8));
   float cloud = smoothstep(R * 0.9 + 60.0 * D, R * 0.2, r) * exp(-r / ((200.0 + 160.0 * s) * D));
-  acc += saturateColor(mix(tint, palHigh(uBurstX), 0.5), 1.4) * neb * neb * cloud * exp(-e * 0.9) * 2.0;
+  acc += saturateColor(mix(tint, palHigh(uBurstX), 0.5), 1.4) * neb * neb * cloud * exp(-e * 0.7) * 2.8;
   return acc * uBurst + sparks(px, o, e, s) * 0.8;
 }
 

@@ -83,10 +83,68 @@ kendiliğinden hareket etmez: parıltı, tel titreşimi, yıldız ışıldaması
 ilerler. Testi: `SeekBarDrafts.test.tsx` ("sakin modda hiçbir şey kendiliğinden hareket etmez") ve
 `stripDraft.test.ts` (sakin modda tel hiçbir anda titremez). Ölçü güveni düşükse ölçü noktaları hiç çizilmez.
 
-## Taslağı programda açmak (geliştirme bayrağı)
+## Programda seçmek
 
-Ürünün varsayılanı değişmedi. Tarayıcı geliştirme modunda (`npm run dev` / `npm run tauri dev`) konsolda:
-`localStorage.setItem("lyraska.dev.serit", "a")` (ya da `"b"`, `"c"`; silmek için `removeItem`) ve sayfayı yenileyin.
+Sahibinin kararı (13 Kasım 2026: "bütün şeritler güzel, hepsini ekleyelim, kullanıcı değiştirebilsin"): sekiz görünüm
+de **Ayarlar → Şarkı haritası şeridi**'nden seçilir (Klasik, Enerji dalgası, Lir teli, Cümle cetveli, Neon, 3B dalga,
+Yıldız tozu, Aurora); varsayılan bugünkü şerit (Klasik). WebGL2 görünümlerinde (Neon, 3B dalga, Yıldız tozu, Aurora)
+**drop efekti** de seçilir: Işık patlaması, Şimşek, Süpernova. Seçim `localStorage`'da (`lyraska.serit`,
+`lyraska.seritDrop`); eski geliştirme bayrağı (`lyraska.dev.serit`) ilk açılışta okunur.
+
+## v2: WebGL2 görünümleri ve drop efektleri
+
+Sahibi A–C'yi beğenmedi ("dehşet bir şey olsun, bakan kişi vay be desin"); dört yönü de seçti: neon, canlı 3B dalga,
+yıldız tozu, aurora. Hepsi tek parça gölgelendiricide (`src/lib/stripShaders.ts`), çizici `src/lib/stripRenderer.ts`,
+ışık ve hareket `src/lib/stripLight.ts` (saf hesap, testli), bileşen `src/components/SeekBarGl.tsx`. Hâleler ve bloom
+mesafeden hesaplanır (ek geçiş yok); tuval şeridin üstüne 180 px taşar (drop'un ışığı camın dışına, sahneye düşer),
+fareyi geçirir; sarma, ipucu ve `role="slider"` `SeekBar`'da aynen. Veri: saniye saniye enerji, bölümlerin gece göğü
+renkleri, ölçü başları, drop'lar (güçlü / normal), çalma konumu ve Görsel Yönetmen'in notu (`director.rhythm`: nabız,
+beklenti, açılım). Şerit 64 px (A–C'de 50); Dock 14 px uzar, düzen bozulmaz.
+
+- **D — Neon:** enerji eğrisi hâleli neon tüp (çekirdek + iki katlı hâle), bölümün renginde; altında cam dolgu, tabanda
+  ıslak zemin yansıması; geçmişte çalma noktasına akan ışık paketleri; drop'lar tabandan eğriye neon direk ve küre,
+  güçlüsünde halka ve yatay ışık çizgisi.
+- **E — 3B dalga:** derinliğe uzanan 16 ışıklı dalga sırtı; çalınan kısım yükselir ve parlar, kalan kısım sisli; drop'lar
+  bütün sırtlarda tepe ve tepede ışık direği; çalma çizgisi sırtları kesen ışık düzlemi; patlamada sırtlar dalga dalga kabarır.
+- **F — Yıldız tozu:** iki katman binlerce parçacık (enerji zarfının altında yoğun), bulutsu bant, çalma noktasında dönen
+  toz halkası; drop'lar çapraz ışınlı büyük yıldızlar; patlamada şok dalgası tozu iter.
+- **G — Aurora:** enerjiyle yükselen, katlanan kuzey ışığı perdesi (alt kenar parlak çizgi, ışınlar); renkler sahnenin
+  bölüm temalarından; drop'lar perdeden yükselen ışık demeti (korona); patlamada perde boyunca yayılan ışık dalgası.
+
+**Drop'a giden yol ve drop anı** (hepsinde; varsayılan modda):
+
+- **Fitil:** drop'a 12 sn kala çalma noktasından drop'a uzanan, çıtırdayan ışık; ucu drop'ta büyür, sıradaki drop'un işareti
+  hızlanarak nabız atar. Çalma noktası drop'a varınca fitil biter, patlama başlar.
+- **Işık patlaması:** göz alan beyaz-sıcak çekirdek, renk kaymalı (kırmızı/yeşil/mavi ayrı yarıçap) çift şok halkası, yukarı
+  fışkıran ışık hüzmeleri, şerit boyunca anamorfik çizgi, iki yana koşan ışık dalgası, 56 kıvılcım.
+- **Şimşek:** drop'tan iki yana şerit boyunca koşan, 45 ms'de bir biçim değiştiren iki ana şimşek; yukarı ve aşağı çatallanan
+  dallar; tuval bir an mavimsi beyaza ağarır.
+- **Süpernova:** drop'tan önceki son 0,18 sn'de ışık drop'a çöker (halka daralır, şerit kararır); drop anında parlak
+  kenarlı kabuk patlar, kutupsal parça halkası savrulur, renkli bulutsu yavaşça genişler.
+- **Vuruş donması:** drop anında görüntünün akışı 70 ms neredeyse durur, 0,5 sn'de ağır çekimden normale döner (patlamanın
+  kendisi, ses ve çalma konumu hiç durmaz). **Dock darbesi:** Dock 6 px'lik sönümlü bir sarsıntıyla "vurulur" (0,4 sn).
+
+Fikirlerin bir kısmı ödüllü işlerin taramasından: [`docs/arastirma/serit-odullu-tasarimlar.md`](../../arastirma/serit-odullu-tasarimlar.md)
+(45 kaynak; fitil, vuruş donması, "akor" gibi birlikte ateşlenen tepkiler; beş yeni yön önerisi). Hiçbir marka ya da
+varlık kopyalanmadı.
+
+**Görsel güvenlik:** Epilepsi güvenli modunda parlaklık tek, hız sınırlı bir çarpandan gelir (`SAFE_GLOW_RATE` = 0,12/sn:
+0,1'lik değişim ≥ 0,8 sn), nabız ve patlama ışığa yansımaz, fitil çıtırdamaz, süpernovanın çöküşü ve Dock darbesi yoktur;
+drop'un açılımı yavaş bir aydınlanmadır. "Animasyonları azalt"ta ve duraklatınca akış durur, patlama ve darbe olmaz.
+Denetimler: `stripLight.test.ts` (güvenli modda en kötü girdiyle — saniyede 8 nabız, 0,5 sn'de bir drop — saniyede ≤ 1
+parlama, kare kare değişim ≤ hız sınırı; varsayılan modda aynı girdi sınırsız parlar: ölçüm çalışıyor) ve tarayıcıda
+`check:scenes` (`SCENE_ONLY=serit`): dört görünüm, güvenli ve varsayılan mod, şerit iki drop'un üstünden geçerken Yönetmen'in
+notu bilerek en kötü desende; tuval kare kare okunur, WCAG penceresinde parlaklık sayılır.
+
+_Tarayıcıdaki parlama ölçümünün sonuçları: ölçüm sürüyor._
+
+**Kare maliyeti** (ölçüm yöntemi: yazılımla çizen tarayıcıda — SwiftShader, gerçek ekran kartı yok — aynı koşulda ürünün
+akıcı çalışan galeri sahneleriyle karşılaştırma; mutlak süre gerçek ekran kartını göstermez, oran gösterir):
+
+_Kare maliyeti tablosu: ölçüm sürüyor._
+
+Gerçek dahili ekran kartında 60 kare/sn'nin tutup tutmadığı ancak sahibinin bilgisayarında görülür (Ayarlar'dan görünüm
+seçip bir drop'u izlemek yeter). Tutmazsa ilk önlem şeridin piksel oranını 1'e indirmek.
 
 ## Görüntüler
 
