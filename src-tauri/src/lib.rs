@@ -224,17 +224,12 @@ pub fn run() {
                 }
                 Err(error) => diagnostics::error(&format!("Kütüphane açılamadı: {error}")),
             }
-            // Dinleme günlüğü: oynatıcı biten dinlemeyi kanala bırakır, ayrı iş parçacığı yazar
-            // (oynatıcının kilidi altında veritabanı işi yapılmaz).
-            let listening = service
-                .as_ref()
-                .ok()
-                .and_then(|service| library::listening::ListeningWriter::start(service.clone()));
-            if let Some(sender) = listening.as_ref().and_then(|writer| writer.sender()) {
-                app.state::<commands::PlayerState>()
-                    .set_listening_sink(sender);
-            }
-            app.manage(commands::ListeningState(listening));
+            // Dinleme günlüğü: oynatıcı biten dinlemeyi kanala bırakır, ayrı iş parçacığı yazar.
+            let listening = commands::ListeningState::connect(
+                &app.state::<commands::PlayerState>(),
+                service.as_ref().ok(),
+            );
+            app.manage(listening);
             app.manage(commands::LibraryState::new(service));
 
             // "Birlikte aç". KARAR (11 Kasım 2026): dosyayla açılış, kaldığı yerden sürdürmenin önüne

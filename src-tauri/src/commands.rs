@@ -345,6 +345,19 @@ pub struct RoamingDataDir(pub Result<PathBuf, String>);
 pub struct ListeningState(pub Option<ListeningWriter>);
 
 impl ListeningState {
+    /// Dinleme günlüğünü kurar (program açılırken; geri yüklemeden sonraki açılışta da): yazıcı
+    /// başlar ve oynatıcı biten dinlemeyi onun kanalına bırakır (oynatıcının kilidi altında
+    /// veritabanı işi yapılmaz). Kütüphane yoksa günlük tutulmaz.
+    pub fn connect(player: &PlayerState, service: Option<&LibraryService>) -> Self {
+        let writer = service.and_then(|service| ListeningWriter::start(service.clone()));
+        if let Some(sender) = writer.as_ref().and_then(ListeningWriter::sender) {
+            player.set_listening_sink(sender);
+        }
+        Self(writer)
+    }
+}
+
+impl ListeningState {
     /// Program kapanırken kuyruktaki kayıtları yazdırır (önce oynatıcı kapatılmış olmalı).
     pub fn finish(&self) {
         if let Some(writer) = &self.0 {
@@ -1416,20 +1429,15 @@ pub async fn backup_restore(
     // takılırsa (kilitli veritabanı, ses aygıtı) arayüz sonsuza dek beklemesin: süre dolunca
     // kullanıcıya ne yapacağı söylenir (yedek zaten beklemeye alındı, açılışta uygulanır).
     blocking(move || {
-        let (done, finished) = std::sync::mpsc::channel();
         let handle = app.clone();
         let session = dir.clone();
-        std::thread::Builder::new()
-            .name("lyraska-kapanis".to_owned())
-            .spawn(move || {
-                prepare_exit(&handle);
-                crate::data_dirs::end_session(&session);
-                let _ = done.send(());
-            })
-            .map_err(|e| reported(format!("Kapanış başlatılamadı: {e}")))?;
-        match finished.recv_timeout(RESTART_TIMEOUT) {
-            Ok(()) => restart_without_launch_files(&app),
-            Err(_) => {
+        let finished = finish_within(RESTART_TIMEOUT, move || {
+            prepare_exit(&handle);
+            crate::data_dirs::end_session(&session);
+        })?;
+        match finished {
+            true => restart_without_launch_files(&app),
+            false => {
                 // Yarım kapanmış süreçte çalışmaya devam edilmez (kütüphane ve dinleme günlüğü
                 // durmuş olabilir). SQLite işlemleri kesilmeye karşı korunur; bekleyen yedek
                 // açılışta zaten uygulanır. Mesaj görünsün diye kısa bir süre sonra kapanır.
@@ -1458,9 +1466,7 @@ pub async fn backup_restore(
 fn restart_without_launch_files(app: &tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
     let env = app.env();
-    let started = tauri::process::current_binary(&env)
-        .and_then(|binary| restart_command(binary, &env.args_os).spawn());
-    match started {
+    match spawn_restart(tauri::process::current_binary(&env), &env.args_os) {
         Ok(_) => {
             // Olay döngüsü kapanır (`RunEvent::Exit` kapanış adımlarını yeniden, zararsızca
             // çalıştırır). Süreç kapanana kadar komut dönmez (arayüz "bitti" sanıp düğmeyi açmasın).
@@ -1482,6 +1488,32 @@ fn restart_without_launch_files(app: &tauri::AppHandle) -> Result<(), String> {
             )))
         }
     }
+}
+
+/// Yeni kopyayı başlatır: program `binary` (bulunamadıysa hata), argümanlar [`restart_command`]'ınki.
+fn spawn_restart(
+    binary: std::io::Result<PathBuf>,
+    args_os: &[std::ffi::OsString],
+) -> std::io::Result<std::process::Child> {
+    binary.and_then(|binary| restart_command(binary, args_os).spawn())
+}
+
+/// `work`'ü ayrı iş parçacığında (`lyraska-kapanis`) çalıştırır ve en çok `limit` bekler: bitti mi.
+/// Bitmediyse iş parçacığı bırakılır (takılan adım, ör. kilitli veritabanı ya da ses aygıtı, arayüzü
+/// sonsuza dek bekletmesin).
+fn finish_within(
+    limit: std::time::Duration,
+    work: impl FnOnce() + Send + 'static,
+) -> Result<bool, String> {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("lyraska-kapanis".to_owned())
+        .spawn(move || {
+            work();
+            let _ = done.send(());
+        })
+        .map_err(|e| reported(format!("Kapanış başlatılamadı: {e}")))?;
+    Ok(finished.recv_timeout(limit).is_ok())
 }
 
 /// Yeni kopyayı başlatacak komut: program `binary`, argümanlar ilk açılışınkiler (`args_os`, ilki
@@ -3349,5 +3381,185 @@ mod tests {
             crossfade_results(&dir).unwrap(),
             PathBuf::from("/veri").join(crate::audio::crossfade_abx::RESULTS_FILE_NAME)
         );
+    }
+
+    /// Dinleme günlüğü kapanışta beklemeden diske iner: oynatıcı önce kapanır (son dinlemeyi kanala
+    /// bırakır, göndericiyi bırakır), yazıcı ondan **sonra** kuyruğu boşaltır. Sıra ters olsaydı
+    /// yazıcı açık göndericiyi süre sınırı kadar (3 sn) bekler, son dinleme kapanış bittiğinde henüz
+    /// yazılmamış olurdu (yeniden başlatmada kaybolabilirdi).
+    #[test]
+    fn kapanis_son_dinlemeyi_beklemeden_diske_yazar() {
+        use crate::audio::test_util::{temp_path, write_wav};
+        use crate::library::Library;
+        let dir = temp_path("kapanis-dinleme");
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("library.sqlite3");
+        let service = LibraryService::new(Library::open(&db).unwrap());
+        let player = PlayerState::default();
+        let listening = ListeningState::connect(&player, Some(&service));
+        let song = dir.join("uzun.wav");
+        // 300 sn: test sürerken bitmez.
+        write_wav(&song, 8_000, 1, 2_400_000, |frame, _| {
+            (frame % 100) as f64 / 200.0
+        });
+        player.0.lock().unwrap().load(&song, true).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while player.0.lock().unwrap().status().position_secs < 2.0 {
+            assert!(std::time::Instant::now() < deadline, "şarkı çalmadı");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let media = crate::media_keys::MediaKeys::default();
+        let inbox = crate::launch::LaunchInbox::default();
+        let session = SessionStore::in_memory();
+        let started = std::time::Instant::now();
+        shutdown_states(
+            &ExitStates {
+                media: &media,
+                inbox: &inbox,
+                session: &session,
+            },
+            &player,
+            &listening,
+            &LibraryState::new(Err("yok".to_owned())),
+            &BackgroundState(None),
+            &LyricsState(None),
+        );
+        let took = started.elapsed();
+        assert!(
+            took < std::time::Duration::from_millis(1_500),
+            "kapanış {took:?} sürdü: yazıcı açık göndericiyi bekledi"
+        );
+        // Kapanış döndüğünde kayıt dosyadadır (yeni bağlantıyla okunur).
+        assert_eq!(Library::open(&db).unwrap().listening_count().unwrap(), 1);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Geri yüklemeden sonraki açılışta dinleme günlüğü yeniden kurulur: geri yüklenen veritabanına
+    /// yeni dinleme yazılır, geri yüklenen geçmiş de kalır.
+    #[test]
+    fn geri_yuklemeden_sonra_yeni_dinleme_diske_yazilir() {
+        use crate::audio::test_util::{temp_path, write_wav};
+        use crate::data_dirs::DataDirs;
+        use crate::library::listening::{EndReason, StartReason};
+        use crate::library::Library;
+        let make = |name: &str| {
+            let root = temp_path(name);
+            let dirs = DataDirs {
+                roaming: root.join("roaming"),
+                big: root.join("big"),
+            };
+            std::fs::create_dir_all(&dirs.roaming).unwrap();
+            std::fs::create_dir_all(&dirs.big).unwrap();
+            dirs
+        };
+        let db = |dirs: &DataDirs| dirs.big.join("library.sqlite3");
+        // Yedeği alınan bilgisayar: iki eski dinleme.
+        let source = make("geri-dinleme-kaynak");
+        let old = LibraryService::new(Library::open(&db(&source)).unwrap());
+        for path in ["/m/a.flac", "/m/b.flac"] {
+            old.record_play(&PlayRecord {
+                path: path.to_owned(),
+                prev_path: None,
+                started_at: 1_700_000_000,
+                duration_ms: Some(200_000),
+                heard_ms: 100_000,
+                end: EndReason::Completed,
+                start: StartReason::Picked,
+                source: None,
+                sought: false,
+                feedback: None,
+            })
+            .unwrap();
+        }
+        let file = source.big.join("yedek.lyraska-yedek");
+        crate::backup::create(&file, &source, &old.export_user_data().unwrap()).unwrap();
+        drop(old);
+        // Geri yüklenen bilgisayar: kendi geçmişi yok; yedek bekletilir, açılışta uygulanır.
+        let target = make("geri-dinleme-hedef");
+        drop(Library::open(&db(&target)).unwrap());
+        crate::backup::stage(&file, &target.big).unwrap();
+        assert!(crate::backup::apply_pending(&target).unwrap().ok);
+        // Açılışın geri kalanı (`lib.rs`): kütüphane, dinleme günlüğü, oynatıcı.
+        let service = LibraryService::new(Library::open(&db(&target)).unwrap());
+        assert_eq!(service.listening_count().unwrap(), 2);
+        let player = PlayerState::default();
+        let listening = ListeningState::connect(&player, Some(&service));
+        let song = target.big.join("yeni.wav");
+        write_wav(&song, 8_000, 1, 2_400_000, |frame, _| {
+            (frame % 100) as f64 / 200.0
+        });
+        player.0.lock().unwrap().load(&song, true).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while player.0.lock().unwrap().status().position_secs < 2.0 {
+            assert!(std::time::Instant::now() < deadline, "şarkı çalmadı");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        stop_on_exit(&player);
+        listening.finish();
+        drop(service);
+        assert_eq!(
+            Library::open(&db(&target))
+                .unwrap()
+                .listening_count()
+                .unwrap(),
+            3,
+            "geri yüklemeden sonraki dinleme diske yazılmadı"
+        );
+        for dirs in [source, target] {
+            if let Some(root) = dirs.big.parent() {
+                std::fs::remove_dir_all(root).ok();
+            }
+        }
+    }
+
+    /// Geri yüklemenin kapanış adımları takılırsa (kilitli veritabanı, ses aygıtı) sınırlı beklenir:
+    /// süre dolunca "bitmedi" döner, arayüz sonsuza dek beklemez. Biten iş "bitti" döner.
+    #[test]
+    fn kapanis_takilirsa_sinirli_beklenir() {
+        use crate::audio::test_util::join_within;
+        use std::time::Duration;
+        assert_eq!(finish_within(Duration::from_secs(5), || {}), Ok(true));
+        let (_hold, stuck) = std::sync::mpsc::channel::<()>();
+        let waiting = std::thread::spawn(move || {
+            // Takılan adım: hiç gelmeyecek bir şeyi bekler.
+            finish_within(Duration::from_millis(50), move || {
+                let _ = stuck.recv();
+            })
+        });
+        assert_eq!(join_within(waiting, Duration::from_secs(5)), Ok(false));
+    }
+
+    /// Geri yüklemeden sonraki yeniden başlatma gerçekten yeni kopyayı başlatır: aynı program,
+    /// "Birlikte aç" dosyası olmadan, öteki argümanlar aynen; program bulunamazsa hata.
+    #[cfg(unix)]
+    #[test]
+    fn yeniden_baslatma_yeni_kopyayi_dosyasiz_baslatir() {
+        use crate::audio::test_util::temp_path;
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_path("yeniden-baslat-calistir");
+        std::fs::create_dir_all(&dir).unwrap();
+        let song = dir.join("çalan şarkı.flac");
+        std::fs::write(&song, b"x").unwrap();
+        let out = dir.join("argumanlar.txt");
+        let program = dir.join("lyraska-deneme");
+        std::fs::write(
+            &program,
+            format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", out.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let args: Vec<std::ffi::OsString> = vec![
+            program.clone().into_os_string(),
+            song.clone().into_os_string(),
+            "--bayrak".into(),
+        ];
+        let status = spawn_restart(Ok(program.clone()), &args)
+            .unwrap()
+            .wait()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "--bayrak\n");
+        assert!(spawn_restart(Err(std::io::Error::other("program yok")), &args).is_err());
+        std::fs::remove_dir_all(dir).ok();
     }
 }
