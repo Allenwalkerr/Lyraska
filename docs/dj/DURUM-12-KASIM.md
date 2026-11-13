@@ -19,7 +19,7 @@ Kaynak: bağımsız Opus ajanının belge + kod taraması (`origin/main` 51cdf8a
 
 P1 #255 (kulak denemesi yok) · P2 #260 (ölçüldü) · P3a #261 (M1b yok) · P3b yok · P3c yok (cümle fazı; Raveform, Y3) ·
 P4a #261 · P4b #264 (gerçek ≥ 20 EDM çifti ve %30 öldürme ölçülmedi) · P5 #265 (yalnız sentetik 12 sn; kör tercih yok)
-· P6 yalnız ön çalışma #277 · P7, P8 yok · düğme #287, #289.
+· P6 ön çalışma #277 + ölçüm ve karar (13 Kasım, [p6-germe/SONUC.md](../arastirma/p6-germe/SONUC.md): öneri Bungee (sonradan kalite kararı; ön kayıtlı okuma Signalsmith'i seçerdi), Signalsmith ikinci aday, iki zorunlu kör tercih; Rubber Band ölçüde geride; ürüne bağlanmadı) · P7, P8 yok · düğme #287, #289.
 
 ## Otomatik DJ (F, S)
 
@@ -70,8 +70,8 @@ uyumsuz). Ölçüme dayananlar: %8 tempo sınırı ve 16 ölçülük örtüşme 
 
 ## Bekleyen sahibi soruları
 
-K2 (8 DJ'den sonra dur?), K5 (Rubber Band lisansı), K7 (tez seçimi; Aşama C yazılmadı), K8 (panel görünümü), K9 (geçiş
-varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa modelin yeniden çalıştırılması.
+K2 (8 DJ'den sonra dur?), ~~K5 (Rubber Band lisansı)~~ (13 Kasım: sahibi onayladı, eşit şartlarda ölçüldü, seçilmedi), K7 (tez seçimi; Aşama C yazılmadı), K8 (panel görünümü), K9 (geçiş
+varsayılanı), ~~P6 kendi germe~~ (gerekmedi: Bungee ve Signalsmith kabulü geçti), §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa modelin yeniden çalıştırılması.
 
 ## Sıradaki 5 adım (öneri)
 
@@ -89,3 +89,11 @@ varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa
 43,2–49,8; tam doğru %33,8; Camelot komşuluğu %56,1) → önceden yazılı kabul (≥ 59,30, KeyFinder) **red**. GTZAN 50,8.
 Asıl hata minörü majör sanmak (GiantSteps minörlerinin %41'i). Güven eşiği kuralı (≥ t'de puan ≥ 74,6, kapsama ≥ %20)
 hiçbir t vermedi: yeni eşik önerilmez. Öneri (uygulanmadı): seçicide ton ağırlığı düşürülsün ama 0'a değil (çift düzeyinde ton bilgi taşıyor: "komşu" bulunan çiftin %43,7'si gerçekten komşu, "komşu değil" bulunanın %16,9'u); iyileştirme ayrı iş.
+
+## Ton paketi (13 Kasım 2026)
+
+Madmom ton ağı yerel "Ton paketi" olarak ürüne bağlandı (`analysis/key_features.rs`, `key_net.rs`, `key_package.rs`;
+Ayarlar → Ton paketi). Giriş Rust'ta madmom'la birebir: aynı int16'da özellik farkı ≤ 4,8·10⁻⁷, ton GTZAN 837/837,
+GiantSteps 604/604; ürünün kendi çözme yoluyla 1440/1441 aynı ton, puan GiantSteps 73,0, GTZAN 69,8
+(`docs/arastirma/ton-olcum/v2/PAKET-SONUC.md`). Güven p 0,30 ↔ ürünün 0,35'i; seçici aynı eşikle okur. Seçicinin ton
+ağırlığı yeni tonla henüz yeniden ölçülmedi.

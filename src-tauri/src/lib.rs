@@ -185,6 +185,11 @@ pub fn run() {
                     diagnostics::info("Ritim modeli kurulumda yok; ritim kendi analiziyle bulunur")
                 }
             }
+            // Ton paketi (yerel, ticari olmayan lisanslı madmom ağı) kullanıcının veri klasöründe; kuruluysa ilk
+            // istendiğinde açılır.
+            if let Ok(dir) = &big {
+                analysis::key_net::set_package_dir(dir.join(analysis::key_package::PACKAGE_DIR));
+            }
             // Kütüphane açılır açılmaz arka planda güncellenir.
             // Etiketi okunurken programı kapatan dosya her açılışta yeniden kapatmasın.
             let service = big.clone().and_then(|dir| {
@@ -389,6 +394,9 @@ pub fn run() {
             commands::track_lyrics_clear,
             commands::lyrics_package_installed,
             commands::lyrics_package_install,
+            commands::key_package_installed,
+            commands::key_package_install,
+            commands::key_package_uninstall,
             commands::track_lyrics_search_online,
             commands::session_load,
             commands::session_save,

@@ -67,6 +67,14 @@ Sahibinin kararı: önce Raveform sayılarıyla B1 (bulutta), **sonra DJ'ler** (
 işi bitmemiştir, Y1'le devam edilir. Ölçümler görev kitabı B2 ve `YOL-HARITASI-TASLAK.md` §3.6'ya göre; her DJ için
 mümkünse ≥ 10 uzun kayıt; indirmeler `D:`'de. Sonuçlar `docs/dj/B2-SONUCLAR.md` ve iddia defterine.
 
+### Y-ton — Ton paketini hazırlamak ve kurmak (13 Kasım 2026)
+
+Sahibi "ton paketini hazırla" derse: `git pull`, sonra `powershell -ExecutionPolicy Bypass -File
+src-tauri\ton-modeli\hazirla.ps1` (Python 3.12 yoksa önce kurulur; yönetici onayı gerekirse sahibine hangi pencerede
+neye basacağı söylenir). Betik `D:\Lyraska-calisma\ton-paketi\ton-modeli.onnx`'i üretir ve iki SHA-256'yı denetler
+(madmom 0.16.1 ve çıkan dosya `6fa73095…`). Dosya depoya asla girmez (CC BY-NC-SA 4.0). Sahibine yalnızca "Ayarlar →
+Ton paketi → Ton paketini ekle… → bu dosyayı seçin" söylenir; sonra DOGRULAMA I4.
+
 ### Y3 ve sonrası
 
 Gerçek şarkı çiftlerinde geçiş ölçümü, dinleme testleri, zaman germe karşılaştırması: araçları bulut oturumunda

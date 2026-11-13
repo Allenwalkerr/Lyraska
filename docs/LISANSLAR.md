@@ -196,6 +196,28 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **Deneme modeli** (`src-tauri/tests/data/ritim-modeli/`): projenin `uret.py` ile ürettiği 3 KB'lık özgün ONNX
   dosyası (bir evrişim); dışarıdan alınmadı, proje lisansıyla.
 
+## Ton paketi (madmom ton ağı; yerel paket)
+
+- **Ne için:** şarkının tonu (`src-tauri/src/analysis/key_features.rs`, `key_net.rs`, `key_package.rs`); ölçüm
+  `docs/arastirma/ton-olcum/v2/` (GiantSteps Key 73,0, programın kendi yolu 46,5).
+- **Kaynak:** F. Korzeniowski, G. Widmer, "Genre-Agnostic Key Classification with Convolutional Neural Networks", ISMIR
+  2018; madmom 0.16.1 (PyPI `madmom-0.16.1.tar.gz`, SHA-256 `64a86a29…d68cb2`), ağırlık dosyası
+  `madmom/models/key/2018/key_cnn.pkl` (SHA-256 `c58ba553…bfc7a6`).
+- **Lisans:** madmom'un kaynak kodu BSD (PKG-INFO "License: BSD", README "all source code files are published under the
+  BSD license"; BSD metni kaynak paketinde yok, GitHub'daki LICENSE bu ortamdan açılamadı: doğrulanacak). Model ve veri
+  dosyaları **CC BY-NC-SA 4.0** (kaynak paketindeki `madmom/models/LICENSE`; ticari olmayan, aynı lisansla paylaşım).
+  Lyraska madmom'un kodunu içermez: ön işlemcilerin hesabı Rust'ta yeniden yazıldı, kaynağı modül belgesinde.
+- **Yerel paket** (CLAUDE.md "Yerel model paketleri"; proje sahibinin kararı, 13 Kasım 2026: "madmom çok iyi, onu
+  yapalım; zaten satış yapmayacağız"): ağırlıklar ve onlardan üretilen `ton-modeli.onnx` depoya, kurulum dosyasına ve
+  herkese açık sürüme **girmez**. Kullanıcı `src-tauri/ton-modeli/hazirla.py` (Windows'ta `hazirla.ps1`) ile kendi
+  bilgisayarında üretir; betik madmom'u PyPI'dan indirir, iki özeti denetler ve ağı ONNX'e çevirir (değişiklik notu ve
+  lisans metni `src-tauri/ton-modeli/LICENSE`, `LICENSE-modeller.txt`; paketin yanına da yazılır). Lyraska dosyayı
+  Ayarlar → Ton paketi'nden boyut ve SHA-256 denetleyerek kurar (`6fa73095…3b6bde`).
+- **Deneme modeli** (`src-tauri/tests/data/ton-modeli/`): projenin `uret.py` ile ürettiği 10 KB'lık özgün ONNX dosyası
+  (üç havuz, ortalama, bant → ton çarpımı, softmax); madmom'dan hiçbir şey içermez, proje lisansıyla.
+- **Paket hazırlama betiğinin bağımlılıkları** (`ton-modeli/gereksinim.txt`, karmalı): numpy (BSD-3-Clause), onnx
+  (Apache-2.0), protobuf (BSD-3-Clause), ml-dtypes (Apache-2.0), typing-extensions (PSF-2.0); programa girmez.
+
 ## Programa girmeyen araştırma dosyaları
 
 ### LAME 3.100 ölçüm yaması
@@ -229,6 +251,24 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   için Apache-2.0, MIT, BSD-2-Clause ve BSL-1.0 da sayar. AGPL ya da ticari kullanım yasağı yok.
 - **Eğitim müziği:** `r2_beste.py` ile programla yazılan rastgele parçalar, yine FluidR3_GM (MIT) ile çalınır. Hazır
   şarkı, MUSDB18, MoisesDB ya da telifli kayıt kullanılmadı. Eğitilen ağırlıklar depoya konmadı (kapı geçilmedi).
+
+### Zaman germe ölçümü, P6 (13 Kasım 2026)
+
+- **Ne için:** perdeyi bozmadan tempo eşitleme kütüphanesinin seçimi ([arastirma/p6-germe/](arastirma/p6-germe/SONUC.md)).
+  Bu PR'da **hiçbiri programa bağımlılık olarak girmedi**; kaynaklar yalnızca bulutta geçici klasörde derlendi.
+- **Kütüphaneler:** Signalsmith Stretch 1.4.0 ve Signalsmith Linear 0.6.6 (MIT, `LICENSE.txt`); Rust sarmalayıcısı
+  `signalsmith-stretch` 0.1.3 (MIT); Rubber Band 4.0.0 (GPL-2.0-or-later ya da ticari; README ve `COPYING`); Bungee
+  (`bungee-sys` 0.1.1, MPL-2.0; içindeki Eigen MPL-2.0, kissfft BSD-3-Clause); `timestretch` 0.16.0 (MIT).
+- **Karar notu:** ürüne **Bungee** önerildi (ölçüm; sahibinin kör tercihiyle kesinleşir), Signalsmith Stretch ikinci aday. Bağlayan PR `Cargo.toml`'a
+  `bungee-rs` ekler, `npm run notices` ile `UCUNCU-TARAF.txt`'i yeniden üretir ve crate'in içindeki C++ kodunun
+  metinlerinin orada olduğunu denetler, eksikse ekler: Bungee (MPL-2.0; gömülü kaynak üst kaynağın v2.3.25'i), Eigen
+  (çoğunlukla MPL-2.0; `Eigen/Core` içinde Apache-2.0 lisanslı `BFloat16.h` ve BSD lisanslı parçalar: `COPYING.APACHE`,
+  `COPYING.BSD`), kissfft (BSD-3-Clause). Yeni lisans gerekmez (MPL-2.0 izin
+  listesinde; Bungee dosyalarında "Incompatible With Secondary Licenses" bildirimi yok, GPL ile birleşir). Rubber Band seçilmediği
+  için `deny.toml`'a `GPL-2.0-or-later` eklenmedi (sahibi 13 Kasım'da izin vermişti; gerekirse eklenir).
+- **Ölçüm müziği** (depoya girmez, dağıtılmaz; bulutta indirildi, ölçüldü, silindi): Kevin MacLeod'un 9 parçası
+  (incompetech.com, CC BY 4.0), Funnywico "Sunshine (feat Andres Franco)" ve gpunkz "Runaway" (ccmixter.org, CC BY 3.0).
+  Liste, kaynak adresleri ve SHA-256: `arastirma/p6-germe/olcum/muzik.json`.
 
 ### Kaynak ayrıştırma ölçümü (6 Kasım 2026)
 
