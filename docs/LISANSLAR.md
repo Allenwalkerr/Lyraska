@@ -270,6 +270,22 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   (incompetech.com, CC BY 4.0), Funnywico "Sunshine (feat Andres Franco)" ve gpunkz "Runaway" (ccmixter.org, CC BY 3.0).
   Liste, kaynak adresleri ve SHA-256: `arastirma/p6-germe/olcum/muzik.json`.
 
+### Tını araştırması, S3b ve S3c (12–13 Kasım 2026)
+
+- **Ne için:** Otomatik DJ'in tını vektörü seçimi ([arastirma/tini-olcum/](arastirma/tini-olcum/S3C-SONUC.md)).
+  Bu işlerde **hiçbir model programa girmedi**; ağırlıklar ve ses yalnız bulutta indirildi, ölçüldü, silindi.
+- **Modeller:** LAION-CLAP `music_audioset_epoch_15_esc_90.14.pt` (HF `lukewys/laion_clap`, CC0-1.0; dosyanın son
+  commit'i 2023-04-08, SHA-256 `fae3e9c0…` doğrulandı; programa önerilen); PANNs CNN14 (Zenodo 3987831, CC-BY-4.0);
+  Essentia Discogs-EffNet `discogs-effnet-bs64-1.pb` (CC BY-NC-SA 4.0; yalnız yerel paket olabilir); MERT-v1-95M (HF
+  `m-a-p/MERT-v1-95M`, CC-BY-NC-4.0; yalnız yerel paket olabilir); etiket denetimi için AST (HF
+  `MIT/ast-finetuned-audioset-10-10-0.4593`, BSD-3-Clause). SHA'lar `arastirma/tini-olcum/S3B-ON-KAYIT.md`'de.
+- **Ölçüm verisi:** GTZAN (S3, S3b; HF `marsyas/gtzan`, ticari kayıtların araştırma kopyası; dağıtılmaz). S3c:
+  JamendoMaxCaps meta verisi (HF `amaai-lab/JamendoMaxCaps`, CC-BY-SA-3.0; seçim listesi
+  `arastirma/tini-olcum/s3c/jamendo-secim.jsonl` bu meta veriden türetildi) ve Jamendo'dan indirilen 710 parça
+  (parça başına Creative Commons: 595 BY-NC-ND, 53 BY-NC-SA, 19 BY-SA, 17 BY-NC, 13 BY, 13 BY-ND). Ses depoya
+  girmez, değiştirilmiş hâli dağıtılmaz; yalnız yerel ölçüm. Depoda yalnız meta veri, SHA-256'lar ve CLAP gömmeleri
+  (sesten geri üretilemeyen 512 sayı) var.
+
 ### Kaynak ayrıştırma ölçümü (6 Kasım 2026)
 
 - **Ne için:** `analysis/separation_eval.rs`'in (SI-SDR, BSS Eval v4) başvuru değerleri. Programa girmez, dağıtılmaz;

@@ -1,7 +1,8 @@
 # S3c sonucu: sızıntıdan arınmış tını ölçümü (13 Kasım 2026)
 
 Yöntem, veri, eşikler ve karar kuralı ölçümden önce yazıldı: [`S3C-ON-KAYIT.md`](S3C-ON-KAYIT.md), commit
-**`fbfbcf2`** (uzak dala gönderildikten sonra ilk gömme çıkarıldı). Ölçüm o commit'teki betiklerle ve
+**`fbfbcf2`** (commit 07:09:36 UTC, aynı komutla uzak dala gönderildi; bulut diskindeki dosyaların oluşma zamanları:
+bölüm analizi `bolumler.jsonl` 07:39:45, ilk gömme dosyası `clap.jsonl` 07:43:36; sonuç commit'i 10:51). Ölçüm o commit'teki betiklerle ve
 `tini_olcum` ile yapıldı; eşik, bölme, adaylar ve protokol değişmedi. Ön kayıtta olmayan her sayı aşağıda **"ön
 kayıtsız, bilgi"** diye ayrıca işaretli ve karara girmedi.
 
@@ -29,16 +30,16 @@ kayıtsız, bilgi"** diye ayrıca işaretli ve karara girmedi.
 
 Seçim, kesim tarihleri ve elenen koleksiyonlar ön kayıtta ayrıntılı. Özet:
 
-| Konu              | Değer                                                                                                                                                                         |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kaynak            | HF `amaai-lab/JamendoMaxCaps` commit `13090d78` meta verisi (Jamendo API alanları), ses parçanın kendi Jamendo `audiodownload` adresinden                                     |
-| Modellerin kesimi | CLAP 2023-04-08, EffNet dosyası 2023-05-16, MERT 2023-03-19, PANNs 2020-08-17 (HF/Zenodo/sunucu tarihleri) → **kesim 2023-05-31**                                             |
-| Tarih kanıtı      | `releasedate` 2023-06-01 … 2024-01-06 **ve** Jamendo kimliği > 2034001 (bu meta veri dosyalarında kesimden önce tarihli bütün parçalardan sonra yüklendi)                     |
-| İndirme           | 710 / 710 parça (hata yok, 3,3 GB, yalnız bulut diskinde); SHA-256'lar [`s3c/sonuclar/mp3-sha256.tsv`](s3c/sonuclar/mp3-sha256.tsv)                                           |
-| Ana set           | 8 tür × 70 = 560 parça, 331 sanatçı; sanatçıya göre bölme eğitim 241 / doğrulama 139 / **test 180** (tür başına 20–25)                                                        |
-| Alt tür seti      | 12 alt tür × 18 = 216 parça, 152 sanatçı; sanatçı dışarıda en yakın komşu                                                                                                     |
-| Sınırlar          | yalnız **enstrümantal**, çoğu bağımsız/kütüphane müziği; etiketler **sanatçının** girdiği etiketler; aynı kaydın 2023'ten önce başka platformda yayımlanmış olması dışlanamaz |
-| Kopya denetimi    | farklı iki parça arasında CLAP ham kosinüsü ≥ 0,995 olan çift **yok** (farklı sanatçılar arasında en yüksek 0,941)                                                            |
+| Konu              | Değer                                                                                                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Kaynak            | HF `amaai-lab/JamendoMaxCaps` commit `13090d78` meta verisi (Jamendo API alanları), ses parçanın kendi Jamendo `audiodownload` adresinden                                                                                            |
+| Modellerin kesimi | CLAP 2023-04-08, EffNet dosyası 2023-05-16, MERT 2023-03-19, PANNs 2020-08-17 (HF/Zenodo/sunucu tarihleri) → **kesim 2023-05-31**                                                                                                    |
+| Tarih kanıtı      | `releasedate` 2023-06-01 … 2024-01-06 **ve** Jamendo kimliği > 2034001 (bu meta veri dosyalarında kesimden önce tarihli bütün parçalardan sonra yüklendi)                                                                            |
+| İndirme           | 710 / 710 parça (hata yok, 3,3 GB, yalnız bulut diskinde); SHA-256'lar [`s3c/sonuclar/mp3-sha256.tsv`](s3c/sonuclar/mp3-sha256.tsv)                                                                                                  |
+| Ana set           | 8 tür × 70 = 560 parça, 331 sanatçı; sanatçıya göre bölme eğitim 241 / doğrulama 139 / **test 180** (tür başına 20–25)                                                                                                               |
+| Alt tür seti      | 12 alt tür × 18 = 216 parça, 152 sanatçı; sanatçı dışarıda en yakın komşu                                                                                                                                                            |
+| Sınırlar          | yalnız **enstrümantal**, çoğu bağımsız/kütüphane müziği; etiketler **sanatçının** girdiği etiketler; aynı kaydın 2023'ten önce başka platformda yayımlanmış olması dışlanamaz; sanatçı örtüşmesi için aşağıda "Sapmalar ve sınırlar" |
+| Kopya denetimi    | farklı iki parça arasında CLAP ham kosinüsü ≥ 0,995 olan çift **yok** (farklı sanatçılar arasında en yüksek 0,941)                                                                                                                   |
 
 Not: ana oturumun önerdiği Jamendo API yolu (`datebetween`, `tags`) `client_id` istiyor (anahtarsız istek "Invalid
 Client Id" döndü). JamendoMaxCaps aynı API yanıtlarını sakladığı için anahtar gerekmedi; ses Jamendo'nun kendi
@@ -58,7 +59,13 @@ sunucusundan anahtarsız indi.
 Parantez: %95 bootstrap GA (ana: parça, 10 000; alt tür: sanatçı kümeli). "4 başka bölme" ön kayıttaki
 sağlamlık denetimi (`--tohum 1…4`, test 166–206 parça; yalnız bilgi). Ham çıktılar
 [`s3c/sonuclar/`](s3c/sonuclar/): `d-*.txt` (`degerlendir`, yanlış tahmin edilen her test parçası dahil),
-`k-*.txt` (`komsu`), `e-*.txt` (eşli), [`ozet.txt`](s3c/sonuclar/ozet.txt) (Holm ve GTZAN farkı).
+`k-*.txt` (`komsu`), `e-*.txt` (eşli), [`ozet.txt`](s3c/sonuclar/ozet.txt) (Holm ve GTZAN farkı). CLAP vektörleri
+(4 anlamlı basamak; yuvarlanmışla bütün sayılar aynı çıktı):
+[`jamendo-clap-w0.jsonl.gz`](s3c/sonuclar/jamendo-clap-w0.jsonl.gz) **ana tablonun** CLAP'i (WAV kesit,
+`gomme_cikar.py`, %66,7; pencere betiğinin `w0-orta30`'u %66,1 ayrı ve depoda değil),
+[`jamendo-clap-w1-tam.jsonl.gz`](s3c/sonuclar/jamendo-clap-w1-tam.jsonl.gz) pencere betiğinin `w1-tam`'ı (ana set).
+Bunlar çoğu BY-NC-ND lisanslı parçaların gömmeleridir (ses değil, sesten geri üretilemez; yalnız ölçümün
+yeniden üretimi için). Diğer adayların vektörleri depoya konmadı.
 
 ### Önceden yazılı karar kuralının uygulanması
 
@@ -66,8 +73,12 @@ sağlamlık denetimi (`--tohum 1…4`, test 166–206 parça; yalnız bilgi). Ha
    eşiğin 1 parça altında), EffNet ve MERT açıkça altında.
 2. **Holm "eşiğin üstünde"** (tek yönlü kesin binom, H₀ ≤ 0,60, n = 180): CLAP 120/180 p = 0,039 (eşik 0,0125) →
    **dayanıklı değil**; Holm'un ilk basamağı geçilemediği için diğerleri de değil (PANNs p = 0,59, EffNet 0,998, MERT
-   1,00). Yani CLAP'in kabulü 4 denemeye karşı sağlam değil; 4 başka bölmenin dördünde de %65–73 çıkması (yalnız
-   bilgi) kabulün tek bölmenin şansı olmadığını gösteriyor.
+   1,00). Yani CLAP'in kabulü 4 denemeye karşı sağlam değil. **Güç:** gerçek isabet %66,7 olsa bile n = 180'de Holm'un
+   ilk basamağını (α = 0,0125, kritik 124/180) geçme olasılığı ~%29, tek test (α = 0,05, kritik 120/180) ~%54; %80
+   güç için ~520 (α = 0,0125) ya da ~350 (α = 0,05) test parçası gerekir. "Holm'u geçemedi" "CLAP zayıf" demek
+   değil; ters yönde de kanıt zayıf (tek test p = 0,039). 4 başka bölmenin dördünde de %65–73 çıkması (yalnız bilgi)
+   sonucun **bölmenin seçimine karşı** sağlam olduğunu gösterir; bölmeler aynı 560 parçayı paylaştığı için örneklem
+   şansına karşı değil. Ön kayıtsız bilgi: `w1-tam`'ın aynı 4 bölmesi 74,7 · 73,8 · 69,2 · 77,4.
 3. **v1'e karşı eşli** (McNemar, Holm 4): CLAP +33,3 puan (eşli GA +24,4…+42,2; 75/15; p = 9,2·10⁻¹¹), PANNs +26,1
    (p = 2,3·10⁻⁸), MERT +13,9 (p = 1,9·10⁻³), EffNet +16,1 (p = 1,1·10⁻³): **dördü de anlamlı iyi**.
 4. **Alt tür (≥ %70):** CLAP %50,9 → tutmadı → CLAP için **kısmi kabul**. Bilgi: alt türde EffNet − CLAP = +4,2
@@ -141,8 +152,10 @@ notu).
 ### Hesap maliyeti (tract, tek çekirdek, 10 sn pencere)
 
 Pencere süresi: S3b'de 0,58 sn; bu makinede (Intel Xeon 2,1 GHz) yeniden ölçüldü: **0,513 sn** (10 tekrarın ortancası,
-`taskset -c 0`). Şarkı başına pencere sayısı bu setten (ortalama süre 197 sn, ortanca 163 sn). 4 çekirdek sütunu
-doğrusal ölçekleme varsayımıdır (ölçülmedi).
+`taskset -c 0`). Bu **yalnız ağın çalışmasıdır**: mp3/FLAC çözme ve 48 kHz'e çevirme dahil değil ve ölçülmedi (pencere betiğindeki şarkı başına ortanca 3,56 sn
+yalnız bir şarkının bütün tekil pencerelerinin, beş tanım birlikte ~30 pencere, 4 iş parçacıklı PyTorch gömmesidir). Şarkı başına
+pencere sayısı bu setten (ortalama süre 197 sn, ortanca 163 sn). 4 çekirdek sütunu **doğrusal ölçekleme
+varsayımıdır** (ölçülmedi); hiçbir süre sahibinin Ryzen'inde ölçülmedi.
 
 | Tanım               | Şarkı başına (0,58 / 0,513 sn) | 656 şarkı        | 40 000 şarkı, tek çekirdek       | 40 000 şarkı, 4 çekirdek (kaba) |
 | ------------------- | ------------------------------ | ---------------- | -------------------------------- | ------------------------------- |
@@ -220,6 +233,13 @@ kayıtla `w1-tam`'a karşı sınanabilir.
 - `etiket_denetimi.py` ön kayıt commit'inden sonra değişmedi; `s3c_ozet.py` (yalnız çıktıları birleştiren özet)
   ölçümden sonra eklendi.
 - Pencere karşılaştırması yalnız CLAP'te ve yalnız ana sette; diğer adaylar ve alt tür seti `w0`'la ölçüldü.
+- **Sanatçı örtüşmesi (inceleme sonrası, ön kayıtsız):** MTG-Jamendo'nun `raw_30s.tsv`'si (55 701 parça; GitHub
+  `MTG/mtg-jamendo-dataset`, `ARTIST_ID` Jamendo'nun sanatçı kimliği) ile karşılaştırıldı: ana setin 331 sanatçısından
+  **54'ü** (%16) MTG-Jamendo'da da var; ana sette 78, testte **27** parça; alt tür setinde 26 sanatçı, 34 parça. Parçalar
+  2023-06 sonrası olduğundan MTG-Jamendo'da (2019) değil, ama aynı sanatçının eski parçaları eğitim verisinde olabilir.
+  MERT-v1'in ve CLAP'in müzik eğitim verisinde MTG-Jamendo'nun olup olmadığı **belirsiz** (yayımlanmadı). CLAP `w0`:
+  örtüşen sanatçıların test parçaları 20/27 = %74,1, diğerleri 100/153 = %65,4; `w1-tam` 21/27 = %77,8 ve 115/153 =
+  %75,2. Örtüşmeyenlerde de eşik (%60) ve pencere sonucu aynı kalıyor → **karar değişmiyor**.
 - Ölçülmeyenler: sözlü şarkılar (set enstrümantal), sahibinin kütüphanesi (Türkçe, anime vb.), Ryzen hızı,
   44,1/48 kHz FLAC kaynak (burada mp3), ritim modeliyle bölümler, seçicide tını ağırlığı.
 
