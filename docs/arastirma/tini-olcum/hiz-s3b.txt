@@ -1,0 +1,8 @@
+panns: 30 sn sentetik, 1 iş parçacığı, 5 tekrarın ortancası 1.50 sn (yükleme ve yeniden örnekleme hariç)
+panns: 30 sn sentetik, 4 iş parçacığı, 5 tekrarın ortancası 0.42 sn (yükleme ve yeniden örnekleme hariç)
+clap: 30 sn sentetik, 1 iş parçacığı, 5 tekrarın ortancası 1.09 sn (yükleme ve yeniden örnekleme hariç)
+clap: 30 sn sentetik, 4 iş parçacığı, 5 tekrarın ortancası 0.33 sn (yükleme ve yeniden örnekleme hariç)
+effnet: 30 sn sentetik, 1 iş parçacığı, 5 tekrarın ortancası 1.57 sn (yükleme ve yeniden örnekleme hariç)
+effnet: 30 sn sentetik, 4 iş parçacığı, 5 tekrarın ortancası 0.84 sn (yükleme ve yeniden örnekleme hariç)
+mert: 30 sn sentetik, 1 iş parçacığı, 5 tekrarın ortancası 7.17 sn (yükleme ve yeniden örnekleme hariç)
+mert: 30 sn sentetik, 4 iş parçacığı, 5 tekrarın ortancası 1.93 sn (yükleme ve yeniden örnekleme hariç)

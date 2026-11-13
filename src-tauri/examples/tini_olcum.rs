@@ -11,6 +11,10 @@
 //!   ortalaması).
 //! - `karsilastir <a.jsonl> <tam|taban> <oklid|kosinus> <b.jsonl> <tam|taban> <oklid|kosinus>`: A'nın
 //!   aynı test parçalarında eşli karşılaştırma (isabet farkı, eşli bootstrap %95 GA, McNemar kesin p).
+//! - `dogrula <a.jsonl> [<b.jsonl> …]`: S3b için (ör. gömme modelinin katmanı) aday tanımlar arasından
+//!   yalnız A'nın doğrulama kümesiyle seçim (başvuru = eğitim, Öklid, aynı k ızgarası); test kümesi
+//!   okunmaz ve hiçbir sayı yazılmaz. Her dosyanın en iyi doğrulama isabeti; en yükseği seçilir,
+//!   eşitlikte listede önce gelen.
 
 use lyraska_lib::analysis::spectrogram::{analyze, Spectrogram};
 use lyraska_lib::analysis::timbre::{cosine, euclidean, timbre_vector, Standardizer};
@@ -38,7 +42,8 @@ fn main() {
             evaluate(&args[1], args.get(2).map(String::as_str) == Some("taban"))
         }
         Some("karsilastir") if args.len() == 7 => compare(&args[1..4], &args[4..7]),
-        _ => Err("kullanım: tini_olcum cikar <genres> <bölme> <sonuç.jsonl> | degerlendir <sonuç.jsonl> [taban] | karsilastir <a.jsonl> <tam|taban> <oklid|kosinus> <b.jsonl> <tam|taban> <oklid|kosinus>".into()),
+        Some("dogrula") if args.len() >= 2 => select_on_validation(&args[1..]),
+        _ => Err("kullanım: tini_olcum cikar <genres> <bölme> <sonuç.jsonl> | degerlendir <sonuç.jsonl> [taban] | karsilastir <a.jsonl> <tam|taban> <oklid|kosinus> <b.jsonl> <tam|taban> <oklid|kosinus> | dogrula <a.jsonl> [<b.jsonl> …]".into()),
     };
     if let Err(e) = result {
         eprintln!("hata: {e}");
@@ -324,6 +329,36 @@ fn load(path: &str, baseline: bool) -> Result<Loaded, String> {
         });
     }
     Ok((items, genres, skipped))
+}
+
+/// Yalnız doğrulama kümesiyle aday seçimi (S3b ön kaydı): test parçaları tahmin edilmez.
+fn select_on_validation(paths: &[String]) -> Result<(), String> {
+    let mut best: Option<(usize, f64)> = None;
+    for (n, path) in paths.iter().enumerate() {
+        let (items, genres, _) = load(path, false)?;
+        let by_split =
+            |s: &str| -> Vec<usize> { (0..items.len()).filter(|&i| items[i].split == s).collect() };
+        let (train, valid) = (by_split("egitim"), by_split("dogrulama"));
+        let preds = predict_all(&items, &train, &valid, euclidean, genres.len());
+        let scores: Vec<f64> = preds.iter().map(|p| accuracy(&items, &valid, p)).collect();
+        let ki = best_k(&scores);
+        println!(
+            "{path}: doğrulamada k isabetleri {:?} → en iyi {:.4} (k = {})",
+            KS.iter()
+                .zip(&scores)
+                .map(|(k, s)| format!("{k}:{s:.3}"))
+                .collect::<Vec<_>>(),
+            scores[ki],
+            KS[ki]
+        );
+        if best.is_none_or(|(_, b)| scores[ki] > b + 1e-12) {
+            best = Some((n, scores[ki]));
+        }
+    }
+    if let Some((n, s)) = best {
+        println!("SECILEN {} (doğrulama {s:.4})", paths[n]);
+    }
+    Ok(())
 }
 
 fn evaluate(path: &str, baseline: bool) -> Result<(), String> {
