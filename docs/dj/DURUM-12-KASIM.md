@@ -75,11 +75,11 @@ varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa
 3. F6 v1 PR'ı (main'e oturtma, K8 önizleme, ROADMAP/YOL).
 4. ~~Seçici–motor tutarlılığı (S7 hafif); M3 assert'leri~~ yapıldı; "Otomatik DJ" bağlamı ayrı iş (yukarıda 9).
 5. ~~S3 tını vektörü + GTZAN karnesi~~ (yapıldı: red, %48,6); S3b (yerel paket gömmesi, aynı `tini_olcum degerlendir`);
-   ardından ton karnesi ve P6 1. PR.
+   ~~ton karnesi~~ (yapıldı: red, 46,5; aşağıda); ardından P6 1. PR.
 
 ## Ton karnesi (12 Kasım 2026)
 
 `docs/arastirma/ton-olcum/README.md` (yöntem önce, `afb7d74`): GiantSteps Key MIREX ağırlıklı puan **46,5** (GA
 43,2–49,8; tam doğru %33,8; Camelot komşuluğu %56,1) → önceden yazılı kabul (≥ 59,30, KeyFinder) **red**. GTZAN 50,8.
 Asıl hata minörü majör sanmak (GiantSteps minörlerinin %41'i). Güven eşiği kuralı (≥ t'de puan ≥ 74,6, kapsama ≥ %20)
-hiçbir t vermedi: yeni eşik önerilmez. Öneri (uygulanmadı): seçicide ton ağırlığı düşürülsün; iyileştirme ayrı iş.
+hiçbir t vermedi: yeni eşik önerilmez. Öneri (uygulanmadı): seçicide ton ağırlığı düşürülsün ama 0'a değil (çift düzeyinde ton bilgi taşıyor: "komşu" bulunan çiftin %43,7'si gerçekten komşu, "komşu değil" bulunanın %16,9'u); iyileştirme ayrı iş.
