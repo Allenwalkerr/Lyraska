@@ -6,7 +6,8 @@ sanal ses aygıtıyla ve ekran kartsız tarayıcıyla sınıyor; gerçek kulakl�
 
 **Doğrulama haftası kapandı** (22 Ekim 2026, proje sahibinin kararı): yeni özellik eklemek artık sonuç beklemez.
 Liste, gerçek cihazda denenecekler için kılavuz olarak kalır; yeni özellikler son bölümde (H) toplanır. Sahibinin
-bilgisayarında yapılacak denemeler en sona bırakılır.
+bilgisayarında yapılacak denemeler en sona bırakılır. Bütün işlerin sırası ve listesi (paketler, ağır ölçümler, kör
+testler dahil): [SAHIBIN-BILGISAYARI.md](SAHIBIN-BILGISAYARI.md).
 
 ## Nasıl kullanılır
 

@@ -685,7 +685,8 @@ kısaltılır.
 - **Sahibinin bilgisayarında denenecekler en sona** (11 Kasım 2026; sahibi: "benim bilgisayarımda denenecekleri her
   şey bittiğinde yapacağız"): gerçek cihaz denemeleri (DOGRULAMA), Y1/Y2 yerel oturum, kör testler ve Faz 8 ölçümleri
   bulut işleri bitene kadar beklenir; proje bunlar için durmaz, sahibine sürekli sorulmaz. DOGRULAMA'nın H bölümü
-  (11 Kasım'da eklenen özelliklerin denemeleri) de bu gruptadır.
+  (11 Kasım'da eklenen özelliklerin denemeleri) de bu gruptadır. Tek ve eksiksiz liste, sıra ve adımlar:
+  `SAHIBIN-BILGISAYARI.md` (13 Kasım; sahibi: "tamamını kaydet ki kayıp yaşamayalım"); ertelenen her iş aynı PR'da oraya eklenir.
 - **GitHub'da otomatik PR incelemesi kurulmaz** (11 Kasım 2026; sahibi başka deposundaki Claude incelemesini sordu,
   önce "her PR'da, API olmasın" dedi, sonra vazgeçti: "büyük değişikliklerde bağımsız inceleme zaten yapılıyor ve işe
   yarıyor; haftalık sınırı ana işe saklarız, sınır sorunu kalmayınca yeniden bakarız"). Kurulursa: abonelik anahtarı
