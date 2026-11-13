@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   isAlbumOrder,
   EMPTY_QUEUE,
+  autoDjQueue,
+  isAutoDjAt,
   currentPath,
   enqueue,
   followQueue,
@@ -252,5 +254,81 @@ describe('sıranın sonuna ekleme (Birlikte aç: enqueue "last")', () => {
   it("boş liste sırayı değiştirmez", () => {
     const queue = queueFrom(["a"], "a");
     expect(enqueue(queue, [], "last")).toBe(queue);
+  });
+});
+
+/** Sıranın her yerindeki şarkı ve DJ işareti ("A*" DJ'in, "U" kullanıcının). */
+function marked(queue: Queue): string[] {
+  return queue.paths.map((p, i) => (isAutoDjAt(queue, i) ? `${p}*` : p));
+}
+
+describe("Otomatik DJ işaretleri (dinleme günlüğü)", () => {
+  it("set DJ'in, kullanıcının şarkıları işaretsiz; sıra dışı ve sıradan liste işaretsiz", () => {
+    const set = autoDjQueue(["Z", "A", "B"], [0]);
+    expect(marked(set)).toEqual(["Z", "A*", "B*"]);
+    expect(isAutoDjAt(set, -1)).toBe(false);
+    expect(isAutoDjAt(set, 3)).toBe(false);
+    expect(marked(queueFrom(["A", "B"], "A"))).toEqual(["A", "B"]);
+    // İşaret ilerleyen sırayla gider.
+    const second = nextInQueue(set)!;
+    expect(isAutoDjAt(second, second.index)).toBe(true);
+  });
+
+  it("araya ve sona eklenen şarkılar işaretsiz; set yerinde işaretli kalır", () => {
+    const set = autoDjQueue(["A", "B", "C"]);
+    const withNext = enqueue(set, ["U"], "next");
+    expect(marked(withNext)).toEqual(["A*", "U", "B*", "C*"]);
+    // Çekirdek B'yi almışsa eklenen onun arkasına girer.
+    expect(marked(enqueue(set, ["U"], "next", true))).toEqual(["A*", "B*", "U", "C*"]);
+    expect(marked(enqueue(withNext, ["V", "W"], "last"))).toEqual([
+      "A*",
+      "U",
+      "B*",
+      "C*",
+      "V",
+      "W",
+    ]);
+  });
+
+  it("karışık çal açılıp kapanınca ve karışıkken eklenince işaret doğru şarkıda kalır", () => {
+    const set = enqueue(autoDjQueue(["A", "B", "C", "D", "E"]), ["U"], "next");
+    const mixed = withShuffle(set, true, seededRandom(7));
+    // Her şarkı kendi işaretini taşır (karışık sırada yer `positions`'tan).
+    for (let i = 0; i < mixed.paths.length; i++) {
+      expect(isAutoDjAt(mixed, i)).toBe(mixed.paths[i] !== "U");
+    }
+    const added = enqueue(mixed, ["V"], "next");
+    for (let i = 0; i < added.paths.length; i++) {
+      expect(isAutoDjAt(added, i)).toBe(!["U", "V"].includes(added.paths[i]!));
+    }
+    const back = withShuffle(added, false);
+    expect(back.autoDj).toBeDefined();
+    for (let i = 0; i < back.paths.length; i++) {
+      expect(isAutoDjAt(back, i)).toBe(!["U", "V"].includes(back.paths[i]!));
+    }
+    // Bildirilmiş sıradaki korunarak kapatma (asıl sıra yeniden dizilir).
+    const kept = withShuffle(added, false, Math.random, true);
+    for (let i = 0; i < kept.paths.length; i++) {
+      expect(isAutoDjAt(kept, i)).toBe(!["U", "V"].includes(kept.paths[i]!));
+    }
+  });
+
+  it("bildirilmiş sıradaki asıl sırada uzaktaysa kapatınca işaret onunla taşınır", () => {
+    // Asıl sıra A B C D U (U kullanıcının, sona eklendi); karışık sırada U hemen sıradaki.
+    const mixed: Queue = {
+      paths: ["A", "U", "B", "C", "D"],
+      index: 0,
+      original: ["A", "B", "C", "D", "U"],
+      positions: [0, 4, 1, 2, 3],
+      autoDj: [true, true, true, true, false],
+    };
+    expect(marked(mixed)).toEqual(["A*", "U", "B*", "C*", "D*"]);
+    const back = withShuffle(mixed, false, Math.random, true);
+    expect(marked(back)).toEqual(["A*", "U", "B*", "C*", "D*"]);
+  });
+
+  it("aynı yol hem DJ'in hem kullanıcının olabilir: işaret yere bağlıdır, yola değil", () => {
+    const set = enqueue(autoDjQueue(["A", "B"]), ["B"], "last");
+    expect(marked(set)).toEqual(["A*", "B*", "B"]);
   });
 });

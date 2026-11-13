@@ -46,9 +46,10 @@ F1=S2 #271 (~12 ms Linux) · F2=S3 1. parça ölçüldü, **red** (GTZAN fault-f
    sahibinin kütüphanesinde "DJ'e hazır" ~%30 ise şarkıların çoğu Otomatik DJ'de çalmaz. Yol: P6 (germe) ve eşiğin Y1
    doğrulaması (`S7-ON-DENETIM.md` "Kapsam").
 8. F4: plan `set_next(path, plan)` diyordu; kod `refresh_plan` ile çekirdekte yapıyor; çift başına elle düzeltme yok.
-9. Dinleme günlüğünde "Otomatik DJ" bağlamı yok (`StartReason`); S6 için gerekecek. Ayrı iş: göç gerekmez (kod tamsayı),
-   ama arayüz ("Seti çal"), `ListenSource` bağları ve yedekten geri yüklemede bilinmeyen kodun eski sürümde okunması
-   birlikte değişir.
+9. **Giderildi:** dinleme günlüğünde "Otomatik DJ" bağlamı (`StartReason::AutoDj` = 6, göçsüz). Sıranın her yeri DJ
+   işaretini taşır (`Queue.autoDj`); arayüz açılışta ve sıradakini bildirirken söyler, çekirdek boşluksuz/planlı geçişte
+   ve kendi açışında bildirilen yolun işaretine bakar. Eski sürüm bilinmeyen kodu okumaz, yedekte olduğu gibi taşır
+   (testle kanıt: `bilinmeyen_baslangic_kodu_yedekte_korunur_…` eski kodda da geçer). S6 notu: `SECIM-ARASTIRMASI.md` §8.
 10. Ağırlıklar: plan "tını > tempo > ton"; kodda hedef 0,30 > tempo 0,25, tını 0.
 11. **Giderildi:** süreyle istenen set 200 şarkı tavanını aşıyordu (tavan yalnızca sayı isteğinde uygulanıyordu; seçicinin
     kendi tavanı 2000). Ortalama < 108 sn şarkılarla panelin 360 dk'sı, < 180 sn ile çekirdeğin 600 dk'sı 200'ü aşıyor,
@@ -78,7 +79,7 @@ varsayılanı), P6 kendi germe, §10 müzik teorisi yerleri, M1b < 0,7 çıkarsa
 2. M4a kör geçiş aracı (yolda); düzeltmeler: aynı pencere, bas takası ayrı karşılaştırma, 30 çift/binom, Safe çiftler
    "atlandı".
 3. F6 v1 PR'ı (main'e oturtma, K8 önizleme, ROADMAP/YOL).
-4. ~~Seçici–motor tutarlılığı (S7 hafif); M3 assert'leri~~ yapıldı; "Otomatik DJ" bağlamı ayrı iş (yukarıda 9).
+4. ~~Seçici–motor tutarlılığı (S7 hafif); M3 assert'leri; "Otomatik DJ" bağlamı (yukarıda 9)~~ yapıldı.
 5. ~~S3 tını vektörü + GTZAN karnesi~~ (yapıldı: red, %48,6); S3b (yerel paket gömmesi, aynı `tini_olcum degerlendir`);
    ~~ton karnesi~~ (yapıldı: red, 46,5; aşağıda); ardından P6 1. PR.
 
