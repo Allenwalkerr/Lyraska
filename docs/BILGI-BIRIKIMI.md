@@ -79,6 +79,14 @@ kısaltılır.
 
 ## 4. Ortam tuzakları
 
+- **AutoEq'ten dosya indirmek** (13 Kasım 2026, kulaklık paketi): `results/INDEX.md` dosya listesi olarak güvenilmez
+  (en az bir adın büyük-küçük harfi klasörle tutmuyor; raw adresi büyük-küçük harfe duyarlı, 404). Kesin liste git
+  ağacıdır (`git/trees/<sha>`); `recursive=1` büyük ağaçta kesilebilir, kaynak klasörü başına istenir. Windows
+  PowerShell 5.1'in JSON okuyucusu büyük yanıtta sınıra takılır: `JavaScriptSerializer` + `MaxJsonLength`. Bulut
+  ortamında `codeload.github.com` (ZIP) ve `api.github.com` vekil sunucuda kapalı; raw.githubusercontent açık.
+  Kimliksiz GitHub API saatte 60 istek: liste bir kez alınıp yerelde saklanır, 403/429 yeniden denenmez (sınırı
+  harcar). .NET Framework'te `ServicePointManager.DefaultConnectionLimit` varsayılan 2: paralel indirme için yükseltilir.
+
 - **Disk küçük** (~250 GB görünür ama izin verilen alan dolar). Dolunca denetimler sessizce yarıda kalır.
   Kurtarma: `src-tauri/target/debug/incremental` ve `examples` silinir; geçici klasördeki indirmeler ve bitmiş ajan
   çalışma kopyaları (`git worktree remove --force`) temizlenir. Uzun işten önce `df -h /` bakılır.
@@ -160,6 +168,11 @@ kısaltılır.
 - **Paketli ton sürümü** (aynı gün): beklenen sürüm paketin varlığına bağlı olunca "ağ bu şarkıya cevap veremedi"
   durumu da paketli sürümle saklanmalı (`KeySource::NetSkipped`); yoksa kısa ya da uzun şarkı her taramada
   yeniden analiz edilir.
+- **Aktarımı başvurunun kendi çözdüğü seste de sına** (13 Kasım 2026, Essentia bgate → Rust): programın yolunda
+  1441 parçadan 1'i farklı ton, 34 mp3'te güven 0,025'e kadar farklıydı; Essentia'nın `MonoLoader` çıktısı f32
+  dosyasına yazılıp aynı aktarıma verilince 1441/1441 aynı (güven farkı ≤ 4·10⁻⁵). Farkın hepsi çözücüdendi: symphonia
+  bazı mp3'lerde FFmpeg'den 1105+ örnek uzun ses veriyor (kodlayıcı gecikmesi olabilir), 22 050 Hz sesi rubato ve
+  libsamplerate farklı çeviriyor. Algoritma hatası ile çözücü farkı böyle ayrılır (`ton_olcum bgate-ham`).
 - **Saf modülün bozma sınaması küçük kopya projede** (6 Kasım 2026): `mut.py` her bozmada bütün `lyraska_lib`'i
   (tract, Tauri) yeniden derliyordu; 16 bozma ~1 saat. Yalnızca `rustfft`'e bağlı `rhythm_model.rs` aynı sürümlü
   bağımlılıkla tek dosyalık bir projeye kopyalanınca 45 sn. Kopyanın SHA'sı asılla aynı olmalı; test eklenince
@@ -388,6 +401,12 @@ kısaltılır.
   varsayılan sınıfını (`HKCU\Software\Classes\.mp3`) kendisine çevirir, `OpenWithProgids` yazmaz. Yalnızca "Birlikte
   aç" listesine girmek için `installerHooks` (`src-tauri/windows/hooks.nsh`) kullanıldı; video kapları (mp4, webm)
   kasıtlıca kayıtta yok.
+- **Herkesin kullandığı test seti, önceden eğitilmiş modelde üst sınır olabilir; yeni tarihli kayıtla ölçülür** (13 Kasım 2026, S3c): GTZAN'da
+  CLAP %86,6, EffNet %82,1, MERT %80,3; modellerin eğitim tarihinden sonra yayımlanmış Jamendo parçalarında (sanatçıya
+  göre bölme) %66,7, %49,4, %47,2: sıralama bile değişti. Gömme seçimi yeni tarihli kayıtla ön kayıtlı ölçülür.
+  Ayrıca: isabet aynı kalsa da gömme bozulabilir (CLAP'te STFT/mel çekirdeği fp16'ya yuvarlanınca kosinüs 0,70'e
+  kadar düştü, isabet değişmedi); ağırlık sıkıştırmada isabetle birlikte kosinüs dağılımı denetlenir. Kısaltılmış
+  pencere (ortadaki 30 sn) tam kapsamadan 9 puan kötü (`docs/arastirma/tini-olcum/S3C-SONUC.md`).
 - **HPSS davulun vuruş anını vermez, kick'i bozar** (13 Kasım 2026, davul karnesi): `hpss.rs` MDB-Drums'ta kick 0,31,
   HPSS'siz düz bant enerjisi 0,61; Demucs davul kökünde de aynı (HPSS 0,54, bant 0,75). Kısa, dar bantlı bas davul 30–150
   Hz'te frekans ortancasına "ezgisel" görünüyor. Davul öğesi için hazır ADT modeli (ADTOF) ayrıştırma + seçiciden iyi.

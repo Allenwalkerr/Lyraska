@@ -300,6 +300,15 @@ impl HeadphoneProfile {
         .sanitized())
     }
 
+    /// Metin [`Self::parse`] ile okunabilir mi? Yalnızca ayrıştırır (tepe hesabı yok): binlerce
+    /// profilli kulaklık paketi açılırken hızlı denetim için.
+    pub fn check(text: &str) -> Result<(), ProfileError> {
+        if parse_apo(text, false)?.filters.is_empty() {
+            return Err(ProfileError::Empty);
+        }
+        Ok(())
+    }
+
     /// Değerleri güvenli aralığa çeker. Ön kazanç, filtrelerin en yüksek
     /// yükseltmesinden az olamaz: düzeltme sesi taşırmasın. Tepe `REFERENCE_RATES`'in
     /// en kötüsüne göre bulunur; çalma hızındaki asıl sınır ses yolunda konur.

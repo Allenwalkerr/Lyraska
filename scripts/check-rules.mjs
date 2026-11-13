@@ -11,8 +11,10 @@
 //   30 Ekim'deki "programa ağ kodu girmez" kararının yerine): kullanıcı "Sözü internette ara"ya basınca
 //   LRCLIB'e giden istek. Arayüz yine ağa çıkmaz; isteği çekirdek yapar.
 // - Tauri izinleri (capabilities) bilinen en dar listededir.
+// - Yerel paketler (kulaklık paketi: AutoEq profilleri, lisansı belirsiz) yayın iş akışlarına, kurulum
+//   ayarlarına ve depoya girmez (scripts/lib/localPackages.mjs).
 // - Yerel model paketleri (ton, davul; ticari olmayan ağırlıklar) iş akışlarına, kurulum dosyasına ve depoya girmez
-//   (scripts/lib/localPackages.mjs).
+//   (scripts/lib/modelPackages.mjs).
 // - CI iş akışları gevşetilmez (scripts/lib/workflows.mjs): `continue-on-error`, `|| true`, `if: false`,
 //   Clippy'de `-D warnings` eksikliği, süzülen testler, silinen iş/komut, fork/PR'a açık yayın kapısı.
 // Kullanım: npm run check:rules
@@ -21,6 +23,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { execFileSync } from "node:child_process";
 import { localPackageProblems } from "./lib/localPackages.mjs";
+import { modelPackageProblems } from "./lib/modelPackages.mjs";
 import { networkProblems } from "./lib/network.mjs";
 import { workflowProblems } from "./lib/workflows.mjs";
 
@@ -193,6 +196,31 @@ for (const file of ["ci.yml", "test-surumu.yml"]) {
   }
 }
 
+// Kulaklık paketi yalnızca sahibinin bilgisayarında: test-surumu Release'i dahil hiçbir iş akışı ve kurulum
+// ayarı onu anamaz; gerçek paket dosyası depoya giremez. Kuralın kendisi scripts/lib/localPackages.mjs.
+{
+  const configs = [
+    ...readdirSync(join(ROOT, ".github/workflows"))
+      .filter((file) => /\.ya?ml$/.test(file))
+      .map((file) => `.github/workflows/${file}`),
+    ...readdirSync(join(ROOT, "src-tauri"))
+      .filter((file) => /^tauri.*\.json$/.test(file))
+      .map((file) => `src-tauri/${file}`),
+  ].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
+  const SKIP = new Set([".git", "node_modules", "target", "dist", "coverage"]);
+  const files = [];
+  const collect = (dir) => {
+    for (const entry of readdirSync(dir)) {
+      if (SKIP.has(entry)) continue;
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) collect(path);
+      else files.push(rel(path));
+    }
+  };
+  collect(ROOT);
+  problems.push(...localPackageProblems({ configs, files }));
+}
+
 // CI iş akışları gevşetilemez: hatayı yutan kalıp, süzülen test, silinen iş/komut, açık yayın kapısı yok.
 // Kuralın kendisi scripts/lib/workflows.mjs (testleri workflows.test.mjs).
 const workflowsDir = join(ROOT, ".github/workflows");
@@ -213,7 +241,7 @@ const readAll = (dir, filter) =>
     .filter(filter)
     .map((file) => ({ path: `${dir}/${file}`, text: readFileSync(join(ROOT, dir, file), "utf8") }));
 problems.push(
-  ...localPackageProblems(
+  ...modelPackageProblems(
     readAll(".github/workflows", (file) => file.endsWith(".yml")),
     readAll("src-tauri", (file) => /^tauri.*\.json$/.test(file)),
     execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean),
@@ -226,5 +254,5 @@ if (problems.length > 0) {
 }
 console.log(
   "Kural denetimi tamam: unsafe yalnızca WASAPI'de, atlanan test yok, test adları doğru, " +
-    "arayüzde uzak adres yok, ağ kodu yalnızca söz aramasında, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda, yerel paketler dağıtımda yok, CI iş akışları gevşetilmemiş.",
+    "arayüzde uzak adres yok, ağ kodu yalnızca söz aramasında, CSP sıkı, söz paketi test sürümünde korunuyor, ritim modeli kurulumda, kulaklık paketi yayında ve depoda yok, ton ve davul paketleri dağıtımda yok, CI iş akışları gevşetilmemiş.",
 );

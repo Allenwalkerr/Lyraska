@@ -166,6 +166,24 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **Lisans:** yayımlanmış ölçüm sonuçları (bilimsel olgu); bir kod, veri seti ya da model dosyası alınmadı. Lisans
   gerektirmez; kaynak burada ve kodda belirtilir.
 
+## Essentia ton tespiti (KeyExtractor, bgate profili)
+
+- **Ne için:** `src-tauri/src/analysis/key_bgate.rs`: Essentia'nın `KeyExtractor` zincirinin (`FrameCutter`,
+  `Windowing`, `Spectrum`, `SpectralPeaks`/`PeakDetection`, `SpectralWhitening`, `HPCP`, `Key`) saf Rust aktarımı ve
+  `bgate` profilinin 24 sayısı.
+- **Kaynak:** Essentia, Music Technology Group (Universitat Pompeu Fabra), https://github.com/MTG/essentia, commit
+  `36ec3d929402d491cbbb1120c54631e8c205b0ff` (24 Temmuz 2025; PyPI `essentia 2.1b6.dev1389` bu commit'ten). Dosyalar:
+  `src/algorithms/extractor/keyextractor.{cpp,h}`, `src/algorithms/tonal/key.{cpp,h}`,
+  `src/algorithms/spectral/{hpcp,spectralwhitening,spectralpeaks}.{cpp,h}`,
+  `src/algorithms/standard/{peakdetection,spectrum,windowing,framecutter}.{cpp,h}`, `src/essentia/essentiamath.h`,
+  `src/essentia/utils/bpfutil.h`. Profil: Á. Faraldo, S. Jordà, P. Herrera, "A multi-profile method for key estimation
+  in EDM", AES Semantic Audio 2017.
+- **Lisans:** **AGPL-3.0** (Essentia). C++ kodu kopyalanmadı ve bağlanmadı; mantığı Rust'a aktarıldı, yorumlarda
+  dosya ve satır yazılı. AGPL-3.0 ile GPL-3.0 birleştirilebilir (GPL-3.0 §13; CLAUDE.md "AGPL serbest", 7 Kasım 2026).
+  Masaüstü programda AGPL'in ağ üzerinden sunma maddesi (AGPL-3.0 §13) ek yük getirmez.
+- Ölçümde kullanılan Python tekeri (`essentia 2.1b6.dev1389`) yalnızca bulut makinesinde kuruldu; depoya ve programa
+  girmez.
+
 ## Söz modeli çalıştırıcısı ve deneme modeli
 
 - **tract** (`tract-onnx` 0.23.9 ve bağımlılıkları, Sonos): MIT OR Apache-2.0 (crate üst verisi; `cargo deny`
@@ -195,6 +213,36 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   `public/lisanslar/UCUNCU-TARAF.txt`'de ("Gömülü veri"; ONNX'e çevirme değişiklik olarak yazılı).
 - **Deneme modeli** (`src-tauri/tests/data/ritim-modeli/`): projenin `uret.py` ile ürettiği 3 KB'lık özgün ONNX
   dosyası (bir evrişim); dışarıdan alınmadı, proje lisansıyla.
+
+## Kulaklık paketi (AutoEq hazır profilleri; yerel paket)
+
+- **Ne için:** Ekolayzer → Kulaklık düzeltmesi'nde kulaklık adıyla arama (`src-tauri/src/headphone_package.rs`).
+- **AutoEq kodu** (jaakkopasanen/AutoEq): MIT ("Copyright (c) 2018-2022 Jaakko Pasanen", deponun `LICENSE` dosyası,
+  13 Kasım 2026'da okundu, commit `7ae0f56d`). Programa AutoEq kodu girmez; yalnızca iki küçük tablo, kaynak önceliği
+  (`dbtools/update_result_indexes.py`, `ResultPath.priorities`) ve kaynak başına hedef eğri (`dbtools/db.ipynb`,
+  `update_results(...)` satırları) Lyraska'nın kendi kodunda yeniden yazıldı (kaynak gösterilerek).
+- **Profillerin verisi** (`results/`, 8 850 ParametricEQ.txt, 23 kaynak): ölçümlerden üretilir. README'nin saydığı
+  kaynaklar: oratory1990, crinacle, Innerfidelity, Rtings, Headphone.com (eski); ayrıca Super Review, ToneDeafMonk,
+  HypetheSonics vb. Depoda verinin lisansını ayrıca söyleyen bir dosya ya da cümle **yok** (kök `LICENSE` yalnızca MIT
+  metni; verinin onun kapsamında olup olmadığı yazılı değil). Kaynakların kendi izinleri **doğrulanamadı**: oratory1990
+  bir Reddit yorumunda (2021) verisinin AutoEq üzerinden ticari bir uygulamada kullanılmasından hoşnut olmadığını
+  yazmış, AutoEq ile ilgisi olmadığını, soruların AutoEq'e sorulmasını söylemiş (resmî izin ya da yasak değil);
+  crinacle ve Rtings için yazılı izin bulunamadı.
+- **Sonuç:** lisansı belirsiz veri → **yerel paket** (CLAUDE.md "Yerel model paketleri", 6 Kasım 2026). Profiller
+  depoya, kurulum dosyasına ve herkese açık sürüme **girmez**; test-surumu Release'ine ya da herkese açık hiçbir yere
+  **asla konmaz** (`check:rules`: iş akışlarında ve `tauri*.conf.json`'da paketin adı, AutoEq ve ParametricEQ geçemez;
+  depoda `kulaklik-paketi.json` ve deneme ağacı dışında ParametricEQ dosyası olamaz; `.gitignore`). Program onları
+  indirmez. Sahibi kendi bilgisayarında `src-tauri/kulaklik-paketi/hazirla.ps1`'i çalıştırır (yalnızca 8 850
+  ParametricEQ.txt, 4,25 MB, sabit commit, her dosyanın git özeti denetlenir; deponun tamamı o commit'te 550 MB
+  sıkıştırılmış, 1,15 GB açık, ikisi de 13 Kasım 2026'da ölçüldü) ve klasörü Lyraska'da seçer; Lyraska veri klasörüne
+  (`kulaklik-paketi/`) tek dosya olarak yazar. Paket yedeğe girmez (`backup/mod.rs`). Depodaki test ağacı
+  (`src-tauri/tests/data/kulaklik-paketi/`) özgündür: uydurma adlar ve değerler, ölçüm değil.
+- **Öncelik** (AutoEq'in kendi sırası; aynı kulaklığın birden çok ölçümü varsa "önerilen" bu): kulak üstünde
+  oratory1990, crinacle (GRAS 43AG-7), Kuulokenurkka, Super Review…, en sonda Headphone.com ve crinacle EARS; kulak
+  içinde oratory1990, HypetheSonics (GRAS RA0045), crinacle (711)…
+- **Hedef eğriler** (AutoEq'in hazır sonuçları): kulak üstünde çoğunlukla Harman over-ear 2018 (bassız hedef + 105 Hz'te
+  bas rafı, kulak üstünde 6 dB), kulak içinde "AutoEq in-ear"; B&K 5128 ölçümlerinde "LMG 5128 0.6" ve "JM-1 + Harman
+  tiz süzgeci". Biçim: Equalizer APO `ParametricEQ.txt` (Preamp + en çok 10 süzgeç; LSC, PK, HSC).
 
 ## Ton paketi (madmom ton ağı; yerel paket)
 
@@ -298,6 +346,22 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **Ölçüm müziği** (depoya girmez, dağıtılmaz; bulutta indirildi, ölçüldü, silindi): Kevin MacLeod'un 9 parçası
   (incompetech.com, CC BY 4.0), Funnywico "Sunshine (feat Andres Franco)" ve gpunkz "Runaway" (ccmixter.org, CC BY 3.0).
   Liste, kaynak adresleri ve SHA-256: `arastirma/p6-germe/olcum/muzik.json`.
+
+### Tını araştırması, S3b ve S3c (12–13 Kasım 2026)
+
+- **Ne için:** Otomatik DJ'in tını vektörü seçimi ([arastirma/tini-olcum/](arastirma/tini-olcum/S3C-SONUC.md)).
+  Bu işlerde **hiçbir model programa girmedi**; ağırlıklar ve ses yalnız bulutta indirildi, ölçüldü, silindi.
+- **Modeller:** LAION-CLAP `music_audioset_epoch_15_esc_90.14.pt` (HF `lukewys/laion_clap`, CC0-1.0; dosyanın son
+  commit'i 2023-04-08, SHA-256 `fae3e9c0…` doğrulandı; programa önerilen); PANNs CNN14 (Zenodo 3987831, CC-BY-4.0);
+  Essentia Discogs-EffNet `discogs-effnet-bs64-1.pb` (CC BY-NC-SA 4.0; yalnız yerel paket olabilir); MERT-v1-95M (HF
+  `m-a-p/MERT-v1-95M`, CC-BY-NC-4.0; yalnız yerel paket olabilir); etiket denetimi için AST (HF
+  `MIT/ast-finetuned-audioset-10-10-0.4593`, BSD-3-Clause). SHA'lar `arastirma/tini-olcum/S3B-ON-KAYIT.md`'de.
+- **Ölçüm verisi:** GTZAN (S3, S3b; HF `marsyas/gtzan`, ticari kayıtların araştırma kopyası; dağıtılmaz). S3c:
+  JamendoMaxCaps meta verisi (HF `amaai-lab/JamendoMaxCaps`, CC-BY-SA-3.0; seçim listesi
+  `arastirma/tini-olcum/s3c/jamendo-secim.jsonl` bu meta veriden türetildi) ve Jamendo'dan indirilen 710 parça
+  (parça başına Creative Commons: 595 BY-NC-ND, 53 BY-NC-SA, 19 BY-SA, 17 BY-NC, 13 BY, 13 BY-ND). Ses depoya
+  girmez, değiştirilmiş hâli dağıtılmaz; yalnız yerel ölçüm. Depoda yalnız meta veri, SHA-256'lar ve CLAP gömmeleri
+  (sesten geri üretilemeyen 512 sayı) var.
 
 ### Kaynak ayrıştırma ölçümü (6 Kasım 2026)
 

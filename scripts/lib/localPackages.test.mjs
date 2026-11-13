@@ -1,62 +1,43 @@
 import { describe, expect, it } from "vitest";
 import { localPackageProblems } from "./localPackages.mjs";
 
-const file = (path, text) => ({ path, text });
-const workflow = file(".github/workflows/ci.yml", "jobs:\n  a:\n    steps:\n      - run: npm ci\n");
-const bundle = file(
-  "src-tauri/tauri.ritim.conf.json",
-  JSON.stringify({
-    bundle: { resources: { "ritim-modeli/ritim-modeli.onnx": "ritim-modeli.onnx" } },
-  }),
-);
-const tracked = [
-  "src-tauri/davul-modeli/hazirla.ps1",
-  "src-tauri/tests/data/davul-modeli/deneme.onnx",
-];
-
-describe("yerel paket kuralı", () => {
-  it("temiz iş akışı, ritim modelli kurulum ve hazırlama betikleri sorun değil", () => {
-    expect(localPackageProblems([workflow], [bundle], tracked)).toEqual([]);
+describe("yerel paketler yayına girmez", () => {
+  it("temiz iş akışı ve kurulum ayarı geçer", () => {
+    expect(
+      localPackageProblems({
+        configs: [
+          { path: ".github/workflows/test-surumu.yml", text: "run: npm run tauri build" },
+          { path: "src-tauri/tauri.conf.json", text: '{"bundle":{"resources":["ritim.onnx"]}}' },
+        ],
+        files: ["src-tauri/tests/data/kulaklik-paketi/results/x/y/z/z ParametricEQ.txt"],
+      }),
+    ).toEqual([]);
   });
 
-  it("iş akışında davul ya da ton paketinin izi yakalanır", () => {
-    const bad = [
-      file(
-        ".github/workflows/test-surumu.yml",
-        "run: python src-tauri/davul-modeli/hazirla.py out",
-      ),
-      file(".github/workflows/ci.yml", "run: curl -L https://github.com/MZehren/ADTOF/raw/x/a"),
-      file(".github/workflows/x.yml", "files: dist/davul-modeli.onnx"),
-      file(".github/workflows/y.yml", "path: ton-modeli.onnx"),
+  it("Release'e ya da kuruluma kulaklık paketi eklemek yakalanır", () => {
+    const configs = [
+      { path: ".github/workflows/test-surumu.yml", text: "files: kulaklik-paketi.json" },
+      { path: ".github/workflows/ci.yml", text: "gh release upload Kulaklık paketi" },
+      { path: ".github/workflows/x.yml", text: "curl https://github.com/jaakkopasanen/AutoEq" },
+      { path: "src-tauri/tauri.conf.json", text: '{"resources":["AutoEq/results"]}' },
+      { path: "src-tauri/tauri.ritim.conf.json", text: '"x ParametricEQ.txt"' },
+      { path: ".github/workflows/y.yml", text: "kulaklik_paketi" },
     ];
-    const problems = localPackageProblems(bad, [bundle], []);
-    expect(problems).toHaveLength(4);
-    expect(problems.join("\n")).toMatch(/test-surumu\.yml: Davul paketi/);
-    expect(problems.join("\n")).toMatch(/y\.yml: Ton paketi/);
+    const problems = localPackageProblems({ configs, files: [] });
+    expect(problems).toHaveLength(configs.length);
+    expect(problems[0]).toMatch(/test-surumu\.yml:1/);
   });
 
-  it("kurulum dosyasına eklenen paket yakalanır", () => {
-    const bad = file(
-      "src-tauri/tauri.conf.json",
-      JSON.stringify({ bundle: { resources: { "x/davul-modeli.onnx": "davul-modeli.onnx" } } }),
-    );
-    expect(localPackageProblems([], [bad], [])).toEqual([
-      'src-tauri/tauri.conf.json: Davul paketi kurulum dosyasına girmez ("davul-modeli.onnx")',
-    ]);
-    expect(localPackageProblems([], [file("a.json", "{")], [])).toEqual(["a.json: JSON okunamadı"]);
-  });
-
-  it("depoya giren model ya da ağırlık dosyası yakalanır", () => {
-    const problems = localPackageProblems(
-      [],
-      [],
-      [
-        "src-tauri/davul-modeli/davul-modeli.onnx",
-        "veri/Frame_RNN_adtofAll_0.data-00000-of-00001",
-        "Frame_RNN_adtofAll_0.index",
-        "src-tauri/ton-modeli/key_cnn.pkl",
+  it("gerçek paket dosyası ve test verisi dışında AutoEq profili depoya giremez", () => {
+    const problems = localPackageProblems({
+      configs: [],
+      files: [
+        "kulaklik-paketi.json",
+        "docs/Kulaklik-Paketi.JSON",
+        "public/autoeq/Sennheiser HD 650 ParametricEQ.txt",
+        "src-tauri/tests/data/kulaklik-paketi/results/a/b/c/c ParametricEQ.txt",
       ],
-    );
-    expect(problems).toHaveLength(4);
+    });
+    expect(problems).toHaveLength(3);
   });
 });

@@ -1,0 +1,2 @@
+A eşli: j-pen16-w0-orta30-ana.jsonl tam oklid (k 7) 0.6833  ↔  j-pen-w0-orta30-ana.jsonl tam oklid (k 3) 0.6611; 180 parça
+fark +0.0222 (eşli bootstrap %95 GA -0.0333…+0.0722); yalnız a doğru 14, yalnız b doğru 10; McNemar kesin p = 5.41e-1

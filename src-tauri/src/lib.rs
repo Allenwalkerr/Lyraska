@@ -25,6 +25,7 @@ pub mod data_dirs;
 pub mod diagnostics;
 pub mod director;
 pub mod file_manager;
+pub mod headphone_package;
 pub mod launch;
 pub mod library;
 pub mod media_keys;
@@ -164,6 +165,9 @@ pub fn run() {
                 }
             };
             app.manage(commands::BigDataDir(big.clone()));
+            app.manage(std::sync::Arc::new(headphone_package::PackageCache::new(
+                big.clone(),
+            )));
             app.manage(commands::RoamingDataDir(roaming.clone()));
             // Ritim modeli (Beat This) kurulum dosyasıyla gelir; geliştirme derlemesinde yoktur.
             match app.path().resolve(
@@ -475,6 +479,11 @@ pub fn run() {
             commands::headphone_import,
             commands::headphone_set_enabled,
             commands::headphone_clear,
+            commands::headphone_package_info,
+            commands::headphone_package_install,
+            commands::headphone_package_uninstall,
+            commands::headphone_package_search,
+            commands::headphone_package_apply,
             commands::parametric_get,
             commands::parametric_set,
             commands::parametric_compare,

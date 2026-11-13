@@ -23,10 +23,20 @@
 //!   Parçalar ve etiketler ton v2'nin sonuç dosyasından (`referans.jsonl`); ses `<kök>/<tür>/<parça>.wav`
 //!   (GTZAN) ya da `<kök>/<parça>.wav` veya `.mp3` (GiantSteps). `<paket klasörü>/ton-modeli.onnx` programdaki gibi açılır;
 //!   satırlar `cikar`'ınkiyle aynı biçimde (`degerlendir` okur), ek olarak `kaynak`, `referans` ve `ayni`.
+//! - `bgate giantsteps|gtzan <ses> <etiket> <sonuç.jsonl>`: Essentia bgate'in Rust aktarımı
+//!   (`analysis::key_bgate`; ön kayıt `docs/arastirma/ton-olcum/v2/BGATE-RUST.md`). Ses programın çözücüsüyle
+//!   açılır, kanalların ortalaması alınır, 44,1 kHz değilse programın dönüştürücüsüyle çevrilir. Satırlar
+//!   `cikar`'ınkiyle aynı biçimde (güven = Essentia `strength`; gösterilen = tahmin); ayrıca aşama süreleri ve
+//!   aynı örneklerde bugünkü `key.rs` kromasının süresi.
+//! - `bgate-ham <klasör>`: tanı. Klasördeki her `<ad>.f32` (küçük sonlu f32, 44,1 kHz tek kanal; Essentia
+//!   `MonoLoader` çıktısı) aynı aktarımla çalıştırılır, satır başına bir JSON yazılır.
 
-use lyraska_lib::analysis::key::{key_relation, MarkedKey, KEY_CONFIDENCE_MIN};
+use lyraska_lib::analysis::key::{key_relation, ChromaAnalyzer, MarkedKey, KEY_CONFIDENCE_MIN};
+use lyraska_lib::analysis::key_bgate::{self, BgateKey};
 use lyraska_lib::analysis::spectrogram::{analyze, Spectrogram};
 use lyraska_lib::audio::decode::Decoder;
+use lyraska_lib::audio::resample::Converter;
+use lyraska_lib::audio::Sample;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{BufRead, Write};
@@ -325,15 +335,18 @@ fn main() {
         Some("ag") if args.len() == 3 => run_network(&args[1], &args[2]),
         Some("ozellik") if args.len() == 3 => write_features(&args[1], &args[2]),
         Some("paket") if args.len() == 5 => with_package(&args[1], &args[2], &args[3], &args[4]),
+        Some("bgate") if args.len() == 5 => extract_bgate(&args[1], &args[2], &args[3], &args[4]),
+        Some("bgate-ham") if args.len() == 2 => run_bgate_raw(&args[1]),
         Some("degerlendir") if args.len() == 2 => evaluate(&args[1], None),
         Some("degerlendir") if args.len() == 4 && args[2] == "--esik" => args[3]
             .parse::<f64>()
             .map_err(|e| format!("eşik: {e}"))
             .and_then(|t| evaluate(&args[1], Some(t))),
         _ => Err(
-            "kullanım: ton_olcum cikar giantsteps|gtzan <ses> <etiket> <sonuç.jsonl> | \
+            "kullanım: ton_olcum cikar|bgate giantsteps|gtzan <ses> <etiket> <sonuç.jsonl> | \
                   degerlendir <sonuç.jsonl> [--esik t] | ag <model.onnx> <girdi klasörü> | \
-                  ozellik <girdi> <çıktı> | paket <referans.jsonl> <ses kökü> <paket> <sonuç.jsonl>"
+                  ozellik <girdi> <çıktı> | paket <referans.jsonl> <ses kökü> <paket> <sonuç.jsonl> | \
+                  bgate-ham <klasör>"
                 .into(),
         ),
     };
@@ -585,6 +598,20 @@ fn key_json(key: Key) -> Value {
 }
 
 fn extract(set: &str, audio: &str, labels: &str, out: &str) -> Result<(), String> {
+    extract_with(set, audio, labels, out, measure)
+}
+
+fn extract_bgate(set: &str, audio: &str, labels: &str, out: &str) -> Result<(), String> {
+    extract_with(set, audio, labels, out, measure_bgate)
+}
+
+fn extract_with(
+    set: &str,
+    audio: &str,
+    labels: &str,
+    out: &str,
+    measure: fn(&Track, Value) -> Value,
+) -> Result<(), String> {
     let tracks = match set {
         "giantsteps" => giantsteps_tracks(audio, labels)?,
         "gtzan" => gtzan_tracks(audio, labels)?,
@@ -672,6 +699,147 @@ fn measure(track: &Track, mut record: Value) -> Value {
     record["sure_sn"] = json!(duration);
     record["analiz_sn"] = json!(started.elapsed().as_secs_f64());
     record
+}
+
+/// Dosyayı programın çözücüsüyle açar; kanalların ortalaması (Essentia `MonoMixer` "mix") ve hız.
+fn decode_mono(path: &Path) -> Result<(Vec<Sample>, u32), String> {
+    let mut decoder = Decoder::open(path).map_err(|e| format!("açılamadı: {e}"))?;
+    let rate = decoder.info().sample_rate;
+    let channels = decoder.info().channels.max(1);
+    let mut mono = Vec::new();
+    while let Some(chunk) = decoder
+        .next_chunk()
+        .map_err(|e| format!("çözülemedi: {e}"))?
+    {
+        mono.extend(
+            chunk
+                .chunks_exact(channels)
+                .map(|f| f.iter().sum::<Sample>() / channels as Sample),
+        );
+    }
+    Ok((mono, rate))
+}
+
+/// Tek kanalı programın dönüştürücüsüyle 44,1 kHz'e çevirir (zaten öyleyse kopyalar).
+fn to_bgate_rate(mono: &[Sample], rate: u32) -> Result<Vec<Sample>, String> {
+    if rate == key_bgate::SAMPLE_RATE {
+        return Ok(mono.to_vec());
+    }
+    let mut converter =
+        Converter::new(rate, 1, key_bgate::SAMPLE_RATE, 1).map_err(|e| e.to_string())?;
+    let mut out = Vec::with_capacity(
+        (mono.len() as f64 * f64::from(key_bgate::SAMPLE_RATE) / f64::from(rate)) as usize + 1,
+    );
+    for chunk in mono.chunks(8192) {
+        out.extend_from_slice(converter.process(chunk).map_err(|e| e.to_string())?);
+    }
+    out.extend_from_slice(converter.finish().map_err(|e| e.to_string())?);
+    Ok(out)
+}
+
+fn bgate_json(key: &BgateKey) -> Value {
+    // Essentia'nın HPCP'si La'dan başlar; burada Do'dan başlayan sıraya çevrilir.
+    let pcp: Vec<f64> = (0..12).map(|pc| key.pcp[(pc + 3) % 12]).collect();
+    json!({"en_iyi_majör": key.best_major, "en_iyi_minör": key.best_minor, "cerceve": key.frames, "pcp_do": pcp})
+}
+
+/// Bir parçanın bgate aktarımıyla analizi (`measure` ile aynı alanlar ve aşama süreleri).
+fn measure_bgate(track: &Track, mut record: Value) -> Value {
+    let started = Instant::now();
+    let (mono, rate) = match decode_mono(&track.audio) {
+        Ok(v) => v,
+        Err(e) => {
+            record["hata"] = json!(e);
+            return record;
+        }
+    };
+    let decoded = started.elapsed().as_secs_f64();
+    let converting = Instant::now();
+    let samples = match to_bgate_rate(&mono, rate) {
+        Ok(v) => v,
+        Err(e) => {
+            record["hata"] = json!(format!("dönüştürülemedi: {e}"));
+            return record;
+        }
+    };
+    let converted = converting.elapsed().as_secs_f64();
+    let analysing = Instant::now();
+    let found = key_bgate::estimate(&samples);
+    let analysed = analysing.elapsed().as_secs_f64();
+    let total = started.elapsed().as_secs_f64();
+    // Aynı örneklerde (dosyanın kendi hızında) bugünkü `key.rs`: kroma + ton.
+    let legacy = Instant::now();
+    let mut chroma = ChromaAnalyzer::new(rate);
+    for &x in &mono {
+        chroma.add(x);
+    }
+    let legacy_key = chroma.finish().key;
+    let legacy_seconds = legacy.elapsed().as_secs_f64();
+    let Some(found) = found else {
+        record["hata"] = json!("ton yok (sessiz ya da boş ses)");
+        return record;
+    };
+    let estimate = Some(Key {
+        tonic: found.tonic,
+        minor: found.minor,
+    });
+    let class = mirex_class(track.label, estimate);
+    record["aday"] = json!("bgate-rust");
+    record["tahmin"] = estimate.map_or(Value::Null, key_json);
+    record["gosterilen"] = record["tahmin"].clone();
+    record["guven"] = json!(found.strength);
+    record["sinif"] = json!(class.label());
+    record["puan"] = json!(class.score());
+    record["puan_gosterilen"] = json!(class.score());
+    record["camelot_uyumlu"] = json!(camelot_hit(track.label, estimate));
+    record["asagi_besli"] = json!(descending_fifth(track.label, estimate));
+    record["bgate"] = bgate_json(&found);
+    record["hiz"] = json!(rate);
+    record["sure_sn"] = json!(mono.len() as f64 / f64::from(rate.max(1)));
+    record["analiz_sn"] = json!(total);
+    record["cozme_sn"] = json!(decoded);
+    record["donusturme_sn"] = json!(converted);
+    record["bgate_sn"] = json!(analysed);
+    record["keyrs_sn"] = json!(legacy_seconds);
+    record["keyrs_tahmin"] = legacy_key.map_or(Value::Null, |k| {
+        key_json(Key {
+            tonic: k.tonic,
+            minor: k.minor,
+        })
+    });
+    record
+}
+
+/// `bgate-ham`: Essentia'nın çözdüğü örneklerde (f32) aynı aktarım; satır başına bir JSON.
+fn run_bgate_raw(dir: &str) -> Result<(), String> {
+    for path in sorted_dir(Path::new(dir))? {
+        if path.extension().and_then(|e| e.to_str()) != Some("f32") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let samples: Vec<Sample> = bytes
+            .chunks_exact(4)
+            .map(|c| Sample::from(f32::from_le_bytes([c[0], c[1], c[2], c[3]])))
+            .collect();
+        let started = Instant::now();
+        let found = key_bgate::estimate(&samples);
+        let seconds = started.elapsed().as_secs_f64();
+        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("");
+        let mut record = json!({"parca": name, "ornek": samples.len(), "bgate_sn": seconds});
+        match found {
+            Some(k) => {
+                record["tahmin"] = key_json(Key {
+                    tonic: k.tonic,
+                    minor: k.minor,
+                });
+                record["guven"] = json!(k.strength);
+                record["bgate"] = bgate_json(&k);
+            }
+            None => record["hata"] = json!("ton yok"),
+        }
+        println!("{record}");
+    }
+    Ok(())
 }
 
 /// Değerlendirilen bir parça.
