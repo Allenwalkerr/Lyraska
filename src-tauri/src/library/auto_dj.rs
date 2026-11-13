@@ -16,7 +16,8 @@ use super::selector::{
     SetLength, Step, DEFAULT_EXPLORATION,
 };
 
-/// Bir isteğin en çok şarkı sayısı ve en uzun süresi (dakika).
+/// Bir isteğin en çok şarkı sayısı ve en uzun süresi (dakika). Şarkı tavanı süreyle istenen sete de
+/// uygulanır (kısa şarkılarla 600 dk 200'ü aşabilir; set 200'de durur ve notta söylenir).
 pub const MAX_TRACKS: u32 = 200;
 pub const MAX_MINUTES: u32 = 600;
 /// Ne şarkı sayısı ne süre verilmişse kurulan set.
@@ -238,6 +239,9 @@ fn selection(
         DEFAULT_EXPLORATION
     };
     selection.locks = locks;
+    // Tavan süre isteğinde de geçerli: yoksa kısa şarkılarla 600 dk 200'ü aşar ve "Buradan
+    // değiştir" o sette `TooLong` verirdi.
+    selection.max_tracks = MAX_TRACKS as usize;
     Ok(selection)
 }
 

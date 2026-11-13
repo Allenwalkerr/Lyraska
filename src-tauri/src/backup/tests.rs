@@ -4,11 +4,16 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 
-use super::container::{Reader, Writer, SETTINGS_ENTRY, USER_DATA_ENTRY};
+use super::container::{Reader, Writer, CROSSFADE_TEST_ENTRY, SETTINGS_ENTRY, USER_DATA_ENTRY};
 use super::userdata::{self, UserData};
 use super::*;
+use crate::audio::crossfade_abx::RESULTS_FILE_NAME;
 use crate::audio::test_util::temp_path;
 use crate::library::covers;
+
+/// Kör geçiş testinin sonuç dosyası (`populated`): bayt bayt korunmalı (sondaki boşluk dahil).
+pub(super) const CROSSFADE_RESULTS: &[u8] =
+    "{\"version\":1,\"records\":[{\"not\":\"çift 1\"}]}\n  ".as_bytes();
 
 pub(super) fn dirs(name: &str) -> DataDirs {
     let root = temp_path(name);
@@ -83,6 +88,7 @@ pub(super) fn populated(name: &str) -> DataDirs {
     );
     write(&d.roaming.join("isaretler/a.json"), b"{\"format\":1}");
     write(&d.roaming.join("haritalar/h.json"), b"{\"v\":1}");
+    write(&d.roaming.join(RESULTS_FILE_NAME), CROSSFADE_RESULTS);
     write(
         &d.big
             .join("sozler")
@@ -895,4 +901,158 @@ fn ayarlar_olmayan_yedek_mevcut_ayari_silmez() {
     let report = restore_into(&dst, &file);
     assert!(report.ok, "{}", report.message);
     assert!(dst.roaming.join("settings.json").is_file());
+}
+
+#[test]
+fn gecis_testi_sonuclari_yedege_girer_ve_bayt_bayt_geri_gelir() {
+    let src = populated("gecis-kaynak");
+    let file = temp_path("gecis.lyraska-yedek");
+    let summary = backup_of(&src, &file);
+    assert!(summary.crossfade_test);
+    assert!(names(&file).contains(&CROSSFADE_TEST_ENTRY.to_owned()));
+    // Eski programın bilmediği girdi: biçim 2 (eski program "daha yeni sürüm" der).
+    assert_eq!(Reader::open(&file).unwrap().manifest().format, 2);
+    let dst = dirs("gecis-hedef");
+    write(
+        &dst.roaming.join(RESULTS_FILE_NAME),
+        b"{\"version\":1,\"records\":[]}",
+    );
+    let report = restore_into(&dst, &file);
+    assert!(report.ok, "{}", report.message);
+    assert_eq!(
+        fs::read(dst.roaming.join(RESULTS_FILE_NAME)).unwrap(),
+        CROSSFADE_RESULTS
+    );
+    // Değiştirilen sonuçlar otomatik yedekte durur.
+    let auto = PathBuf::from(report.auto_backup.unwrap());
+    let mut reader = Reader::open(&auto).unwrap();
+    assert_eq!(
+        reader.read_named(CROSSFADE_TEST_ENTRY).unwrap().unwrap(),
+        b"{\"version\":1,\"records\":[]}"
+    );
+}
+
+#[test]
+fn gecis_testi_yoksa_yedek_eski_bicimde_ve_geri_yukleme_dosyaya_dokunmaz() {
+    let src = populated("gecissiz-kaynak");
+    fs::remove_file(src.roaming.join(RESULTS_FILE_NAME)).unwrap();
+    let file = temp_path("gecissiz.lyraska-yedek");
+    let summary = backup_of(&src, &file);
+    assert!(!summary.crossfade_test);
+    // Biçim 1 kalır: eski program bu yedeği açabilir.
+    assert_eq!(Reader::open(&file).unwrap().manifest().format, 1);
+    // Hedefte dosya yoksa oluşturulmaz.
+    let empty = dirs("gecissiz-bos");
+    assert!(restore_into(&empty, &file).ok);
+    assert!(!empty.roaming.join(RESULTS_FILE_NAME).exists());
+    // Hedefte dosya varsa silinmez (ayar dosyası gibi; gerekçe `backup/mod.rs`).
+    let dst = dirs("gecissiz-hedef");
+    write(&dst.roaming.join(RESULTS_FILE_NAME), b"mevcut");
+    let report = restore_into(&dst, &file);
+    assert!(report.ok, "{}", report.message);
+    assert_eq!(
+        fs::read(dst.roaming.join(RESULTS_FILE_NAME)).unwrap(),
+        b"mevcut"
+    );
+}
+
+#[test]
+fn eski_surumun_yedegi_acilir_ve_mevcut_gecis_testini_silmez() {
+    // Bu iş öncesi programın yazdığı yedek: biçim 1, gecis-testi girdisi yok.
+    let path = temp_path("eski-bicim.lyraska-yedek");
+    raw_container(&path, &[raw_entry(USER_DATA_ENTRY, &user_json())], 1, 1);
+    assert!(!open_verified(&path).unwrap().summary.crossfade_test);
+    let dst = dirs("eski-bicim-hedef");
+    write(&dst.roaming.join(RESULTS_FILE_NAME), CROSSFADE_RESULTS);
+    let report = restore_into(&dst, &path);
+    assert!(report.ok, "{}", report.message);
+    assert_eq!(
+        fs::read(dst.roaming.join(RESULTS_FILE_NAME)).unwrap(),
+        CROSSFADE_RESULTS
+    );
+}
+
+#[test]
+fn eski_program_gecis_testli_yedegi_acik_hatayla_reddeder() {
+    // Eski program (biçim 1) yeni yedeğin biçimine bakar: girdi adına gelmeden "daha yeni
+    // sürüm" der. Aynı denetim burada bir sürüm geride benzetilir.
+    let path = temp_path("eski-program.lyraska-yedek");
+    raw_container(
+        &path,
+        &[
+            raw_entry(USER_DATA_ENTRY, &user_json()),
+            raw_entry(CROSSFADE_TEST_ENTRY, b"{}"),
+        ],
+        2,
+        1,
+    );
+    let manifest_format = Reader::open(&path).unwrap().manifest().format;
+    assert!(manifest_format > 1, "eski program reddetmeli");
+    assert_eq!(FORMAT_VERSION, 2);
+    // Aynı girdi biçim 1 diye etiketlenmiş olsa da yeni program açar (adı tanır).
+    raw_container(
+        &path,
+        &[
+            raw_entry(USER_DATA_ENTRY, &user_json()),
+            raw_entry(CROSSFADE_TEST_ENTRY, b"{}"),
+        ],
+        1,
+        1,
+    );
+    assert!(open_verified(&path).unwrap().summary.crossfade_test);
+}
+
+/// Sapma 9 (Otomatik DJ bağlamı) uyumluluğu: dinleme kaydının `start_reason`'ı bu programın
+/// bilmediği bir kodsa (6 = Otomatik DJ daha eski bir sürüme göre; 99 = gelecek bir sürüm)
+/// yedek alınır, doğrulanır, geri yüklenir ve kod olduğu gibi korunur; şarkı başına özet ve
+/// özellik kartı satırı atlamadan sayar. Test yalnızca ham tamsayı kullanır (enum adı değil):
+/// aynı test `AutoDj` eklenmeden önceki kodda da derlenir ve geçer (eski sürüm kanıtı).
+#[test]
+fn bilinmeyen_baslangic_kodu_yedekte_korunur_ve_ozet_sayar() {
+    let src = dirs("bilinmeyen-kod-kaynak");
+    let conn = open(&src);
+    add_track(&conn, "/m/a.flac", "Sanatçı", "Bir", 200.0);
+    conn.execute_batch(
+        "INSERT INTO play_tracks (id, path) VALUES (1, '/m/a.flac');
+         INSERT INTO plays (id, track, started_at, tz_offset, duration_ms, heard_ms, end_reason, start_reason)
+         VALUES (1, 1, 1000, 0, 200000, 200000, 1, 1);
+         INSERT INTO plays (id, track, started_at, tz_offset, duration_ms, heard_ms, end_reason, start_reason)
+         VALUES (2, 1, 2000, 0, 200000, 200000, 1, 6);
+         INSERT INTO plays (id, track, started_at, tz_offset, duration_ms, heard_ms, end_reason, start_reason)
+         VALUES (3, 1, 3000, 0, 200000, 5000, 2, 99);",
+    )
+    .unwrap();
+    drop(conn);
+    let file = temp_path("bilinmeyen-kod.lyraska-yedek");
+    let summary = backup_of(&src, &file);
+    assert_eq!(summary.plays, 3);
+
+    let dst = dirs("bilinmeyen-kod-hedef");
+    let report = restore_into(&dst, &file);
+    assert!(report.ok, "{}", report.message);
+    let conn = open(&dst);
+    let codes: Vec<i64> = conn
+        .prepare("SELECT start_reason FROM plays ORDER BY id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(codes, vec![1, 6, 99], "kodlar olduğu gibi kalır");
+    // Kütüphane yedeğe girmez: şarkı bu bilgisayarda taranmış olsun (özellik kartı için).
+    add_track(&conn, "/m/a.flac", "Sanatçı", "Bir", 200.0);
+    drop(conn);
+
+    let library = crate::library::db::Library::open(&dst.big.join("library.sqlite3")).unwrap();
+    let summaries = library.listening_summaries().unwrap();
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(
+        (summaries[0].plays, summaries[0].full, summaries[0].skipped),
+        (3, 2, 1),
+        "bilinmeyen kodlu satırlar atlanmaz, sayılır"
+    );
+    assert_eq!(library.listening_count().unwrap(), 3);
+    let cards = library.feature_cards().unwrap();
+    let card = cards.iter().find(|c| c.path == "/m/a.flac").unwrap();
+    assert_eq!((card.plays, card.full_plays), (3, 2));
 }

@@ -99,6 +99,13 @@ pub enum StartReason {
     Queue = 4,
     /// Durdurulmuş ya da bitmiş şarkı yeniden başladı (Çal).
     Resumed = 5,
+    /// Şarkıyı Otomatik DJ seçti: "Seti çal" ile kurulan sıranın DJ'in koyduğu bir şarkısı, sıra
+    /// kendiliğinden ilerleyince, "Sonraki"yle ya da setin başlangıcında açıldı. Kullanıcının sete
+    /// elle eklediği şarkı bu değildir (`Queue`/`Next`); setten bir şarkıya kullanıcının kendisi
+    /// tıklaması da değildir (`Picked`: o şarkıyı kullanıcı seçti), "Önceki" de (`Previous`).
+    /// Tercih öğrenmesi (S6) bu dinlemeleri ayrı tutar: DJ'in kendi seçimi "kullanıcı bunu sevdi"
+    /// diye geri beslenmesin (bkz. [`TrackListening::auto_dj`]).
+    AutoDj = 6,
 }
 
 impl StartReason {
@@ -113,6 +120,7 @@ impl StartReason {
             3 => Self::Previous,
             4 => Self::Queue,
             5 => Self::Resumed,
+            6 => Self::AutoDj,
             _ => return None,
         })
     }
@@ -238,6 +246,12 @@ pub struct TrackListening {
     pub last_played: i64,
     /// En son açık geri bildirim (1 beğen, -1 beğenme); hiç yoksa `None`.
     pub feedback: Option<i8>,
+    /// Dinlemelerden kaçını kullanıcı değil Otomatik DJ başlattı ([`StartReason::AutoDj`]).
+    /// Bilinmeyen başlangıç kodu (daha yeni bir sürümün yazdığı) da buraya sayılır: kullanıcının
+    /// kendi seçimi olduğu bilinmeyen dinleme tercih öğrenmesine (S6) karışmasın. Bu dinlemeler
+    /// `plays`, `full`, `skipped` ve son çalınmaya da girer (tekrar cezası ve özellik kartı onları
+    /// sayar); bugünkü seçici bu alanı kullanmaz.
+    pub auto_dj: u32,
 }
 
 impl Library {
@@ -358,7 +372,8 @@ impl Library {
     /// Yalnızca en az bir dinlemesi olan şarkılar gelir; sırası yola göre.
     pub fn listening_summaries(&self) -> Result<Vec<TrackListening>, LibraryError> {
         let mut stmt = self.conn().prepare(
-            "SELECT t.path, p.started_at, p.duration_ms, p.heard_ms, p.end_reason, p.feedback
+            "SELECT t.path, p.started_at, p.duration_ms, p.heard_ms, p.end_reason, p.feedback,
+                    p.start_reason
              FROM plays p JOIN play_tracks t ON t.id = p.track
              ORDER BY t.path, p.started_at, p.id",
         )?;
@@ -371,6 +386,18 @@ impl Library {
             let heard_ms: i64 = row.get(3)?;
             let end = EndReason::from_code(row.get(4)?).unwrap_or(EndReason::Replaced);
             let feedback: Option<i64> = row.get(5)?;
+            // Bilinmeyen kod (gelecek sürüm) hata değildir: satır sayılır, kullanıcının seçimi
+            // sayılmaz (bitiş nedenindeki gibi güvenli varsayım).
+            let by_dj = !matches!(
+                StartReason::from_code(row.get(6)?),
+                Some(
+                    StartReason::Picked
+                        | StartReason::Next
+                        | StartReason::Previous
+                        | StartReason::Queue
+                        | StartReason::Resumed
+                )
+            );
             if out.last().is_none_or(|last| last.path != path) {
                 out.push(TrackListening {
                     path,
@@ -380,12 +407,14 @@ impl Library {
                     heard_ms: 0,
                     last_played: i64::MIN,
                     feedback: None,
+                    auto_dj: 0,
                 });
             }
             let Some(entry) = out.last_mut() else {
                 continue;
             };
             entry.plays += 1;
+            entry.auto_dj += u32::from(by_dj);
             entry.heard_ms += heard_ms;
             entry.last_played = entry.last_played.max(started_at);
             match verdict(heard_ms, duration_ms, end) {
@@ -503,7 +532,7 @@ mod tests {
         for code in 1..=8 {
             assert_eq!(EndReason::from_code(code).unwrap().code(), code);
         }
-        for code in 1..=5 {
+        for code in 1..=6 {
             assert_eq!(StartReason::from_code(code).unwrap().code(), code);
         }
         for code in 1..=3 {
@@ -511,7 +540,11 @@ mod tests {
         }
         assert!(EndReason::from_code(0).is_none());
         assert!(EndReason::from_code(9).is_none());
-        assert!(StartReason::from_code(6).is_none());
+        // Yeni kod sona eklendi, eskiler yerinde (veritabanındaki kayıtlar aynı anlamı taşır).
+        assert_eq!(StartReason::from_code(6), Some(StartReason::AutoDj));
+        assert_eq!(StartReason::from_code(4), Some(StartReason::Queue));
+        assert!(StartReason::from_code(0).is_none());
+        assert!(StartReason::from_code(7).is_none());
         assert!(ListenSource::from_code(4).is_none());
     }
 
@@ -584,6 +617,7 @@ mod tests {
                 heard_ms: 265_000,
                 last_played: 1_700_001_000,
                 feedback: None,
+                auto_dj: 0,
             }
         );
         assert_eq!(summaries[1].path, "D:/Müzik/b.flac");
@@ -890,5 +924,57 @@ mod tests {
             verdict(500, Some(200_000), EndReason::Skipped),
             Verdict::Skip
         );
+    }
+
+    #[test]
+    fn otomatik_dj_kodu_yazilir_sayilir_ve_ayri_tutulur() {
+        let library = Library::open_in_memory().unwrap();
+        let mut picked = record("a.flac", 200_000, EndReason::Completed);
+        picked.started_at = 1_000;
+        library.record_play(&picked).unwrap();
+        let mut by_dj = record("a.flac", 5_000, EndReason::Skipped);
+        by_dj.started_at = 2_000;
+        by_dj.start = StartReason::AutoDj;
+        let id = library.record_play(&by_dj).unwrap();
+        let code: i64 = library
+            .conn()
+            .query_row("SELECT start_reason FROM plays WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(code, 6, "veritabanındaki kod sabittir");
+        let summary = &library.listening_summaries().unwrap()[0];
+        // DJ'in başlattığı dinleme sayılara girer (tekrar cezası, özellik kartı), ayrıca işaretlenir.
+        assert_eq!(
+            (
+                summary.plays,
+                summary.full,
+                summary.skipped,
+                summary.auto_dj
+            ),
+            (2, 1, 1, 1)
+        );
+        assert_eq!(summary.last_played, 2_000);
+    }
+
+    #[test]
+    fn bilinmeyen_baslangic_kodu_atlanmaz_kullanicinin_secimi_sayilmaz() {
+        let library = Library::open_in_memory().unwrap();
+        library
+            .record_play(&record("a.flac", 200_000, EndReason::Completed))
+            .unwrap();
+        // Daha yeni bir sürümün yazdığı, bu programın bilmediği kodlar (ve sıfır).
+        for code in [0, 7, 99] {
+            library.execute_for_test(&format!(
+                "INSERT INTO plays (track, started_at, tz_offset, duration_ms, heard_ms,
+                                    end_reason, start_reason)
+                 VALUES ((SELECT id FROM play_tracks WHERE path = 'a.flac'), 5, 0, 200000,
+                         200000, 1, {code})"
+            ));
+        }
+        let summary = &library.listening_summaries().unwrap()[0];
+        assert_eq!((summary.plays, summary.full), (4, 4));
+        assert_eq!(summary.auto_dj, 3, "bilinmeyen kod tercihe karışmaz");
+        assert_eq!(library.listening_count().unwrap(), 4);
     }
 }

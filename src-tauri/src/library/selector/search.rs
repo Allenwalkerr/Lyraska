@@ -57,6 +57,16 @@ pub(super) mod work {
     }
 }
 
+/// Süreyi "6 sa 40 dk" / "45 dk" biçiminde yazar (dakikaya yuvarlanır).
+fn hours_minutes(secs: f64) -> String {
+    let minutes = (secs.max(0.0) / 60.0).round() as u64;
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} dk"),
+        (h, 0) => format!("{h} sa"),
+        (h, m) => format!("{h} sa {m} dk"),
+    }
+}
+
 /// SplitMix64 bitleri karıştırıcısı (tohumlu, kütüphanesiz rastgelelik).
 fn mix(x: u64) -> u64 {
     let mut z = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -325,9 +335,14 @@ impl<'a> Solver<'a> {
         }
     }
 
-    /// Sete sığabilecek en çok şarkı: uygun adaylar + sabitler, mutlak tavanı aşmaz.
+    /// İsteğin şarkı tavanı (sayı ya da süre isteği fark etmez), mutlak tavanı aşmaz.
+    fn max_tracks(&self) -> usize {
+        self.request.max_tracks.clamp(1, MAX_TRACKS)
+    }
+
+    /// Sete sığabilecek en çok şarkı: uygun adaylar + sabitler, tavanı aşmaz.
     fn capacity(&self) -> usize {
-        (self.eligible.len() + self.fixed.len()).min(MAX_TRACKS)
+        (self.eligible.len() + self.fixed.len()).min(self.max_tracks())
     }
 
     /// Uzunluğu kilitlerin son konumuyla alttan, kütüphane ve tavanla üstten sınırlar.
@@ -376,7 +391,7 @@ impl<'a> Solver<'a> {
 
     fn run(mut self) -> Result<SelectedSet, SelectError> {
         let raw = self.raw_length();
-        if self.eligible.is_empty() && self.fixed.len() < raw.min(MAX_TRACKS) {
+        if self.eligible.is_empty() && self.fixed.len() < raw.min(self.max_tracks()) {
             return Err(SelectError::NoCandidates);
         }
         let n = self.clamp_length(raw);
@@ -687,12 +702,24 @@ impl<'a> Solver<'a> {
             "Şarkıların tınısı (ses rengi) henüz karşılaştırılmıyor; seçim tempo, ton ve enerjiye göre."
                 .to_owned(),
         ];
-        let requested = raw.min(MAX_TRACKS);
-        if matches!(self.request.length, SetLength::Tracks(_)) && path.len() < requested {
-            notes.push(format!(
+        let requested = raw.min(self.max_tracks());
+        match self.request.length {
+            SetLength::Tracks(_) if path.len() < requested => notes.push(format!(
                 "Kütüphane yetmedi: {requested} yerine {} şarkılık set kuruldu.",
                 path.len()
-            ));
+            )),
+            // Süre, şarkı tavanından fazlasını istedi ve set tavanda durdu: dürüstçe söylenir.
+            SetLength::Seconds(target)
+                if raw > self.max_tracks() && path.len() >= self.max_tracks() =>
+            {
+                notes.push(format!(
+                    "{} dakika istendi; set en çok {} şarkı olabildiği için {} süren set kuruldu.",
+                    (target / 60.0).round(),
+                    self.max_tracks(),
+                    hours_minutes(self.duration(path))
+                ));
+            }
+            _ => {}
         }
         SelectedSet {
             total_secs: self.duration(path),

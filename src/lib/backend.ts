@@ -482,13 +482,15 @@ export async function pickAudioFile(extensions: string[]): Promise<string | null
 /**
  * Şarkıyı açar ve çalar. `intent` ve `source` dinleme günlüğü içindir (çekirdeğin bilemeyeceği
  * şeyler: "Sonraki" mi, başka şarkı mı; sıra karışık mı); verilmezse çekirdek kendi bildiğiyle yazar.
+ * `autoDj`: şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı; kullanıcının sete eklediği değil.
  */
 export function openTrack(
   path: string,
   intent?: OpenIntent,
   source?: ListenSource,
+  autoDj?: boolean,
 ): Promise<TrackInfo> {
-  return invoke<TrackInfo>("open_track", { path, intent, source });
+  return invoke<TrackInfo>("open_track", { path, intent, source, autoDj });
 }
 
 /** Dinleme geçmişindeki kayıt sayısı. */
@@ -614,10 +616,13 @@ export async function openLog(): Promise<void> {
   await invoke("open_log");
 }
 
-/** Boşluksuz geçiş için sıradaki şarkıyı çekirdeğe bildirir (`null`: sıra yok). */
-export async function setNextTrack(path: string | null): Promise<void> {
+/**
+ * Boşluksuz geçiş için sıradaki şarkıyı çekirdeğe bildirir (`null`: sıra yok). `autoDj`: sıradaki
+ * Otomatik DJ setinin (DJ'in koyduğu) şarkısı; dinleme günlüğü içindir.
+ */
+export async function setNextTrack(path: string | null, autoDj?: boolean): Promise<void> {
   if (!isTauri()) return;
-  await invoke("set_next_track", { path });
+  await invoke("set_next_track", { path, autoDj });
 }
 
 export function seekPlayback(seconds: number): Promise<PlaybackStatus> {

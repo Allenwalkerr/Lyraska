@@ -3,6 +3,7 @@
 //! kurulmaz; biri kurulunca öteki kapanır, dönüş noktası ortaktır. Testin kendisi
 //! `audio::crossfade_abx`'te.
 
+use super::blind_test::SetupFailure;
 use super::{Player, Transition};
 use crate::audio::crossfade_abx::{
     CrossfadeAbx, CrossfadeAbxRequest, CrossfadeAbxStatus, PairLabel, PendingAnswer,
@@ -23,20 +24,30 @@ impl Player {
     /// Kilit dışında hazırlanmış çifti kurar. Hazırlık başarısızsa (ör. planı yapılamadı) şarkı
     /// kesilmez; süren bir test (kör test ya da önceki çift) varsa kapanır ve sakladığı şarkı
     /// kaldığı yerde geri gelir.
+    ///
+    /// Şarkıya dönüşü kilit altında yapar; arayüz komutu
+    /// [`Self::begin_crossfade_abx_install_unless_closed`] kullanır.
     pub fn crossfade_abx_install(
         &mut self,
         prepared: Result<PreparedCrossfadeAbx, AudioError>,
     ) -> Result<CrossfadeAbxStatus, AudioError> {
+        self.begin_crossfade_abx_install(prepared)
+            .map_err(|failure| self.resume_now(failure))
+    }
+
+    /// [`Self::crossfade_abx_install`]'ın kilit altındaki adımı: kurulamazsa test kapanır, şarkıya
+    /// dönüş geçişi kilit dışında hazırlanmak üzere döner ([`SetupFailure`]).
+    pub fn begin_crossfade_abx_install(
+        &mut self,
+        prepared: Result<PreparedCrossfadeAbx, AudioError>,
+    ) -> Result<CrossfadeAbxStatus, SetupFailure> {
         // Her kurulum yeni dönem: daha eski bir hazırlık bu çiftin yerine geçmez.
         self.listening_epoch += 1;
         self.abx = None;
         self.crossfade_abx = None;
         let prepared = match prepared {
             Ok(prepared) => prepared,
-            Err(error) => {
-                self.crossfade_abx_stop();
-                return Err(error);
-            }
+            Err(error) => return Err(self.fail_setup(error)),
         };
         self.suspend_for_listening_test();
         match prepared.start() {
@@ -45,11 +56,8 @@ impl Player {
                 self.crossfade_abx = Some(test);
                 Ok(status)
             }
-            Err(error) => {
-                // Ses aygıtı açılamadı: şarkı kaldığı yerde geri gelir.
-                self.crossfade_abx_stop();
-                Err(error)
-            }
+            // Ses aygıtı açılamadı: test kapanır, şarkı kaldığı yerde geri gelir (kilit dışında).
+            Err(error) => Err(self.fail_setup(error)),
         }
     }
 
@@ -66,13 +74,27 @@ impl Player {
         prepared: PreparedCrossfadeAbx,
         epoch_at_start: u64,
     ) -> Result<CrossfadeAbxStatus, AudioError> {
+        self.begin_crossfade_abx_install_unless_closed(prepared, epoch_at_start)
+            .map_err(|failure| self.resume_now(failure))
+    }
+
+    /// [`Self::crossfade_abx_install_unless_closed`]'ın kilit altındaki adımı: şarkıya dönüş
+    /// gerekirse geçişi kilit dışında hazırlanmak üzere döner ([`SetupFailure`]).
+    pub fn begin_crossfade_abx_install_unless_closed(
+        &mut self,
+        prepared: PreparedCrossfadeAbx,
+        epoch_at_start: u64,
+    ) -> Result<CrossfadeAbxStatus, SetupFailure> {
         if self.listening_epoch != epoch_at_start {
-            return Err(AudioError::CrossfadeAbx(
-                "çift kurulmadı: hazırlık sürerken test kapatıldı ya da başka bir şey çalmaya başladı; çifti yeniden hazırlayın."
-                    .to_owned(),
-            ));
+            return Err(SetupFailure {
+                error: AudioError::CrossfadeAbx(
+                    "çift kurulmadı: hazırlık sürerken test kapatıldı ya da başka bir şey çalmaya başladı; çifti yeniden hazırlayın."
+                        .to_owned(),
+                ),
+                resume: None,
+            });
         }
-        self.crossfade_abx_install(Ok(prepared))
+        self.begin_crossfade_abx_install(Ok(prepared))
     }
 
     /// "1"i ya da "2"yi çalar (aynı konumdan).

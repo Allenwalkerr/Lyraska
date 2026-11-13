@@ -428,20 +428,22 @@ pub fn launch_files_take(
 ///
 /// `intent` ve `source` dinleme günlüğü içindir (çekirdeğin bilemeyeceği şey: kullanıcı "Sonraki"ye
 /// mi bastı, başka şarkı mı seçti, sıra karışık mı); verilmezse çekirdek kendi bildiğiyle kaydeder.
+/// `auto_dj`: şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı; kullanıcının sete eklediği değil.
 #[tauri::command]
 pub async fn open_track(
     path: PathBuf,
     intent: Option<OpenIntent>,
     source: Option<ListenSource>,
+    auto_dj: Option<bool>,
     player: State<'_, PlayerState>,
 ) -> Result<TrackInfo, String> {
-    open_on_with(&player, path, intent, source).await
+    open_on_with(&player, path, intent, source, auto_dj.unwrap_or(false)).await
 }
 
 /// [`open_track`]'in niyetsiz gövdesi (testler `State` olmadan çağırır).
 #[cfg(test)]
 async fn open_on(player: &PlayerState, path: PathBuf) -> Result<TrackInfo, String> {
-    open_on_with(player, path, None, None).await
+    open_on_with(player, path, None, None, false).await
 }
 
 async fn open_on_with(
@@ -449,6 +451,7 @@ async fn open_on_with(
     path: PathBuf,
     intent: Option<OpenIntent>,
     source: Option<ListenSource>,
+    auto_dj: bool,
 ) -> Result<TrackInfo, String> {
     // Açılamayan dosya çalan şarkıyı susturmasın (N1, `Player::load` ile aynı kural): yeni dosya
     // kilit dışında yoklanır, eski oturum ancak yoklama başarılıysa kapanır.
@@ -459,7 +462,7 @@ async fn open_on_with(
     let transition = {
         let mut player = player.lock()?;
         if let Some(intent) = intent {
-            player.note_open_intent(intent, source);
+            player.note_open_context(intent, source, auto_dj);
         }
         player.begin_transition(&path, true, None)
     };
@@ -653,13 +656,15 @@ pub async fn track_lyrics_search_online(
     .await
 }
 
-/// Boşluksuz geçiş için sıradaki şarkıyı bildirir (`null`: sıra yok).
+/// Boşluksuz geçiş için sıradaki şarkıyı bildirir (`null`: sıra yok). `auto_dj`: sıradaki şarkı
+/// Otomatik DJ setinin (DJ'in koyduğu) şarkısı; dinleme günlüğü içindir.
 #[tauri::command]
 pub async fn set_next_track(
     path: Option<PathBuf>,
+    auto_dj: Option<bool>,
     player: State<'_, PlayerState>,
 ) -> Result<(), String> {
-    player.lock()?.set_next(path);
+    player.lock()?.set_next_from(path, auto_dj.unwrap_or(false));
     Ok(())
 }
 
@@ -2195,12 +2200,49 @@ pub async fn abx_start(
         clip_secs,
         trials,
     };
+    start_abx_on(&player, move || AbxTest::prepare(&request)).await
+}
+
+/// [`abx_start`]'ın gövdesi (testler `State` olmadan, hazırlığı verip çağırır).
+async fn start_abx_on(
+    player: &PlayerState,
+    prepare: impl FnOnce() -> Result<crate::audio::abx::PreparedAbx, audio::AudioError> + Send + 'static,
+) -> Result<AbxStatus, String> {
     // Hazırlık (iki dosyayı çözme, hizalama) saniyeler sürebilir: oynatıcının kilidi dışında ve
     // ayrı bir iş parçacığında yapılır; görseller ve durum sorguları bu sırada beklemez.
-    let prepared = tauri::async_runtime::spawn_blocking(move || AbxTest::prepare(&request))
+    let prepared = tauri::async_runtime::spawn_blocking(prepare)
         .await
         .map_err(reported)?;
-    player.lock()?.abx_install(prepared).map_err(reported)
+    let installed = player.lock()?.begin_abx_install(prepared);
+    match installed {
+        Ok(status) => Ok(status),
+        Err(failure) => Err(resume_after_failed_test(player, failure).await),
+    }
+}
+
+/// Kurulamayan kör testten (ses aygıtı açılamadı, hazırlık başarısız) sonra test başlarken çalan
+/// şarkıya dönüş: geçiş oynatıcının kilidi **dışında** hazırlanır (dosyayı ve ses aygıtını açmak),
+/// kilit altında takılır. Dönen hata kullanıcıya gösterilir (şarkıya da dönülemediyse ikisini söyler).
+async fn resume_after_failed_test(
+    player: &PlayerState,
+    failure: crate::audio::player::SetupFailure,
+) -> String {
+    let crate::audio::player::SetupFailure { error, resume } = failure;
+    let resumed = match resume {
+        Some(transition) => {
+            match tauri::async_runtime::spawn_blocking(move || Player::prepare(*transition)).await {
+                Ok(prepared) => Some(prepared),
+                Err(join) => {
+                    return reported(format!("{error} (Çalan şarkıya dönülemedi: {join})"))
+                }
+            }
+        }
+        None => None,
+    };
+    match player.lock() {
+        Ok(mut player) => reported(player.finish_failed_setup(error, resumed)),
+        Err(locked) => locked,
+    }
 }
 
 /// Testte A, B ya da X'i çalar (aynı konumdan).
@@ -2316,10 +2358,13 @@ async fn start_crossfade_on(
             // Hazırlık başarısızsa hiçbir şey değişmez: süren çift (ya da ABX testi) kurulu kalır,
             // dinleyici başka bir çift seçebilir; şarkı kesilmez.
             .map_err(reported)?;
-    player
+    let installed = player
         .lock()?
-        .crossfade_abx_install_unless_closed(prepared, epoch)
-        .map_err(reported)
+        .begin_crossfade_abx_install_unless_closed(prepared, epoch);
+    match installed {
+        Ok(status) => Ok(status),
+        Err(failure) => Err(resume_after_failed_test(player, failure).await),
+    }
 }
 
 /// "1"i ya da "2"yi çalar (aynı konumdan).
@@ -2705,6 +2750,7 @@ mod tests {
             a.clone(),
             Some(OpenIntent::Pick),
             Some(ListenSource::Shuffled),
+            false,
         ))
         .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -2717,6 +2763,8 @@ mod tests {
             b.clone(),
             Some(OpenIntent::Next),
             None,
+            // DJ setinin şarkısına "Sonraki"yle geçildi: bayrak komuttan dinleme kaydına ulaşır.
+            true,
         ))
         .unwrap();
         while player.lock().unwrap().status().position_secs < 1.0 {
@@ -2732,7 +2780,7 @@ mod tests {
         assert_eq!(records[0].end, EndReason::Skipped);
         assert_eq!(records[0].start, StartReason::Picked);
         assert_eq!(records[0].source, Some(ListenSource::Shuffled));
-        assert_eq!(records[1].start, StartReason::Next);
+        assert_eq!(records[1].start, StartReason::AutoDj);
         assert_eq!(
             records[1].source,
             Some(ListenSource::Shuffled),
@@ -2956,6 +3004,122 @@ mod tests {
             .unwrap();
         assert!(status.active);
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Kör testlerin (ABX ve kör geçiş) aygıt hatası denemesi: şarkı çalarken test kurulur, testin
+    /// ses aygıtı açılamaz. `resume_ok`: şarkının dosyası yerinde mi (değilse dönüş de başarısız).
+    /// Dönen: komutun hatası, şarkının akışı yeniden açılırken oynatıcı kilidi boş muydu, oynatıcı.
+    fn kor_test_aygit_hatasi(
+        name: &str,
+        abx: bool,
+        resume_ok: bool,
+    ) -> (String, Option<bool>, std::sync::Arc<PlayerState>, PathBuf) {
+        use crate::audio::abx::AbxRequest;
+        use crate::audio::crossfade_abx::CrossfadeAbx;
+        use crate::audio::output::simulated;
+        let (request, dir) = crate::audio::crossfade_abx::tests::request(name, 60.0);
+        // Çalan şarkı: çiftin gelen şarkısının kopyası (silinebilsin).
+        let song = dir.join("calan.wav");
+        std::fs::copy(&request.incoming.path, &song).unwrap();
+        let player = std::sync::Arc::new(PlayerState::default());
+        player.lock().unwrap().load(&song, true).unwrap();
+        let started = std::time::Instant::now();
+        while player.lock().unwrap().status().position_secs < 0.2 {
+            assert!(started.elapsed() < std::time::Duration::from_secs(30));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        if !resume_ok {
+            std::fs::remove_file(&song).unwrap();
+        }
+        // Şarkının akışı yeniden açılırken (dönüş) oynatıcının kilidi tutuluyor mu?
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let probe = std::sync::Arc::clone(&player);
+        simulated::on_stream_open(&song, move || {
+            sender.send(probe.0.try_lock().is_ok()).ok();
+        });
+        // Testin ses aygıtı (bu iş parçacığında, kilit altında açılır) açılamaz.
+        simulated::fail_next_open();
+        let error = if abx {
+            let same = request.outgoing.path.clone();
+            let abx_request = AbxRequest {
+                a: same.clone(),
+                b: same,
+                start_secs: 0.0,
+                clip_secs: 3.0,
+                trials: 8,
+            };
+            tauri::async_runtime::block_on(start_abx_on(&player, move || {
+                AbxTest::prepare(&abx_request)
+            }))
+            .map(|_| ())
+        } else {
+            tauri::async_runtime::block_on(start_crossfade_on(&player, move |_, _| {
+                CrossfadeAbx::prepare(&request)
+            }))
+            .map(|_| ())
+        }
+        .unwrap_err();
+        // Dosya silindiyse akış hiç açılmaz (kanca çalmaz): 30 sn boşuna beklenmez. Hata dönmüş
+        // olduğundan dönüş denemesi bitmiştir; kanca çalmışsa şimdi kuyrukta olur.
+        let lock_free = if resume_ok {
+            receiver
+                .recv_timeout(std::time::Duration::from_secs(30))
+                .ok()
+        } else {
+            receiver.try_recv().ok()
+        };
+        (error, lock_free, player, dir)
+    }
+
+    /// Kör test kurulurken ses aygıtı açılamazsa test kapanır ve çalan şarkıya dönüş (dosyayı ve
+    /// ses aygıtını açmak) oynatıcının kilidi dışında hazırlanır: komutlar ve görseller beklemez.
+    #[test]
+    fn kor_test_aygiti_acilamazsa_sarkiya_donus_kilit_disinda() {
+        for abx in [true, false] {
+            let name = if abx {
+                "komut-kor-aygit-abx"
+            } else {
+                "komut-kor-aygit-gecis"
+            };
+            let (error, lock_free, player, dir) = kor_test_aygit_hatasi(name, abx, true);
+            assert!(error.contains("sanal aygıt açılamadı"), "{error}");
+            assert_eq!(lock_free, Some(true), "{name}: dönüş kilit altında yapıldı");
+            let mut player = player.lock().unwrap();
+            assert!(!player.abx_status().active && !player.crossfade_abx_status().active);
+            // Şarkı kaldığı yerde, duraklatılmış.
+            let status = player.status();
+            assert_eq!(status.state, PlaybackState::Paused, "{name}");
+            assert_eq!(
+                status.track.map(|t| t.path),
+                Some(dir.join("calan.wav")),
+                "{name}"
+            );
+            assert!(status.position_secs > 0.1, "{}", status.position_secs);
+            drop(player);
+            std::fs::remove_dir_all(dir).ok();
+        }
+    }
+
+    /// Şarkıya da dönülemezse (dosya silindi) hata ikisini birden söyler, oynatıcı hata
+    /// durumunda kalır, test kurulu kalmaz.
+    #[test]
+    fn kor_test_aygiti_acilamaz_sarkiya_da_donulemezse_anlasilir_hata() {
+        for abx in [true, false] {
+            let name = if abx {
+                "komut-kor-donulemez-abx"
+            } else {
+                "komut-kor-donulemez-gecis"
+            };
+            let (error, lock_free, player, dir) = kor_test_aygit_hatasi(name, abx, false);
+            assert_eq!(lock_free, None, "{name}: silinen şarkının akışı açılmamalı");
+            assert!(error.contains("sanal aygıt açılamadı"), "{error}");
+            assert!(error.contains("Çalan şarkıya da dönülemedi"), "{error}");
+            let mut player = player.lock().unwrap();
+            assert!(!player.abx_status().active && !player.crossfade_abx_status().active);
+            assert_eq!(player.status().state, PlaybackState::Error, "{name}");
+            drop(player);
+            std::fs::remove_dir_all(dir).ok();
+        }
     }
 
     /// Yeni çiftin hazırlığı başarısızsa süren çift kurulu kalır (şarkı kesilmez, ABX kapanmaz).

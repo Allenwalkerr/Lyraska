@@ -1,6 +1,7 @@
 """madmom 0.16.1 `CNNKeyRecognitionProcessor`'ünün (Korzeniowski & Widmer 2018, "AllConv") numpy karşılığı.
 
-madmom'un kendisi bu ortamda çalıştırılamadı (bkz. TON-V2-ARASTIRMA.md); burada onun kaynak kodundan satır satır
+madmom'un kendisi ölçüm oturumunda çalıştırılamadı (bkz. TON-V2-ARASTIRMA.md; bağımsız inceleme resmî madmom'la
+29/29 parçada aynı tonu, ≤ 1,5·10⁻⁷ olasılık farkını buldu: SONUC.md "Düzeltmeler" 5); burada onun kaynak kodundan satır satır
 aktarılan hesap var ve `kendini_sina()` madmom'un kendi testindeki beklenen çıktılarla
 (`tests/data/activations/sample.key_cnn.npz`, `sample2.key_cnn.npz`) karşılaştırır. Model ağırlıkları
 (`key_cnn.pkl`, CC BY-NC-SA 4.0) depoya girmez; `madmom_agirlik.py` kısıtlı okuyucuyla açar.
