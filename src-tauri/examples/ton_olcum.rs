@@ -16,6 +16,13 @@
 //! - `ag <model.onnx> <girdi klasörü>`: ton v2'nin Rust yolu kanıtı (`docs/arastirma/ton-olcum/v2/`). madmom ton
 //!   ağının ONNX'i (yerel paket; depoya girmez) tract ile çalıştırılır; girdi klasöründeki her `<ad>.f32` dosyası
 //!   (küçük sonlu f32, T × 105 log-filtreli spektrogram) için 24 olasılık JSON satırı olarak yazılır.
+//! - `ozellik <girdi klasörü> <çıktı klasörü>`: Ton paketi girişinin ölçümü (`v2/PAKET-ON-KAYIT.md`, 1. ölçüm).
+//!   Her `<ad>.s16` (44,1 kHz mono int16, küçük sonlu; madmom'un `ffmpeg -f s16le -ac 1 -ar 44100` çıktısı) için
+//!   programın özellik çıkarımı (`analysis::key_features`) `<çıktı>/<ad>.f32` olarak yazılır (`ag`'nin girdisi).
+//! - `paket <referans.jsonl> <ses kökü> <paket klasörü> <sonuç.jsonl>`: ürünün yolu Ton paketiyle (3. ölçüm).
+//!   Parçalar ve etiketler ton v2'nin sonuç dosyasından (`referans.jsonl`); ses `<kök>/<tür>/<parça>.wav`
+//!   (GTZAN) ya da `<kök>/<parça>.wav` (GiantSteps). `<paket klasörü>/ton-modeli.onnx` programdaki gibi açılır;
+//!   satırlar `cikar`'ınkiyle aynı biçimde (`degerlendir` okur), ek olarak `kaynak`, `referans` ve `ayni`.
 
 use lyraska_lib::analysis::key::{key_relation, MarkedKey, KEY_CONFIDENCE_MIN};
 use lyraska_lib::analysis::spectrogram::{analyze, Spectrogram};
@@ -316,6 +323,8 @@ fn main() {
     let result = match args.first().map(String::as_str) {
         Some("cikar") if args.len() == 5 => extract(&args[1], &args[2], &args[3], &args[4]),
         Some("ag") if args.len() == 3 => run_network(&args[1], &args[2]),
+        Some("ozellik") if args.len() == 3 => write_features(&args[1], &args[2]),
+        Some("paket") if args.len() == 5 => with_package(&args[1], &args[2], &args[3], &args[4]),
         Some("degerlendir") if args.len() == 2 => evaluate(&args[1], None),
         Some("degerlendir") if args.len() == 4 && args[2] == "--esik" => args[3]
             .parse::<f64>()
@@ -323,7 +332,8 @@ fn main() {
             .and_then(|t| evaluate(&args[1], Some(t))),
         _ => Err(
             "kullanım: ton_olcum cikar giantsteps|gtzan <ses> <etiket> <sonuç.jsonl> | \
-                  degerlendir <sonuç.jsonl> [--esik t] | ag <model.onnx> <girdi klasörü>"
+                  degerlendir <sonuç.jsonl> [--esik t] | ag <model.onnx> <girdi klasörü> | \
+                  ozellik <girdi> <çıktı> | paket <referans.jsonl> <ses kökü> <paket> <sonuç.jsonl>"
                 .into(),
         ),
     };
@@ -334,7 +344,104 @@ fn main() {
 }
 
 /// madmom ton ağının spektrogram bant sayısı (oktavda 24 bant, 65–2100 Hz, tekil kutular).
-const NET_BANDS: usize = 105;
+const NET_BANDS: usize = lyraska_lib::analysis::key_features::N_BANDS;
+
+/// `ozellik`: her `.s16` dosyasının programdaki özellik çıkarımıyla kareleri (`.f32`, T × 105).
+fn write_features(inputs: &str, out: &str) -> Result<(), String> {
+    std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    let mut count = 0;
+    for path in sorted_dir(Path::new(inputs))? {
+        if path.extension().and_then(|e| e.to_str()) != Some("s16") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let signal: Vec<i16> = bytes
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        let frames = lyraska_lib::analysis::key_features::spectrogram_i16(&signal);
+        let flat: Vec<u8> = frames
+            .iter()
+            .flatten()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("");
+        std::fs::write(Path::new(out).join(format!("{name}.f32")), flat)
+            .map_err(|e| e.to_string())?;
+        count += 1;
+    }
+    eprintln!("{count} dosya");
+    Ok(())
+}
+
+/// `paket`: ürünün yolu Ton paketiyle; parçalar ton v2'nin sonuç dosyasından.
+fn with_package(reference: &str, audio: &str, package: &str, out: &str) -> Result<(), String> {
+    use lyraska_lib::analysis::key_net;
+    key_net::set_package_dir(Path::new(package).to_path_buf());
+    if key_net::shared().is_none() {
+        return Err(format!("{package}: ton paketi açılamadı"));
+    }
+    let mut tracks = Vec::new();
+    for line in read_text(Path::new(reference))?.lines() {
+        let v: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+        let (Some(set), Some(id), Some(label)) = (
+            v["set"].as_str(),
+            v["parca"].as_str(),
+            value_key(&v["etiket"]),
+        ) else {
+            return Err(format!("referans satırı eksik: {line}"));
+        };
+        let genre = v["tur"].as_str().unwrap_or("").to_owned();
+        let file = if set == "gtzan" {
+            Path::new(audio).join(&genre).join(format!("{id}.wav"))
+        } else {
+            Path::new(audio).join(format!("{id}.wav"))
+        };
+        tracks.push((
+            set.to_owned(),
+            Track {
+                id: id.to_owned(),
+                genre,
+                audio: file,
+                label,
+            },
+            v["tahmin"].clone(),
+        ));
+    }
+    let done: HashSet<String> = std::fs::File::open(out)
+        .map(|f| {
+            std::io::BufReader::new(f)
+                .lines()
+                .map_while(Result::ok)
+                .filter_map(|l| serde_json::from_str::<Value>(&l).ok())
+                .filter_map(|v| v["parca"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(out)
+        .map_err(|e| e.to_string())?;
+    eprintln!("{} parça, {} tanesi dosyada", tracks.len(), done.len());
+    for (set, track, reference) in tracks.iter().filter(|t| !done.contains(&t.1.id)) {
+        if !track.audio.is_file() {
+            continue;
+        }
+        let base = json!({"set": set, "parca": track.id, "tur": track.genre, "etiket": key_json(track.label), "aday": "ton-paketi"});
+        let mut record = measure(track, base);
+        record["referans"] = reference.clone();
+        record["ayni"] = json!(
+            value_key(&record["tahmin"]).is_some()
+                && value_key(&record["tahmin"]) == value_key(reference)
+        );
+        if let Some(e) = record.get("hata") {
+            eprintln!("atlandı {}: {e}", track.id);
+        }
+        writeln!(file, "{record}").map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
 
 /// `ag`: ONNX ağını tract ile her girdide çalıştırır ve olasılıkları yazar.
 fn run_network(model_path: &str, inputs: &str) -> Result<(), String> {
@@ -524,6 +631,7 @@ fn measure(track: &Track, mut record: Value) -> Value {
         return record;
     };
     let found = analysis.key;
+    record["kaynak"] = json!(format!("{:?}", analysis.source));
     let estimate = found.map(|k| Key {
         tonic: k.tonic,
         minor: k.minor,
