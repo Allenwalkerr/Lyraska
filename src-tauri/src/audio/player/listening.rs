@@ -14,6 +14,14 @@
 //! - Duyulan süre konumdan hesaplanır, duvar saatinden değil: duraklatma ve sarılıp atlanan kısım
 //!   sayılmaz. Konumlar sesin gerçekten çıktığı andan okunur (`SharedState::output_heard`).
 //!
+//! Otomatik DJ bağlamı ([`StartReason::AutoDj`]): şarkının DJ setinden mi geldiğini yalnızca arayüzün
+//! sırası bilir (kullanıcı sete elle şarkı ekleyebilir). Arayüz bunu iki yerde söyler: şarkı açarken
+//! niyetle birlikte ([`Player::note_open_context`]) ve sıradakini bildirirken ([`Player::set_next_from`]).
+//! Boşluksuz ve planlı geçişte ve çekirdeğin kendiliğinden açışında çekirdek, sıradaki olarak
+//! bildirilen yolun bayrağına bakar. Kural: DJ'in koyduğu şarkı sıra ilerleyince ya da "Sonraki"yle
+//! açılırsa `AutoDj`; kullanıcı ona kendisi tıklarsa `Picked`, "Önceki"yle dönerse `Previous`
+//! (o şarkıyı kullanıcı seçti); sete elle eklenen şarkı hiçbir zaman `AutoDj` değildir.
+//!
 //! Bilinen sınırlar: program çökerse çalmakta olan dinleme yazılmaz (biten kayıtlar yazılmıştır);
 //! planlı geçişte (akıllı geçiş) giden şarkı çıkış noktasında "sonuna kadar" sayılır, çünkü geçişi
 //! çekirdek planlamıştır ve kullanıcı atlamamıştır.
@@ -33,6 +41,8 @@ pub(super) const MIN_HEARD_SECS: f64 = 0.5;
 /// Sarma sayılması için konum atlaması (saniye): aygıt değişiminde ve kör testten dönüşte konum
 /// kendi yerinde sürer, bunlar sarma değildir.
 const SEEK_JUMP_SECS: f64 = 1.0;
+/// DJ işaretli olarak bildirilmiş sıradaki yolların en çok tutulan sayısı (eskisi düşer).
+const AUTO_DJ_REMEMBERED: usize = 8;
 /// Önceki şarkı bağlamı için en uzun boşluk (saniye); gerekçe `ListenTracker::previous_for`'da.
 pub(super) const PREV_MAX_GAP_SECS: i64 = 600;
 /// Giden şarkının duyulan aralığı sonundan bu kadar saniyeden fazla kısaysa geçiş planlı sayılır
@@ -101,8 +111,13 @@ pub(super) struct ListenTracker {
     sink: Option<Sender<PlayRecord>>,
     current: Option<Listen>,
     arm: Option<Arm>,
-    /// Arayüzün bir sonraki geçiş için bildirdiği niyet ve sıra türü.
-    intent: Option<(OpenIntent, Option<ListenSource>)>,
+    /// Arayüzün bir sonraki geçiş için bildirdiği niyet, sıra türü ve şarkının DJ setinden
+    /// gelip gelmediği.
+    intent: Option<(OpenIntent, Option<ListenSource>, bool)>,
+    /// Sıradaki olarak bildirilmiş ve DJ setinden gelen yollar (son bildirim geçerli). Liste, tek yer
+    /// değil: çekirdek DJ şarkısını akışa almışken arayüz araya başka bir sıradaki bildirebilir
+    /// ("Sıradakine ekle"); alınmış şarkı duyulunca yine DJ'in şarkısı olarak yazılmalı.
+    auto_dj_next: Vec<PathBuf>,
     /// En son biten dinlemenin şarkısı ve sıra türü (bağlam).
     last_path: Option<PathBuf>,
     last_source: Option<ListenSource>,
@@ -125,9 +140,50 @@ impl ListenTracker {
         self.sink = sink;
     }
 
-    /// Bir sonraki geçişin niyetini kaydeder (`begin_transition` tüketir).
+    /// Bir sonraki geçişin niyetini kaydeder (`begin_transition` tüketir; testler).
+    #[cfg(test)]
     pub(super) fn note_intent(&mut self, intent: OpenIntent, source: Option<ListenSource>) {
-        self.intent = Some((intent, source));
+        self.note_intent_from(intent, source, false);
+    }
+
+    /// [`Self::note_intent`]; `auto_dj`: açılan şarkı DJ setinin şarkısı.
+    pub(super) fn note_intent_from(
+        &mut self,
+        intent: OpenIntent,
+        source: Option<ListenSource>,
+        auto_dj: bool,
+    ) {
+        self.intent = Some((intent, source, auto_dj));
+    }
+
+    /// Sıradaki olarak bildirilen yolun DJ bayrağı (son bildirim geçerli).
+    pub(super) fn note_next(&mut self, path: Option<&Path>, auto_dj: bool) {
+        let Some(path) = path else {
+            return;
+        };
+        self.auto_dj_next.retain(|p| p != path);
+        if auto_dj {
+            if self.auto_dj_next.len() >= AUTO_DJ_REMEMBERED {
+                self.auto_dj_next.remove(0);
+            }
+            self.auto_dj_next.push(path.to_path_buf());
+        }
+    }
+
+    /// Yol DJ işaretli sıradaki olarak bildirildiyse işareti tüketir ve `true` verir.
+    pub(super) fn take_auto_dj(&mut self, path: &Path) -> bool {
+        let before = self.auto_dj_next.len();
+        self.auto_dj_next.retain(|p| p != path);
+        self.auto_dj_next.len() != before
+    }
+
+    /// Sıra kendiliğinden ilerleyince başlayan dinlemenin nedeni.
+    fn queue_start(&mut self, path: &Path) -> StartReason {
+        if self.take_auto_dj(path) {
+            StartReason::AutoDj
+        } else {
+            StartReason::Queue
+        }
     }
 
     /// Çalan dinlemeye geri bildirim yazar (`value`: 1, -1, 0 geri al). Çalan dinleme `path`'in
@@ -253,14 +309,8 @@ impl ListenTracker {
             }
             // Araya sığan (yoklamanın kaçırdığı) şarkılar da tamamlanmış sayılır.
             for segment in passed {
-                self.start_listen(
-                    &segment.info,
-                    segment.from_secs,
-                    true,
-                    StartReason::Queue,
-                    None,
-                    0,
-                );
+                let start = self.queue_start(&segment.info.path);
+                self.start_listen(&segment.info, segment.from_secs, true, start, None, 0);
                 if let Some(mut listen) = self.current.take() {
                     listen.close_span(segment.to_secs);
                     let reason = Self::handover_reason(&listen, segment.to_secs);
@@ -268,14 +318,8 @@ impl ListenTracker {
                 }
             }
             let playing = obs.state != PlaybackState::Paused;
-            self.start_listen(
-                &obs.info,
-                obs.first_secs,
-                playing,
-                StartReason::Queue,
-                None,
-                obs.index,
-            );
+            let start = self.queue_start(&obs.info.path);
+            self.start_listen(&obs.info, obs.first_secs, playing, start, None, obs.index);
         }
         let ended = obs.state == PlaybackState::Ended;
         if ended || obs.state == PlaybackState::Error {
@@ -370,9 +414,9 @@ impl ListenTracker {
         old: Option<&Observation>,
         old_failed: bool,
     ) {
-        let (intent, source) = match self.intent.take() {
-            Some((intent, source)) => (Some(intent), source),
-            None => (None, None),
+        let (intent, source, auto_dj) = match self.intent.take() {
+            Some((intent, source, auto_dj)) => (Some(intent), source, auto_dj),
+            None => (None, None, false),
         };
         let ended = old.is_some_and(|o| o.state == PlaybackState::Ended);
         let same = self.current.as_ref().is_some_and(|l| l.path == path);
@@ -415,6 +459,9 @@ impl ListenTracker {
         }
 
         let start = match intent {
+            // DJ'in koyduğu şarkı: sıra ilerledi ya da "Sonraki" (kullanıcı o şarkıyı seçmedi, öncekini
+            // geçti; atlama öncekinin bitiş nedenindedir). Tıklama ve "Önceki" kullanıcının seçimidir.
+            Some(OpenIntent::Next | OpenIntent::Auto) if auto_dj => StartReason::AutoDj,
             Some(OpenIntent::Next) => StartReason::Next,
             Some(OpenIntent::Previous) => StartReason::Previous,
             Some(OpenIntent::Auto) => StartReason::Queue,
@@ -493,7 +540,18 @@ impl Player {
 
     /// Arayüzün bir sonraki `begin_transition` için bildirdiği niyet (bkz. [`OpenIntent`]).
     pub fn note_open_intent(&mut self, intent: OpenIntent, source: Option<ListenSource>) {
-        self.listen.note_intent(intent, source);
+        self.note_open_context(intent, source, false);
+    }
+
+    /// [`Self::note_open_intent`]; `auto_dj`: açılan şarkı Otomatik DJ setinin (DJ'in koyduğu)
+    /// şarkısı (bkz. modül başı).
+    pub fn note_open_context(
+        &mut self,
+        intent: OpenIntent,
+        source: Option<ListenSource>,
+        auto_dj: bool,
+    ) {
+        self.listen.note_intent_from(intent, source, auto_dj);
     }
 
     /// Oturumun şu anki görünümü; `from_index`'ten bu yana geçilen şarkılarla.
@@ -1091,6 +1149,92 @@ mod tests {
         let records = drain(&rx);
         assert_eq!(records[0].end, EndReason::Planned);
         assert_eq!(records[0].heard_ms, 150_000);
+    }
+
+    /// Planlı geçişte (giden şarkı çıkış noktasında karışıma girer) ve yoklamanın kaçırdığı ara
+    /// şarkıda da DJ işareti doğru şarkıya gider; araya eklenen işaretsiz şarkı `Queue` kalır.
+    #[test]
+    fn planli_geciste_ve_kacirilan_arada_dj_isareti_dogru_sarkiya_gider() {
+        let (mut tracker, rx) = tracker();
+        tracker.note_intent(OpenIntent::Pick, Some(ListenSource::Ordered));
+        open(&mut tracker, 1, "a.flac", None);
+        // Sıra: A (kullanıcı) → B (DJ) → X (kullanıcının eklediği) → C (DJ).
+        tracker.note_next(Some(Path::new("b.flac")), true);
+        tracker.note_next(Some(Path::new("x.flac")), false);
+        // Yoklama gecikti: A planlı geçişle 150'de, B 180'de karışıma girdi; X çalıyor.
+        let handover = Observation {
+            index: 2,
+            info: info("x.flac", Some(200.0)),
+            position: 1.0,
+            first_secs: 0.0,
+            state: PlaybackState::Playing,
+            passed: vec![
+                PassedSegment {
+                    info: info("a.flac", Some(200.0)),
+                    from_secs: 0.0,
+                    to_secs: 150.0,
+                },
+                PassedSegment {
+                    info: info("b.flac", Some(200.0)),
+                    from_secs: 0.0,
+                    to_secs: 180.0,
+                },
+            ],
+        };
+        tracker.catch_up(&handover);
+        tracker.note_next(Some(Path::new("c.flac")), true);
+        let to_c = Observation {
+            index: 3,
+            info: info("c.flac", Some(200.0)),
+            position: 1.0,
+            first_secs: 0.0,
+            state: PlaybackState::Playing,
+            passed: vec![PassedSegment {
+                info: info("x.flac", Some(200.0)),
+                from_secs: 0.0,
+                to_secs: 170.0,
+            }],
+        };
+        tracker.catch_up(&to_c);
+        let mut end = obs("c.flac", 200.0, PlaybackState::Ended);
+        end.index = 3;
+        tracker.catch_up(&end);
+        let got: Vec<_> = drain(&rx)
+            .into_iter()
+            .map(|r| (r.path, r.start, r.end))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("a.flac".into(), StartReason::Picked, EndReason::Planned),
+                ("b.flac".into(), StartReason::AutoDj, EndReason::Planned),
+                ("x.flac".into(), StartReason::Queue, EndReason::Planned),
+                ("c.flac".into(), StartReason::AutoDj, EndReason::Completed),
+            ]
+        );
+        // İşaret tüketildi: aynı yol sonra işaretsiz gelirse sıra kendiliğinden ilerlemiştir.
+        assert!(!tracker.take_auto_dj(Path::new("b.flac")));
+    }
+
+    #[test]
+    fn dj_isareti_son_bildirimle_gecerli_ve_sinirli() {
+        let (mut tracker, _rx) = tracker();
+        tracker.note_next(Some(Path::new("b.flac")), true);
+        tracker.note_next(Some(Path::new("b.flac")), false);
+        assert!(
+            !tracker.take_auto_dj(Path::new("b.flac")),
+            "son bildirim işaretsiz"
+        );
+        tracker.note_next(None, true);
+        for i in 0..20 {
+            tracker.note_next(Some(Path::new(&format!("{i}.flac"))), true);
+        }
+        assert_eq!(tracker.auto_dj_next.len(), AUTO_DJ_REMEMBERED);
+        assert!(tracker.take_auto_dj(Path::new("19.flac")));
+        assert!(
+            !tracker.take_auto_dj(Path::new("0.flac")),
+            "en eskisi düştü"
+        );
     }
 
     #[test]

@@ -74,11 +74,15 @@ export interface PlayerControls {
 export interface OpenContext {
   intent?: OpenIntent;
   source?: ListenSource;
+  /** Şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı (dinleme günlüğü). */
+  autoDj?: boolean;
 }
 
 /** Bağlamsız çağrıda çekirdeğe yalnızca yol gider (eski sözleşme). */
 function openWith(path: string, context?: OpenContext): Promise<void> {
-  const opened = context ? openTrack(path, context.intent, context.source) : openTrack(path);
+  const opened = context
+    ? openTrack(path, context.intent, context.source, context.autoDj)
+    : openTrack(path);
   return opened.then(() => undefined);
 }
 

@@ -394,6 +394,17 @@ düğmeleri isteğe bağlı (S1 yapıldı: günlük ve silme; düğme sonra). S-
 tek tepe". S-K3 (b): önce kendi 32 bant vektörünün karnesi (S3), yerel paket gömmesi yalnızca karne yetmezse. S-K4:
 keşif %15, kaydırıcıyla. S-K5: 30 çift, iki gün. S-K6 (b): öğrenen ağırlık kapatılabilir, açıklaması görünür.
 
+**S1/S6 notu (12 Kasım 2026, DURUM sapma 9 kapandı):** dinleme günlüğü şarkıyı Otomatik DJ'in seçtiğini ayırır:
+`start_reason` 6 = `AutoDj` (göç yok; kod tamsayı, sona eklendi). DJ setinin şarkısı sıra ilerleyince (boşluksuz,
+planlı ya da çekirdeğin kendiliğinden açışı), "Sonraki"yle ya da setin başında açılırsa `AutoDj`; kullanıcının sete
+eklediği şarkı `Queue`/`Next`, setten bir şarkıya kendisinin tıklaması `Picked`, "Önceki" `Previous`. Şarkı başına
+özette `auto_dj` sayısı ayrı durur; bu dinlemeler çalınma, tam dinleme, atlama ve son çalınma sayılarına girer
+(tekrar cezası, özellik kartı, Ayarlar'daki sayı). **S6 bunu kullanmalı:** tercih öğrenmesi `AutoDj` dinlemelerini
+"kullanıcı bunu seçti" diye saymamalı (yoksa DJ kendi seçimini geri besler); DJ şarkısının erken atlanması ise
+olumsuz sinyal olarak kullanılabilir. Bilinmeyen kod (gelecek sürüm) da `auto_dj`'ye sayılır. Bugünkü seçici bu
+ayrımı kullanmıyor; davranış değişmedi. Sınır: kaldığı yerden sürdürmede işaretler kaydedilmez (sürdürülen set
+kullanıcının sırası sayılır).
+
 ## 9. Bilmediklerim ve yanılabileceğim yerler
 
 | Konu                                                              | Neden bilmiyorum                                             | Etkisi                                | Nasıl kapanır                                               |
