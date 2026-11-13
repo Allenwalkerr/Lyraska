@@ -99,8 +99,12 @@ pub fn install(source: &Path, dir: &Path, package: Package<'_>) -> Result<(), Pa
 }
 
 /// `source`'u `target`'a kopyalar, kopyalananın SHA-256'sını döndürür. En çok `limit` bayt okunur:
-/// kopyalanırken büyüyen dosya paket sayılmaz.
-fn copy_hashing(source: &Path, target: &Path, limit: u64) -> Result<String, PackageError> {
+/// kopyalanırken büyüyen dosya paket sayılmaz. Ton paketi de kullanır ([`super::key_package`]).
+pub(super) fn copy_hashing(
+    source: &Path,
+    target: &Path,
+    limit: u64,
+) -> Result<String, PackageError> {
     let mut input = File::open(source)?.take(limit + 1);
     let mut output = File::create(target)?;
     let mut hasher = Sha256::new();
@@ -122,7 +126,7 @@ fn copy_hashing(source: &Path, target: &Path, limit: u64) -> Result<String, Pack
     Ok(hex(&hasher.finalize()))
 }
 
-fn sha256_of(path: &Path) -> Result<String, PackageError> {
+pub(super) fn sha256_of(path: &Path) -> Result<String, PackageError> {
     let mut input = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 1 << 20];

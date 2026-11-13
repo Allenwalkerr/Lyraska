@@ -153,6 +153,13 @@ kısaltılır.
 
 ## 5. Teknik dersler
 
+- **SQLite numaralı parametreler** (13 Kasım 2026, ton paketi; bağımsız inceleme yakaladı): sorgunun parametre
+  sayısı kullandığı **en büyük** `?N`'dir. Bir koşulu bağlamasız SQL'e çevirince (`?5` → `IN (1, 1001)`) ara
+  numaralar boşta kalır, rusqlite `InvalidParameterCount` verir; `albums()` hatayı yutup analizsiz sorguya
+  düştüğü için BPM ve ton sessizce kayboldu. SQL değişince tam `cargo test` (yalnızca süzülmüş testler değil).
+- **Paketli ton sürümü** (aynı gün): beklenen sürüm paketin varlığına bağlı olunca "ağ bu şarkıya cevap veremedi"
+  durumu da paketli sürümle saklanmalı (`KeySource::NetSkipped`); yoksa kısa ya da uzun şarkı her taramada
+  yeniden analiz edilir.
 - **Saf modülün bozma sınaması küçük kopya projede** (6 Kasım 2026): `mut.py` her bozmada bütün `lyraska_lib`'i
   (tract, Tauri) yeniden derliyordu; 16 bozma ~1 saat. Yalnızca `rustfft`'e bağlı `rhythm_model.rs` aynı sürümlü
   bağımlılıkla tek dosyalık bir projeye kopyalanınca 45 sn. Kopyanın SHA'sı asılla aynı olmalı; test eklenince
@@ -406,6 +413,10 @@ kısaltılır.
 - **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
   değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
   araştırması bu kuralla başladı: aday sırası "en yüksek beklenen isabet".
+- **Rubber Band ve lisans denetiminin işleri onaylandı** (13 Kasım 2026, sahibi: "1 ve 2'ye de başla"): Rubber Band
+  (GPL-2.0-or-later, GPL-3.0 ile uyumlu) gerektiğinde `deny.toml` izin listesine eklenir; P6'da Signalsmith ile eşit
+  şartlarda, ön kayıtla ölçülür. `docs/arastirma/LISANS-GERIDE-KALANLAR.md`'nin SongFormer (şarkı yapısı), AutoEq (hazır
+  kulaklık profilleri) ve LarsNet (davul ayrıştırma) işleri açıldı; ticari olmayan ağırlıklar yerel pakette.
 - **PR'ları Claude birleştirir** (6 Kasım 2026; önceden sahibi birleştiriyordu): CI tamamen yeşilse, büyük iş
   bağımsız incelemeden geçtiyse; her birleştirme sahibine bildirilir (kural CLAUDE.md "Git ve yayın akışı").
 - **Kod imzası olmayacak** (23 Ekim 2026).

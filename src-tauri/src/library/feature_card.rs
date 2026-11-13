@@ -277,20 +277,27 @@ impl RawRow {
     }
 }
 
-/// Analizli sorgu: `?1`–`?5` analiz parçalarının sürümleri ([`crate::library::db`] ile aynı sıra).
-/// Ritim ve karelerin güncelliği birleşimde, ses yüksekliği ve ton sütun başına denetlenir.
-const WITH_ANALYSIS: &str = "
+/// Analizli sorgu: `?1`–`?3` spektrum, ritim ve ses yüksekliği sürümleri ([`crate::library::db`] ile aynı sıra).
+/// Ritim ve karelerin güncelliği birleşimde, ses yüksekliği ve ton sütun başına denetlenir; ton iki yolun
+/// (paketsiz, "Ton paketi") güncel sürümlerinden biriyle bulunduysa okunur
+/// ([`crate::analysis::cache::shown_key_condition`]).
+fn with_analysis_sql() -> String {
+    let shown_key = crate::analysis::cache::shown_key_condition("a.key_version");
+    format!(
+        "
 SELECT t.path, COALESCE(t.title, t.file_name), t.artist, t.album, t.album_artist, t.duration_secs,
        t.genre, t.year, a.path IS NOT NULL, a.bpm, a.song_map,
        CASE WHEN a.loudness_version = ?3 THEN a.loudness_lufs END,
-       CASE WHEN a.key_version = ?5 THEN a.musical_key END,
+       CASE WHEN {shown_key} THEN a.musical_key END,
        CASE WHEN json_valid(l.result) THEN json_extract(l.result, '$.verdict') END
 FROM tracks t
 LEFT JOIN analyses a ON a.path = t.path AND a.file_size = t.file_size AND a.modified = t.modified
     AND a.spectrum_version = ?1 AND a.rhythm_version = ?2
 LEFT JOIN lyrics_alignments l ON l.path = t.path AND l.file_size = t.file_size
     AND l.modified = t.modified
-ORDER BY t.sort_key";
+ORDER BY t.sort_key"
+    )
+}
 
 /// Analiz önbelleği okunamıyorsa (tablosu bozuk) yalnızca etiketler.
 const WITHOUT_ANALYSIS: &str = "
@@ -305,7 +312,7 @@ impl Library {
     /// kütüphane önbelleksiz de çalışır.
     pub fn feature_cards(&self) -> Result<Vec<FeatureCard>, LibraryError> {
         let mut cards = self
-            .read_cards(WITH_ANALYSIS, true)
+            .read_cards(&with_analysis_sql(), true)
             .or_else(|_| self.read_cards(WITHOUT_ANALYSIS, false))?;
         // Dinleme günlüğü okunamazsa kartlar sayısız gelir: seçici dinleme bilgisiz de çalışır.
         let listening: HashMap<String, _> = self
@@ -330,13 +337,7 @@ impl Library {
         let mut stmt = self.conn().prepare(sql)?;
         let rows = if with_analysis {
             stmt.query_map(
-                params![
-                    VERSIONS.spectrum,
-                    VERSIONS.rhythm,
-                    VERSIONS.loudness,
-                    VERSIONS.bass,
-                    VERSIONS.key
-                ],
+                params![VERSIONS.spectrum, VERSIONS.rhythm, VERSIONS.loudness],
                 RawRow::read,
             )?
             .collect::<Result<Vec<_>, _>>()?
