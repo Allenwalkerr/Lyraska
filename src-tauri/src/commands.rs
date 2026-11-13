@@ -377,6 +377,14 @@ impl BackgroundState {
         }
     }
 
+    /// Saklanan davul vuruşlarını siler (davul paketi kaldırılınca).
+    pub fn clear_drums(&self) -> Result<(), String> {
+        match &self.0 {
+            Some(background) => background.clear_drums().map_err(|e| e.to_string()),
+            None => Ok(()),
+        }
+    }
+
     /// Program kapanırken süren arka plan analizini durdurur.
     pub fn shutdown(&self) {
         if let Some(background) = &self.0 {
@@ -646,6 +654,58 @@ pub async fn key_package_uninstall(
     Ok(())
 }
 
+/// Davul paketi (bas davul, trampet ve hi-hat vuruşlarını ADTOF'un ağıyla bulan yerel model) kurulu ve açılabiliyor mu?
+#[tauri::command]
+pub async fn drum_package_installed() -> Result<bool, String> {
+    blocking(|| Ok(crate::analysis::drum_net::shared().is_some())).await
+}
+
+/// Kullanıcının seçtiği dosyayı davul paketi olarak kurar: boyutu ve SHA-256'sı denetlenir, Lyraska'nın klasörüne
+/// kopyalanır (seçilen dosyaya dokunulmaz). Kütüphanede yalnızca davul vuruşları arka planda hesaplanır.
+#[tauri::command]
+pub async fn drum_package_install(
+    path: PathBuf,
+    big: State<'_, BigDataDir>,
+    background: State<'_, BackgroundState>,
+) -> Result<(), String> {
+    let dir = drum_package_dir(&big)?;
+    let result = blocking(move || {
+        crate::analysis::drum_package::install(&path, &dir, crate::analysis::drum_package::PRODUCT)
+            .map_err(|e| reported(e.to_string()))?;
+        crate::analysis::drum_net::reload();
+        if crate::analysis::drum_net::shared().is_some() {
+            return Ok(());
+        }
+        // Açılamayan paket klasörde kalmasın (arayüz onu "kurulu değil" gösterir, kaldırılamazdı).
+        let _ = crate::analysis::drum_package::uninstall(&dir);
+        crate::analysis::drum_net::reload();
+        Err(reported(
+            "Davul paketi açılamadı ve kurulmadı; ayrıntı günlükte (Ayarlar → Program).",
+        ))
+    })
+    .await;
+    background.wake();
+    result
+}
+
+/// Davul paketini kaldırır (arayüz önce onay ister): model dosyası ve saklanan davul vuruşları silinir.
+#[tauri::command]
+pub async fn drum_package_uninstall(
+    big: State<'_, BigDataDir>,
+    background: State<'_, BackgroundState>,
+) -> Result<(), String> {
+    let dir = drum_package_dir(&big)?;
+    blocking(move || {
+        crate::analysis::drum_package::uninstall(&dir).map_err(|e| reported(e.to_string()))?;
+        crate::analysis::drum_net::reload();
+        Ok(())
+    })
+    .await?;
+    let cleared = background.clear_drums().map_err(reported);
+    background.wake();
+    cleared
+}
+
 /// Düzenlenmiş sözleri siler: şarkının kendi sözlerine (yan `.lrc`, gömülü) dönülür.
 #[tauri::command]
 pub async fn track_lyrics_clear(path: String, big: State<'_, BigDataDir>) -> Result<(), String> {
@@ -908,6 +968,14 @@ fn key_package_dir(big: &BigDataDir) -> Result<PathBuf, String> {
     big.0
         .as_ref()
         .map(|dir| dir.join(crate::analysis::key_package::PACKAGE_DIR))
+        .map_err(|e| reported(format!("Uygulama klasörü bulunamadı: {e}")))
+}
+
+/// Davul paketinin klasörü (büyük veri klasöründe).
+fn drum_package_dir(big: &BigDataDir) -> Result<PathBuf, String> {
+    big.0
+        .as_ref()
+        .map(|dir| dir.join(crate::analysis::drum_package::PACKAGE_DIR))
         .map_err(|e| reported(format!("Uygulama klasörü bulunamadı: {e}")))
 }
 

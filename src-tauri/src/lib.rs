@@ -193,6 +193,8 @@ pub fn run() {
             // istendiğinde açılır.
             if let Ok(dir) = &big {
                 analysis::key_net::set_package_dir(dir.join(analysis::key_package::PACKAGE_DIR));
+                // Davul paketi (yerel, ticari olmayan lisanslı ADTOF ağı) de öyle.
+                analysis::drum_net::set_package_dir(dir.join(analysis::drum_package::PACKAGE_DIR));
             }
             // Kütüphane açılır açılmaz arka planda güncellenir.
             // Etiketi okunurken programı kapatan dosya her açılışta yeniden kapatmasın.
@@ -396,6 +398,9 @@ pub fn run() {
             commands::key_package_installed,
             commands::key_package_install,
             commands::key_package_uninstall,
+            commands::drum_package_installed,
+            commands::drum_package_install,
+            commands::drum_package_uninstall,
             commands::track_lyrics_search_online,
             commands::session_load,
             commands::session_save,

@@ -8,7 +8,9 @@ use std::sync::LazyLock;
 
 use serde::Serialize;
 use symphonia::core::audio::Channels;
-use symphonia::core::codecs::audio::well_known::{CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_OPUS};
+use symphonia::core::codecs::audio::well_known::{
+    CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS,
+};
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as SymphoniaError;
@@ -90,6 +92,12 @@ pub struct TrackInfo {
     /// çekirdekte kullanılır (ses yüksekliğinin kanal ağırlıkları), arayüze gitmez.
     #[serde(skip)]
     pub channel_layout: Option<u64>,
+    /// MP3'te symphonia'nın atladığı (CRC'si tutmayan) LAME etiketinin gecikmesi ve dolgusu çözücüde
+    /// uygulanıyor ([`gapless::mp3_lame_trim`]). Önceki sürümler bu dosyanın sesini baştan ~25 ms geç,
+    /// sondaki dolguyla çözüyordu: kütüphane taraması bu dosyanın eski analizini eskitir
+    /// (`library::db::Library::apply_changes`). Yalnızca çekirdekte, arayüze gitmez.
+    #[serde(skip)]
+    pub own_mp3_trim: bool,
     /// Süre (saniye); dosya bildirmiyorsa `None`.
     pub duration_secs: Option<f64>,
 }
@@ -412,6 +420,33 @@ fn positioned_order(labels: &[symphonia::core::audio::ChannelLabel]) -> Option<(
     Some((bits, keyed.into_iter().map(|(_, index)| index).collect()))
 }
 
+/// Kullanıcının kaydettiği zamanların (işaretler, içe aktarılmış haritalar) hangi çözülen sese göre olduğu.
+/// Dosyada `timeline` alanı olarak durur; alanı olmayan eski dosya 0'dır.
+///
+/// - 0: MP3'te symphonia'nın CRC'si tutmayan LAME etiketini atladığı sürümler: o dosyaların sesi baştan
+///   ~25 ms geç başlıyordu ([`gapless::mp3_lame_trim`]).
+/// - 1: gecikme etiketten alınıyor. Eski kayıt ilk okunuşta bir kez [`legacy_timeline_shift`] kadar kaydırılır.
+pub const TIMELINE: u32 = 1;
+
+/// Eski zaman çizgisinden bugünküne geçiş: zamanlara eklenecek kayma (saniye, eksi) ve şarkının bugünkü süresi.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimelineShift {
+    pub secs: f64,
+    pub duration_secs: Option<f64>,
+}
+
+/// Zaman çizgisi 0'daki bir kaydın bu dosyada kaydırılması gerekiyor mu? Gerekmiyorsa `Ok(None)`; dosya
+/// açılamıyorsa (disk takılı değil, silinmiş) hata: karar verilemez, kayıt olduğu gibi kalmalı.
+pub fn legacy_timeline_shift(path: &Path) -> Result<Option<TimelineShift>, AudioError> {
+    let decoder = Decoder::open(path)?;
+    Ok(decoder
+        .legacy_timeline_delay_secs()
+        .map(|delay| TimelineShift {
+            secs: -delay,
+            duration_secs: decoder.info().duration_secs,
+        }))
+}
+
 impl Decoder {
     /// Dosyayı açar, biçimini tanır ve çözücüyü hazırlar.
     pub fn open(path: &Path) -> Result<Self, AudioError> {
@@ -422,6 +457,8 @@ impl Decoder {
             .ok_or(AudioError::NoAudioTrack)?;
         let track_id = track.id;
         let num_frames = track.num_frames;
+        // MP3'te symphonia LAME etiketinin gecikmesini bulduysa onu kendisi uygular (bkz. `trim`).
+        let delay_known = track.delay.is_some();
         let start_ts = track.start_ts.get().max(0) as u64;
         let time_base = track.time_base;
         let mut params = track
@@ -515,8 +552,18 @@ impl Decoder {
             _ => params.bits_per_sample,
         };
 
-        // MP3 ve Vorbis'te dolguyu çözücü atar; MP4'te bilgiyi dosyadan biz okuruz.
-        let trim = if has_extension(path, MP4_EXTENSIONS) {
+        // Vorbis'te dolguyu çözücü atar, MP3'te de LAME etiketi sağlamsa; MP4'te bilgiyi dosyadan biz
+        // okuruz. MP3'te symphonia CRC'si tutmayan LAME etiketini bütünüyle yok sayar: gecikmeyi ve dolguyu
+        // FFmpeg gibi etiketten biz alırız (`gapless::mp3_lame_trim`). Etiket atlandığında symphonia'nın
+        // paket zamanları 0'dan başlar ve hiçbir şey kırpılmaz; `trim` Ogg Opus'taki gibi uygulanır.
+        // Yalnızca MPEG ses kabında (MP4'ün ya da Matroska'nın içindeki MP3'te dosyanın başı MPEG değil).
+        let mpeg_audio = format.format_info().short_name == "mp3";
+        let own_mp3_trim = (mpeg_audio && params.codec == CODEC_ID_MP3 && !delay_known)
+            .then(|| gapless::mp3_lame_trim(path))
+            .flatten();
+        let trim = if own_mp3_trim.is_some() {
+            own_mp3_trim
+        } else if has_extension(path, MP4_EXTENSIONS) {
             gapless::mp4_trim(path, sample_rate)
         } else if opus && is_matroska {
             matroska_opus_trim(path, track_id, &params)
@@ -568,6 +615,7 @@ impl Decoder {
             sample_rate,
             channels,
             channel_layout,
+            own_mp3_trim: own_mp3_trim.is_some(),
             duration_secs: playable_frames.map(|n| n as f64 / f64::from(sample_rate)),
         };
 
@@ -601,6 +649,13 @@ impl Decoder {
     /// Şarkı bilgileri.
     pub fn info(&self) -> &TrackInfo {
         &self.info
+    }
+
+    /// Eski zaman çizgisinde ([`TIMELINE`] 0) bu dosyanın sesi bugünkünden kaç saniye geç başlıyordu: MP3'te
+    /// symphonia'nın atladığı LAME gecikmesi (`trim.delay` / hız, tam değer). Dosya etkilenmiyorsa `None`.
+    pub fn legacy_timeline_delay_secs(&self) -> Option<f64> {
+        let trim = self.trim.filter(|_| self.info.own_mp3_trim)?;
+        Some(trim.delay as f64 / f64::from(self.info.sample_rate))
     }
 
     /// Kaynağın örnek çözünürlüğü (bit); kodek bildirmiyorsa `None`.
@@ -676,7 +731,7 @@ impl Decoder {
     /// Bozuk tek bir paket şarkıyı durdurmaz: atlanır ve sonrakine geçilir.
     pub fn next_chunk(&mut self) -> Result<Option<&[Sample]>, AudioError> {
         loop {
-            let packet = match self.format.next_packet() {
+            let mut packet = match self.format.next_packet() {
                 Ok(Some(packet)) => packet,
                 Ok(None) => return Ok(None),
                 // Bazı biçimlerde dosya sonu G/Ç hatası olarak bildirilir.
@@ -689,6 +744,11 @@ impl Decoder {
             };
             if packet.track_id != self.track_id {
                 continue;
+            }
+            // MP3'te kırpmayı biz yapıyorsak (`gapless::mp3_lame_trim`) symphonia'nın sondan kırpması yok sayılır:
+            // Info çerçevesini tanımadığında süreyi bit hızından tahmin edip son paketi o tahmine göre kesiyor.
+            if self.info.own_mp3_trim {
+                packet.trim_end = Default::default();
             }
             // Çözücünün verdiği tampon paketin `pts` anından değil, kodlayıcı gecikmesi
             // kırpıldıktan sonraki (`pts + trim_start`) andan başlar: symphonia MP3'te ilk

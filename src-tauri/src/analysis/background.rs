@@ -3,6 +3,10 @@
 //! (sürümü artmış) yalnızca o parça yenilenir ([`spectrogram::refresh_paced`]); yalnızca
 //! ritmi eskimiş şarkılar (çözülmeden, milisaniyelerde yenilenir) önce gelir.
 //!
+//! "Davul paketi" kuruluysa ([`drum_net::shared`]) kütüphanenin bütün parçaları güncellendikten sonra davul parçası
+//! ([`drums`]) aynı kurallarla (düşük öncelik, oynatıcıyı bekleyerek, kendi çökme iziyle `davul-…`) hesaplanır; yeni
+//! şarkılar ve eskiyen öbür parçalar hep önce gelir.
+//!
 //! Öncelik sırası: **çalan şarkı**, **sıradaki şarkı**, **geri kalan kütüphane**.
 //! Çalan ve sıradaki şarkıyı oynatıcı kendisi, tam hızla analiz eder (sıradaki,
 //! çalanınki bitince başlar). Bu iş parçacığı yalnızca geri kalanlara bakar ve
@@ -24,6 +28,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use super::cache::{AnalysisCache, FileStamp};
+use super::drum_net::{self, DrumNet};
+use super::drums;
 use super::spectrogram::{self, Spectrogram};
 use crate::audio::decode::Decoder;
 use crate::diagnostics;
@@ -64,6 +70,14 @@ impl CrashGuard {
         let _ = std::fs::create_dir_all(&dir);
         Self {
             dir: Some(dir),
+            name,
+        }
+    }
+
+    /// Aynı klasörde başka önadlı koruma (ör. davul parçası `davul`).
+    pub fn sibling(&self, name: &'static str) -> Self {
+        Self {
+            dir: self.dir.clone(),
             name,
         }
     }
@@ -222,11 +236,17 @@ struct Shared {
     signal: Condvar,
     /// Bu oturumda arka planda analiz edilen şarkı sayısı.
     analyzed: AtomicUsize,
+    /// Bu oturumda davul parçası hesaplanan şarkı sayısı.
+    drums_analyzed: AtomicUsize,
 }
+
+/// Davul ağının kaynağı: program kurulu paketi ([`drum_net::shared`]) kullanır, testler deneme modelini.
+type DrumSource = Arc<dyn Fn() -> Option<Arc<DrumNet>> + Send + Sync>;
 
 /// Arka plan analizi. Program kapanırken [`BackgroundAnalysis::stop`] çağrılır.
 pub struct BackgroundAnalysis {
     shared: Arc<Shared>,
+    cache: Arc<AnalysisCache>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -237,20 +257,33 @@ impl BackgroundAnalysis {
         foreground: Arc<AtomicUsize>,
         guard: CrashGuard,
     ) -> Self {
+        Self::start_with_drums(cache, foreground, guard, Arc::new(drum_net::shared))
+    }
+
+    /// [`Self::start`]; davul ağının kaynağı açıkça verilir (testler deneme modeliyle).
+    fn start_with_drums(
+        cache: Arc<AnalysisCache>,
+        foreground: Arc<AtomicUsize>,
+        guard: CrashGuard,
+        drums: DrumSource,
+    ) -> Self {
         let shared = Arc::new(Shared {
             stop: AtomicBool::new(false),
             wake: Mutex::new(false),
             signal: Condvar::new(),
             analyzed: AtomicUsize::new(0),
+            drums_analyzed: AtomicUsize::new(0),
         });
         let worker = Arc::clone(&shared);
+        let thread_cache = Arc::clone(&cache);
         let thread = std::thread::Builder::new()
             .name("lyraska-arka-plan-analiz".to_owned())
-            .spawn(move || run(&cache, &foreground, &worker, &guard))
+            .spawn(move || run(&thread_cache, &foreground, &worker, &guard, &*drums))
             .map_err(|e| diagnostics::error(&format!("Arka plan analizi başlatılamadı: {e}")))
             .ok();
         Self {
             shared,
+            cache,
             thread: Mutex::new(thread),
         }
     }
@@ -266,6 +299,16 @@ impl BackgroundAnalysis {
     /// Bu oturumda arka planda analiz edilen şarkı sayısı.
     pub fn analyzed(&self) -> usize {
         self.shared.analyzed.load(Ordering::Acquire)
+    }
+
+    /// Bu oturumda davul parçası hesaplanan şarkı sayısı.
+    pub fn drums_analyzed(&self) -> usize {
+        self.shared.drums_analyzed.load(Ordering::Acquire)
+    }
+
+    /// Saklanan davul vuruşlarını siler (davul paketi kaldırılınca, [`drums::clear`]).
+    pub fn clear_drums(&self) -> Result<(), super::cache::CacheError> {
+        drums::clear(&self.cache)
     }
 
     /// Durdurur ve iş parçacığının bitmesini bekler (süren analiz yarıda kesilir).
@@ -285,13 +328,23 @@ impl Drop for BackgroundAnalysis {
     }
 }
 
-fn run(cache: &AnalysisCache, foreground: &AtomicUsize, shared: &Shared, guard: &CrashGuard) {
+fn run(
+    cache: &AnalysisCache,
+    foreground: &AtomicUsize,
+    shared: &Shared,
+    guard: &CrashGuard,
+    drums: &(dyn Fn() -> Option<Arc<DrumNet>> + Send + Sync),
+) {
     // Bu tarama kaydıyla (yol + kütüphanedeki damga) bir daha denenmeyecek şarkılar:
     // açılamayanlar ve taramadan sonra diskte değişenler. Değişen şarkının analizi
     // diskteki damgayla kaydedilir (oynatıcı onu kullanır); ama kütüphane kaydı
     // yeniden taranana kadar "bekliyor" görünür ve yoksa tekrar tekrar analiz edilirdi.
     // Önceki açılışlarda programı kapatan dosyalar da baştan atlanır.
     let mut skip: HashSet<(PathBuf, FileStamp)> = guard.recover();
+    // Davul parçasının kendi çökme izi: davul ağında kapanan dosya öbür parçaların analizinden atlanmasın.
+    let drum_guard = guard.sibling("davul");
+    let mut drum_skip: HashSet<(PathBuf, FileStamp)> = drum_guard.recover();
+    let mut drums_working = false;
     while !shared.stop.load(Ordering::Acquire) {
         let batch: Vec<(PathBuf, FileStamp)> =
             match cache.pending_library_tracks(BATCH + skip.len()) {
@@ -302,7 +355,25 @@ fn run(cache: &AnalysisCache, foreground: &AtomicUsize, shared: &Shared, guard: 
                 }
             };
         if batch.is_empty() {
-            idle(shared);
+            if drum_step(
+                cache,
+                foreground,
+                shared,
+                &drum_guard,
+                &mut drum_skip,
+                drums,
+            ) {
+                drums_working = true;
+            } else {
+                if std::mem::take(&mut drums_working) {
+                    // Sahibinin bilgisayarında süre ölçümü için (DOGRULAMA I5): günlükte başlangıç ve bitiş.
+                    diagnostics::info(&format!(
+                        "Davul paketi: kütüphanenin davul vuruşları güncel ({} şarkı hesaplandı)",
+                        shared.drums_analyzed.load(Ordering::Acquire)
+                    ));
+                }
+                idle(shared);
+            }
             continue;
         }
         for (path, library_stamp) in batch.into_iter().take(BATCH) {
@@ -325,6 +396,97 @@ fn run(cache: &AnalysisCache, foreground: &AtomicUsize, shared: &Shared, guard: 
                 }
                 Outcome::Interrupted => {}
             }
+        }
+    }
+}
+
+/// Davul paketi kuruluysa davul parçası eksik olan en çok [`BATCH`] şarkıyı hesaplar. Döner: iş yapıldı mı (yapılmadıysa
+/// iş parçacığı bekler).
+fn drum_step(
+    cache: &AnalysisCache,
+    foreground: &AtomicUsize,
+    shared: &Shared,
+    guard: &CrashGuard,
+    skip: &mut HashSet<(PathBuf, FileStamp)>,
+    drums: &(dyn Fn() -> Option<Arc<DrumNet>> + Send + Sync),
+) -> bool {
+    let Some(net) = drums() else {
+        return false;
+    };
+    let batch: Vec<(PathBuf, FileStamp)> =
+        match drums::pending_library_tracks(cache, BATCH + skip.len()) {
+            Ok(tracks) => tracks.into_iter().filter(|t| !skip.contains(t)).collect(),
+            Err(e) => {
+                diagnostics::error(&e.to_string());
+                Vec::new()
+            }
+        };
+    if batch.is_empty() {
+        return false;
+    }
+    // Paket parti sürerken kaldırılabilir ya da yenisi kurulabilir: ortak ağ artık bu değilse iş bırakılır (kaldırmadaki
+    // `clear_drums`'tan sonra eski ağın vuruşları yazılmasın). Her şarkıdan önce, çözerken ve kayıttan önce bakılır.
+    let current = || drums().is_some_and(|now| Arc::ptr_eq(&now, &net));
+    for (path, library_stamp) in batch.into_iter().take(BATCH) {
+        if shared.stop.load(Ordering::Acquire) || !current() {
+            return true;
+        }
+        wait_for_foreground(foreground, shared);
+        guard.begin(&path, library_stamp);
+        let outcome = drum_one(&path, cache, &net, foreground, shared, &current);
+        guard.end();
+        match outcome {
+            Outcome::Stored(stamp) => {
+                shared.drums_analyzed.fetch_add(1, Ordering::AcqRel);
+                if stamp != library_stamp {
+                    skip.insert((path, library_stamp));
+                }
+            }
+            Outcome::Failed => {
+                skip.insert((path, library_stamp));
+            }
+            Outcome::Interrupted => {}
+        }
+    }
+    true
+}
+
+/// Bir şarkının davul parçası (çözme, ağ, tepe seçici) ve saklanması.
+fn drum_one(
+    path: &Path,
+    cache: &AnalysisCache,
+    net: &DrumNet,
+    foreground: &AtomicUsize,
+    shared: &Shared,
+    current: &(dyn Fn() -> bool + Sync),
+) -> Outcome {
+    let Some(stamp) = FileStamp::of(path) else {
+        return Outcome::Failed;
+    };
+    let mut pacer = Pacer::new();
+    let mut pace = || {
+        if shared.stop.load(Ordering::Acquire) || !current() {
+            return false;
+        }
+        pacer.pace(foreground, shared);
+        !shared.stop.load(Ordering::Acquire)
+    };
+    let (status, hits) = match drums::analyze_file(path, net, &mut pace) {
+        drums::DrumResult::Done(status, hits) => (status, hits),
+        // Açılamadı ya da çözme yarıda kaldı: yalnızca bu oturumda atlanır (kalıcı kayıt yok).
+        drums::DrumResult::Unreadable => return Outcome::Failed,
+        drums::DrumResult::Stopped => return Outcome::Interrupted,
+    };
+    // Analiz sürerken dosya değiştiyse sonuç eskidir; bir sonraki turda yeniden denenir. Paket bu arada kaldırıldıysa
+    // sonuç yazılmaz.
+    if FileStamp::of(path) != Some(stamp) || !current() {
+        return Outcome::Interrupted;
+    }
+    match drums::store(cache, path, stamp, status, &hits) {
+        Ok(()) => Outcome::Stored(stamp),
+        Err(e) => {
+            diagnostics::error(&e.to_string());
+            Outcome::Failed
         }
     }
 }
@@ -640,6 +802,121 @@ mod tests {
         drop(busy);
         assert!(wait_until(|| background.analyzed() == songs.len(), 30));
         assert_eq!(foreground.load(Ordering::Acquire), 0);
+    }
+
+    /// Davul paketi kuruluyken: öbür parçalar bitince yalnızca davul parçası hesaplanır (her şarkıda bir kez), analiz
+    /// kaydı değişmez. Paket yokken davul parçası hiç beklenmez.
+    #[test]
+    fn davul_paketi_kuruluyken_yalniz_davul_parcasi_hesaplanir() {
+        let (_service, cache, songs) = library_with_songs();
+        let foreground = Arc::new(AtomicUsize::new(0));
+        let none: DrumSource = Arc::new(|| None);
+        let background = BackgroundAnalysis::start_with_drums(
+            Arc::clone(&cache),
+            Arc::clone(&foreground),
+            CrashGuard::disabled(),
+            none,
+        );
+        assert!(wait_until(|| background.analyzed() == songs.len(), 30));
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(background.drums_analyzed(), 0, "paket yokken davul yok");
+        background.stop();
+        let before: Vec<_> = songs
+            .iter()
+            .map(|s| cache.load(s, FileStamp::of(s).unwrap()).unwrap().unwrap())
+            .collect();
+        let net = Arc::new(crate::analysis::drum_net::tests::test_model());
+        let toy: DrumSource = Arc::new(move || Some(Arc::clone(&net)));
+        let background = BackgroundAnalysis::start_with_drums(
+            Arc::clone(&cache),
+            foreground,
+            CrashGuard::disabled(),
+            toy,
+        );
+        assert!(wait_until(
+            || background.drums_analyzed() == songs.len(),
+            30
+        ));
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(background.drums_analyzed(), songs.len(), "bir kez");
+        assert_eq!(
+            background.analyzed(),
+            0,
+            "öbür parçalar yeniden hesaplanmaz"
+        );
+        for (song, old) in songs.iter().zip(&before) {
+            let stamp = FileStamp::of(song).unwrap();
+            let (status, _) = drums::load(&cache, song, stamp).unwrap().unwrap();
+            assert_eq!(status, drums::Status::Done);
+            let now = cache.load(song, stamp).unwrap().unwrap();
+            assert!(!now.stale.any());
+            assert_eq!(now.saved, old.saved, "{song:?}");
+        }
+        assert!(drums::pending_library_tracks(&cache, 100)
+            .unwrap()
+            .is_empty());
+        background.stop();
+    }
+
+    fn idle_shared() -> Shared {
+        Shared {
+            stop: AtomicBool::new(false),
+            wake: Mutex::new(false),
+            signal: Condvar::new(),
+            analyzed: AtomicUsize::new(0),
+            drums_analyzed: AtomicUsize::new(0),
+        }
+    }
+
+    /// Davul paketi parti sürerken kaldırılır (ya da başkası kurulur): süren parti kayıt yazmaz (kaldırmadaki
+    /// `clear_drums`'tan sonra eski ağın vuruşları geri gelmesin). Paket aynı kaldıkça hepsi yazılır.
+    #[test]
+    fn davul_paketi_kaldirilinca_suren_parti_kayit_yazmaz() {
+        let (_service, cache, songs) = library_with_songs();
+        let foreground = AtomicUsize::new(0);
+        let installed = Arc::new(crate::analysis::drum_net::tests::test_model());
+        let other = Arc::new(crate::analysis::drum_net::tests::test_model());
+        for later in [None, Some(Arc::clone(&other))] {
+            let shared = idle_shared();
+            let calls = AtomicUsize::new(0);
+            let source = || {
+                if calls.fetch_add(1, Ordering::AcqRel) == 0 {
+                    Some(Arc::clone(&installed))
+                } else {
+                    later.clone()
+                }
+            };
+            let mut skip = HashSet::new();
+            drum_step(
+                &cache,
+                &foreground,
+                &shared,
+                &CrashGuard::disabled(),
+                &mut skip,
+                &source,
+            );
+            assert_eq!(shared.drums_analyzed.load(Ordering::Acquire), 0);
+            assert_eq!(
+                drums::pending_library_tracks(&cache, 100).unwrap().len(),
+                songs.len(),
+                "hiçbir kayıt yazılmadı"
+            );
+        }
+        let shared = idle_shared();
+        let same = || Some(Arc::clone(&installed));
+        let mut skip = HashSet::new();
+        assert!(drum_step(
+            &cache,
+            &foreground,
+            &shared,
+            &CrashGuard::disabled(),
+            &mut skip,
+            &same,
+        ));
+        assert_eq!(shared.drums_analyzed.load(Ordering::Acquire), songs.len());
+        assert!(drums::pending_library_tracks(&cache, 100)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]

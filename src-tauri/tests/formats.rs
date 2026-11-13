@@ -455,3 +455,96 @@ fn etiketsiz_dosyada_tur_ve_yil_yoktur() {
         assert_eq!((info.genre.clone(), info.year), (None, None), "{ext}");
     }
 }
+
+/// LAME gecikme testlerinin dosyaları (README: `lame-gecikme*.mp3`): 44,1 kHz mono, 0,1 sn sessizlik + 0,4 sn
+/// 440 Hz. Beklenen değerler FFmpeg 6.1'in aynı dosyalardan çözdüğü sestir (`ffmpeg -i … -f f32le`).
+fn lame_fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(format!("{name}.mp3"))
+}
+
+/// FFmpeg'in çözdüğü örnek sayısı: sağlam ya da CRC'si bozuk LAME etiketiyle 0,5 sn = 22 050.
+const LAME_FFMPEG_FRAMES: usize = 22_050;
+/// FFmpeg'de ilk |x| > 0,05 örneği: sinüs 0,1 sn'de (4 410) başlar.
+const LAME_FFMPEG_FIRST: usize = 4_412;
+/// Etiketsiz dosyada FFmpeg de dolguyu bilemez: 21 çerçeve × 1 152, ilk ses 1 105 örnek geç.
+const BARE_FFMPEG_FRAMES: usize = 24_192;
+const BARE_FFMPEG_FIRST: usize = 5_517;
+
+fn first_loud(samples: &[f64]) -> Option<usize> {
+    samples.iter().position(|s| s.abs() > 0.05)
+}
+
+#[test]
+fn lame_etiketi_crc_tutmasa_da_mp3_gecikmesi_ve_dolgusu_ffmpeg_gibi_atilir() {
+    let mut sound = Decoder::open(&lame_fixture("lame-gecikme")).unwrap();
+    let expected = decode_all(&mut sound);
+    assert_eq!(expected.len(), LAME_FFMPEG_FRAMES);
+    assert_eq!(first_loud(&expected), Some(LAME_FFMPEG_FIRST));
+
+    // Aynı dosya, yalnızca LAME etiketinin CRC'si bozuk: symphonia etiketi bütünüyle yok sayar.
+    let mut broken = Decoder::open(&lame_fixture("lame-gecikme-crc-bozuk")).unwrap();
+    let duration = broken.info().duration_secs.unwrap();
+    assert!((duration - 0.5).abs() < 1e-9, "süre {duration}");
+    let samples = decode_all(&mut broken);
+    assert_eq!(samples.len(), LAME_FFMPEG_FRAMES);
+    assert_eq!(first_loud(&samples), Some(LAME_FFMPEG_FIRST));
+    assert_eq!(samples, expected, "ses sağlam etiketliyle örnek örnek aynı");
+}
+
+#[test]
+fn info_cercevesinin_yan_bilgisi_bos_degilse_de_ffmpeg_gibi_kirpilir() {
+    // symphonia yan bilgisi sıfır olmayan Info çerçevesini etiket saymaz, ses paketi diye çözer (paket zamanları
+    // onu da sayar); FFmpeg yan bilgiye bakmaz, çerçeveyi atar ve LAME gecikmesini uygular.
+    let mut decoder = Decoder::open(&lame_fixture("lame-gecikme-yan-bilgi")).unwrap();
+    let duration = decoder.info().duration_secs.unwrap();
+    assert!((duration - 0.5).abs() < 1e-9, "süre {duration}");
+    let samples = decode_all(&mut decoder);
+    assert_eq!(samples.len(), LAME_FFMPEG_FRAMES);
+    assert_eq!(first_loud(&samples), Some(LAME_FFMPEG_FIRST));
+    let at = decoder.seek(0.3).unwrap() as usize;
+    assert_eq!(decode_all(&mut decoder).len(), LAME_FFMPEG_FRAMES - at);
+}
+
+#[test]
+fn etiketsiz_mp3_dolgusu_bilinmez_ve_degismez() {
+    let mut decoder = Decoder::open(&lame_fixture("lame-gecikme-etiketsiz")).unwrap();
+    let samples = decode_all(&mut decoder);
+    assert_eq!(samples.len(), BARE_FFMPEG_FRAMES);
+    assert_eq!(first_loud(&samples), Some(BARE_FFMPEG_FIRST));
+}
+
+#[test]
+fn crc_si_bozuk_lame_etiketli_mp3te_sarma_dogru_ornege_gider() {
+    let mut whole = Decoder::open(&lame_fixture("lame-gecikme")).unwrap();
+    let whole = decode_all(&mut whole);
+    // Sağlam etiketi symphonia kendisi kırpar: CRC'si bozuk dosyada sarma ondan ayırt edilmemeli.
+    let mut sound = Decoder::open(&lame_fixture("lame-gecikme")).unwrap();
+    let mut broken = Decoder::open(&lame_fixture("lame-gecikme-crc-bozuk")).unwrap();
+    for target in [0.3, 0.05, 0.0, 0.45, 0.2] {
+        let at = broken.seek(target).unwrap() as usize;
+        assert_eq!(at, (target * 44_100.0_f64).round() as usize);
+        assert_eq!(sound.seek(target).unwrap() as usize, at);
+        let part = decode_all(&mut broken);
+        assert_eq!(part.len(), LAME_FFMPEG_FRAMES - at, "{target} sn");
+        let reference = decode_all(&mut sound);
+        let error = part
+            .iter()
+            .zip(&reference)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        eprintln!("{target}: sağlamla en büyük fark {error:e}");
+        assert_eq!(part, reference, "{target} sn");
+        // Sarmadan sonraki ilk çerçeve çözücünün belleği ısınırken biraz farklıdır; sonrası
+        // baştan çözülenle aynı yerde (kayma 0). Sessiz pencerede ilinti tanımsız: denetlenmez.
+        let window = &part[part.len().min(1_152)..part.len().min(3_200)];
+        if window.iter().any(|s| s.abs() > 0.01) {
+            let (lag, corr) = best_lag(&whole, window, at + 1_152, 64);
+            assert!(
+                lag == 0 && corr > 0.999,
+                "{target}: kayma {lag}, ilinti {corr}"
+            );
+        }
+    }
+}
