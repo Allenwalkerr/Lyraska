@@ -91,6 +91,12 @@ pub enum AudioError {
     /// Kör geçiş testinde hata (ör. çiftin planı yapılamadı, sonuç kaydedilemedi).
     #[error("Kör geçiş testi: {0}")]
     CrossfadeAbx(String),
+    /// Kör test kurulamadı ve test başlarken çalan şarkıya da dönülemedi.
+    #[error("{error} (Çalan şarkıya da dönülemedi: {resume})")]
+    TestNoResume {
+        error: Box<AudioError>,
+        resume: Box<AudioError>,
+    },
 }
 
 /// Symphonia'nın İngilizce iç mesajını kullanıcıya anlaşılır bir nedene çevirir.
