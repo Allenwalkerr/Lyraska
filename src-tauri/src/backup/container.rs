@@ -44,6 +44,20 @@ const MAX_NAME_BYTES: usize = 200;
 pub const FOLDERS: [&str; 4] = ["isaretler", "haritalar", "sozler", "kapaklar"];
 /// Ayarlar dosyası.
 pub const SETTINGS_ENTRY: &str = "ayarlar/settings.json";
+/// Kör geçiş testinin sonuçları (`gecis-testi.json`, Roaming). Biçim 2'de eklendi: biçim 1'i
+/// okuyan eski program bu adı tanımaz ("geçersiz dosya adı" derdi); bu girdiyi taşıyan yedek biçim
+/// 2 diye yazılır ki eski program girdilere bakmadan "daha yeni sürüm" desin ([`required_format`]).
+pub const CROSSFADE_TEST_ENTRY: &str = "testler/gecis-testi.json";
+
+/// Girdileri okuyabilen en eski biçim. Yalnızca biçim 1'in girdilerini taşıyan yedek biçim 1
+/// yazılır: eski program onu açabilir.
+pub fn required_format<'a>(names: impl IntoIterator<Item = &'a str>) -> u32 {
+    if names.into_iter().any(|n| n == CROSSFADE_TEST_ENTRY) {
+        2
+    } else {
+        1
+    }
+}
 /// Veritabanındaki kullanıcı verisi (çalma listeleri, dinleme geçmişi).
 pub const USER_DATA_ENTRY: &str = "veri/kullanici.json";
 
@@ -86,7 +100,7 @@ fn sha256_hex(data: &[u8]) -> String {
 /// Girdi adı geçerli mi? `klasör/dosya` ya da iki sabit tek dosya. Ad hiçbir zaman hedef
 /// klasörün dışına çıkaramaz.
 pub fn valid_name(name: &str) -> bool {
-    if name == SETTINGS_ENTRY || name == USER_DATA_ENTRY {
+    if name == SETTINGS_ENTRY || name == USER_DATA_ENTRY || name == CROSSFADE_TEST_ENTRY {
         return true;
     }
     let Some((folder, file)) = name.split_once('/') else {
@@ -202,7 +216,7 @@ impl Writer {
         created_at: i64,
     ) -> Result<(), BackupError> {
         let manifest = Manifest {
-            format: super::FORMAT_VERSION,
+            format: required_format(self.entries.iter().map(|e| e.name.as_str())),
             schema,
             app_version: app_version.to_owned(),
             created_at,

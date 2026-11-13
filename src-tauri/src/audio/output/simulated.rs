@@ -30,6 +30,8 @@ thread_local! {
     static EXCLUSIVE: Cell<Option<IntFormat>> = const { Cell::new(None) };
     /// Özel mod açılırken aygıt başka programca tutuluyor mu?
     static EXCLUSIVE_BUSY: Cell<bool> = const { Cell::new(false) };
+    /// Bu iş parçacığında açılan bir sonraki akış açılamaz (aygıt çıkarıldı, meşgul); bir kez.
+    static FAIL_NEXT_OPEN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Sanal aygıtta açılan akışların kaydı (bütün iş parçacıkları için ortak; testler kendi dosya
@@ -126,6 +128,11 @@ pub fn set_exclusive(format: Option<IntFormat>, busy: bool) {
     EXCLUSIVE_BUSY.with(|b| b.set(busy));
 }
 
+/// Bu iş parçacığında açılacak bir sonraki akış (hangi kipte olursa olsun) hata verir; bir kez.
+pub fn fail_next_open() {
+    FAIL_NEXT_OPEN.with(|f| f.set(true));
+}
+
 pub fn exclusive_format(sample_rate: u32, channels: usize) -> Result<IntFormat, String> {
     let _ = (sample_rate, channels);
     EXCLUSIVE
@@ -146,6 +153,11 @@ pub fn spawn(
     mut source: Consumer<Sample>,
     shared: Arc<SharedState>,
 ) -> Result<JoinHandle<()>, AudioError> {
+    if FAIL_NEXT_OPEN.with(|f| f.replace(false)) {
+        return Err(AudioError::Output(
+            "sanal aygıt açılamadı (çıkarıldı ya da meşgul)".to_owned(),
+        ));
+    }
     if matches!(spec.mode, OutputMode::Exclusive(_)) && EXCLUSIVE_BUSY.with(Cell::get) {
         return Err(AudioError::Exclusive(
             "aygıtı başka bir program özel modda kullanıyor".to_owned(),

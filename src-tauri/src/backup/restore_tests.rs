@@ -11,6 +11,7 @@ use super::tests::{
 };
 use super::userdata;
 use super::*;
+use crate::audio::crossfade_abx::RESULTS_FILE_NAME;
 use crate::audio::test_util::temp_path;
 
 /// Hedef veri klasörü: bir "eski" liste, bir eski söz, eski ayar, eski kapak, eski işaret.
@@ -29,6 +30,7 @@ fn old_state(name: &str) -> DataDirs {
         br#"{"visualSafe":false,"audioDelayMs":5}"#,
     );
     write(&d.roaming.join("isaretler/eski.json"), b"eski isaret");
+    write(&d.roaming.join(RESULTS_FILE_NAME), b"eski gecis testi");
     d
 }
 
@@ -39,6 +41,7 @@ struct Snapshot {
     covers: Vec<String>,
     marks: Vec<String>,
     settings: String,
+    crossfade: Vec<u8>,
 }
 
 fn file_names(dir: &Path) -> Vec<String> {
@@ -62,6 +65,7 @@ fn snapshot(d: &DataDirs) -> Snapshot {
         covers: file_names(&d.big.join("kapaklar")),
         marks: file_names(&d.roaming.join("isaretler")),
         settings: fs::read_to_string(d.roaming.join("settings.json")).unwrap_or_default(),
+        crossfade: fs::read(d.roaming.join(RESULTS_FILE_NAME)).unwrap_or_default(),
     }
 }
 
@@ -182,10 +186,15 @@ fn kalinti_onceki_klasor_geri_adlandirilir_ya_da_dokunulmaz() {
     let d = old_state("kalinti");
     // İki rename arasında kesilmiş: sozler yok, veri sozler.onceki'de.
     fs::rename(d.big.join("sozler"), d.big.join("sozler.onceki")).unwrap();
+    // Tek dosya da: kör geçiş testinin sonuçları yalnızca `.onceki`'de.
+    let crossfade = d.roaming.join(RESULTS_FILE_NAME);
+    fs::rename(&crossfade, suffixed(&crossfade, ".onceki")).unwrap();
     // Her ikisi de var: dokunulmaz, söylenir.
     write(&d.big.join("kapaklar.onceki/baska.png"), b"baska");
     let report = apply_pending(&d).unwrap();
     assert!(d.big.join("sozler/eski.lrc").is_file());
+    assert_eq!(fs::read(&crossfade).unwrap(), b"eski gecis testi");
+    assert!(!suffixed(&crossfade, ".onceki").exists());
     assert!(!d.big.join("sozler.onceki").exists());
     assert!(
         d.big.join("kapaklar.onceki/baska.png").is_file(),
@@ -860,6 +869,7 @@ fn veritabani_islenip_klasor_degisimi_diske_yazilmadiysa_ileri_tamamlanir() {
         .map(|f| folder_dir(&d, f))
         .collect();
     targets.push(d.roaming.join("settings.json"));
+    targets.push(d.roaming.join(RESULTS_FILE_NAME));
     let mut undone = 0;
     for target in targets {
         let old = suffixed(&target, ".onceki");
