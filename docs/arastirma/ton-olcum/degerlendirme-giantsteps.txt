@@ -1,4 +1,4 @@
-# giantsteps: 604 parça ölçüldü, 0 açılamadı; parça başına analiz 0.79 sn
+# giantsteps: 604 parça ölçüldü, 0 açılamadı; parça başına analiz 0.83 sn
 
 ## Özet (yüzde; parantez içi bootstrap %95 GA)
 
@@ -8,6 +8,19 @@
 | Gösterilen (güven ≥ 0,35) | 604 | 39,1 (35,8–42,4) | 28,1 (24,7–31,8) | 46,5 (42,5–50,5) | 79,6 |
 
 Önceden yazılı kabul (ham ağırlıklı puan ≥ 59.30): 46.49 → **RED**
+
+Çözmesi yarıda kesilen (analizi kısmi) parça: 0
+
+## İki yönlü beşliyle (bilgi; Korzeniowski–Widmer 2018 §3.2 tanımı, kabul mir_eval kuralıyla)
+
+Ağırlıklı puan (ham): 47,4 (44,1–50,7)
+Eşik ızgarasında (kapsama ≥ %20) en yüksek: 58,7 (t = 0.75)
+Eşik ızgarasında (kapsama şartsız) en yüksek: 65,1 (t = 0.90)
+
+## Çift düzeyi ton uyumu (Camelot komşuluğu; seçicinin kullandığı biçim)
+
+- ham: komşu bulunan 32794 çiftte gerçekten komşu oranı %43,7; komşu bulunmayan 149312 çiftte %16,9; taban (bütün çiftler) %21,7; oran 2.59 kat
+- gösterilen (güven ≥ 0,35): komşu bulunan 20723 çiftte gerçekten komşu oranı %46,0; komşu bulunmayan 94717 çiftte %16,0; taban (bütün çiftler) %21,4; oran 2.87 kat
 
 ## Hata dağılımı (ham)
 

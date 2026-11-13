@@ -543,6 +543,8 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   şarkıyı açıyor, çekmece kapanıyor mu. Tını henüz karşılaştırılmıyor: set notunda yazar, eksiklik sayılmaz.
   Gerekçede "hizalanabilir tempo" (fark ≤ %2) ile "yakın tempo, geçiş vuruşa hizalanmaz" (%2–6) ayrımı duyduğunuzla
   uyuşuyor mu.
+  Kısa şarkılı bir klasörünüz varsa (ör. 1,5 dakikalık şarkılar) "Süre"yi 360 dk yapıp "Set öner"e basın: set 200
+  şarkıda durmalı, notta istenen dakika ve setin gerçek süresi yazmalı; o sette "Buradan değiştir" hata vermemeli.
 - Bildirin: hangi açıklama anlaşılmadı, hangi geçiş kötüydü, sanatçı tekrarı oldu mu, kaç saniye beklediniz.
 
 ## E. Senkron ve işaretleme
@@ -726,6 +728,9 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   dosyayı okuyabilir, ama yedeğin içindeki şarkı yolları ağ yolu ise bu yollar hiç denenmez (bulunamayan sayılır,
   listede kalır). Ağ yolu yüzünden pencere donmamalı.
 - Güvenli mod: Epilepsi güvenli modunu açıp, kapalıyken alınmış eski bir yedeği geri yükleyin; mod açık kalmalı.
+- Kör geçiş testi (12 Kasım 2026): birkaç çift yanıtladıktan sonra **Yedekle**; onay özetinde "kör geçiş testi
+  sonuçları" yazmalı. Birkaç çift daha yanıtlayıp yedeği geri yükleyin: **Kör test → Geçiş**'te çift sayısı yedeği
+  aldığınız andaki sayıya dönmeli. Bu işten önce alınmış bir yedeği geri yüklemek geçiş testi sonuçlarını silmemeli.
 - Bildirin: yedek alma/geri yükleme ne kadar sürdü, eksik kalan bir şey oldu mu.
 
 ## G. Geliştirme bilgisayarında Claude'un ölçtükleri

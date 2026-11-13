@@ -1,4 +1,4 @@
-# gtzan: 837 parça ölçüldü, 0 açılamadı; parça başına analiz 0.11 sn
+# gtzan: 837 parça ölçüldü, 0 açılamadı; parça başına analiz 0.20 sn
 
 ## Özet (yüzde; parantez içi bootstrap %95 GA)
 
@@ -6,6 +6,19 @@
 | --- | --- | --- | --- | --- | --- |
 | Ham (ana ölçü) | 837 | 50,8 (48,0–53,6) | 37,2 (33,9–40,5) | 62,4 (59,1–65,7) | 100,0 |
 | Gösterilen (güven ≥ 0,35) | 837 | 40,3 (37,4–43,3) | 30,1 (27,0–33,2) | 47,1 (43,7–50,4) | 68,9 |
+
+Çözmesi yarıda kesilen (analizi kısmi) parça: 0
+
+## İki yönlü beşliyle (bilgi; Korzeniowski–Widmer 2018 §3.2 tanımı, kabul mir_eval kuralıyla)
+
+Ağırlıklı puan (ham): 51,9 (49,1–54,6)
+Eşik ızgarasında (kapsama ≥ %20) en yüksek: 65,6 (t = 0.85)
+Eşik ızgarasında (kapsama şartsız) en yüksek: 69,6 (t = 0.95)
+
+## Çift düzeyi ton uyumu (Camelot komşuluğu; seçicinin kullandığı biçim)
+
+- ham: komşu bulunan 66878 çiftte gerçekten komşu oranı %41,7; komşu bulunmayan 282988 çiftte %13,6; taban (bütün çiftler) %18,9; oran 3.08 kat
+- gösterilen (güven ≥ 0,35): komşu bulunan 32111 çiftte gerçekten komşu oranı %46,6; komşu bulunmayan 134065 çiftte %12,3; taban (bütün çiftler) %18,9; oran 3.80 kat
 
 ## Hata dağılımı (ham)
 
