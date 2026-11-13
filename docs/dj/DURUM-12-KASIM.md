@@ -97,3 +97,13 @@ Ayarlar → Ton paketi). Giriş Rust'ta madmom'la birebir: aynı int16'da özell
 GiantSteps 604/604; ürünün kendi çözme yoluyla 1440/1441 aynı ton, puan GiantSteps 73,0, GTZAN 69,8
 (`docs/arastirma/ton-olcum/v2/PAKET-SONUC.md`). Güven p 0,30 ↔ ürünün 0,35'i; seçici aynı eşikle okur. Seçicinin ton
 ağırlığı yeni tonla henüz yeniden ölçülmedi.
+
+## Yapı karnesi (13 Kasım 2026)
+
+`docs/arastirma/yapi-olcum/` (ön kayıt önce, `e825257`): SongFormBench (Harmonix'ten 200 + Çince 100 şarkı),
+mir_eval/msaf ölçüleri. Lyraska'nın kurulumdaki yolu (ritim modelli) BHX'te HR.5F 0,415, HR3F 0,621, PWF 0,568, Sf 0,604
+→ eşikler (MSAF SF + 2D-FMC, Harmonix 0,264 / 0,599 / 0,549 / 0,589) **kabul** (Sf sınırda); işlev etiketi yok.
+SongFormer (yayımlanmış sayıları yeniden üretti) HR.5F 0,708 / BC 0,689, Lyraska'dan +0,285; All-In-One +0,153. İkisi de
+öneri kuralını geçti; **öneri SongFormer, yerel "Yapı paketi"** (MuQ ağırlığı CC BY-NC). DJ için: cümle başı bölüm
+sınırına dayandığından ±0,5 sn'de doğru sınır 0,42 → 0,71; "nakarattan çık" gibi kurallar işlev etiketi ister.
+Paketin ONNX/Rust yolu ve sahibinin bilgisayarında hız ayrı iş (`SONUC.md` §5).

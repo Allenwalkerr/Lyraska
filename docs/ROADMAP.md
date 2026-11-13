@@ -20,6 +20,9 @@ Bugünkü durum (plan taraması, 7 Kasım 2026: `docs/arastirma/plan-taramasi/yo
 - **Ton isabeti (≥ %80):** sahibinin şarkılarıyla hiç ölçülmedi. Standart setlerde (Camelot komşuluğu; ton karnesi ve
   ton v2, `docs/arastirma/ton-olcum/`): programın kendi yolu GiantSteps %56, GTZAN %62; "Ton paketi" (yerel, madmom
   ağı; 13 Kasım 2026) GiantSteps %83, GTZAN %78.
+- **Bölüm yapısı (karne, 13 Kasım 2026, `docs/arastirma/yapi-olcum/`):** SongFormBench-BHX'te programın kendi yolu
+  sınır HR.5F 0,415 / HR3F 0,621, etiket PWF 0,568 / Sf 0,604: kendi sınıfının (MSAF) yayımlanmış düzeyinde, işlev etiketi
+  yok. SongFormer (yerel "Yapı paketi" önerisi; yapılmadı) aynı şarkılarda HR.5F 0,708, işlev etiketi ACC 0,81.
 - **Senkron:** CI programın kendi payını sınar (sentetik vuruş hatası, gecikme telafisinin hesabı, `check:scenes` söz
   saati p99 ≤ 20 ms); gerçek aygıtla uçtan uca **hiç ölçülmedi**.
 - **60 fps ve 1 saat sıfır takılma:** **ölçülmüyor**, bunu yapan araç yok (`ses_denemesi` birkaç saniye çalar). Faz 1
