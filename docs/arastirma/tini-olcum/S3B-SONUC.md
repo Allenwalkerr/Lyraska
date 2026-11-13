@@ -62,6 +62,11 @@ Parantez içi %95 bootstrap GA (10 000 tekrar). Şans %10. "Dayanıklı": ön ka
 
 **Karar: S3b kabul. Önerilen tını vektörü LAION-CLAP music_audioset (CC0, programın içine girebilir).**
 
+> **Okurken:** %86,6 bir **üst sınır tahmini**dir. GTZAN'ın 10 türü bu modellerin eğitim etiketleri arasında
+> (AudioSet "Music genre"; aşağıda "Sızıntı") ve GTZAN kayıtlarının eğitim sesinde olup olmadığı bilinmiyor. Bu sonuç
+> "gömme türü ayırıyor" der; **ürün kalitesinin (DJ setinde tını yakınlığı) kanıtı değildir**. O kanıt sızıntıdan
+> arınmış, ön kayıtlı ölçümden gelecek (aşağıda "Sızıntısız ölçüm önerisi").
+
 Sahibinin 12 Kasım kararı ("lisans yüzünden kalite kısılmaz"; ana oturumun ilettiği "lisans eleme ölçütü değil"
 notu bu oturuma ön kayıttan sonra ulaştı): ön kaydın 2. adımı programdakini yerel paketten önce tutuyordu; bu
 ölçümde en iyi aday zaten programa girebilen CLAP olduğu için karar kuralının sırası sonucu değiştirmiyor. Ön kayıt
@@ -87,16 +92,27 @@ sonradan değiştirilmedi.
 
 - **MERT çıkarımı bir kez kesildi** (bulut makinesi yeniden başladı; 511/999 parçada). 13 dosyanın hepsi aynı 511
   parçada tutarlıydı; betik kaldığı yerden sürdü (model `eval()` ve belirlenimli; sonuç kesintiden etkilenmez).
-- **CLAP'te int16 nicemleme iki kez uygulandı:** ön kayıttaki betik nicemleyip `get_audio_embedding_from_data`'ya
-  veriyor, kütüphane de içeride bir kez daha nicemliyor (ikincisi örnek başına en çok 1 LSB, −90 dBFS). tract
-  karşılaştırması tek nicemlemeyle yapıldı. Etkisi ihmal edilebilir; ürün tek nicemlemeyle (ya da hiç) yapılırsa
-  isabetin aynı kaldığı 2. parçada yeniden ölçülmeli.
-- **Sızıntı olasılığı (doğrulanamadı):** LAION'un veri toplama listesinde (github.com/LAION-AI/audio-dataset,
-  `data_collection/README.md`) GTZAN geçmiyor (FMA var); CLAP README'si GTZAN'ı sıfır atış **değerlendirme** seti diye
-  kullanıyor (%71). Ama "music" eğitim setinin içeriği yayımlanmamış; AudioSet (YouTube) GTZAN'ın ticari kayıtlarını
-  içeriyor olabilir. Aynı belirsizlik PANNs (AudioSet), EffNet (Discogs/YouTube) ve MERT (internet müziği) için de
-  geçerli. CLAP'in blues/disco/metal/cazda %97–100'ü bu yüzden temkinle okunmalı; **sahibinin kütüphanesinde planın
-  ikinci ölçütü** (100 etiketli şarkıda "aynı alt tür" komşu ≥ %70) bu yüzden önemli ve ölçülmedi.
+- **CLAP'te int16 nicemleme iki kez uygulandı:** ön kayıttaki betik (`gomme_cikar.py`, `clap()` içinde `gom`'un ilk
+  satırı) nicemleyip `get_audio_embedding_from_data`'ya veriyor, kütüphane de içeride (`use_tensor=False` yolunda)
+  bir kez daha nicemliyor (ikincisi örnek başına en çok 1 LSB, −90 dBFS). tract karşılaştırması tek nicemlemeyle
+  yapıldı. Etkisi ihmal edilebilir. **Ürün kodu için not:** nicemleme yalnız bir kez yapılır (README'deki eğitim
+  girişi); 2. parçada isabetin tek nicemlemeyle aynı kaldığı yeniden ölçülür.
+- **Sızıntı olasılığı (doğrulanamadı, ama gerçek bir risk):**
+  - **Tür etiketi:** AudioSet ontolojisinin "Music genre" dalı (`/m/0kpv1t`; github.com/audioset/ontology
+    `ontology.json`, okundu) GTZAN'ın 10 türünün hepsini sınıf olarak içeriyor (Blues, Classical music, Country, Disco,
+    Hip hop music, Jazz, Heavy metal, Pop music, Reggae, Rock music). PANNs AudioSet etiketleriyle eğitildi; CLAP
+    music_audioset AudioSet'i de içeriyor (README: "music + Audioset + LAION-Audio-630k"). Yani GTZAN'ın türü bu
+    modellerin **eğitim hedefi**; tür ayırmaları beklenen bir şey.
+  - **Kayıt örtüşmesi:** CLAP'in "music" eğitim seti yayımlanmamış. LAION-AI/CLAP issue #145'te (4 Nisan 2024) eğitim
+    verisi soruldu; katkıcının yanıtı (4 Mayıs 2025) seti adlandırmıyor ("I lost access to the dataset … mostly recorded
+    instrumental music"). LAION'un veri toplama listesinde (LAION-AI/audio-dataset `data_collection/README.md`,
+    okundu) GTZAN geçmiyor ama **MillionSongDataset** ("72222 hours … as 30 second clips, one million different
+    songs") ve FMA var; GTZAN'ın ticari kayıtları bu önizlemelerde ya da AudioSet'in YouTube videolarında bulunabilir.
+    EffNet Discogs etiketli kayıtlarla, MERT internet müziğiyle eğitildi: kayıt düzeyinde örtüşme orada da olası.
+  - **Fault-filtered bölme bu riski azaltmaz:** sanatçıyı katlar arasında böler, modelin eğitim verisiyle ilgilenmez.
+  - CLAP README'sindeki sıfır atış GTZAN %71, istem "This audio is a <genre> song." ile (README'nin cümlesi); GTZAN
+    orada değerlendirme seti diye kullanılıyor, eğitimde olmadığına dair bir beyan yok.
+  - CLAP'in blues/disco/metal/cazda %97–100'ü bu yüzden temkinle okunmalı.
 - **Ölçülmeyenler:** tam uzunluktaki şarkılarda pencere seçimi (burada 30 sn parçanın 3 × 10 sn'si); 44,1/48 kHz
   kaynak (GTZAN 22 050 Hz, CLAP girişi 48 kHz'e yukarı örneklendi: GTZAN'ın 11 kHz üstü boş); fp16/int8 ağırlık;
   sahibinin Ryzen'inde hız; seçicide tını teriminin ağırlığı ve set kalitesine etkisi (M4b). **Harmanlama (ensemble)**
@@ -130,8 +146,16 @@ karşılaştırıldı (sentetik + `blues.00000`, `metal.00010`, `classical.00020
 | EffNet   | 1,57 sn    | 0,84 sn    | –                 |
 | MERT-95M | 7,17 sn    | 1,93 sn    | –                 |
 
-Kaba hesap (ölçüm değil): şarkı başına 3 pencere ile CLAP tract'ta tek çekirdekte ~1,8 sn → 656 şarkı ~20 dk,
-40 000 şarkı ~20 saat (arka planda, düşük öncelik; çekirdek sayısıyla bölünür). Sahibinin Ryzen'inde ölçülmeli.
+Kaba hesap (ölçüm değil; CLAP tract, 10 sn pencere 0,58 sn, bulut işlemcisi):
+
+| Pencere tanımı                     | Şarkı başına (tek çekirdek) | 656 şarkı | 40 000 şarkı, tek çekirdek | 40 000 şarkı, 4 çekirdek |
+| ---------------------------------- | --------------------------- | --------- | -------------------------- | ------------------------ |
+| 3 pencere (GTZAN'da ölçülen düzen) | ~1,8 sn                     | ~20 dk    | ~20 saat                   | ~5 saat                  |
+| Tam kapsama, 4 dk = 24 pencere     | ~14 sn                      | ~2,5 saat | ~6,4 gün                   | ~1,6 gün                 |
+
+Tam kapsama pahalı; 3 pencere ise uzun şarkıda girişi, nakaratı ya da sonu kaçırabilir. **Öneri:** 2. parçadan önce
+pencere tanımı kararlaştırılsın, ör. şarkı haritasının bölümlerinden bölüm başına bir pencere (en çok 6–8; ~3,5–4,6
+sn/şarkı), ve bu tanım sızıntısız ölçümde ön kayıtla sınansın. Süreler sahibinin Ryzen'inde ölçülmeli.
 
 ## Öneri ve sonraki parçalar
 
@@ -143,9 +167,30 @@ Kaba hesap (ölçüm değil): şarkı başına 3 pencere ile CLAP tract'ta tek �
    analiz önbelleğinde **yeni parça** (kendi sürümüyle; diğer parçalar yeniden hesaplanmaz), göç; seçicide tını terimi
    (standartlaştırma kütüphanenin kendi istatistiğinden) ve ağırlığı **ölçülerek** (S5/M4b).
 3. **Sahibine karar (2. parçadan önce):** model 285 MB (fp32). Seçenekler: (a) kurulum dosyasına gömülü (+~285 MB);
-   (b) fp16'ya çevirip (~143 MB) gömülü — ancak ön kayıtla yeniden ölçülerek (kabul: A isabeti fp32'den en çok 1 puan
-   düşük, tract eşitliği); (c) "Söz paketi" gibi ayrı paket. **Öneri: (b)**, olmazsa (a).
-4. **Ölçülecekler:** tam şarkıda pencere tanımı ve sahibinin 100 etiketli şarkısında ikinci ölçüt (≥ %70), Ryzen
-   hızı, 44,1 kHz kaynakta davranış.
+   (b) ağırlıklar dosyada **fp16 saklanıp açılışta f32'ye çevrilir** (~143 MB; hesap f32 kalır). tract'ta fp16 hesabı
+   doğrulanmadığı için daha güvenli yol bu; emsali söz modelinin "tamsayı çarpımları açılışta ondalıklı" düzeni
+   (`analysis/lyrics_model.rs`). Ön kayıtla yeniden ölçülerek kabul: A isabeti fp32'den en çok 1 puan düşük (290
+   parçada ≈ 3 parça) **ve** fp32'ye karşı eşli McNemar anlamlı değil, tract'ta fp32 çıktısıyla kosinüs ≥ 0,9999;
+   (c) "Söz paketi" gibi ayrı paket. **Öneri: (b)**, olmazsa (a).
+4. **Ölçülecekler:** pencere tanımı, Ryzen hızı, 44,1 kHz kaynakta davranış ve aşağıdaki sızıntısız ölçüm.
 5. Yerel paket (EffNet, MERT) bu ölçümde CLAP'ten iyi çıkmadığı için önerilmez; harmanlama ancak yeni veride ön
    kayıtla.
+
+## Sızıntısız ölçüm önerisi (yapılmadı; ön kayıtla yapılacak)
+
+Amaç: CLAP'in tür/stil ayırmasının eğitim verisinde görülmemiş kayıtlarda da sürdüğünü göstermek. CLAP music
+checkpoint'leri README'nin 7 Nisan 2023 güncellemesiyle yayımlandı; bu tarihten **sonra** çıkmış kayıtlar o modelin
+eğitiminde olamaz (PANNs 2020, MERT 2023, EffNet 2023 için de aynı mantık).
+
+1. **İdeal (planın 2. ölçütü):** sahibinin kütüphanesinden 100 şarkı, sahibinin verdiği alt tür etiketleri; "aynı alt
+   tür" en yakın komşu oranı ≥ %70. Önce ön kayıt (şarkı seçimi kuralı, pencere tanımı, uzaklık, eşik), sonra ölçüm.
+   Kütüphanedeki kayıtların çoğu eski olabilir; yalnız 2023 sonrası çıkmış şarkılar ayrı bir alt küme olarak raporlanır.
+2. **Bulutta yapılabilecek sürüm:** Jamendo (Creative Commons müzik). API'nin `tracks` ucu `datebetween=2024-01-01_…`
+   (yayım tarihi aralığı), `tags` (tür etiketleri), `audiodlformat` ve `include=licenses` destekliyor
+   (developer.jamendo.com/v3.0/tracks, okundu); ücretsiz `client_id` ister (sahibinin ya da projenin; anahtar depoya
+   girmez). Ön kayıtta: 2024 sonrası yayımlanmış, tek tür etiketli, tür başına eşit sayıda (ör. 8–10 tür × 50 parça),
+   sanatçılar katlar arasında bölünür; aynı k-NN protokolü (`tini_olcum degerlendir` bölme dosyalarıyla) ve önceden
+   yazılı eşik. Sınırlar: Jamendo türleri GTZAN'ınkiyle birebir değil, kullanıcı etiketli (gürültülü), bağımsız
+   müzik ağırlıklı; MTG-Jamendo (2019) daha eski kayıtlardır, kullanılmaz. Sesler yalnız bulut diskinde kalır.
+3. İki ölçümün de kararı ürün önerisini değiştirebilir: CLAP orada da eşiği tutmazsa tını terimi 0 kalır ya da
+   ağırlığı düşürülür.

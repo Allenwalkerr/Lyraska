@@ -176,4 +176,4 @@ S3'ün reddinden sonra dört gömme modeli aynı protokolle, ön kayıtla ölç�
 [`S3B-ARASTIRMA.md`](S3B-ARASTIRMA.md), ön kayıt [`S3B-ON-KAYIT.md`](S3B-ON-KAYIT.md) commit `a5364c2`, sonuç
 [`S3B-SONUC.md`](S3B-SONUC.md)). Fault-filtered A, Öklid: **LAION-CLAP music_audioset %86,6** (GA 82,4–90,3; CC0,
 programa girebilir), Discogs-EffNet %82,1, MERT-v1-95M katman 7 %80,3, PANNs CNN14 %77,9; dördü de eşiği Holm
-düzeltmesiyle geçti. Öneri: CLAP (tract'ta Python'la fark ≤ 2,8·10⁻⁷); 2. parça (önbellek + seçici) ayrı PR. Uyarı: modellerin eğitim verisinde GTZAN olup olmadığı doğrulanamadı; sahibinin kütüphanesindeki ikinci ölçüt (≥ %70) ölçülmedi.
+düzeltmesiyle geçti. Öneri: CLAP (tract'ta Python'la fark ≤ 2,8·10⁻⁷); 2. parça (önbellek + seçici) ayrı PR. Uyarı: %86,6 bir üst sınır tahmini; GTZAN'ın türleri bu modellerin eğitim etiketi (AudioSet "Music genre"), GTZAN kayıtlarının eğitim sesinde olup olmadığı bilinmiyor; ürün kalitesinin kanıtı değil. Sızıntısız ön kayıtlı ölçüm (sahibinin kütüphanesi ya da 2024 sonrası Jamendo) önerildi, yapılmadı.
