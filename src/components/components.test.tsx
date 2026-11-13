@@ -4166,6 +4166,58 @@ describe("gece göğünün manzarası", () => {
   });
 });
 
+describe("şarkı haritası şeridinin görünümü", () => {
+  afterEach(() => window.localStorage.clear());
+
+  it("WebGL2 görünümü seçiliyken ←/→ sarar, şerit sürgü olarak kalır", async () => {
+    window.localStorage.setItem("lyraska.serit", "d");
+    backend.desktop = true;
+    backend.status = { ...playing, state: "paused" };
+    backend.songMap = {
+      meter: 4,
+      downbeatPhase: 0,
+      grouping: [],
+      meterConfidence: 0.9,
+      downbeats: [],
+      sections: [{ start: 0, end: 225, energy: 0.6, label: 0 }],
+      drops: [100],
+      dropConfidence: [0.9],
+      energy: [],
+      gridFit: { bpmExact: 0, residualMedianMs: 0, residualP95Ms: 0, djReady: false, segments: [] },
+    };
+    const { container } = render(<App />);
+    await act(async () => fireEvent.keyDown(window, { code: "Space", key: " " }));
+    await waitFor(() => expect(container.querySelector(".seekbar--gl")).not.toBeNull());
+    expect(screen.getByRole("slider", { name: "Şarkıda konum" })).toBeInTheDocument();
+    await act(async () => fireEvent.keyDown(window, { key: "ArrowRight", code: "ArrowRight" }));
+    expect(backend.seek).toHaveBeenLastCalledWith(88.4);
+    await act(async () => fireEvent.keyDown(window, { key: "ArrowLeft", code: "ArrowLeft" }));
+    expect(backend.seek).toHaveBeenLastCalledWith(83.4);
+    backend.songMap = null;
+    backend.desktop = false;
+    backend.status = null;
+  });
+
+  it("ayarlardan seçilir ve hatırlanır; drop efekti yalnızca WebGL2 görünümlerinde", async () => {
+    render(<App />);
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Ayarlar" })));
+    const group = screen.getByRole("group", { name: "Şarkı haritası şeridinin görünümü" });
+    const classic = within(group).getByRole("button", { name: "Klasik" });
+    expect(classic).toHaveAttribute("aria-pressed", "true");
+    expect(within(group).getAllByRole("button")).toHaveLength(8);
+    expect(screen.queryByRole("group", { name: "Drop efekti" })).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Aurora" })));
+    expect(window.localStorage.getItem("lyraska.serit")).toBe("g");
+    const drop = screen.getByRole("group", { name: "Drop efekti" });
+    await act(async () =>
+      fireEvent.click(within(drop).getByRole("button", { name: "Drop efekti: Süpernova" })),
+    );
+    expect(window.localStorage.getItem("lyraska.seritDrop")).toBe("supernova");
+    await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Lir teli" })));
+    expect(screen.queryByRole("group", { name: "Drop efekti" })).not.toBeInTheDocument();
+  });
+});
+
 describe("hata günlüğü", () => {
   afterEach(() => {
     backend.desktop = false;

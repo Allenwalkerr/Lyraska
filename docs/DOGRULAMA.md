@@ -1028,6 +1028,18 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 - Bildirin: hangi şarkılarda ton değişti, hangisi doğru (şarkı adı, eski ton, yeni ton); yeniden ton bulma yaklaşık
   ne kadar sürdü (bulutta ölçülen: şarkı başına ≈ 0,15–0,27 sn ek).
 
+**I7. Şarkı haritası şeridinin görünümleri (13 Kasım 2026)**
+
+- Ne değişti: Ayarlar → Şarkı haritası şeridi'nden sekiz görünüm seçilir (Klasik, Enerji dalgası, Lir teli, Cümle
+  cetveli, Neon, 3B dalga, Yıldız tozu, Aurora); son dördünde drop efekti de seçilir (Işık patlaması, Şimşek,
+  Süpernova). Varsayılan Klasik.
+- Neye bakılır: (1) Neon, 3B dalga, Yıldız tozu ve Aurora'da sahne ve şerit birlikte akıcı mı (takılma, yavaşlama;
+  bulutta ölçülen yük drop anında tam ekran bir sahnenin 1,5–2 katı). (2) Drop'a yaklaşırken fitil, drop anında efekt
+  görünüyor mu. (3) Epilepsi güvenli modu açıkken yanıp sönme yok, ışık yavaş değişiyor mu. (4) Bilgisayar uykudan
+  uyanınca şerit boş kalmıyor mu (boş kalırsa Klasik şerit görünmeli). (5) Şeride tıklayıp sürükleyince ve ←/→ ile
+  sarma çalışıyor mu.
+- Bildirin: hangi görünümde takılma oldu (sahne adıyla), hangisini kullanmak istiyorsunuz.
+
 ---
 
 ## Bildirdikleriniz
