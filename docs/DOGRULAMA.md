@@ -1041,6 +1041,29 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   sarma çalışıyor mu.
 - Bildirin: hangi görünümde takılma oldu (sahne adıyla), hangisini kullanmak istiyorsunuz.
 
+**I8. Yapı karnesinin 300 şarkısı ve SongFormer'ın hızı/belleği (13 Kasım 2026)**
+
+- Ne zaman: sahibinin bilgisayarına geçince (sahibinin tahmini: Aralık 2026 ortası). Acele yok.
+- Neden: bulutta GPU olmadığı için yapı karnesi **ara sonuçla** kapandı (Lyraska 300 şarkıda, SongFormer 170,
+  All-In-One 102; `docs/arastirma/yapi-olcum/SONUC.md`). Kesin karar, ikisi de **300 şarkının hepsinde** aynı ön kayıtla
+  (`docs/arastirma/yapi-olcum/ON-KAYIT.md`, commit `e825257`) ölçülünce verilir: SongFormer yerel "Yapı paketi" olsun mu.
+- Betik: tek tıklık PowerShell betiği **henüz yok; yapı paketi işinde gelecek** (PowerShell 5.1: UTF-8 BOM,
+  `$ErrorActionPreference = "Stop"`, her komuttan sonra `$LASTEXITCODE` denetimi, "Bitti" yalnız denetimden sonra). O
+  zamana kadar bilgisayardaki Claude oturumuna "yapı karnesini tamamla" demeniz yeter; Claude `SONUC.md` §8'deki
+  adımları yapar (var olan parçalar: `ses_indir.py`, `songformer_calistir.py` + `songformer_olc.py`, WSL2'de `a1_kur.sh` /
+  `a1_calistir.sh`, `yapi_olcum degerlendir`, `karsilastir.py`, `esdeger_denetim.py --logit`). Ön kayıttaki 12 saatlik
+  bütçe burada uygulanmaz (300 şarkının hepsi); ara kararla ayrılırsa 300 şarkılık karar geçerlidir (`SONUC.md` §6.6).
+- Klasör: `D:\Lyraska-calisma\yapi-olcum\` (C: kullanılmaz). Ses ~2,5 GB, model ağırlıkları ~2,8 GB; hiçbiri depoya
+  girmez.
+- Neye bakılır: (1) SongFormer **işlemcide** (birincil plan; buluttaki sonuçlar da işlemcideydi, 300 şarkı tek aygıtta
+  ölçülür): şarkı başına süre ve tepe bellek (bulutta 2 iş parçacığıyla ortanca 225 sn; 13,2 GB yalnızca günlükte
+  gözlendi). (2) RTX 4050 ile isteğe bağlı deneme: 6 GB 420 sn'lik pencereye büyük olasılıkla yetmez; yeterse GPU sonucu
+  300 şarkıda baştan ölçülür ve ayrı raporlanır. (3) Uzun bir şarkıda (BC_fed851) özgün dikkat ile bellek dostu dikkatin
+  logitlerindeki en büyük fark. (4) All-In-One'ın süresi (bulutta ~10 dk/şarkı). (5) 300 şarkıda sonucun ara sonuçla
+  aynı yönde olup olmadığı.
+- Bildirin: Claude'un yazdığı sonuç tablosunu (`SONUC.md`'deki kesin karar bölümü) ve ölçüm sırasında bilgisayarın
+  yavaşlayıp yavaşlamadığını.
+
 ---
 
 ## Bildirdikleriniz

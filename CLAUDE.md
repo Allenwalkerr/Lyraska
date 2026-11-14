@@ -237,6 +237,7 @@ lyraska/
 │   │                         # gomme_tract.rs: ses gömme modelinin (ONNX) tract'la çalıştırılması (S3b: Python ile eşitlik, hız)
 │   │                         # davul_olcum.rs: davul karnesi (HPSS ve modellerin kick/snare/hi-hat vuruş anı F-ölçüsü; mir_eval.onset birebir)
 │   │                         # davul_paket.rs: davul paketinin eşdeğerlik ölçümü (madmom'un sinyaliyle port, ürünün yolu, 48 kHz)
+│   │                         # yapi_olcum.rs: yapı karnesi (SongFormBench; bölüm sınırı HR.5F/HR3F, etiket PWF/Sf; mir_eval ile birebir)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
 │   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli
 │   │                         # çalıştırıcısının küçük, özgün deneme modelleri; data/ton-modeli/ ton ağının deneme modeli;

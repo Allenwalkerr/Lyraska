@@ -1,0 +1,17 @@
+# Yapı karnesi: lyraska-modelli
+
+Ortalama (bootstrap %95 GA, 10 000 tekrar). HR: msaf/mir_eval kırpmasız (yayımlanmış sayılarla aynı); HRt: kırpılmış (ilk ve son sınır atılır).
+
+| Küme | Şarkı | HR.5F | HR3F | HR.5P | HR.5R | HRt.5F | HRt3F | PWF | Sf | So | Su | ACC | Bölüm (tahmin / başvuru) |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | --- | ---: |
+| BC | 100 | 0,339 (0,315–0,364) | 0,563 (0,538–0,588) | 0,435 | 0,294 | 0,217 | 0,474 | 0,612 (0,586–0,637) | 0,652 (0,628–0,675) | 0,692 | 0,644 | — | 8,9 / 12,9 |
+| BHX | 200 | 0,415 (0,391–0,437) | 0,621 (0,600–0,641) | 0,480 | 0,381 | 0,341 | 0,566 | 0,568 (0,551–0,584) | 0,604 (0,588–0,621) | 0,669 | 0,588 | — | 9,3 / 11,2 |
+
+## Drop (bilgi; kabul vermez)
+
+Güvenli drop: güven ≥ 0.6. Nakarat girişi: önceki bölüm nakarat değilken başlayan nakarat.
+
+| Küme | Şarkı | Dropu olan şarkı | Drop / şarkı | Sınıra ±0,5 sn | Sınıra ±3 sn | Nakarat girişine ±0,5 sn | Nakarat girişine ±3 sn |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BC | 100 | 59 | 1,00 | %25,0 | %60,0 | %8,0 | %21,0 |
+| BHX | 200 | 121 | 1,13 | %46,5 | %73,9 | %17,3 | %32,3 |

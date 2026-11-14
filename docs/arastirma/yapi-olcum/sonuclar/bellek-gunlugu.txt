@@ -1,0 +1,6 @@
+# Bellek günlüğü (bellek.py: alt süreç ağacının en büyük RSS'i, ru_maxrss; yalnızca süreç bitince ya da öldürülünce yazılır)
+songformer-ozgun (değiştirmesiz dikkat, 07:33–08:00; BC_fed851'de bellekten öldürüldü):
+BELLEK en çok 13.38 GB, süre 1638 sn, çıkış -9
+songformer (bellek dostu, 10:25–12:52 bölümü; All-In-One aynı makinede çalışırken öldürüldü, şarkı BHX_0044_cameraeye):
+BELLEK en çok 13.19 GB, süre 8797 sn, çıkış -9
+songformer 15:27–21:31 çalıştırması: bütçe sonunda timeout ölçeri de sonlandırdığı için satır yazılmadı (ölçülmedi).

@@ -48,31 +48,31 @@ beklemeden çalışır.
 Durum: `[ ]` yapılmadı, `[x]` yapıldı (sonucu belirtilen yere yazılır). Süre sütunu yalnızca ölçülmüş değeri verir;
 ölçülmemişse "ölçülmedi" yazar.
 
-| No    | İş                                        | Tür     | Ön koşul     | Bilinen süre / boyut                                   | Ayrıntı                            | Durum |
-| ----- | ----------------------------------------- | ------- | ------------ | ------------------------------------------------------ | ---------------------------------- | ----- |
-| SB-01 | Hazırlık ve araç denetimi                 | Kurulum | —            | ölçülmedi                                              | §4.1                               | [ ]   |
-| SB-02 | Test sürümünü kurmak                      | Kurulum | SB-01        | ölçülmedi                                              | §4.1, DOGRULAMA "Nasıl kullanılır" | [ ]   |
-| SB-03 | Paketsiz ton (bgate) denemesi             | Deneme  | SB-02        | bulutta şarkı başına 0,15–0,27 sn ek                   | DOGRULAMA I6                       | [ ]   |
-| SB-04 | Ton paketi                                | Paket   | SB-03        | çıktı 2,7 MB                                           | §4.2, DOGRULAMA I4, YEREL-OTURUM   | [ ]   |
-| SB-05 | Kulaklık paketi                           | Paket   | SB-02        | 8 850 dosya, ~4,3 MB; bulutta 51 sn                    | DOGRULAMA C4b                      | [ ]   |
-| SB-06 | Davul paketi                              | Paket   | SB-02        | indirme 5,4 MB, çıktı 1,8 MB                           | DOGRULAMA I5                       | [ ]   |
-| SB-07 | Söz paketi ve söz hizalama                | Paket   | SB-02        | 366 MB                                                 | DOGRULAMA H5                       | [ ]   |
-| SB-08 | Y1: kütüphaneyi ritim modeliyle ölçmek    | Ölçüm   | SB-02        | tavan: 1000 şarkıda bütün analiz ≤ 2 saat (hedef)      | YEREL-OTURUM Y1                    | [ ]   |
-| SB-09 | Yapı karnesinin 300 şarkısı               | Ölçüm   | SB-01        | bulutta şarkı başına 225 sn (CPU), tepe bellek 13,2 GB | §4.3, DOGRULAMA I8                 | [ ]   |
-| SB-10 | Kaynak ayrıştırma: GPU yolu kararı        | Karar   | SB-01        | ölçülmedi                                              | §4.3                               | [ ]   |
-| SB-11 | Davul F4 ikinci set, HTDemucs tract hızı  | Ölçüm   | SB-06        | bulutta Demucs 98 sn / 4 dk şarkı (PyTorch)            | §4.3                               | [ ]   |
-| SB-12 | Tını: "aynı alt tür" ölçütü               | Ölçüm   | SB-08        | ölçülmedi                                              | §4.3                               | [ ]   |
-| SB-13 | Y2: DJ mixleri                            | Ölçüm   | SB-01        | ölçülmedi                                              | YEREL-OTURUM Y2                    | [ ]   |
-| SB-14 | Faz 8 ölçümleri                           | Ölçüm   | araç yok     | —                                                      | §4.3                               | [ ]   |
-| SB-15 | Kör geçiş testi                           | Kulak   | SB-08        | 20–30 çift + 20 çift                                   | DOGRULAMA I3                       | [ ]   |
-| SB-16 | Akıllı geçiş ve bas takası                | Kulak   | SB-08        | 20 çift                                                | DOGRULAMA B18, H10                 | [ ]   |
-| SB-17 | Zaman germe (iki kör test)                | Kulak   | germe üründe | 2 × 20 çift                                            | DOGRULAMA H13                      | [ ]   |
-| SB-18 | ABX kör testi                             | Kulak   | SB-02        | ölçülmedi                                              | DOGRULAMA B9                       | [ ]   |
-| SB-19 | Günlük kullanım denemeleri                | Deneme  | SB-02        | —                                                      | §4.5                               | [ ]   |
-| SB-20 | Şarkı haritası şeridinin akıcılığı        | Deneme  | SB-02        | bulutta: patlamada tam ekran sahnenin 1,5–2,2 katı yük | DOGRULAMA I7                       | [ ]   |
-| SB-21 | Açık geri bildirimler (drop, söz kayması) | Bilgi   | SB-02        | —                                                      | §4.5                               | [ ]   |
-| SB-22 | GitHub: fork PR onay ayarı                | Düğme   | —            | —                                                      | §4.6                               | [ ]   |
-| SB-23 | GitHub: dört dal silme                    | Düğme   | —            | —                                                      | §4.6                               | [ ]   |
+| No    | İş                                        | Tür     | Ön koşul     | Bilinen süre / boyut                                        | Ayrıntı                            | Durum |
+| ----- | ----------------------------------------- | ------- | ------------ | ----------------------------------------------------------- | ---------------------------------- | ----- |
+| SB-01 | Hazırlık ve araç denetimi                 | Kurulum | —            | ölçülmedi                                                   | §4.1                               | [ ]   |
+| SB-02 | Test sürümünü kurmak                      | Kurulum | SB-01        | ölçülmedi                                                   | §4.1, DOGRULAMA "Nasıl kullanılır" | [ ]   |
+| SB-03 | Paketsiz ton (bgate) denemesi             | Deneme  | SB-02        | bulutta şarkı başına 0,15–0,27 sn ek                        | DOGRULAMA I6                       | [ ]   |
+| SB-04 | Ton paketi                                | Paket   | SB-03        | çıktı 2,7 MB                                                | §4.2, DOGRULAMA I4, YEREL-OTURUM   | [ ]   |
+| SB-05 | Kulaklık paketi                           | Paket   | SB-02        | 8 850 dosya, ~4,3 MB; bulutta 51 sn                         | DOGRULAMA C4b                      | [ ]   |
+| SB-06 | Davul paketi                              | Paket   | SB-02        | indirme 5,4 MB, çıktı 1,8 MB                                | DOGRULAMA I5                       | [ ]   |
+| SB-07 | Söz paketi ve söz hizalama                | Paket   | SB-02        | 366 MB                                                      | DOGRULAMA H5                       | [ ]   |
+| SB-08 | Y1: kütüphaneyi ritim modeliyle ölçmek    | Ölçüm   | SB-02        | tavan: 1000 şarkıda bütün analiz ≤ 2 saat (hedef)           | YEREL-OTURUM Y1                    | [ ]   |
+| SB-09 | Yapı karnesinin 300 şarkısı               | Ölçüm   | SB-01        | bulutta ortanca 225 sn/şarkı (CPU); 13,2 GB yalnız günlükte | §4.3, DOGRULAMA I8                 | [ ]   |
+| SB-10 | Kaynak ayrıştırma: GPU yolu kararı        | Karar   | SB-01        | ölçülmedi                                                   | §4.3                               | [ ]   |
+| SB-11 | Davul F4 ikinci set, HTDemucs tract hızı  | Ölçüm   | SB-06        | bulutta Demucs 98 sn / 4 dk şarkı (PyTorch)                 | §4.3                               | [ ]   |
+| SB-12 | Tını: "aynı alt tür" ölçütü               | Ölçüm   | SB-08        | ölçülmedi                                                   | §4.3                               | [ ]   |
+| SB-13 | Y2: DJ mixleri                            | Ölçüm   | SB-01        | ölçülmedi                                                   | YEREL-OTURUM Y2                    | [ ]   |
+| SB-14 | Faz 8 ölçümleri                           | Ölçüm   | araç yok     | —                                                           | §4.3                               | [ ]   |
+| SB-15 | Kör geçiş testi                           | Kulak   | SB-08        | 20–30 çift + 20 çift                                        | DOGRULAMA I3                       | [ ]   |
+| SB-16 | Akıllı geçiş ve bas takası                | Kulak   | SB-08        | 20 çift                                                     | DOGRULAMA B18, H10                 | [ ]   |
+| SB-17 | Zaman germe (iki kör test)                | Kulak   | germe üründe | 2 × 20 çift                                                 | DOGRULAMA H13                      | [ ]   |
+| SB-18 | ABX kör testi                             | Kulak   | SB-02        | ölçülmedi                                                   | DOGRULAMA B9                       | [ ]   |
+| SB-19 | Günlük kullanım denemeleri                | Deneme  | SB-02        | —                                                           | §4.5                               | [ ]   |
+| SB-20 | Şarkı haritası şeridinin akıcılığı        | Deneme  | SB-02        | bulutta: patlamada tam ekran sahnenin 1,5–2,2 katı yük      | DOGRULAMA I7                       | [ ]   |
+| SB-21 | Açık geri bildirimler (drop, söz kayması) | Bilgi   | SB-02        | —                                                           | §4.5                               | [ ]   |
+| SB-22 | GitHub: fork PR onay ayarı                | Düğme   | —            | —                                                           | §4.6                               | [ ]   |
+| SB-23 | GitHub: dört dal silme                    | Düğme   | —            | —                                                           | §4.6                               | [ ]   |
 
 ## 4. İşlerin tarifi
 
@@ -134,17 +134,30 @@ Bu ölçümler **sırayla** yapılır. Önce SB-08 gelir, çünkü kör testler 
 **SB-09, yapı karnesinin 300 şarkısı ve SongFormer'ın hızı ve belleği.**
 
 - **Amaç:** bulutta yarıda kalan ölçümü tamamlamak ve kesin kararı vermek. Bulutta ekran kartı yoktu; sahibinin
-  kararıyla (13 Kasım, 20:35) ölçüm durdu.
-- **Ara sonuç** (`docs/arastirma/yapi-olcum/SONUC.md`, yapı karnesi PR'ıyla gelir):
-  - Lyraska (200 şarkı): HR.5F 0,415;
-  - SongFormer (BHX 114 / BC 55): 0,708 / 0,689, Lyraska'dan +0,285;
-  - All-In-One (70 / 32 şarkı): 0,561.
-- **Ön koşul:** SB-01. Ön kayıt aynı kalır (`e825257`). Sıra `sira.txt`'teki önceden karıştırılmış sıradır.
-- **Adımlar:** DOGRULAMA I8'de. SongFormer ve All-In-One, SongFormBench'in 300 şarkısının hepsinde, ekran kartıyla
-  çalıştırılır. Şarkı başına süre ve tepe bellek kaydedilir.
-- **Beklenen sonuç:** ön kayıttaki karar kuralına göre kesin hüküm. Ardından SongFormer'ı yerel "Yapı paketi" olarak
-  programa bağlayıp bağlamama kararı sahibine sorulur. Ölçüt: bu bilgisayarda süre ve bellek kabul edilebilir mi.
-  MuQ ağırlığı CC BY-NC olduğu için paket yalnızca bu bilgisayarda kurulur.
+  kararıyla (13 Kasım, 20:35) ölçüm ara sonuçla kapandı.
+- **Ara sonuç** (`docs/arastirma/yapi-olcum/SONUC.md`): Lyraska (BHX 200) HR.5F 0,415; SongFormer (BHX 114 / BC 55)
+  0,708 / 0,689, Lyraska'dan +0,285; All-In-One (BHX 70 / BC 32) 0,561 / 0,566. Aynı 32 BC şarkısında SongFormer 0,677,
+  All-In-One 0,566. Ara karar: SongFormer, yerel "Yapı paketi" olarak.
+- **Ön koşul:** SB-01. Ön kayıt `e825257`; sıra `sira.txt`'teki önceden karıştırılmış sıra. Ön kayıttaki 12 saatlik
+  bütçe burada uygulanmaz (sapma, `SONUC.md` §6.6); ara karar ile 300 şarkılık karar ayrılırsa **300 şarkılık karar
+  geçerlidir**, eşikler ve karar kuralı (§5–§7) aynen uygulanır.
+- **Adımlar:** DOGRULAMA I8 ve `SONUC.md` §8. Klasör `D:\Lyraska-calisma\yapi-olcum\` (ses ~2,5 GB, ağırlıklar ~2,8 GB;
+  depoya girmez).
+  1. `ses_indir.py` ile 300 şarkının sesi indirilir (küme dosyası ve her ses SHA-256 ile denetlenir).
+  2. SongFormer **işlemcide** çalıştırılır (`songformer_calistir.py`; birincil plan). 300 şarkının hepsi **aynı
+     aygıtta** ölçülür; şarkı başına süre ve tepe bellek yazılır. Kapanma nedeni (bellek ya da başka) ayrı kaydedilir;
+     aynı şarkı ikinci kez düşerse betik durur.
+  3. Uzun bir şarkıda (BC_fed851) özgün dikkat ile bellek dostu dikkatin logitleri karşılaştırılır
+     (`songformer_olc.py --logit`, `esdeger_denetim.py --logit`).
+  4. All-In-One WSL2'de çalıştırılır (`a1_kur.sh`, `a1_calistir.sh`).
+  5. `yapi_olcum degerlendir` ve `karsilastir.py` ile sonuçlar; kesin karar `SONUC.md`'ye yazılır.
+  6. BHX_0044 (bulutta bellekten düşen) yeniden denenir; sonucu "bilgi" olarak yazılır.
+- **İsteğe bağlı:** RTX 4050 (6 GB) 420 sn'lik pencereye büyük olasılıkla yetmez. Denenir ve yeterse GPU sonucu 300
+  şarkıda baştan ölçülür, ayrı raporlanır.
+- **Beklenen sonuç:** kesin hüküm. Ardından SongFormer'ı yerel "Yapı paketi" olarak bağlama kararı sahibine sorulur
+  (ölçüt: bu bilgisayarda süre ve bellek kabul edilebilir mi). MuQ ağırlığı CC BY-NC: paket yalnız bu bilgisayarda.
+- **Bulut ölçümü:** ortanca 225 sn/şarkı (2 iş parçacığı, CPU); 13,2 GB yalnızca bellekten öldürülen süreçlerin
+  günlüğünde gözlendi, biten şarkıların belleği yazılmadı.
 
 **SB-10, kaynak ayrıştırma.** MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve bunların harmanı karşılaştırılıyor
 (ACIK-KONULAR İş sırası 2). Kazanan model için iki yol var: tract ile işlemcide ya da RTX 4050 ile GPU'da. Bu karar

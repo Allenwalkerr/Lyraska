@@ -1,0 +1,5 @@
+işçi yeniden başlatması: 10:25'te süreçler yoktu; SF 08:04–10:25 (2 sa 21 dk) sayıldı, kalan 34740 sn; A1-0 08:12–10:25 (2 sa 13 dk), kalan 35220 sn; yeniden başlatma 10:25
+ikinci kesinti: SF 13:57'de durdu (makine yeniden başlatması, 15:22'de açık); SF kullanılan 08:04–10:25 + 10:25–13:57 = 5 sa 53 dk, kalan 22020 sn; yeniden başlatma 15:23
+12:52 bellek çakışması (SongFormer + All-In-One aynı makinede): SF BHX_0044_cameraeye "hata"; A1 0. dilim (19 kayıt, 08:12–12:52 = 4 sa 40 dk) üçüncü makineye taşındı (session_01U241wQWjgtMrbFoMbymVjM); orada önce ~4 sa, sonra BUTCE=12000 ile 21:46'ya kadar; 70 kayıt.
+A1 1. dilim (session_01U241wQU9eyoRiLXNx49qZT): 07:46–10:13, ~10:28–12:28 (araç sınırı), 15:50–23:23 (BUTCE=27180, 2 saatte bir yeniden başlatma); 102 kayıt; 23:23'te durduruldu.
+SF bütçesi 21:31'de doldu (170 şarkı).
