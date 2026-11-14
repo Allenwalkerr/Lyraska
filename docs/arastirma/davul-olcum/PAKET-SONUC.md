@@ -123,26 +123,33 @@ her adımda önce düşen test. Sapmalar maddenin sonunda.
    anında olay görsel bir seçenek olarak sahibine sorulabilir.
 4. **Güvenli mod: yapıldı.** Nabız zamanları `safe_pulses`'ın aynısı (≤ 1/sn); davul yalnızca o nabzın türünü seçer,
    `drum_pulse` = `pulse`. _Sapma:_ tür "yok"sa `drum_pulse` 0 (nabız değil): böylece her karede `drum_pulse ≤ pulse`.
-   Hi-hat parlaklığa bağlanmaz; `texture.motion` = %50 başlangıç gücü + %50 hi-hat yoğunluğu (1 sn'lik üçgen
-   pencere, şarkıya göre 0..1), saniyede en çok 0,5 değişir. Hi-hat yoksa ya da yoğunluk şarkı boyunca pek
-   değişmiyorsa (yayılım < %20: düzenli hi-hat'te yalnızca nicemleme gürültüsü kalırdı) hareket eskisi gibi.
-   _Not (bağımsız inceleme):_ `texture.motion` arayüzde yalnızca hız sürer (gece göğünün akışı, otoyolun kıvrımı,
-   VU/spektrumun sahne ışığının kayması; parlaklık değil). Paket kurulu ve şarkının davul parçası hazırsa bu hızlar
-   bayraksız da hi-hat'e göre biraz değişir: plan bunu istiyordu; "varsayılan görünüm değişmez" kuralı örnek
-   tepkiler içindir. Sahibi istemezse hi-hat katkısı da seçime bağlanır.
+   Hi-hat parlaklığa bağlanmaz. **Yalnızca varsayılan modda** `texture.motion` = %50 başlangıç gücü + %50 hi-hat
+   yoğunluğu (1 sn'lik üçgen pencere, şarkıya göre 0..1), saniyede en çok 0,5 değişir; hi-hat yoksa ya da yoğunluk
+   şarkı boyunca pek değişmiyorsa (yayılım < %20: düzenli hi-hat'te yalnızca nicemleme gürültüsü kalırdı) hareket
+   eskisi gibi. **Güvenli modda hareket davulsuz hâliyle bit bit aynı** (bağımsız inceleme: hi-hat güvenli modda da
+   beş sahnenin hızını değiştiriyordu, yumuşatmadan sonra en çok ±%10–35; "güvenli modun davranışı değiştirilmez").
+   `texture.motion` arayüzde yalnızca hız sürer (gece göğünün akışı, otoyolun kıvrımı, VU/spektrumun sahne ışığının
+   kayması; parlaklık değil). **Sahibinin kararı (14 Kasım):** hi-hat → sahne hızı "açık kalsın" (varsayılan mod).
 5. **Testler: yapıldı.** `director::tests`: `davulsuz_yonetmen_notu_degismez` (davuldan önceki koddan alınan özet: üç
    şarkı, iki mod, 60 kare/sn, bütün alanların bitleri; boş davulla da aynı),
-   `guvenli_modda_davul_yeni_parlama_eklemez_hi_hat_parlakliga_dokunmaz` (her 8'likte hi-hat, her vuruşta bas davul;
-   240/128/174 BPM, ölçüsü belirsiz dahil), `ayni_anda_bas_davul_ve_trampet_bas_davul_sayilir` (pencere sınırları dahil),
+   `guvenli_modda_davul_yeni_parlama_eklemez_hi_hat_hicbir_seye_dokunmaz` (her 8'likte hi-hat, her vuruşta bas
+   davul; 240/128/174 BPM, ölçüsü belirsiz dahil; güvenli modda hi-hat'li ve hi-hat'siz not her karede eşit,
+   varsayılan modda hi-hat yalnızca hareketi değiştirir), `ayni_anda_bas_davul_ve_trampet_bas_davul_sayilir` (pencere sınırları dahil),
    `varsayilan_modda_her_davul_nabzi_ayri_olay_ve_gucle_olcekli`; `player::tests::davul_vuruslari_onbellekten_…`,
    `spectrogram::tests::sonradan_verilen_davul_koreografiyi_yeniler`; arayüzde `drumPreview.test.ts`. Her kural bilerek
-   bozuldu, ilgili test düştü (17 bozma, devir notu). Bağımsız inceleme yapıldı: engelleyici bulgu yok; dört bulgu
-   düzeltildi (yukarıdaki ölçek, sırasız kayıt, hi-hat nicemlemesi, `set_drums` yalnızca iş parçacığından önce). `check:scenes` aynen geçer (varsayılan görünüm değişmedi).
+   bozuldu, ilgili test düştü (devir notu). Bağımsız inceleme yapıldı: engelleyici bulgu yok; düzeltilenler:
+   yukarıdaki ölçek, sırasız kayıt, hi-hat nicemlemesi, `set_drums` yalnızca iş parçacığından önce, güvenli modda
+   hi-hat. `check:scenes`: sahnelerin bütün denetimleri aynen geçer; ayrıca sahte çekirdek her vuruşta davul taşır
+   ve gece göğüyle otoyol güvenli modda bayrak açıkken kare kare ölçülür (`checkDrumFlashes`: saniyede ≤ 1 parlama,
+   tek kare sıçrama sınırı); güvenli mod korumaları kaldırılınca düşer.
 6. **Arayüz: yapıldı (önizleme).** `bindings/` yeniden üretildi (`DrumKind`, `Rhythm`). Varsayılan görünüm
    değişmedi; geliştirme bayrağı `lyraska.davulTaslak` = `"1"` (`src/lib/drumPreview.ts`) gece göğü (bas davulda
    perde nefesi, trampette yıldız çakması) ve gece otoyolunda (bas davulda lambalar, trampette orta çizgi) örnek
    gösterir; güvenli modda ve "animasyonları azalt"ta örnek yok; görünür olsun diye 0,25 sn'lik sönüm arayüzde.
-   Kayıtlar (drop dahil 5 sn, 20 kare/sn, animasyonlu WebP): `docs/gorsel/davul-taslak/`. Seçim sahibinde.
+   Kayıtlar (drop dahil 5 sn, 20 kare/sn, animasyonlu WebP): `docs/gorsel/davul-taslak/`. **Sahibinin kararı (14
+   Kasım):** sahne tepkisi "Hiçbiri şimdilik": örnekler bayrağın arkasında kalır, varsayılan görünüm değişmez.
+   _Bilinen sınır:_ davul analizi şarkı çalarken biterse çalan şarkının koreografisi ancak bir sonraki açılışta
+   davullu olur; paket kaldırılınca çalan şarkı o açılış boyunca davullu kalır (ACIK-KONULAR).
 7. **Pencere etkisi: yapılmadı** (aşağıdaki plan maddesi 7; ayrı, ön kayıtlı deneme).
 
 ### 6.1 Plan (13 Kasım 2026, değiştirilmedi)

@@ -1,10 +1,10 @@
 # Davulun sahnelere örnek tepkisi (14 Kasım 2026, geçici)
 
 "Davul paketi"nin vuruşları Görsel Yönetmen'e bağlandı (`docs/arastirma/davul-olcum/PAKET-SONUC.md` §6): her nabzın
-türü bas davul, trampet ya da "yok". Hangi sahnenin buna nasıl tepki vereceği proje sahibinin görsel kararıdır;
-varsayılan görünüm değişmedi. Bu klasördeki kayıtlar geliştirme bayrağıyla (`lyraska.davulTaslak` = `"1"`,
-`src/lib/drumPreview.ts`) alınmış örneklerdir. Sahibi seçince seçilen tepki ayrı bir işte programa girer; bu klasör ve
-bayrak silinir.
+türü bas davul, trampet ya da "yok". Hangi sahnenin buna nasıl tepki vereceği proje sahibinin görsel kararıdır.
+**Sahibinin kararı (14 Kasım 2026): "Hiçbiri şimdilik"**: sahneler davula tepki vermez, örnekler geliştirme
+bayrağının (`lyraska.davulTaslak` = `"1"`, `src/lib/drumPreview.ts`) arkasında kalır. Bu klasördeki kayıtlar o
+bayrakla alınmış örneklerdir. Sahibi bir tepki seçerse ayrı bir işte programa girer; bu klasör ve bayrak silinir.
 
 | Kayıt                                    | Sahne        | Bas davul                           | Trampet                       |
 | ---------------------------------------- | ------------ | ----------------------------------- | ----------------------------- |

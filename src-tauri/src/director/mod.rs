@@ -29,7 +29,8 @@
 //! yoksa trampet varsa "trampet", yoksa "yok". Varsayılan modda her nabız ayrı davul olayıdır ve
 //! `drum_pulse` = `pulse` × vuruşun gücü; güvenli modda yalnızca seçilen güvenli nabzın türü
 //! belirlenir ve `drum_pulse` `pulse`'un aynısıdır (yeni parlama kaynağı yok). Hi-hat parlaklığa
-//! bağlanmaz: yalnızca dokunun hareketine (`texture.motion`, hız sınırlı; arayüzde yalnızca hız sürer). Davul yoksa
+//! bağlanmaz: yalnızca varsayılan modda dokunun hareketine (`texture.motion`, hız sınırlı; arayüzde yalnızca hız
+//! sürer); güvenli modda hareket davulsuz hâliyle aynıdır (güvenli modun davranışı değişmez). Davul yoksa
 //! [`DirectorFrame`] davuldan önceki hâliyle bit bit aynıdır (`drum` "yok", `drum_pulse` 0).
 
 use serde::Serialize;
@@ -127,7 +128,8 @@ pub enum DrumKind {
 pub struct Texture {
     /// Ayrıntı: tizlerin canlılığı (0..1, şarkıya göre).
     pub detail: f32,
-    /// Hareket: vuruş yoğunluğu (0..1, şarkıya göre).
+    /// Hareket: vuruş yoğunluğu (0..1, şarkıya göre). Davul paketi varsa varsayılan modda hi-hat
+    /// yoğunluğu da katılır (hız sınırlı); güvenli modda katılmaz.
     pub motion: f32,
 }
 
@@ -150,6 +152,9 @@ pub struct Choreography {
     accents: Vec<f64>,
     detail: Vec<f32>,
     motion: Vec<f32>,
+    /// Hi-hat'li hareket (davul paketi; hi-hat yoğunluğu şarkıda değişiyorsa): yalnızca varsayılan
+    /// modda kullanılır, güvenli modda `motion` davulsuz hâliyle kalır.
+    hihat_motion: Option<Vec<f32>>,
 }
 
 impl Choreography {
@@ -203,15 +208,15 @@ impl Choreography {
             .collect();
         let onsets: Vec<f64> = onset.iter().take(frames).map(|&o| f64::from(o)).collect();
         let detail = normalized(&resample_mean(&treble, fps, TEXTURE_RATE, 0.3));
-        let mut motion = normalized(&resample_mean(&onsets, fps, TEXTURE_RATE, 1.0));
+        let motion = normalized(&resample_mean(&onsets, fps, TEXTURE_RATE, 1.0));
         // Aramalar sıralı liste ister; bozuk ya da eski bir kayıt sırasız gelirse sıralanmış kopyası kullanılır.
         let sorted_drums = drums.filter(|d| !is_sorted(d)).map(sorted);
         let drums = sorted_drums.as_ref().or(drums);
-        if let Some(hihat) = drums.map(|d| &d.hihat[..]).filter(|h| !h.is_empty()) {
-            if let Some(with_hats) = hihat_motion(&motion, hihat) {
-                motion = with_hats;
-            }
-        }
+        // Hi-hat'li hareket yalnızca varsayılan modda (güvenli modun davranışı değişmez).
+        let hihat_motion = drums
+            .map(|d| &d.hihat[..])
+            .filter(|h| !h.is_empty())
+            .and_then(|hihat| hihat_motion(&motion, hihat));
         let (pulse_drums, safe_pulse_drums) = match drums {
             Some(drums) => (
                 pulses.iter().map(|&p| drum_at(drums, p)).collect(),
@@ -232,6 +237,7 @@ impl Choreography {
             accents,
             detail,
             motion,
+            hihat_motion,
         }
     }
 
@@ -338,7 +344,10 @@ impl Choreography {
             },
             texture: Texture {
                 detail: sample(&self.detail),
-                motion: sample(&self.motion),
+                motion: sample(match (&self.hihat_motion, safe) {
+                    (Some(curve), false) => curve,
+                    _ => &self.motion,
+                }),
             },
         }
     }
@@ -938,7 +947,7 @@ mod tests {
     }
 
     #[test]
-    fn guvenli_modda_davul_yeni_parlama_eklemez_hi_hat_parlakliga_dokunmaz() {
+    fn guvenli_modda_davul_yeni_parlama_eklemez_hi_hat_hicbir_seye_dokunmaz() {
         // 240 BPM (vuruş 0,25 sn): her vuruşta bas davul, her sekizlikte hi-hat.
         for (bpm, unsure) in [(240.0, false), (128.0, false), (174.0, true)] {
             let (grid, mut map) = song(bpm, 40);
@@ -977,31 +986,29 @@ mod tests {
                     "{bpm}: nabızlar arası ≥ 1 sn: {up:?}"
                 );
             }
-            let step = MOTION_SLEW_PER_SECOND / TEXTURE_RATE + 1e-6;
-            let mut motion_differs = false;
-            let mut previous = with_hats.frame_at(0.0, true).texture.motion;
             for i in 0..(end * 60.0) as usize {
                 let t = i as f64 / 60.0;
                 let a = with_hats.frame_at(t, true);
                 let b = kick_only.frame_at(t, true);
-                assert!(
-                    same_light(&a, &b),
-                    "{bpm} {t}: hi-hat parlaklığa dokunmamalı"
-                );
-                // Davul yalnızca türü seçer: eski alanlar davulsuz notla aynı.
+                // Güvenli modda hi-hat hiçbir şeye dokunmaz: hareket dahil bütün not aynı.
+                assert_eq!(a, b, "{bpm} {t}: güvenli modda hi-hat notu değiştirmemeli");
+                assert!(same_light(&a, &b));
+                // Davul yalnızca türü seçer: eski alanlar (hareket dahil) davulsuz notla aynı.
                 let p = plain.frame_at(t, true);
                 assert_eq!(
                     (
                         a.rhythm.pulse,
                         a.rhythm.accent,
                         a.rhythm.anticipation,
-                        a.rhythm.release
+                        a.rhythm.release,
+                        a.texture,
                     ),
                     (
                         p.rhythm.pulse,
                         p.rhythm.accent,
                         p.rhythm.anticipation,
-                        p.rhythm.release
+                        p.rhythm.release,
+                        p.texture,
                     )
                 );
                 assert_eq!(a.atmosphere, p.atmosphere);
@@ -1010,7 +1017,19 @@ mod tests {
                     DrumKind::None => assert_eq!(a.rhythm.drum_pulse, 0.0),
                     _ => assert_eq!(a.rhythm.drum_pulse, a.rhythm.pulse),
                 }
-                // Hi-hat yalnızca hareketi değiştirir, hızı sınırlı.
+            }
+            // Varsayılan modda hi-hat yalnızca hareketi değiştirir (parlaklık alanları aynı), hızı sınırlı.
+            let step = MOTION_SLEW_PER_SECOND / TEXTURE_RATE + 1e-6;
+            let mut motion_differs = false;
+            let mut previous = with_hats.frame_at(0.0, false).texture.motion;
+            for i in 0..(end * 60.0) as usize {
+                let t = i as f64 / 60.0;
+                let a = with_hats.frame_at(t, false);
+                let b = kick_only.frame_at(t, false);
+                assert!(
+                    same_light(&a, &b),
+                    "{bpm} {t}: hi-hat parlaklığa dokunmamalı"
+                );
                 let m = a.texture.motion;
                 assert!(
                     (m - previous).abs() as f64 <= step,
@@ -1019,7 +1038,10 @@ mod tests {
                 previous = m;
                 motion_differs |= m != b.texture.motion;
             }
-            assert!(motion_differs, "{bpm}: hi-hat dokuya bağlı olmalı");
+            assert!(
+                motion_differs,
+                "{bpm}: varsayılan modda hi-hat dokuya bağlı olmalı"
+            );
             // Güvenli nabızların hepsi bas davul (her vuruşta bas davul var).
             assert!(with_hats
                 .safe_pulse_drums
@@ -1106,6 +1128,7 @@ mod tests {
         let c = build_drums(&grid, &map, &drums);
         let plain = build_with(&grid, &map);
         assert_eq!(c.motion, plain.motion);
+        assert!(c.hihat_motion.is_none());
     }
 
     #[test]

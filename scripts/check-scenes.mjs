@@ -211,8 +211,10 @@ const fakeCore = (level = null, theme = 1, safe = false, milk = "parlama", image
         beat: { bpm: 128, index: Math.floor(beats), phase: beats % 1, barBeat: 1 + (Math.floor(beats) % 4), meter: 4 },
         director: {
           atmosphere: { section: 1, theme: ${theme}, mood: 0.9, warmth: 0.6 },
+          // Davul (Davul paketi): çift vuruşta bas davul, tek vuruşta trampet; sönüm vuruşun içinde.
           rhythm: { pulse: 0.5, accent: 0.2, beatPhase: beats % 1, barPhase: (beats / 4) % 1,
-            anticipation: 0, release: 0.4, barsConfident: true },
+            anticipation: 0, release: 0.4, barsConfident: true,
+            drum: Math.floor(beats) % 2 === 0 ? "kick" : "snare", drumPulse: Math.exp(-6 * (beats % 1)) },
           texture: { detail: 0.6, motion: 0.6 },
         },
       };
@@ -2977,6 +2979,139 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
 }
 
 /**
+ * Davulun sahnelere örnek tepkisi (geliştirme bayrağı `lyraska.davulTaslak`, src/lib/drumPreview.ts), güvenli
+ * modda: gece göğü ve gece otoyolu bayrak açıkken, sahte çekirdeğin her vuruşunda bas davul / trampet varken kare
+ * kare okunur. Parlaklık WCAG penceresi büyüklüğünde ve 16 piksellik bloklarda sayılır (şeridin kalıbı): ikisinde
+ * de saniyede ≤ 1 parlama ve hiçbir blok tek karede `DRUM_LIMITS[sahne]`'den çok değişmez (örnek tepki güvenli
+ * modda hiç yoktur). Ölçüm (14 Kasım 2026, Chromium + SwiftShader): güvenli modda 16 px blokta saniyede 0,33
+ * (gök) ve 0,67 (otoyol) parlama, en büyük blok sıçraması 0,011 ve 0,245 (otoyolda yanımızdan geçen lamba;
+ * lambalar güvenli modda saniyede ≤ 1). Güvenli mod korumaları kaldırılınca 16 px blokta saniyede 1,67–2,33 (gök)
+ * ve 2,00–2,33 (otoyol) parlama, sıçrama 0,186–0,229 ve 0,513–0,567: denetim düşer. Varsayılan modda bu ölçüm
+ * davulu ayırt edemez (sahnenin kendi sıçramaları aynı büyüklükte), denetlenmez; sınır da yoktur.
+ */
+const DRUM_FLASH_SECONDS = 3;
+const DRUM_LIMITS = { sky: 0.02, highway: 0.35 };
+async function checkDrumFlashes(browser, scene) {
+  const label = `Davul örneği · ${scene === "sky" ? "Gece göğü" : "Gece otoyolu"} (güvenli mod)`;
+  const seconds = DRUM_FLASH_SECONDS;
+  const step = 1000 / 60;
+  const page = await openPage(browser, {
+    stepMs: step,
+    viewport: { width: 960, height: 540 },
+    scale: 1,
+  });
+  const problems = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(`${label}: konsol: ${consoleText(m)}`);
+  });
+  page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
+  await page.addInitScript(PRESERVE_DRAWING_BUFFER);
+  await page.addInitScript(initScript(scene, { safe: true }));
+  await page.addInitScript(`try { localStorage.setItem("lyraska.davulTaslak", "1"); } catch {}`);
+  const started = Date.now();
+  await startPlaying(page, 500, step);
+  await page.waitForFunction(
+    () =>
+      !!document.querySelector(
+        ".sky-scene__canvas[data-webgl='on'], .sky-scene__canvas[data-webgl='off']",
+      ),
+  );
+  const webgl = await page.evaluate(
+    () => document.querySelector(".sky-scene__canvas")?.dataset.webgl,
+  );
+  if (webgl !== "on") {
+    await page.close();
+    return [`${label}: sahne WebGL2 ile çizilmiyor`];
+  }
+  await page.evaluate(`
+    (() => {
+      const lin = new Float64Array(256).map((_, i) => {
+        const v = i / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      const out = { means: [], blocks: [], jump: 0 };
+      let prevBlocks = null;
+      window.__drumFrames = out;
+      window.__frameProbe = () => {
+        const c = document.querySelector(".sky-scene__canvas");
+        const gl = c?.getContext("webgl2");
+        if (!gl) return;
+        const W = c.width;
+        const H = c.height;
+        const px = new Uint8Array(W * H * 4);
+        gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const lum = new Float64Array(W * H);
+        for (let i = 0; i < W * H; i++) {
+          lum[i] = 0.2126 * lin[px[i * 4]] + 0.7152 * lin[px[i * 4 + 1]] + 0.0722 * lin[px[i * 4 + 2]];
+        }
+        // WCAG penceresi (1024 px genişlikte 341 × 256): 32 px adımlı kayan pencereler (sütun toplamlarıyla).
+        const ww = Math.min(W, Math.round((341 * innerWidth) / 1024));
+        const wh = Math.min(H, Math.round((256 * innerWidth) / 1024));
+        const col = new Float64Array(W);
+        const means = [];
+        for (let y0 = 0; y0 + wh <= H; y0 += 32) {
+          col.fill(0);
+          for (let y = y0; y < y0 + wh; y++) for (let x = 0; x < W; x++) col[x] += lum[y * W + x];
+          for (let x0 = 0; x0 + ww <= W; x0 += 32) {
+            let sum = 0;
+            for (let x = x0; x < x0 + ww; x++) sum += col[x];
+            means.push(sum / (ww * wh));
+          }
+        }
+        out.means.push(means);
+        const B = 16;
+        const bw = Math.floor(W / B);
+        const bh = Math.floor(H / B);
+        const blocks = new Float64Array(bw * bh);
+        for (let y = 0; y < bh * B; y++) {
+          for (let x = 0; x < bw * B; x++) blocks[Math.floor(y / B) * bw + Math.floor(x / B)] += lum[y * W + x];
+        }
+        for (let k = 0; k < blocks.length; k++) blocks[k] /= B * B;
+        if (prevBlocks) {
+          for (let k = 0; k < blocks.length; k++) {
+            const d = Math.abs(blocks[k] - prevBlocks[k]);
+            if (d > out.jump) {
+              out.jump = d;
+              out.jumpAt = { x: (k % bw) * B, y: H - Math.floor(k / bw) * B, frame: out.means.length,
+                from: prevBlocks[k].toFixed(3), to: blocks[k].toFixed(3) };
+            }
+          }
+        }
+        prevBlocks = blocks;
+        out.blocks.push(Array.from(blocks));
+      };
+    })();
+  `);
+  await advance(page, seconds * 1000, step);
+  const result = await page.evaluate(() => {
+    window.__frameProbe = null;
+    return { ...window.__drumFrames, error: window.__probeError ?? null };
+  });
+  await page.close();
+  if (result.error) problems.push(`${label}: ölçüm hatası: ${result.error}`);
+  const count = result.means.length;
+  const flashes = worstWindowFlashCount(result.means, FLASH_DELTA) / seconds;
+  const blockFlashes = worstWindowFlashCount(result.blocks, FLASH_DELTA) / seconds;
+  console.log(
+    `${label}: saniyede ${flashes.toFixed(2)} parlama (16 px blokta ${blockFlashes.toFixed(2)}) · ` +
+      `karede en büyük blok değişimi ${result.jump.toFixed(3)} · ${count} kare · ` +
+      `${((Date.now() - started) / 1000).toFixed(1)} sn`,
+  );
+  if (count < seconds * 60 * 0.9) problems.push(`${label}: yalnızca ${count} kare ölçüldü`);
+  if (flashes > 1) problems.push(`${label}: saniyede ${flashes.toFixed(2)} parlama > 1`);
+  if (blockFlashes > 1) {
+    problems.push(`${label}: 16 px blokta saniyede ${blockFlashes.toFixed(2)} parlama > 1`);
+  }
+  if (result.jump > DRUM_LIMITS[scene]) {
+    problems.push(
+      `${label}: bir blok tek karede ${result.jump.toFixed(3)} değişti > ${DRUM_LIMITS[scene]} ` +
+        `(${JSON.stringify(result.jumpAt)})`,
+    );
+  }
+  return problems;
+}
+
+/**
  * Ekran kartı bağlamı düşünce (WEBGL_lose_context) şerit Klasik şeride düşer ve konum çizgisi görünür;
  * bağlam geri gelince WebGL2 şeridi yeniden kurulur.
  */
@@ -3061,6 +3196,9 @@ if (EXPECT_FALLBACK) {
     add(() => checkStripFlashes(browser, "f", false, "simsek"));
     add(() => checkStripFlashes(browser, "g", false, "supernova"));
     add(() => checkStripContextLoss(browser));
+  }
+  if (!ONLY || ONLY.includes("davul")) {
+    for (const scene of ["sky", "highway"]) add(() => checkDrumFlashes(browser, scene));
   }
   if (!ONLY || ONLY.includes("photo")) {
     for (const safe of [false, true]) add(() => checkPhotoMotion(browser, safe));

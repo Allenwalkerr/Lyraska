@@ -112,10 +112,10 @@ paketsiz yol görülemez.
   Betik `D:\Lyraska-calisma\davul-paketi\davul-modeli.onnx`'i üretir. Sonra **Ayarlar → Davul paketi → Davul paketini
   ekle…** ile o dosya seçilir. Denenecekler DOGRULAMA I5'te. Kütüphanenin davul analizinin süresi bu bilgisayarda
   ölçülür.
-  - Görsel tepki (14 Kasım 2026): vuruşlar Görsel Yönetmen'e bağlandı (nabzın türü), varsayılan görünüm değişmedi.
-    Gece göğü ve gece otoyolundaki örnek tepkilerin kayıtları `docs/gorsel/davul-taslak/` altında (test sürümünde
-    açılmaz); hangi sahnenin davula nasıl tepki vereceği sahibinin kararıdır, seçilen tepki gelince DOGRULAMA I5'e göre
-    denenir.
+  - Görsel tepki (14 Kasım 2026): vuruşlar Görsel Yönetmen'e bağlandı (nabzın türü). Sahneler davula tepki vermez
+    (sahibinin kararı); Davul paketi kuruluysa varsayılan modda zil yoğunluğu gök, yol ve sahne ışığının hızını biraz
+    değiştirir (sahibinin kararı: açık kalsın); güvenli modda hiçbir şey değişmez. Denenecekler DOGRULAMA I5'te;
+    örnek tepkilerin kayıtları `docs/gorsel/davul-taslak/`.
   - Kalite karşılaştırması: `docs/arastirma/davul-olcum/FUZYON-SONUC.md`.
   - Varsayılan ADTOF'tur. "Yüksek kalite" seçeneği (Demucs → ADTOF, Slakh'ta kick 0,953'e karşı 0,914) henüz
     programa bağlanamıyor: HTDemucs'un ONNX dışa aktarımı başarısız.

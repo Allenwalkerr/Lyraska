@@ -32,6 +32,7 @@ silinir, yeni iş eklenir. İkisinin de satır sınırı vardır (`check:docs`).
   açılır ve devir notuna dokunmaz; büyük özellikler sırayla açılır ve araya giren paralel PR'ları devir notuna toplu yazar.
 - **Riskli iş Opus'a** (aynı gün): kullanıcı verisi, gerçek zamanlı ses yolu ve eşzamanlılık işlerini Opus yazar ve inceler.
 - Proje sahibi "dur" derse çalışan ajanlar durdurulur; "sorma" dediği konu bir daha sorulmaz.
+- **Aynı anda 1 iş** (proje sahibinin kararı, 14 Kasım 2026): paralel ajan ve karışık PR düzeni şimdilik askıda; bağımsız inceleme de iş sayılır, sırayla.
 
 ## Ürün
 

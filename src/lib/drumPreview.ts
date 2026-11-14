@@ -2,7 +2,7 @@ import type { DirectorFrame } from "./backend";
 
 /**
  * Davulun sahnelere örnek tepkisi (geliştirme bayrağı; geçici). Hangi sahnenin davula nasıl tepki
- * vereceği proje sahibinin görsel kararıdır: o karar verilene kadar varsayılan görünüm değişmez,
+ * vereceği proje sahibinin görsel kararıdır (14 Kasım 2026: "Hiçbiri şimdilik"): varsayılan görünüm değişmez,
  * örnekler yalnızca `localStorage`'da `lyraska.davulTaslak` = `"1"` iken görünür (kayıtlar
  * `docs/gorsel/davul-taslak/`; test sürümünde geliştirici araçları olmadığından bayrak yalnızca geliştirici
  * derlemesinde ve tarayıcıda açılır). Örnekler:
