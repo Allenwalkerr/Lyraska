@@ -6,6 +6,12 @@ Bu dosya, proje sahibinin kendi bilgisayarında açılan Claude Code oturumuna v
 inceleme ve PR işlerini yürütür; bu oturum yalnızca **o bilgisayarda yapılabilen ağır ölçümleri** yapar. Plan:
 [YOL-HARITASI-TASLAK.md](YOL-HARITASI-TASLAK.md) §4 "Makine iş bölümü".
 
+## Tam liste
+
+Sahibinin bilgisayarında yapılacak **bütün** işlerin tek ve eksiksiz listesi, sırası ve adım adım tarifi
+[../SAHIBIN-BILGISAYARI.md](../SAHIBIN-BILGISAYARI.md) çalışma kitabındadır (13 Kasım 2026; sahibinin tahmini:
+Aralık 2026 ortası). Bu dosya o kitabın Y1, Y2 ve Y-ton işlerinin ayrıntısıdır. Oturum o kitaptaki sırayla yürür.
+
 ## Önce
 
 1. `CLAUDE.md`, `docs/BILGI-BIRIKIMI.md`, `docs/ACIK-KONULAR.md` okunur (her oturumun kuralı). Proje sahibiyle

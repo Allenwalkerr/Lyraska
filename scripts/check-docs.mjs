@@ -32,6 +32,7 @@ const LIVE_DOCS = [
   "docs/ROADMAP.md",
   "docs/MIMARI.md",
   "docs/DOGRULAMA.md",
+  "docs/SAHIBIN-BILGISAYARI.md",
   "docs/ISARETLEME.md",
   "docs/LISANSLAR.md",
   "docs/SARKI-HARITASI.md",
