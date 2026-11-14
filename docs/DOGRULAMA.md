@@ -1049,13 +1049,17 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 - Betik: tek tıklık PowerShell betiği **henüz yok; yapı paketi işinde gelecek** (PowerShell 5.1: UTF-8 BOM,
   `$ErrorActionPreference = "Stop"`, her komuttan sonra `$LASTEXITCODE` denetimi, "Bitti" yalnız denetimden sonra). O
   zamana kadar bilgisayardaki Claude oturumuna "yapı karnesini tamamla" demeniz yeter; Claude `SONUC.md` §8'deki
-  adımları yapar (var olan parçalar: `ses_indir.py`, `songformer_olc.py --gpu`, WSL2'de `a1_kur.sh` / `a1_calistir.sh`,
-  `yapi_olcum degerlendir`, `karsilastir.py`).
+  adımları yapar (var olan parçalar: `ses_indir.py`, `songformer_calistir.py` + `songformer_olc.py`, WSL2'de `a1_kur.sh` /
+  `a1_calistir.sh`, `yapi_olcum degerlendir`, `karsilastir.py`, `esdeger_denetim.py --logit`). Ön kayıttaki 12 saatlik
+  bütçe burada uygulanmaz (300 şarkının hepsi); ara kararla ayrılırsa 300 şarkılık karar geçerlidir (`SONUC.md` §6.6).
 - Klasör: `D:\Lyraska-calisma\yapi-olcum\` (C: kullanılmaz). Ses ~2,5 GB, model ağırlıkları ~2,8 GB; hiçbiri depoya
   girmez.
-- Neye bakılır: (1) SongFormer'ın şarkı başına süresi ve tepe belleği **RTX 4050 ile** (bulutta işlemciyle ölçülen:
-  ortanca 225 sn, tepe 13,2 GB; ekran kartında ölçülmedi). (2) Ekran kartı belleği (6 GB) yetiyor mu; yetmezse işlemciyle
-  süre. (3) All-In-One'ın süresi (bulutta ~10 dk/şarkı). (4) 300 şarkıda sonuçların ara sonuçla aynı yönde olup olmadığı.
+- Neye bakılır: (1) SongFormer **işlemcide** (birincil plan; buluttaki sonuçlar da işlemcideydi, 300 şarkı tek aygıtta
+  ölçülür): şarkı başına süre ve tepe bellek (bulutta 2 iş parçacığıyla ortanca 225 sn; 13,2 GB yalnızca günlükte
+  gözlendi). (2) RTX 4050 ile isteğe bağlı deneme: 6 GB 420 sn'lik pencereye büyük olasılıkla yetmez; yeterse GPU sonucu
+  300 şarkıda baştan ölçülür ve ayrı raporlanır. (3) Uzun bir şarkıda (BC_fed851) özgün dikkat ile bellek dostu dikkatin
+  logitlerindeki en büyük fark. (4) All-In-One'ın süresi (bulutta ~10 dk/şarkı). (5) 300 şarkıda sonucun ara sonuçla
+  aynı yönde olup olmadığı.
 - Bildirin: Claude'un yazdığı sonuç tablosunu (`SONUC.md`'deki kesin karar bölümü) ve ölçüm sırasında bilgisayarın
   yavaşlayıp yavaşlamadığını.
 

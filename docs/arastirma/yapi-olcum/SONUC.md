@@ -72,7 +72,11 @@ BC'de fark yok.
 Bütçe (12 saat, kesintiler düşülerek) dolduğunda `sira.txt`'in ilk 170 şarkısı işlenmişti: **BHX 115, BC 55**. Bir
 şarkı (BHX_0044_cameraeye) bellekten kapandı ve ön kayda göre atıldı (o sırada aynı makinede All-In-One da
 çalışıyordu); değerlendirilen **BHX 114, BC 55** (asgari 60 / 30 sağlandı). Şarkı başına süre (bulut, 2 iş parçacığı,
-GPU yok): ortanca 225 sn, ortalama 244 sn (gerçek zamanın ~1 katı); tepe bellek 13,2 GB.
+GPU yok; `analiz_sn`): ortanca 225 sn, ortalama 244 sn (gerçek zamanın ~1,05 katı). All-In-One ile aynı 4 çekirdekli
+makinede çalışılan ilk 62 şarkıda (08:04–12:52) ortanca 223 sn (çeyrekler 196–294), tek başına çalışılan sonraki 107
+şarkıda 225 sn (190–283): paylaşım süreyi belirgin değiştirmedi. Tepe bellek: **13,2 GB**, yalnızca günlükte gözlendi
+(`sonuclar/bellek-gunlugu.txt`: `bellek.py`'nin `ru_maxrss` satırı, bellek dostu çalıştırmanın 10:25–12:52 bölümü,
+süreç bellekten öldürüldüğü anda); bitirilen şarkıların tepesi şarkı başına yazılmadı.
 
 | Küme | Şarkı | HR.5F               | HR3F                | PWF                 | Sf                  | ACC (7 sınıf)       | Bölüm (tahmin / başvuru) |
 | ---- | ----: | ------------------- | ------------------- | ------------------- | ------------------- | ------------------- | -----------------------: |
@@ -104,7 +108,7 @@ p < 0,0125 → **sağlandı**; (2) BC'de iki fark > 0 → **sağlandı**; (3) BH
 
 ### 3.2 All-In-One
 
-İki makinede (§6), her dilime 12 saat: işlenen **BHX 70, BC 32** (asgari sağlandı), hata yok. Şarkı başına süre (bulut, 4
+İki makinede (§6), her dilime 12 saat: işlenen **BHX 70, BC 32** (asgari sağlandı), hata yok. Şarkı başına süre (bulut; 0. dilimin ilk 19 kaydı 2, gerisi 4
 iş parçacığı): `harmonix-all` ortanca 647 sn (Demucs ayrıştırması + 8 modelin birleşimi; NATTEN'in CPU çekirdekleri),
 kat dışı tek model (Demucs önbellekten) ortanca 69 sn.
 
@@ -115,7 +119,10 @@ kat dışı tek model (Demucs önbellekten) ortanca 69 sn.
 | `allinone` (`harmonix-all`)           | BC   |    32 | 0,566 (0,508–0,624) | 0,778 (0,737–0,818) | 0,766 (0,718–0,815) | 0,798 (0,758–0,837) | 0,791 (0,729–0,844) |
 
 **Yeniden üretme denetimi (±0,03):** BHX `harmonix-all` 0,580 / 0,717 ↔ yayımlanmış 0,596 / 0,730; BC 0,566 / 0,778 ↔
-0,563 / 0,771: **yeniden üretildi.** (ACC bilgi: BHX 0,745 ↔ 0,740, BC 0,791 ↔ 0,834.) Eğitim verisini görmüş
+0,563 / 0,771: **yeniden üretildi.** (ACC bilgi: BHX 0,745 ↔ 0,740; BC 0,791 ↔ 0,834, −0,043: **±0,03'ün dışında**; ACC ön kaydın yeniden
+üretme listesinde yok. Olası nedenler: BC'de 32 şarkılık alt küme (GA 0,729–0,844, yayımlanmış değer aralığın içinde),
+etiket eşlemesinin ayrıntısı (makale `start`/`end` → `silence`, `break`/`solo` → `inst` diyor; yazarların ayrıca birleştirme
+yapıp yapmadığı yazmıyor) ve CPU.) Eğitim verisini görmüş
 `harmonix-all` ile kat dışı model arasındaki fark küçük (HR.5F 0,580 ↔ 0,561): sızıntı sayıları belirgin şişirmiyor.
 
 **Eşli karşılaştırma** (`sonuclar/karsilastirma-allinone.md`; aday − `lyraska-modelli`):
@@ -134,9 +141,10 @@ iki fark > 0 → **sağlandı**; (3) BHX HR.5F farkı 0,153 ≥ 0,10 → **sağl
 
 ### 3.3 İki aday arasında (§7: BC'de HR.5F'i yüksek olan)
 
-BC HR.5F: SongFormer **0,689** (55 şarkı) ↔ All-In-One 0,566 (32 şarkı). Aynı şarkılarda (bilgi,
-`sonuclar/karsilastirma-songformer-allinone.md`): BC 32 şarkıda SongFormer − All-In-One HR.5F **+0,111** (+0,062 –
-+0,160), HR3F +0,100; BHX 69 şarkıda kat dışı modele göre HR.5F +0,149, HR3F +0,096. **Seçilen: SongFormer.**
+Birincil karşılaştırma ikisinin de ölçtüğü aynı şarkılarda (`sonuclar/karsilastirma-songformer-allinone.md`): **BC'de
+aynı 32 şarkıda HR.5F SongFormer 0,677 ↔ All-In-One 0,566**, fark **+0,111** (+0,062 – +0,160), HR3F +0,100. Bilgi:
+BHX'te 69 ortak şarkıda kat dışı modele göre HR.5F +0,149, HR3F +0,096; tek başına bakılınca BC HR.5F SongFormer 0,689
+(55 şarkı) ↔ All-In-One 0,566 (32 şarkı). **Seçilen: SongFormer.**
 
 ## 4. Drop (bilgi; kabul vermez)
 
@@ -169,7 +177,7 @@ değişmez), aday **yerel paket** olarak önerilir.
 
 - Boyut: MuQ-large ~333 M parametre (1,33 GB fp32), MusicFM ~329 M (1,32 GB), SongFormer başlığı ~26 M (104 MB):
   toplam ~690 M, ~2,8 GB. Ölçülen hız (bulut CPU, 2 iş parçacığı, PyTorch): şarkı başına ortanca 225 sn (gerçek zamanın
-  ~1 katı), tepe bellek 13,2 GB (bellek dostu dikkatle). 1000 şarkılık kütüphanenin arka plan analizi bu hızla ~60
+  ~1 katı), tepe bellek 13,2 GB (bellek dostu dikkatle; yalnızca günlükte gözlendi, §3.1). 1000 şarkılık kütüphanenin arka plan analizi bu hızla ~60
   saat CPU. Sahibinin bilgisayarındaki hız ayrıca ölçülmeli (bulut ≠ ev işlemcisi; BILGI-BIRIKIMI "hız bulutta değil").
 - ONNX: iki kodlayıcı da `transformers`'ın `Wav2Vec2Conformer`'ı (döner konum gömmesi), başlık 4 katmanlı Transformer;
   standart işlemlerle ONNX'e çevrilebilir görünüyor (denenmedi). Ön işleme (MuQ ve MusicFM'in mel spektrogramı ve
@@ -202,7 +210,7 @@ değişmez), aday **yerel paket** olarak önerilir.
 Yöntem, set, ölçüler, eşikler ve karar kuralları değişmedi. Çalıştırmada şunlar oldu (hepsi sonuç görülmeden):
 
 1. **SongFormer'da bellek dostu dikkat (sayısal eşdeğer).** Değiştirmesiz resmî kodla 5. şarkı (BC_fed851, 287 sn)
-   15 GB makinede bellekten kapandı (13,4 GB tepe); ön kayıttaki "hata" kuralı uygulansaydı ~260 sn'den uzun
+   15 GB makinede bellekten kapandı (13,4 GB tepe; günlükte gözlendi, `sonuclar/bellek-gunlugu.txt`); ön kayıttaki "hata" kuralı uygulansaydı ~260 sn'den uzun
    şarkıların çoğu düşecek, uzun şarkılara karşı yanlı bir alt küme kalacaktı. `transformers`'ın
    `Wav2Vec2ConformerSelfAttention`'ı aynı formülle `scaled_dot_product_attention` üzerinden hesaplatıldı
    (`songformer_olc.py --bellek-dostu`; ağırlık, girdi, son işlem aynı). Eşdeğerlik: değiştirmesiz çalıştırmanın
@@ -240,6 +248,12 @@ Yöntem, set, ölçüler, eşikler ve karar kuralları değişmedi. Çalıştır
    da ölçtüğü aynı şarkılarda yapıldı (`karsilastir.py`). Ön kayıt §9'un asgari sayıları (60 BHX + 30 BC) iki adayda da
    sağlandı; güven aralıkları 300 şarkıya göre daha geniştir.
 
+6. **300 şarkıya tamamlama: 12 saatlik bütçe kalkıyor (sahibinin kararı).** Ön kayıt §9 her adaya 12 saat veriyordu;
+   sahibinin bilgisayarında 300 şarkının hepsi ölçülecek (§8), yani bu bütçe kuralı orada uygulanmaz. Karar sahibinindir ve
+   ara sonuç görüldükten sonra verilmiştir. Bunun yanlılık doğurmaması için kural şimdiden sabitlenir: **ara karar ile
+   300 şarkılık karar ayrılırsa 300 şarkılık karar geçerlidir**; ölçütler (§5 eşikleri), eşli testler (§6 ailesi,
+   Bonferroni α = 0,0125) ve öneri kuralı (§7) aynen uygulanır, hiçbiri 300 şarkılık sonuca bakılarak değiştirilmez.
+
 ## 7. Değerlendiricinin doğruluğu
 
 - Birim testi `olculer_mir_eval_ve_msaf_ile_ayni` (46 durum, 19 ölçü, resmî kodla üretilmiş beklenen değerler,
@@ -268,13 +282,24 @@ altında (C: kullanılmaz). İşi bilgisayardaki Claude oturumu yapar; sahibinin
 2. Lyraska: bulutta 300/300 bitti, yeniden gerekmez. İstenirse aynı araçla Windows'ta da çalıştırılır
    (`cargo run --release --example yapi_olcum -- cikar …`, `LYRASKA_RITIM_MODELI` ritim modelini gösterir) ve buluttaki
    çıktıyla karşılaştırılır.
-3. SongFormer (kalan 130 şarkı; Python 3.11, Space `e5665266` kodu, `ckpts/md5sum.txt` denetimli ağırlıklar,
-   `D:\Lyraska-calisma\yapi-olcum\songformer\`): `songformer_olc.py … sonuclar\songformer.jsonl 8 --bellek-dostu --gpu`.
-   RTX 4050 (6 GB) ile tahmin şarkı başına onlarca saniye (makale: L40'ta 2–4 sn; **ölçülmedi**); GPU belleği yetmezse
-   `--gpu`'suz işlemcide (Ryzen 7 7435HS, 32 GB) tahmini 1–2 dk/şarkı, ~3–5 saat.
+3. SongFormer (Python 3.11, Space `e5665266` kodu, `ckpts/md5sum.txt` denetimli ağırlıklar,
+   `D:\Lyraska-calisma\yapi-olcum\songformer\`). **Aynı aygıt kuralı:** bulut sonuçları işlemcide (CPU) ölçüldü; 300
+   şarkının hepsi tek aygıtta olmalı. **Birincil plan CPU:** kalan 130 şarkı işlemcide, `songformer_calistir.py <bütçe sn>
+songformer_olc.py … sonuclar\songformer.jsonl 8 --bellek-dostu` (kapanma nedeni çıkış koduyla kayda yazılır).
+   Tahmin (ölçülmedi): Ryzen 7 7435HS'de 1–2 dk/şarkı, ~3–5 saat. GPU (`--gpu`) denenirse RTX 4050'nin 6 GB'ı 420 sn'lik
+   pencereye büyük olasılıkla yetmez; denenip yeterse 300 şarkı GPU'da **baştan** ölçülür ve **ayrı raporlanır**
+   (CPU ve GPU sonuçları karıştırılmaz).
+   (a) **Özgün dikkatle eşdeğerlik (uzun şarkıda, logit düzeyinde):** 32 GB'lık makinede uzun bir şarkı (ör. BC_fed851,
+   287 sn; buluttaki ilk kapanma) hem özgün dikkatle hem `--bellek-dostu` ile `--logit <klasör>` seçeneğiyle çalıştırılır;
+   `esdeger_denetim.py --logit <özgün> <bellek-dostu>` işlev ve sınır logitlerindeki en büyük farkı yazar, çıktı düzeyi de
+   karşılaştırılır. Bulutta yalnızca 4 kısa şarkıda çıktı düzeyinde gösterilebildi (özgün dikkat uzun şarkıda belleğe
+   sığmadı).
+   (b) BHX_0044_cameraeye (bulutta bellek çakışmasıyla düştü) yeniden denenir; sonucu **bilgi** olarak yazılır, ara
+   sonuçtaki "atıldı" kaydı değişmez.
 4. All-In-One (kalan ~198 şarkı): NATTEN Windows'ta derlenmiyor; **WSL2 (Ubuntu)** içinde `a1_kur.sh` ve
    `a1_calistir.sh <iş> 0 2 …` / `… 1 2 …` (iş klasörü `/mnt/d/Lyraska-calisma/yapi-olcum/a1`). İşlemcide şarkı başına
    ~10 dk (bulutta 4 iş parçacığıyla ölçülen), 198 şarkı ~1,5 gün; CUDA'lı NATTEN ile çok daha kısa (**denenmedi**).
 5. Değerlendirme: `yapi_olcum degerlendir` (her yöntem), `mireval_denetim.py` (fark 0 olmalı), `karsilastir.py`
-   (aynı şarkılar), `esdeger_denetim.py` (GPU çıktısı buluttaki CPU çıktısıyla ilk şarkılarda karşılaştırılır: aygıt
-   değişikliği de sapma olarak yazılır). Kesin karar §7 kuralıyla bu dosyaya ayrı bölüm olarak yazılır.
+   (aynı şarkılar), `esdeger_denetim.py` (yeni CPU çalıştırmasının ilk şarkıları buluttaki CPU çıktısıyla karşılaştırılır: platform
+   farkı). Kesin karar §7 kuralıyla bu dosyaya ayrı bölüm olarak yazılır; ara kararla ayrılırsa kesin karar geçerlidir
+   (§6.6).
