@@ -550,6 +550,9 @@ async function checkFlashBound(browser, scene, variant, theme) {
   const name = theme === null ? variant.label : `${variant.label} (tema ${theme})`;
   const shots = [];
   const errors = [];
+  // Resmin ölçümünün süresi (sn, sayfa başına): CI'da (Windows, yazılım çizici) dakikalara çıkıp 180 sn'lik
+  // beklemeyi aşabiliyor (14 Kasım 2026, #340); yerelde 1–2 sn. Günlükte görünsün.
+  const measureSecs = [];
   for (const level of [0, 1]) {
     const page = await openPage(browser);
     watchErrors(page, (e) => errors.push(e));
@@ -575,9 +578,11 @@ async function checkFlashBound(browser, scene, variant, theme) {
         return !!img && img.complete && img.naturalWidth > 0;
       });
       // Ölçüm ayrı iş parçacığında (gerçek zamanda) biter.
+      const measureStart = Date.now();
       await page.waitForFunction(
         () => document.querySelector(".photo-scene__bars")?.dataset.measured === "on",
       );
+      measureSecs.push((Date.now() - measureStart) / 1000);
       await advance(page, 1000);
     }
     await hideChrome(page);
@@ -604,7 +609,10 @@ async function checkFlashBound(browser, scene, variant, theme) {
   console.log(
     `${name}: sessiz → tam ses en büyük parlaklık farkı ${worst.toFixed(4)}` +
       (redWorst === null ? "" : ` · kırmızı ${redWorst.toFixed(2)}`) +
-      (budget === undefined ? "" : ` (pay ${budget} / ${redBudget})`),
+      (budget === undefined ? "" : ` (pay ${budget} / ${redBudget})`) +
+      (measureSecs.length
+        ? ` · resmin ölçümü ${measureSecs.map((t) => t.toFixed(1)).join(" / ")} sn`
+        : ""),
   );
   // Sahnenin kendi payı varsa (ör. "Kendi resmin": güvenli modda 0,04) o da aşılmamalı.
   const limit = budget ?? FLASH_DELTA;
@@ -2980,35 +2988,97 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
 
 /**
  * Davulun sahnelere örnek tepkisi (geliştirme bayrağı `lyraska.davulTaslak`, src/lib/drumPreview.ts), güvenli
- * modda: gece göğü ve gece otoyolu bayrak açıkken, sahte çekirdeğin her vuruşunda bas davul / trampet varken kare
- * kare okunur. Parlaklık WCAG penceresi büyüklüğünde ve 16 piksellik bloklarda sayılır (şeridin kalıbı): ikisinde
- * de saniyede ≤ 1 parlama ve hiçbir blok tek karede `DRUM_LIMITS[sahne]`'den çok değişmez (örnek tepki güvenli
- * modda hiç yoktur). Ölçüm (14 Kasım 2026, Chromium + SwiftShader): güvenli modda 16 px blokta saniyede 0,33
- * (gök) ve 0,67 (otoyol) parlama, en büyük blok sıçraması 0,011 ve 0,245 (otoyolda yanımızdan geçen lamba;
- * lambalar güvenli modda saniyede ≤ 1). Güvenli mod korumaları kaldırılınca 16 px blokta saniyede 1,67–2,33 (gök)
- * ve 2,00–2,33 (otoyol) parlama, sıçrama 0,186–0,229 ve 0,513–0,567: denetim düşer. Varsayılan modda bu ölçüm
- * davulu ayırt edemez (sahnenin kendi sıçramaları aynı büyüklükte), denetlenmez; sınır da yoktur.
+ * modda: gece göğü ve gece otoyolu bayrak açıkken iki kez çizilir, sahte çekirdeğin her vuruşunda bas davul /
+ * trampet varken ve davul alanları silinmişken (yarı çözünürlük, 480 × 320 pencere, 20 kare/sn, 3 sn). Parlaklık
+ * WCAG penceresi büyüklüğünde ve 16 CSS piksellik bloklarda okunur (şeridin kalıbı). Kurallar: davullu koşuda WCAG
+ * penceresinde saniyede ≤ 1 parlama; davul, davulsuz koşuya göre 16 px blokta en çok `DRUM_FLASH_MARGIN` parlama/sn
+ * ve en büyük tek kare blok sıçramasına en çok `DRUM_JUMP_MARGIN` ekleyebilir (örnek tepki güvenli modda hiç yoktur;
+ * paylar koşudan koşuya oynamaya). Mutlak blok sınırı konmadı: otoyolun orta çizgisi ve yanımızdan geçen lambası
+ * davulsuz da 16 px blokta saniyede 0,75–1,00 "parlama" sayılıyor (örnekleme hızına göre), sınırın dibinde. İki koşu
+ * kare kare aynı değildir (görsel veri sayfaya eşzamansız gelir; otoyolda aynı karede 0,16'ya varan fark).
+ * Ölçüm (14 Kasım 2026, Chromium + SwiftShader): bkz. devir notu; güvenli mod korumaları kaldırılınca denetim düşer.
+ * Varsayılan modda denetlenmez (sınır yoktur). İlk sürüm tam çözünürlükte (960 × 540, 60 kare/sn) Windows'un yazılım
+ * çizicisinde (CI) 180 karede 679 sn sürmüştü.
  */
 const DRUM_FLASH_SECONDS = 3;
-const DRUM_LIMITS = { sky: 0.02, highway: 0.35 };
+const DRUM_FPS = 20;
+/** Davulun davulsuz koşuya ekleyebileceği blok parlaması (saniyede; ölçümde bir parlama) ve tek kare sıçrama. */
+const DRUM_FLASH_MARGIN = 1 / DRUM_FLASH_SECONDS + 0.01;
+const DRUM_JUMP_MARGIN = 0.05;
 async function checkDrumFlashes(browser, scene) {
   const label = `Davul örneği · ${scene === "sky" ? "Gece göğü" : "Gece otoyolu"} (güvenli mod)`;
+  const started = Date.now();
+  const withDrums = await measureDrumScene(browser, scene, true);
+  const without = await measureDrumScene(browser, scene, false);
+  const problems = [...withDrums.problems, ...without.problems].map((p) => `${label}: ${p}`);
   const seconds = DRUM_FLASH_SECONDS;
-  const step = 1000 / 60;
+  const flashes = worstWindowFlashCount(withDrums.means, FLASH_DELTA) / seconds;
+  const blockFlashes = (run) => worstWindowFlashCount(run.blocks, FLASH_DELTA) / seconds;
+  const drumBlocks = blockFlashes(withDrums);
+  const plainBlocks = blockFlashes(without);
+  console.log(
+    `${label}: saniyede ${flashes.toFixed(2)} parlama · 16 px blokta davullu ${drumBlocks.toFixed(2)}, davulsuz ` +
+      `${plainBlocks.toFixed(2)} · karede en büyük blok değişimi davullu ${withDrums.jump.toFixed(3)}, davulsuz ` +
+      `${without.jump.toFixed(3)} · ${withDrums.blocks.length} + ${without.blocks.length} kare · ` +
+      `${((Date.now() - started) / 1000).toFixed(1)} sn`,
+  );
+  for (const [run, name] of [
+    [withDrums, "davullu"],
+    [without, "davulsuz"],
+  ]) {
+    if (run.blocks.length < seconds * DRUM_FPS * 0.9) {
+      problems.push(`${label}: ${name} koşuda yalnızca ${run.blocks.length} kare ölçüldü`);
+    }
+  }
+  if (flashes > 1) problems.push(`${label}: saniyede ${flashes.toFixed(2)} parlama > 1`);
+  if (drumBlocks - plainBlocks > DRUM_FLASH_MARGIN) {
+    problems.push(
+      `${label}: davul 16 px blokta parlama ekledi (${plainBlocks.toFixed(2)} → ${drumBlocks.toFixed(2)}/sn)`,
+    );
+  }
+  if (withDrums.jump - without.jump > DRUM_JUMP_MARGIN) {
+    problems.push(
+      `${label}: davul tek karede blok sıçraması ekledi (${without.jump.toFixed(3)} → ` +
+        `${withDrums.jump.toFixed(3)}; ${JSON.stringify(withDrums.jumpAt)})`,
+    );
+  }
+  return problems;
+}
+
+/** Davul denetiminin bir koşusu: kare başına WCAG pencereleri ve 16 CSS px blokların parlaklığı. */
+async function measureDrumScene(browser, scene, drums) {
+  const step = 1000 / DRUM_FPS;
   const page = await openPage(browser, {
     stepMs: step,
-    viewport: { width: 960, height: 540 },
-    scale: 1,
+    // Öbür sahne denetimleri gibi yarı çözünürlük (SCALE), küçük pencere: Windows'un yazılım çizicisinde (CI) gök
+    // 960 × 540'ta kare başına ~3,8 sn sürüyordu.
+    viewport: { width: 480, height: 320 },
+    scale: SCALE,
   });
   const problems = [];
   page.on("console", (m) => {
-    if (m.type() === "error") problems.push(`${label}: konsol: ${consoleText(m)}`);
+    if (m.type() === "error") problems.push(`konsol: ${consoleText(m)}`);
   });
-  page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
+  page.on("pageerror", (e) => problems.push(`sayfa hatası: ${e}`));
   await page.addInitScript(PRESERVE_DRAWING_BUFFER);
   await page.addInitScript(initScript(scene, { safe: true }));
   await page.addInitScript(`try { localStorage.setItem("lyraska.davulTaslak", "1"); } catch {}`);
-  const started = Date.now();
+  if (!drums) {
+    // Davulsuz koşu: Yönetmen'in notunda davul türü yok (Davul paketi kurulu değilmiş gibi).
+    await page.addInitScript(`
+      (() => {
+        const base = window.__TAURI_INTERNALS__.invoke;
+        window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+          const r = await base(cmd, args);
+          if (cmd === "visual_frame" && r?.director) {
+            return { ...r, director: { ...r.director,
+              rhythm: { ...r.director.rhythm, drum: "none", drumPulse: 0 } } };
+          }
+          return r;
+        };
+      })();
+    `);
+  }
   await startPlaying(page, 500, step);
   await page.waitForFunction(
     () =>
@@ -3021,7 +3091,12 @@ async function checkDrumFlashes(browser, scene) {
   );
   if (webgl !== "on") {
     await page.close();
-    return [`${label}: sahne WebGL2 ile çizilmiyor`];
+    return {
+      means: [],
+      blocks: [],
+      jump: 0,
+      problems: [...problems, "sahne WebGL2 ile çizilmiyor"],
+    };
   }
   await page.evaluate(`
     (() => {
@@ -3044,22 +3119,26 @@ async function checkDrumFlashes(browser, scene) {
         for (let i = 0; i < W * H; i++) {
           lum[i] = 0.2126 * lin[px[i * 4]] + 0.7152 * lin[px[i * 4 + 1]] + 0.0722 * lin[px[i * 4 + 2]];
         }
-        // WCAG penceresi (1024 px genişlikte 341 × 256): 32 px adımlı kayan pencereler (sütun toplamlarıyla).
-        const ww = Math.min(W, Math.round((341 * innerWidth) / 1024));
-        const wh = Math.min(H, Math.round((256 * innerWidth) / 1024));
+        // WCAG penceresi (1024 px genişlikte 341 × 256; tuval pikseline ölçekli): 16 CSS px adımlı kayan
+        // pencereler (sütun toplamlarıyla).
+        const scale = W / c.clientWidth;
+        const ww = Math.min(W, Math.round(((341 * innerWidth) / 1024) * scale));
+        const wh = Math.min(H, Math.round(((256 * innerWidth) / 1024) * scale));
+        const stride = Math.max(1, Math.round(16 * scale));
         const col = new Float64Array(W);
         const means = [];
-        for (let y0 = 0; y0 + wh <= H; y0 += 32) {
+        for (let y0 = 0; y0 + wh <= H; y0 += stride) {
           col.fill(0);
           for (let y = y0; y < y0 + wh; y++) for (let x = 0; x < W; x++) col[x] += lum[y * W + x];
-          for (let x0 = 0; x0 + ww <= W; x0 += 32) {
+          for (let x0 = 0; x0 + ww <= W; x0 += stride) {
             let sum = 0;
             for (let x = x0; x < x0 + ww; x++) sum += col[x];
             means.push(sum / (ww * wh));
           }
         }
         out.means.push(means);
-        const B = 16;
+        // 16 CSS piksellik bloklar (tuval pikseline ölçekli).
+        const B = Math.max(1, Math.round(16 * scale));
         const bw = Math.floor(W / B);
         const bh = Math.floor(H / B);
         const blocks = new Float64Array(bw * bh);
@@ -3082,33 +3161,20 @@ async function checkDrumFlashes(browser, scene) {
       };
     })();
   `);
-  await advance(page, seconds * 1000, step);
+  await advance(page, DRUM_FLASH_SECONDS * 1000, step);
   const result = await page.evaluate(() => {
     window.__frameProbe = null;
     return { ...window.__drumFrames, error: window.__probeError ?? null };
   });
   await page.close();
-  if (result.error) problems.push(`${label}: ölçüm hatası: ${result.error}`);
-  const count = result.means.length;
-  const flashes = worstWindowFlashCount(result.means, FLASH_DELTA) / seconds;
-  const blockFlashes = worstWindowFlashCount(result.blocks, FLASH_DELTA) / seconds;
-  console.log(
-    `${label}: saniyede ${flashes.toFixed(2)} parlama (16 px blokta ${blockFlashes.toFixed(2)}) · ` +
-      `karede en büyük blok değişimi ${result.jump.toFixed(3)} · ${count} kare · ` +
-      `${((Date.now() - started) / 1000).toFixed(1)} sn`,
-  );
-  if (count < seconds * 60 * 0.9) problems.push(`${label}: yalnızca ${count} kare ölçüldü`);
-  if (flashes > 1) problems.push(`${label}: saniyede ${flashes.toFixed(2)} parlama > 1`);
-  if (blockFlashes > 1) {
-    problems.push(`${label}: 16 px blokta saniyede ${blockFlashes.toFixed(2)} parlama > 1`);
-  }
-  if (result.jump > DRUM_LIMITS[scene]) {
-    problems.push(
-      `${label}: bir blok tek karede ${result.jump.toFixed(3)} değişti > ${DRUM_LIMITS[scene]} ` +
-        `(${JSON.stringify(result.jumpAt)})`,
-    );
-  }
-  return problems;
+  if (result.error) problems.push(`ölçüm hatası: ${result.error}`);
+  return {
+    means: result.means,
+    blocks: result.blocks,
+    jump: result.jump,
+    jumpAt: result.jumpAt,
+    problems,
+  };
 }
 
 /**
@@ -3197,9 +3263,6 @@ if (EXPECT_FALLBACK) {
     add(() => checkStripFlashes(browser, "g", false, "supernova"));
     add(() => checkStripContextLoss(browser));
   }
-  if (!ONLY || ONLY.includes("davul")) {
-    for (const scene of ["sky", "highway"]) add(() => checkDrumFlashes(browser, scene));
-  }
   if (!ONLY || ONLY.includes("photo")) {
     for (const safe of [false, true]) add(() => checkPhotoMotion(browser, safe));
     add(() => checkPhotoGlowScale(browser));
@@ -3228,6 +3291,11 @@ if (EXPECT_FALLBACK) {
             : bright;
       for (const theme of themes) add(() => checkFlashBound(browser, scene, variant, theme));
     }
+  }
+  // Listenin sonunda: öncekilerin CI parçalarına dağılımı (`SCENE_SHARD`, sırayla) değişmesin. Davul denetimi
+  // araya girince "Kendi resmin · koyu kırmızı resim" başka parçaya kaydı ve orada 180 sn'lik beklemeyi aştı.
+  if (!ONLY || ONLY.includes("davul")) {
+    for (const scene of ["sky", "highway"]) add(() => checkDrumFlashes(browser, scene));
   }
 }
 const shard = parseShard(process.env.SCENE_SHARD);

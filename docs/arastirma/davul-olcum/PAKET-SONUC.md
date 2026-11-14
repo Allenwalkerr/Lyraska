@@ -140,8 +140,10 @@ her adımda önce düşen test. Sapmalar maddenin sonunda.
    bozuldu, ilgili test düştü (devir notu). Bağımsız inceleme yapıldı: engelleyici bulgu yok; düzeltilenler:
    yukarıdaki ölçek, sırasız kayıt, hi-hat nicemlemesi, `set_drums` yalnızca iş parçacığından önce, güvenli modda
    hi-hat. `check:scenes`: sahnelerin bütün denetimleri aynen geçer; ayrıca sahte çekirdek her vuruşta davul taşır
-   ve gece göğüyle otoyol güvenli modda bayrak açıkken kare kare ölçülür (`checkDrumFlashes`: saniyede ≤ 1 parlama,
-   tek kare sıçrama sınırı); güvenli mod korumaları kaldırılınca düşer.
+   ve gece göğüyle otoyol güvenli modda bayrak açıkken davullu ve davulsuz iki kez çizilip kare kare ölçülür
+   (`checkDrumFlashes`; yarı çözünürlük, 480 × 320, 20 kare/sn, 3 sn, denetim listesinin sonunda): WCAG penceresinde
+   saniyede ≤ 1 parlama, davul davulsuz koşuya göre 16 px blokta bir parlamadan ve tek kare sıçramaya 0,05'ten fazla
+   ekleyemez. Güvenli mod korumaları kaldırılınca düşer (sıçrama +0,17–0,24).
 6. **Arayüz: yapıldı (önizleme).** `bindings/` yeniden üretildi (`DrumKind`, `Rhythm`). Varsayılan görünüm
    değişmedi; geliştirme bayrağı `lyraska.davulTaslak` = `"1"` (`src/lib/drumPreview.ts`) gece göğü (bas davulda
    perde nefesi, trampette yıldız çakması) ve gece otoyolunda (bas davulda lambalar, trampette orta çizgi) örnek
