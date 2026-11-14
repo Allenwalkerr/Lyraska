@@ -2,7 +2,7 @@
 // `npm run build`; sonra depo kökünde: node docs/gorsel/davul-taslak/cek.mjs [sky highway]
 // Sahte çekirdek: 128 BPM, 4/4; 1. ve 3. vuruşta bas davul, 2. ve 4. vuruşta trampet; drop 60. saniyede.
 // Görsel Yönetmen'in notu çekirdeğin kuralıyla üretilir (nabız vuruş ızgarasından, davul yalnızca türü
-// seçer, `drumPulse` vuruşun gücüyle ölçekli). Saat sanaldır (kare kare): yazılımla çizen tarayıcının
+// seçer, `drumPulse` = nabız × vuruşun gücü). Saat sanaldır (kare kare): yazılımla çizen tarayıcının
 // yavaşlığı kayda girmez. Kayıt drop'tan 2,5 sn önce başlar, 5 sn sürer; animasyonlu WebP (Pillow;
 // video kapsayıcısı yok), dosya başına ≤ 1 MB. Ses dosyası yok.
 import { execFileSync } from "node:child_process";
@@ -122,7 +122,7 @@ const fakeCore = (start) => `
             atmosphere: { section: after ? 1 : 0, theme: after ? 1 : 0, mood, warmth: 0.15 + 0.7 * mood },
             rhythm: { pulse: raw * (0.4 + 0.6 * mood), accent: index % 4 === 0 ? raw * (0.4 + 0.6 * mood) : 0,
               beatPhase: phase, barPhase: (beats / 4) % 1, anticipation, release, barsConfident: true,
-              drum: kick ? "kick" : "snare", drumPulse: raw * strength },
+              drum: kick ? "kick" : "snare", drumPulse: raw * (0.4 + 0.6 * mood) * strength },
             texture: { detail: 0.5, motion: after ? 0.8 : 0.5 },
           },
         };

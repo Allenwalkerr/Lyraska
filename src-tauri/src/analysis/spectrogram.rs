@@ -376,8 +376,9 @@ impl Spectrogram {
 
     /// Şarkının davul vuruşlarını verir ("Davul paketi"). Analiz iş parçacığı başlamadan çağrılmalı:
     /// koreografi analiz bitince bunlarla kurulur. Analiz bitmişse koreografi (içe aktarılan
-    /// haritanınki de) hemen yeniden kurulur.
-    pub fn set_drums(&self, drums: Option<Arc<DrumHits>>) {
+    /// haritanınki de) hemen yeniden kurulur. Analiz ya da ritim modeli sürerken çağrılırsa yarışır
+    /// (davul kaybolabilir ya da eski ızgara geri gelebilir): bugünkü bütün çağrılar iş parçacığından önce.
+    pub(crate) fn set_drums(&self, drums: Option<Arc<DrumHits>>) {
         if let Ok(mut stored) = self.drums.write() {
             *stored = drums;
         }

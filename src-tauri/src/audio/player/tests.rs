@@ -1816,7 +1816,11 @@ fn davul_vuruslari_onbellekten_yonetmene_gelir_oynatici_beklemez() {
     let kick_at = |spectrogram: &Spectrogram| {
         let director = spectrogram.choreography().unwrap();
         let r = director.frame_at(grid.beats[6] + 0.01, false).rhythm;
-        (r.drum, r.drum_pulse > 0.5)
+        // Varsayılan modda nabız × vuruşun gücü.
+        (
+            r.drum,
+            r.drum_pulse > 0.1 && (r.drum_pulse - 0.9 * r.pulse).abs() < 1e-6,
+        )
     };
     assert_eq!(kick_at(&spectrogram), (DrumKind::Kick, true));
 

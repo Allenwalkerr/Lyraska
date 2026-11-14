@@ -117,20 +117,27 @@ her adımda önce düşen test. Sapmalar maddenin sonunda.
    orada olmazsa her kurulumda ayrıca geçirilmesi gerekirdi.
 2. **Nabzın türü: yapıldı.** `Choreography::build(…, drums)`; `Rhythm.drum` (`DrumKind`: `none` / `kick` / `snare`)
    ve `Rhythm.drum_pulse`. Zaman `pulses`'tan; ±30 ms içinde (en yakın vuruş) bas davul, yoksa trampet, yoksa yok.
-3. **Varsayılan mod: yapıldı.** Her nabız ayrı davul olayı, sınır yok; `drum_pulse` = nabzın sönümü × vuruşun gücü.
+3. **Varsayılan mod: yapıldı.** Her nabız ayrı davul olayı, sınır yok; `drum_pulse` = `pulse` × vuruşun gücü (ruh
+   hâliyle aynı ölçek; bozuk güç 0, sırasız kayıt sıralanır).
    _Not:_ olay zamanı plana göre ızgaradan geldiği için ızgara dışı vuruşlar (dolgu, senkop) olay değildir; vuruş
    anında olay görsel bir seçenek olarak sahibine sorulabilir.
 4. **Güvenli mod: yapıldı.** Nabız zamanları `safe_pulses`'ın aynısı (≤ 1/sn); davul yalnızca o nabzın türünü seçer,
    `drum_pulse` = `pulse`. _Sapma:_ tür "yok"sa `drum_pulse` 0 (nabız değil): böylece her karede `drum_pulse ≤ pulse`.
-   Hi-hat parlaklığa bağlanmaz; `texture.motion` = %50 başlangıç gücü + %50 hi-hat yoğunluğu (1 sn pencere, şarkıya
-   göre 0..1), saniyede en çok 0,5 değişir. Hi-hat yoksa hareket eskisi gibi.
+   Hi-hat parlaklığa bağlanmaz; `texture.motion` = %50 başlangıç gücü + %50 hi-hat yoğunluğu (1 sn'lik üçgen
+   pencere, şarkıya göre 0..1), saniyede en çok 0,5 değişir. Hi-hat yoksa ya da yoğunluk şarkı boyunca pek
+   değişmiyorsa (yayılım < %20: düzenli hi-hat'te yalnızca nicemleme gürültüsü kalırdı) hareket eskisi gibi.
+   _Not (bağımsız inceleme):_ `texture.motion` arayüzde yalnızca hız sürer (gece göğünün akışı, otoyolun kıvrımı,
+   VU/spektrumun sahne ışığının kayması; parlaklık değil). Paket kurulu ve şarkının davul parçası hazırsa bu hızlar
+   bayraksız da hi-hat'e göre biraz değişir: plan bunu istiyordu; "varsayılan görünüm değişmez" kuralı örnek
+   tepkiler içindir. Sahibi istemezse hi-hat katkısı da seçime bağlanır.
 5. **Testler: yapıldı.** `director::tests`: `davulsuz_yonetmen_notu_degismez` (davuldan önceki koddan alınan özet: üç
    şarkı, iki mod, 60 kare/sn, bütün alanların bitleri; boş davulla da aynı),
    `guvenli_modda_davul_yeni_parlama_eklemez_hi_hat_parlakliga_dokunmaz` (her 8'likte hi-hat, her vuruşta bas davul;
    240/128/174 BPM, ölçüsü belirsiz dahil), `ayni_anda_bas_davul_ve_trampet_bas_davul_sayilir` (pencere sınırları dahil),
    `varsayilan_modda_her_davul_nabzi_ayri_olay_ve_gucle_olcekli`; `player::tests::davul_vuruslari_onbellekten_…`,
    `spectrogram::tests::sonradan_verilen_davul_koreografiyi_yeniler`; arayüzde `drumPreview.test.ts`. Her kural bilerek
-   bozuldu, ilgili test düştü (14 bozma, devir notu). `check:scenes` aynen geçer (varsayılan görünüm değişmedi).
+   bozuldu, ilgili test düştü (17 bozma, devir notu). Bağımsız inceleme yapıldı: engelleyici bulgu yok; dört bulgu
+   düzeltildi (yukarıdaki ölçek, sırasız kayıt, hi-hat nicemlemesi, `set_drums` yalnızca iş parçacığından önce). `check:scenes` aynen geçer (varsayılan görünüm değişmedi).
 6. **Arayüz: yapıldı (önizleme).** `bindings/` yeniden üretildi (`DrumKind`, `Rhythm`). Varsayılan görünüm
    değişmedi; geliştirme bayrağı `lyraska.davulTaslak` = `"1"` (`src/lib/drumPreview.ts`) gece göğü (bas davulda
    perde nefesi, trampette yıldız çakması) ve gece otoyolunda (bas davulda lambalar, trampette orta çizgi) örnek
