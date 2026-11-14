@@ -1,6 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_PARAMETRIC } from "../lib/parametric";
-import type { PlaybackStatus, TrackInfo } from "../lib/backend";
+import type { DirectorFrame, PlaybackStatus, TrackInfo } from "../lib/backend";
 import { marqueeWindow } from "./Marquee";
 import { ArtistGrid } from "./ArtistGrid";
 import { LyricsOverlay } from "./LyricsOverlay";
@@ -700,7 +700,7 @@ describe("sarma ve spektrum", () => {
 });
 
 describe("VU ve spektrum sahnelerinin ışığı", () => {
-  const director = (mood: number) => ({
+  const director = (mood: number): DirectorFrame => ({
     atmosphere: { section: 0, theme: 0, mood, warmth: 0.5 },
     rhythm: {
       pulse: 0,
@@ -710,6 +710,8 @@ describe("VU ve spektrum sahnelerinin ışığı", () => {
       anticipation: 0,
       release: 0,
       barsConfident: true,
+      drum: "none",
+      drumPulse: 0,
     },
     texture: { detail: 0.5, motion: 0.5 },
   });
@@ -2601,6 +2603,8 @@ describe("sahneler", () => {
         anticipation: 0,
         release: 0,
         barsConfident: true,
+        drum: "none",
+        drumPulse: 0,
       },
       texture: { detail: 0.5, motion: 0.5 },
     };
@@ -2918,6 +2922,8 @@ describe("sahneler", () => {
           anticipation: 0.4,
           release: 0,
           barsConfident: true,
+          drum: "none",
+          drumPulse: 0,
         },
         texture: { detail: 0.5, motion: 0.6 },
       },
