@@ -1015,6 +1015,16 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   (Ayarlar → **Hata günlüğü**) "Davul paketi: kütüphanenin davul vuruşları güncel" satırı yazılır. (3) **Davul paketini
   kaldır** → onay sorar; "Evet, kaldır" sonrası "kurulu değil" yazmalı.
 - Bildirin: kütüphanenin şarkı sayısı ve davul analizinin yaklaşık süresi; takılma ya da hata iletisi olduysa ne zaman.
+- **Görsel tepki (14 Kasım 2026, 2. parça):** davul vuruşları artık Görsel Yönetmen'e gidiyor (nabzın türü: bas
+  davul / trampet), ama **varsayılan görünüm değişmedi**: hangi sahnenin davula nasıl tepki vereceği sizin kararınız.
+  Önizlemeler `docs/gorsel/davul-taslak/` altında (gece göğü: bas davulda ışıklar nefes alır, trampette yıldızlar
+  çakar; gece otoyolu: bas davulda lambalar parlar, trampette orta çizgi parıldar). Şimdilik yalnızca bu kayıtlar
+  izlenir: örnekler test sürümünde açılamaz (geliştirme bayrağı `lyraska.davulTaslak`, yalnızca geliştirici
+  derlemesinde). Siz seçince seçilen tepki programa varsayılan ya da Ayarlar seçeneği olarak gelir; o zaman denenir.
+- Neye bakılır (görsel tepki, seçimden sonra): (1) Tepki şarkının davuluna oturuyor mu (bas davulda ışık, trampette
+  yıldız; davulsuz bölümde tepki yok). (2) Epilepsi güvenli modu açıkken tepki **hiç** görünmemeli. (3) Davul analizi
+  bitmemiş şarkıda sahne eskisi gibi. Şimdi bildirin: kayıtlarda hangi tepki hoşunuza gitti, hangisi fazla ya da az;
+  başka sahneler için istek.
 
 **I6. Paketsiz ton bgate'e geçti (13 Kasım 2026)**
 

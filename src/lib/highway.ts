@@ -25,6 +25,7 @@ import {
   BLOOM_LUMINANCE,
   brightnessSlew,
   clamp01,
+  drumHold,
   slew,
   smooth,
   smoothTexture,
@@ -49,6 +50,13 @@ export interface HighwayState {
   time: number;
   /** Doku: vuruş yoğunluğu (0..1; yumuşak; 0,5 = olağan). */
   motion: number;
+  /**
+   * Davulun örnek tepkisi (geliştirme bayrağı, `drumPreview.ts`): bas davulda lambalar parlar,
+   * trampette orta şerit çizgileri parıldar (0..1). Kapalıyken, güvenli modda ve "animasyonları
+   * azalt"ta 0.
+   */
+  kick: number;
+  snare: number;
 }
 
 export const HIGHWAY_AT_REST: HighwayState = {
@@ -60,6 +68,8 @@ export const HIGHWAY_AT_REST: HighwayState = {
   palette: { from: 0, to: 0, mix: 1 },
   time: 0,
   motion: 0.5,
+  kick: 0,
+  snare: 0,
 };
 
 /** O anın müziği: bant enerjileri, vuruş ve Görsel Yönetmen'in notu. */
@@ -77,6 +87,9 @@ export interface HighwayInput {
     release: number;
     /** Doku katmanının vuruş yoğunluğu (yoksa olağan hız). */
     motion?: number;
+    /** Davulun örnek tepkisi (`drumPreview.ts`; yoksa 0). */
+    kick?: number;
+    snare?: number;
   } | null;
 }
 
@@ -177,6 +190,9 @@ export function stepHighway(
       ? prev.time
       : (prev.time + step * (0.8 + 0.4 * textureMotion)) % SCENE_CLOCK_PERIOD,
     motion: textureMotion,
+    // Davul örneği: güvenli modda ve "animasyonları azalt"ta hiç yok (yeni parlama kaynağı olmasın).
+    kick: safe || reducedMotion || !input ? 0 : drumHold(prev.kick, director?.kick, step),
+    snare: safe || reducedMotion || !input ? 0 : drumHold(prev.snare, director?.snare, step),
   };
 }
 

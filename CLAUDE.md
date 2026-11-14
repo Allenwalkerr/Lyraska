@@ -96,7 +96,7 @@ lyraska/
 │   │                         # analysis: BPM sütunu, drop: bırakma bildirimi, stripDraft: şerit görünümlerinin seçimi ve saf hesapları (enerji eğrisi, ölçüler, drop güven kademesi, bölüm adı tahmini), stripLight: WebGL2 şeritlerinin ışığı (güvenli modda hız sınırlı; drop patlaması, gerilim, vuruş donması, Dock darbesi), stripShaders: onların gölgelendiricileri (neon, 3B dalga, yıldız tozu, aurora; ışık patlaması, şimşek, süpernova), stripRenderer: çizici, eq: ekolayzer bantları,
 │   │                         # timeline, cover, abx, stageLight, musicalKey, parametric, crossfeed, mapFile, lyrics, lyricMotion: sözlerin hareketi (yay, ışık cephesi, lir teli, meteor, takımyıldız),
 │   │                         # clock: akıcı oynatma saati, crossfadeAbx: kör geçiş testinin metinleri, yansız adlar ve sıradan önerilen çiftler, onlineLyrics: internette arama sonucunun notu, marks: işaret hesapları, autoDj: Otomatik DJ seçenekleri, eğri önizlemesi, çekirdeğe giden istek, scene: sahne listesi,
-│   │                         # sceneClock: sahne iç saatleri, virtual: uzun listede görünen satırlar, menuSide: açılır menünün panele sığdığı yan, librarySort: kütüphane sıralaması ve ton adı, printCover: kapağı olmayan albümün baskı kapağı, albumCovers: kapak sırası ve önbelleği, artistPlate: sanatçı adından yıldız atlası levhası, skyMap: gökyüzünde şarkının yeri, photoScene: "Kendi resmin" sahnesinin çubukları ve parlama sınırı (parlaklık ve kırmızı; hareketli arka planın zarfı ve payları), photoMeasure: onun ölçümü ayrı iş parçacığında (photoMeasure.worker.ts, işi photoMeasureJob.ts), photoLyricLook: "Kendi resmin" sözlerinin görünümü ve yazıyla 7:1 karşıtlık için zemin, photoParticles: çizgiden doğan parçacıklar (Kıvılcım yukarı, Kar aşağı; tohumlu, sabit havuz), animatedImage: hareketli arka planı tanıma, WebView'da çözme, kare zamanı, spectrumBars: ham dalgadan ince spektrum, listeningEvents: dinleme geçmişi silinince gönderilen olay, launchBatch: "Birlikte aç" toplama penceresi (ilk parti sırayı değiştirir, sonrakiler sona eklenir), mediaKeys: medya düğmesinin işi (Çal çalarken iş yapmaz), sessionResume: oturum kaydı ile çalma sırası arasında dönüşüm, headphonePackage: kulaklık paketinin kaynak etiketi ve kurulum bilgisi),
+│   │                         # sceneClock: sahne iç saatleri, virtual: uzun listede görünen satırlar, menuSide: açılır menünün panele sığdığı yan, librarySort: kütüphane sıralaması ve ton adı, printCover: kapağı olmayan albümün baskı kapağı, albumCovers: kapak sırası ve önbelleği, artistPlate: sanatçı adından yıldız atlası levhası, skyMap: gökyüzünde şarkının yeri, photoScene: "Kendi resmin" sahnesinin çubukları ve parlama sınırı (parlaklık ve kırmızı; hareketli arka planın zarfı ve payları), photoMeasure: onun ölçümü ayrı iş parçacığında (photoMeasure.worker.ts, işi photoMeasureJob.ts), photoLyricLook: "Kendi resmin" sözlerinin görünümü ve yazıyla 7:1 karşıtlık için zemin, photoParticles: çizgiden doğan parçacıklar (Kıvılcım yukarı, Kar aşağı; tohumlu, sabit havuz), animatedImage: hareketli arka planı tanıma, WebView'da çözme, kare zamanı, spectrumBars: ham dalgadan ince spektrum, listeningEvents: dinleme geçmişi silinince gönderilen olay, launchBatch: "Birlikte aç" toplama penceresi (ilk parti sırayı değiştirir, sonrakiler sona eklenir), mediaKeys: medya düğmesinin işi (Çal çalarken iş yapmaz), sessionResume: oturum kaydı ile çalma sırası arasında dönüşüm, headphonePackage: kulaklık paketinin kaynak etiketi ve kurulum bilgisi, drumPreview: davulun sahnelere örnek tepkisi (geliştirme bayrağı `lyraska.davulTaslak`; gece göğü, gece otoyolu; güvenli modda yok)),
 │   │                         # usePrefersReducedMotion ("animasyonları azalt"), browserGuard (sürümde F5, sağ tık
 │   │                         # menüsü, geri gibi tarayıcı davranışlarını kapatır), Rust köprüsü (backend.ts; veri tipleri
 │   │                         # bindings/ altında Rust'tan üretilir, elle düzenlenmez), arayüz hatalarını günlüğe yazma
@@ -150,7 +150,7 @@ lyraska/
 │   │   │                     #   açması (ayrı iş parçacığı, `lyraska-sira`); transition.rs oturum geçişi (kilit dışında hazırlık,
 │   │   │                     #   aygıt değişimi); normalization.rs eşitleme (−14 LUFS); bit_perfect.rs özel mod
 │   │   │                     #   kararı, sinyal yolu; controls.rs EQ, kulaklık, crossfeed ayarları; track_analysis.rs
-│   │   │                     #   çalan/sıradaki şarkının analizi; song_maps.rs harita dışa/içe aktarma; visuals.rs
+│   │   │                     #   çalan/sıradaki şarkının analizi ve önbellekteki davul vuruşları; song_maps.rs harita dışa/içe aktarma; visuals.rs
 │   │   │                     #   görsel verisi, dalga, ince spektrum; blind_test.rs kör test; crossfade_blind.rs kör geçiş testi (aynı dönüş noktası); listening.rs dinleme günlüğünün çalma tarafı (geçişleri ve
 │   │   │                     #   boşluksuz geçişleri izler, biten dinlemeyi kanala bırakır; DB'ye yazmaz); offline.rs çevrimdışı çalma (ölçüm araçları); tests.rs ve listening_tests.rs testler
 │   │   ├── library/          # Müzik kütüphanesi (SQLite, uygulama veri klasöründe)
@@ -217,12 +217,13 @@ lyraska/
 │   │   │   ├── drum_features.rs # "Davul paketi"nin girişi, madmom'la birebir (saf hesap): 44,1 kHz mono int16, 2048 Hann, 100 kare/sn, 84 bantlık log üçgen süzgeç (12/oktav, 20 Hz – 20 kHz), log10(1 + x); akan
 │   │   │   ├── drum_net.rs   #   davul paketinin ağı (ADTOF Frame_RNN, ONNX + tract, SHA-256 denetimli): 5 sınıfın etkinliği, 4 000 karelik örtüşen pencereler (ısınma 412; GRU sabit uzunluk ister), kısa ömürlü iş parçacığı
 │   │   │   ├── drum_peaks.rs #   ADTOF'un tepe seçicisi (madmom NotePeakPickingProcessor birebir; eşikler bas davul 0,22, trampet 0,24, hi-hat 0,22)
-│   │   │   ├── drums.rs      #   analizin "davul" parçası: bas davul, trampet, hi-hat vuruş anı + güç; kendi tablosu (`drum_hits`, göç 21) ve sürümü; Görsel Yönetmen'e henüz bağlı değil
+│   │   │   ├── drums.rs      #   analizin "davul" parçası: bas davul, trampet, hi-hat vuruş anı + güç; kendi tablosu (`drum_hits`, göç 21) ve sürümü; çalan ve sıradaki şarkınınki önbellekten Görsel Yönetmen'e gider (`track_analysis.rs`, beklenmez)
 │   │   │   ├── drum_package.rs # "Davul paketi"nin kurulumu ve kaldırılması (ton paketi kalıbı; boyut + SHA-256, `sync_all`, veri klasöründe `davul-paketi/`; ağırlıklar CC BY-NC-SA, yalnızca kullanıcının bilgisayarında, yedeğe girmez)
 │   │   │   ├── cache.rs      #   analiz önbelleği (SQLite; yol + boyut + değişme zamanı; parça sürümleri; ton sürümü ton paketine göre)
 │   │   │   └── background.rs #   kütüphanenin arka plan analizi (düşük öncelik; çalan → sıradaki → geri kalan; davul paketi kuruluysa en son davul parçası)
 │   │   ├── director/         # Görsel Yönetmen: şarkı haritasından koreografi (atmosfer, ritim, doku),
-│   │   │                     # drop beklentisi/açılımı; nabız: varsayılan modda her vuruş, güvenli modda ≤ 1/sn
+│   │   │                     # drop beklentisi/açılımı; nabız: varsayılan modda her vuruş, güvenli modda ≤ 1/sn;
+│   │   │                     # davul paketi varsa nabzın türü (±30 ms bas davul / trampet; zamanı değişmez), hi-hat yalnızca dokuya (hız sınırlı)
 │   │   └── visual_bridge/    # Çalma zamanı + analiz → görseller (VisualFrame); gecikme telafisi (ekran +
 │   │                         # ses aygıtı), calibration.rs: senkron ölçümü için tıklama kaydı
 │   ├── examples/             # ses_denemesi.rs: gerçek ses aygıtıyla uçtan uca deneme; drop_olcum.rs: drop ölçümü;
@@ -268,7 +269,7 @@ lyraska/
 │   ├── MIMARI.md             # Mimari ve kuralları denetleyen testler
 │   ├── ISARETLEME.md         # İşaretleme aracı kılavuzu (proje sahibi için)
 │   ├── SARKI-HARITASI.md     # Açık şarkı haritası biçimi (sürüm 1) ve ses parmak izi
-│   ├── gorsel/               # Sahne görüntüleri; serit-taslak/: şarkı haritası şeridinin taslak görüntüleri ve teşhisi (geçici)
+│   ├── gorsel/               # Sahne görüntüleri; serit-taslak/: şarkı haritası şeridinin taslak görüntüleri ve teşhisi (geçici); davul-taslak/: davulun örnek tepkisinin kayıtları (geçici)
 │   ├── DOGRULAMA.md          # Gerçek cihazda denenecekler listesi ve proje sahibinin bildirdiği sonuçlar
 │   ├── SAHIBIN-BILGISAYARI.md # Sahibinin bilgisayarında yapılacak bütün işlerin çalışma kitabı (sıra, adımlar, durum)
 │   ├── BILGI-BIRIKIMI.md     # "İkinci beyin": oturumlardan öğrenilenler, tuzaklar, sahibinin kararları (her oturumda okunur)

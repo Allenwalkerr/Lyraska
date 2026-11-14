@@ -41,6 +41,12 @@ export interface SkyState {
   /** Doku: tizlerin canlılığı ve vuruş yoğunluğu (0..1; yumuşak; 0,5 = olağan). */
   detail: number;
   motion: number;
+  /**
+   * Davulun örnek tepkisi (geliştirme bayrağı, `drumPreview.ts`): bas davulda perdenin "nefesi",
+   * trampette yıldızların çakması (0..1). Bayrak kapalıyken, güvenli modda ve "animasyonları azalt"ta 0.
+   */
+  kick: number;
+  snare: number;
 }
 
 export const SKY_AT_REST: SkyState = {
@@ -55,6 +61,8 @@ export const SKY_AT_REST: SkyState = {
   lastAccent: 0,
   detail: 0.5,
   motion: 0.5,
+  kick: 0,
+  snare: 0,
 };
 
 /** Gökyüzünün Görsel Yönetmen'den kullandığı değerler (`DirectorFrame`'in alt kümesi). */
@@ -68,6 +76,9 @@ export interface DirectorInput {
   /** Doku katmanı (yoksa olağan hız). */
   detail?: number;
   motion?: number;
+  /** Davulun örnek tepkisi (`drumPreview.ts`; yoksa 0). */
+  kick?: number;
+  snare?: number;
 }
 
 /** Gece göğünün görünümü: perdelerin hangi manzarada görüldüğü. */
@@ -240,7 +251,20 @@ export function stepSky(
     lastAccent: accent,
     detail,
     motion: textureMotion,
+    // Davul örneği: vuruşta anında, sonra `DRUM_RELEASE_SECONDS` içinde söner; güvenli modda ve
+    // "animasyonları azalt"ta hiç yok (yeni parlama kaynağı olmasın).
+    kick: safe || reducedMotion ? 0 : drumHold(prev.kick, playingDirector?.kick, step),
+    snare: safe || reducedMotion ? 0 : drumHold(prev.snare, playingDirector?.snare, step),
   };
+}
+
+/** Davul örneğinin sönme süresi (saniye): çekirdeğin sönümü tek karede biterdi, gözle görülsün. */
+export const DRUM_RELEASE_SECONDS = 0.25;
+
+/** Davul örneğinin değeri: yeni vuruşa anında çıkar, sonra üstel söner (0..1). */
+export function drumHold(current: number, target: number | undefined, dt: number): number {
+  const goal = clamp01(target ?? 0);
+  return Math.max(goal, current * Math.exp(-Math.max(0, dt) / DRUM_RELEASE_SECONDS));
 }
 
 /**

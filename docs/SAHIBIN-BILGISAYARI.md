@@ -55,7 +55,7 @@ Durum: `[ ]` yapılmadı, `[x]` yapıldı (sonucu belirtilen yere yazılır). S�
 | SB-03 | Paketsiz ton (bgate) denemesi             | Deneme  | SB-02        | bulutta şarkı başına 0,15–0,27 sn ek                        | DOGRULAMA I6                       | [ ]   |
 | SB-04 | Ton paketi                                | Paket   | SB-03        | çıktı 2,7 MB                                                | §4.2, DOGRULAMA I4, YEREL-OTURUM   | [ ]   |
 | SB-05 | Kulaklık paketi                           | Paket   | SB-02        | 8 850 dosya, ~4,3 MB; bulutta 51 sn                         | DOGRULAMA C4b                      | [ ]   |
-| SB-06 | Davul paketi                              | Paket   | SB-02        | indirme 5,4 MB, çıktı 1,8 MB                                | DOGRULAMA I5                       | [ ]   |
+| SB-06 | Davul paketi ve görsel tepki              | Paket   | SB-02        | indirme 5,4 MB, çıktı 1,8 MB                                | DOGRULAMA I5                       | [ ]   |
 | SB-07 | Söz paketi ve söz hizalama                | Paket   | SB-02        | 366 MB                                                      | DOGRULAMA H5                       | [ ]   |
 | SB-08 | Y1: kütüphaneyi ritim modeliyle ölçmek    | Ölçüm   | SB-02        | tavan: 1000 şarkıda bütün analiz ≤ 2 saat (hedef)           | YEREL-OTURUM Y1                    | [ ]   |
 | SB-09 | Yapı karnesinin 300 şarkısı               | Ölçüm   | SB-01        | bulutta ortanca 225 sn/şarkı (CPU); 13,2 GB yalnız günlükte | §4.3, DOGRULAMA I8                 | [ ]   |
@@ -112,6 +112,10 @@ paketsiz yol görülemez.
   Betik `D:\Lyraska-calisma\davul-paketi\davul-modeli.onnx`'i üretir. Sonra **Ayarlar → Davul paketi → Davul paketini
   ekle…** ile o dosya seçilir. Denenecekler DOGRULAMA I5'te. Kütüphanenin davul analizinin süresi bu bilgisayarda
   ölçülür.
+  - Görsel tepki (14 Kasım 2026): vuruşlar Görsel Yönetmen'e bağlandı (nabzın türü), varsayılan görünüm değişmedi.
+    Gece göğü ve gece otoyolundaki örnek tepkilerin kayıtları `docs/gorsel/davul-taslak/` altında (test sürümünde
+    açılmaz); hangi sahnenin davula nasıl tepki vereceği sahibinin kararıdır, seçilen tepki gelince DOGRULAMA I5'e göre
+    denenir.
   - Kalite karşılaştırması: `docs/arastirma/davul-olcum/FUZYON-SONUC.md`.
   - Varsayılan ADTOF'tur. "Yüksek kalite" seçeneği (Demucs → ADTOF, Slakh'ta kick 0,953'e karşı 0,914) henüz
     programa bağlanamıyor: HTDemucs'un ONNX dışa aktarımı başarısız.

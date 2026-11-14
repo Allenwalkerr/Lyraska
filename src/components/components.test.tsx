@@ -2936,6 +2936,9 @@ describe("sahneler", () => {
       anticipation: 0.4,
       release: 0,
       motion: 0.6,
+      // Davulun örnek tepkisi: geliştirme bayrağı kapalıyken sıfır.
+      kick: 0,
+      snare: 0,
     });
     expect(input.energies[0]).toBeCloseTo(1, 5);
   });
