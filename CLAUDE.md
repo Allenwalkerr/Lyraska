@@ -270,6 +270,7 @@ lyraska/
 │   ├── SARKI-HARITASI.md     # Açık şarkı haritası biçimi (sürüm 1) ve ses parmak izi
 │   ├── gorsel/               # Sahne görüntüleri; serit-taslak/: şarkı haritası şeridinin taslak görüntüleri ve teşhisi (geçici)
 │   ├── DOGRULAMA.md          # Gerçek cihazda denenecekler listesi ve proje sahibinin bildirdiği sonuçlar
+│   ├── SAHIBIN-BILGISAYARI.md # Sahibinin bilgisayarında yapılacak bütün işlerin çalışma kitabı (sıra, adımlar, durum)
 │   ├── BILGI-BIRIKIMI.md     # "İkinci beyin": oturumlardan öğrenilenler, tuzaklar, sahibinin kararları (her oturumda okunur)
 │   ├── ACIK-KONULAR.md       # Sıradaki işler ve cevap bekleyen sorular (her oturumda okunur; biten silinir)
 │   ├── DENETIM.md            # Kalite denetimi (16 Ekim 2026): sağlık, matematik doğrulaması, bulgular, öncelik sırası
