@@ -14,7 +14,7 @@ değişmesi gerekiyorsa önce proje sahibine sorulur.
   o zaman da hangi sayfada hangi butona basılacağı tam olarak yazılır.
 - Sahibine karar sorulacaksa seçenekler ve Claude'un önerisi birlikte sunulur.
 - Test için sahibine her zaman sabit indirme linki verilir:
-  https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
+  https://github.com/Allenwalkerr/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
 
 ## Bilgi birikimi ve çalışma yöntemi
 
@@ -35,7 +35,7 @@ silinir, yeni iş eklenir. İkisinin de satır sınırı vardır (`check:docs`).
 
 ## Ürün
 
-Adı **Lyraska** (lir çalgısı ve Lyra takımyıldızından). Depo: `lahmacunveayran/Lyraska` (eski adı `gozlemesevdalisi/Lyraska`; program kimliği `io.github.gozlemesevdalisi.lyraska` kullanıcı verisi kaybolmasın diye aynı kalır).
+Adı **Lyraska** (lir çalgısı ve Lyra takımyıldızından). Depo: `Allenwalkerr/Lyraska` (eski adları `gozlemesevdalisi/Lyraska`, `lahmacunveayran/Lyraska`; program kimliği `io.github.gozlemesevdalisi.lyraska` kullanıcı verisi kaybolmasın diye aynı kalır).
 
 Görselleri şarkıyı **önceden bilen**, tamamen **çevrimdışı** çalışan bir Windows müzik çalar.
 

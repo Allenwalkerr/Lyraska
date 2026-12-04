@@ -1,6 +1,6 @@
 LYRASKA — ÜÇÜNCÜ TARAF LİSANS BİLDİRİMLERİ
 
-Lyraska GPL-3.0-only lisansıyla dağıtılır (kaynak kodu: https://github.com/lahmacunveayran/Lyraska).
+Lyraska GPL-3.0-only lisansıyla dağıtılır (kaynak kodu: https://github.com/Allenwalkerr/Lyraska).
 Program aşağıdaki açık kaynak kütüphaneleri içerir. Her kütüphanenin lisansı ve telif sahipleri
 burada; lisans metinlerinin tamamı sonda (aynı metni kullananlar tek kez verilir).
 Bu dosya scripts/third-party-notices.mjs ile üretilir ve CI'da depodakiyle karşılaştırılır.

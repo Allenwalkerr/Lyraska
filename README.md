@@ -6,8 +6,8 @@
 
 Adını lir çalgısından (_lyre_) ve Lyra takımyıldızından alır.
 
-[**⬇ Windows için indir (test sürümü)**](https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe)
-· [Yol haritası](docs/ROADMAP.md) · [Hata bildir](https://github.com/lahmacunveayran/Lyraska/issues/new/choose)
+[**⬇ Windows için indir (test sürümü)**](https://github.com/Allenwalkerr/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe)
+· [Yol haritası](docs/ROADMAP.md) · [Hata bildir](https://github.com/Allenwalkerr/Lyraska/issues/new/choose)
 
 ![Lyraska: gece göğü sahnesi](docs/gorsel/gece-gogu.jpg)
 
@@ -76,7 +76,7 @@ birlikte hareket eder.</sub>
 
 Windows kurulum dosyasının en son test sürümü hep aynı adreste:
 
-**<https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe>**
+**<https://github.com/Allenwalkerr/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe>**
 
 `main` her değiştiğinde ve CI geçtiğinde kendiliğinden yeniden derlenir. Sürüm numarası her derlemede artar (`0.1.N`, N = main'deki commit sayısı); Release başlığında ve programda **Ayarlar → Program**'da yazar. Kurulum dosyası kod imzalı değildir; bu
 yüzden Windows SmartScreen "tanınmayan yayımcı" uyarısı gösterir: **Ek bilgi → Yine de çalıştır**'a basın. Her
@@ -84,8 +84,8 @@ sürüm bir GitHub derleme kaynağı belgesi (build provenance attestation) taş
 şöyle denetleyebilirsiniz:
 
 ```sh
-gh attestation verify Lyraska-Kurulum.exe --repo lahmacunveayran/Lyraska \
-  --signer-workflow lahmacunveayran/Lyraska/.github/workflows/test-surumu.yml \
+gh attestation verify Lyraska-Kurulum.exe --repo Allenwalkerr/Lyraska \
+  --signer-workflow Allenwalkerr/Lyraska/.github/workflows/test-surumu.yml \
   --source-ref refs/heads/main
 ```
 

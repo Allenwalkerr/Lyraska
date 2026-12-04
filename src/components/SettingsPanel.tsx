@@ -420,7 +420,7 @@ export function SettingsPanel({
           Lyraska özgür yazılımdır: GNU Genel Kamu Lisansı sürüm 3 (yalnızca bu sürüm, GPL-3.0-only)
           ile dağıtılır ve hiçbir garanti verilmez. Bu lisansın koşullarıyla kopyalayabilir,
           değiştirebilir ve dağıtabilirsiniz. © 2026 Lyraska katkıcıları. Kaynak kodu:
-          github.com/lahmacunveayran/Lyraska
+          github.com/Allenwalkerr/Lyraska
         </p>
         <p className="settings__hint">
           Program açık kaynak kütüphaneler içerir; telif sahipleri ve lisans metinleri aşağıda.
