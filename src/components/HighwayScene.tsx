@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { VisualFrame } from "../lib/backend";
+import { NO_DRUM, drumPreviewEnabled, drumReaction, type DrumReaction } from "../lib/drumPreview";
 import { HIGHWAY_AT_REST, stepHighway, type HighwayInput, type HighwayState } from "../lib/highway";
 import { createHighwayRenderer, type HighwayRenderer } from "../lib/highwayRenderer";
 import { bandEnergies } from "../lib/sky";
@@ -24,6 +25,8 @@ export function HighwayScene({ playing, safe = false }: HighwaySceneProps) {
   const renderer = useRef<HighwayRenderer | null>(null);
   const road = useRef<HighwayState>(HIGHWAY_AT_REST);
   const reducedMotion = usePrefersReducedMotion();
+  // Davulun örnek tepkisi (geliştirme bayrağı; açılışta bir kez okunur).
+  const [drumPreview] = useState(drumPreviewEnabled);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -42,14 +45,19 @@ export function HighwayScene({ playing, safe = false }: HighwaySceneProps) {
     (frame: VisualFrame | null, dt: number) => {
       road.current = stepHighway(
         road.current,
-        frame ? highwayInput(frame) : null,
+        frame
+          ? highwayInput(
+              frame,
+              drumReaction(frame.director, { enabled: drumPreview, safe, reducedMotion }),
+            )
+          : null,
         dt,
         reducedMotion,
         safe,
       );
       renderer.current?.draw(road.current);
     },
-    [reducedMotion, safe],
+    [reducedMotion, safe, drumPreview],
   );
   useVisualFeed(playing, onTick);
 
@@ -65,8 +73,11 @@ export function HighwayScene({ playing, safe = false }: HighwaySceneProps) {
   );
 }
 
-/** Görsel verinin yolun kullandığı kısmı. */
-export function highwayInput(frame: VisualFrame): HighwayInput {
+/**
+ * Görsel verinin yolun kullandığı kısmı. `drum`: davulun örnek tepkisi (geliştirme bayrağı
+ * kapalıyken sıfır).
+ */
+export function highwayInput(frame: VisualFrame, drum: DrumReaction = NO_DRUM): HighwayInput {
   const d = frame.director;
   return {
     energies: bandEnergies(frame.bands),
@@ -80,6 +91,8 @@ export function highwayInput(frame: VisualFrame): HighwayInput {
           anticipation: d.rhythm.anticipation,
           release: d.rhythm.release,
           motion: d.texture.motion,
+          kick: drum.kick,
+          snare: drum.snare,
         }
       : null,
   };

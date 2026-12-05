@@ -12,8 +12,8 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 2. Kaynak ayrıştırma (6 Kasım kararı: bütün modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): ölçü aleti
    #226; MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve harman karşılaştırması sürüyor (SDR + başlangıç F1 +
    zarf), sonra kazananın yolu (tract ya da RTX 4050 için GPU: sahibine sorulur). HRPS (#222) klasik yedek.
-   Davul (13 Kasım, sahibi: "ADTOF, sonra Demucs"; LarsNet yok): Davul paketi 1. parça (üretim, paket, önbellek;
-   `davul-olcum/PAKET-SONUC.md`); sırada 2. parça (Görsel Yönetmen, plan §6). HTDemucs + ADTOF ölçüldü (`davul-olcum/FUZYON-SONUC.md`); sonra F4 (Demucs→ADTOF + LarsNet kick) yeni ön kayıtla ikinci sette ve HTDemucs'u tract'ta çalıştırma (STFT dışarıda).
+   Davul (13 Kasım, sahibi: "ADTOF, sonra Demucs"; LarsNet yok): Davul paketi 1. parça (üretim, paket, önbellek) ve 2. parça (Görsel Yönetmen'e bağlama, `davul-olcum/PAKET-SONUC.md` §6) yapıldı; sahne tepkisi: sahibi "Hiçbiri şimdilik" (örnekler `lyraska.davulTaslak` bayrağında,
+   `docs/gorsel/davul-taslak/`). Açık küçükler: şarkı çalarken biten davul analizi ancak yeniden açılışta gelir, paket kaldırılınca çalan şarkı davullu kalır; oynatıcı kilidi altında 0,46 ms'lik davul sorgusu; 1. parçadan kalan sınırsız açma. HTDemucs + ADTOF ölçüldü (`davul-olcum/FUZYON-SONUC.md`); sonra F4 (Demucs→ADTOF + LarsNet kick) yeni ön kayıtla ikinci sette ve HTDemucs'u tract'ta çalıştırma (STFT dışarıda).
 3. **Otomatik DJ** (Faz 6–7; `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim `SECIM-ARASTIRMASI.md`, geçiş
    `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5, S1, S2, beğen düğmesi, S4 sessiz seçici ve P6
    ön çalışması (#277, öneri Signalsmith Stretch) birleşti. Akıllı geçiş düğmesi (#287) ve F6 Otomatik DJ paneli v1 (#292) birleşti. Sırada: S3 tını vektörü karnesi (GTZAN), P7 yankı/süzgeç. Sonra Sahneler v2 (yeni sahne önce
@@ -40,7 +40,7 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
   tekrar eden "Watch the tempo"). Ses dosyası elimde yok.
 - Güvenlik uyarıları (Scorecard): SAST, Branch-Protection ve Pinned-Dependencies (#13, #14) sonraki taramada kapanmalı;
   Code-Review, Binary-Artifacts "Won't fix"; Vulnerabilities (Linux'a özgü GTK), Fuzzing, CII-Best-Practices sonra.
-- Sahne denetimi `ERR_CONNECTION_REFUSED` (3 kez): önlem `127.0.0.1` + ağ hatasında tek yeniden koşu; bir süre düşmezse kapat.
+- Sahne denetimi `ERR_CONNECTION_REFUSED` (3 kez): önlem `127.0.0.1` + ağ hatasında tek yeniden koşu; bir süre düşmezse kapat. Resimli "Kendi resmin" parlama denetimi CI'da (Windows) 3,5–4,7 dk sürüyor, resmin ölçümü 180 sn beklemenin dibinde (yerelde 1–2 sn; #340'ta aştı): süre artık günlükte ("resmin ölçümü … sn"), kök nedeni bulunacak.
 - Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; sırada decode, tempo, beats).
 - Genel tarama (#228): kalan ton, bölüm, sözler (`SENTEZ.md` §5); ritimde parça parça ölçü (`devlog/2026-11-07.md`).
 - Kanal sırası (`iddia-denetimi/LISTE.md` 11): ALAC, FLAC maskesi, PCM CAF düzeldi; kalan sınır: ALAC/AAC CAF tanımı yok sayılır.

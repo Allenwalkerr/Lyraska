@@ -1015,6 +1015,15 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   (Ayarlar → **Hata günlüğü**) "Davul paketi: kütüphanenin davul vuruşları güncel" satırı yazılır. (3) **Davul paketini
   kaldır** → onay sorar; "Evet, kaldır" sonrası "kurulu değil" yazmalı.
 - Bildirin: kütüphanenin şarkı sayısı ve davul analizinin yaklaşık süresi; takılma ya da hata iletisi olduysa ne zaman.
+- **Görsel tepki (14 Kasım 2026, 2. parça):** davul vuruşları Görsel Yönetmen'e bağlandı (nabzın türü: bas davul /
+  trampet). Sahneler davula tepki vermez (sizin kararınız, 14 Kasım: "Hiçbiri şimdilik"); Davul paketi kuruluysa
+  varsayılan modda zil (hi-hat) yoğunluğu gök, yol ve sahne ışığının **hızını** biraz değiştirir (sizin kararınız:
+  açık kalsın; parlaklık değişmez); Epilepsi güvenli modunda hiçbir şey değişmez. Örnek tepkilerin kayıtları
+  `docs/gorsel/davul-taslak/` altında (gece göğü: bas davulda ışıklar nefes alır, trampette yıldızlar çakar; gece
+  otoyolu: bas davulda lambalar parlar, trampette orta çizgi parıldar); test sürümünde açılmaz.
+- Neye bakılır (hız): davullu bir şarkıda zilin sık çaldığı bölümde gök ve yol biraz hızlanıyor mu, sakin bölümde
+  yavaşlıyor mu; güvenli mod açıkken fark olmamalı. **İlk çalışta etki olmayabilir:** davul analizi şarkı çalarken
+  biterse etki ancak şarkı yeniden açılınca gelir; şarkıyı yeniden açın. Bildirin: hız değişimi rahatsız ediyor mu.
 
 **I6. Paketsiz ton bgate'e geçti (13 Kasım 2026)**
 

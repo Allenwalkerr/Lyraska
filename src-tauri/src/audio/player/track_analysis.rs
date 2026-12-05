@@ -1,6 +1,10 @@
 //! Çalan ve sıradaki şarkının analizi: önbellekten okunur ya da arka planda başlatılır,
 //! eskiyen parçası yenilenir; içe aktarılmış harita analizin önüne geçer. Oynatıcı analizi
 //! boşluksuz geçişte sıradaki şarkınınkine geçirir; şarkının yapısı ve tonu buradan okunur.
+//!
+//! "Davul paketi"nin vuruşları (Görsel Yönetmen nabzın türünü onlardan seçer) yalnızca önbellekten
+//! okunur: şarkının davul parçası henüz hesaplanmadıysa ya da paket yoksa yok sayılır; oynatıcı
+//! davul analizini hiç beklemez, başlatmaz (arka plan analizi hesaplar).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
@@ -11,6 +15,7 @@ use std::time::Duration;
 use super::Player;
 use crate::analysis::background::ForegroundGuard;
 use crate::analysis::cache::{AnalysisCache, CachedAnalysis, FileStamp};
+use crate::analysis::drums::{self, DrumHits};
 use crate::analysis::map_file::MapStore;
 use crate::analysis::spectrogram::{self, Spectrogram};
 use crate::audio::decode::{self, Decoder};
@@ -58,6 +63,7 @@ impl Analysis {
         after: Option<Arc<Spectrogram>>,
     ) -> Option<Self> {
         let stamp = FileStamp::of(path);
+        let drums = cached_drums(context.cache.as_deref(), path, stamp);
         if let (Some(cache), Some(stamp)) = (&context.cache, stamp) {
             let cached = match cache.load(path, stamp) {
                 Ok(cached) => cached,
@@ -87,18 +93,20 @@ impl Analysis {
                     if !cached.stale.any() {
                         return Some(Self {
                             path: path.to_path_buf(),
-                            spectrogram: Spectrogram::from_saved(cached.saved),
+                            spectrogram: Spectrogram::from_saved_with_drums(cached.saved, drums),
                             thread: None,
                         });
                     }
                     // Bir parçası eskimiş (ör. ritim hesabı değişti): kareler hemen kullanılır,
                     // yalnızca eskiyen parça yeniden hesaplanır.
-                    return Self::refresh(path, cached, context, after, stamp);
+                    return Self::refresh(path, cached, context, after, stamp, drums);
                 }
             }
         }
         let decoder = Decoder::open(path).ok()?;
         let spectrogram = Spectrogram::new();
+        // Analiz iş parçacığından önce: koreografi analiz bitince davulla kurulur.
+        spectrogram.set_drums(drums);
         // Ses yüksekliği ayrı, hızlı bir geçişle ölçülür: eşitleme kazancı çoğu zaman
         // ilk sesten önce bilinir (tam analiz birkaç saniye sürer).
         if let Ok(quick) = Decoder::open(path) {
@@ -145,8 +153,10 @@ impl Analysis {
         context: &AnalysisContext,
         after: Option<Arc<Spectrogram>>,
         stamp: FileStamp,
+        drums: Option<Arc<DrumHits>>,
     ) -> Option<Self> {
         let spectrogram = Spectrogram::new();
+        spectrogram.set_drums(drums);
         let target = Arc::clone(&spectrogram);
         // Kareler önbellekten hemen: görseller iş parçacığının başlamasını (ya da çalan şarkının
         // analizinin bitmesini) beklemez.
@@ -185,6 +195,24 @@ impl Analysis {
             spectrogram,
             thread: Some(thread),
         })
+    }
+}
+
+/// Şarkının önbellekteki davul vuruşları ("Davul paketi"): yalnızca ağ çalışmışsa
+/// ([`drums::Status::Done`]); kayıt yoksa, eskiyse, şarkı atlandıysa ya da okunamazsa `None`. Paket
+/// kaldırılınca kayıtlar silinir ([`drums::clear`]), ayrıca paket denetimi gerekmez.
+fn cached_drums(
+    cache: Option<&AnalysisCache>,
+    path: &Path,
+    stamp: Option<FileStamp>,
+) -> Option<Arc<DrumHits>> {
+    match drums::load(cache?, path, stamp?) {
+        Ok(Some((drums::Status::Done, hits))) => Some(Arc::new(hits)),
+        Ok(_) => None,
+        Err(e) => {
+            diagnostics::error(&e.to_string());
+            None
+        }
     }
 }
 
