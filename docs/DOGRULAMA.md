@@ -11,7 +11,7 @@ testler dahil): [SAHIBIN-BILGISAYARI.md](SAHIBIN-BILGISAYARI.md).
 
 ## Nasıl kullanılır
 
-1. Test sürümünü kurun: https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
+1. Test sürümünü kurun: https://github.com/Allenwalkerr/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
    Windows "bilinmeyen yayımcı" derse **Ek bilgi → Yine de çalıştır**.
 2. **Ayarlar** (sağ üstteki dişli) → **Program** bölümünde sürüm yazar (`0.1.N`; N, main'deki commit sayısıdır ve her test sürümünde artar; indirme sayfasının başlığında da aynı sürüm vardır). Maddelerdeki "0.0.x" sürümleri eski numaralamadır (0.0.99 son eskiydi); `0.1.N` hepsinden yenidir.
 3. Maddeleri sırayla deneyin. Her madde için bana yalnızca şunu yazmanız yeterli:
@@ -415,7 +415,7 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 **C4b. Hazır kulaklık listesi (kulaklık paketi, 13 Kasım 2026)**
 
 - Önce paketi hazırlayın (bir kez; başka program gerekmez): tarayıcıda
-  <https://github.com/lahmacunveayran/Lyraska/raw/main/src-tauri/kulaklik-paketi/hazirla.ps1> adresini açın,
+  <https://github.com/Allenwalkerr/Lyraska/raw/main/src-tauri/kulaklik-paketi/hazirla.ps1> adresini açın,
   **Ctrl+S** ile kaydedin. Kaydettiğiniz `hazirla.ps1`'e sağ tıklayın → **PowerShell ile çalıştır** (Windows 11'de bu
   seçenek sağ tık menüsünde **Daha fazla seçenek göster**'in altında olabilir). Betik AutoEq'in yalnızca hazır
   profillerini indirir (8 850 dosya, ~4,3 MB; Claude'un makinesinde curl ile 16 paralel indirmede 51 sn sürdü,
@@ -1015,6 +1015,15 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   (Ayarlar → **Hata günlüğü**) "Davul paketi: kütüphanenin davul vuruşları güncel" satırı yazılır. (3) **Davul paketini
   kaldır** → onay sorar; "Evet, kaldır" sonrası "kurulu değil" yazmalı.
 - Bildirin: kütüphanenin şarkı sayısı ve davul analizinin yaklaşık süresi; takılma ya da hata iletisi olduysa ne zaman.
+- **Görsel tepki (14 Kasım 2026, 2. parça):** davul vuruşları Görsel Yönetmen'e bağlandı (nabzın türü: bas davul /
+  trampet). Sahneler davula tepki vermez (sizin kararınız, 14 Kasım: "Hiçbiri şimdilik"); Davul paketi kuruluysa
+  varsayılan modda zil (hi-hat) yoğunluğu gök, yol ve sahne ışığının **hızını** biraz değiştirir (sizin kararınız:
+  açık kalsın; parlaklık değişmez); Epilepsi güvenli modunda hiçbir şey değişmez. Örnek tepkilerin kayıtları
+  `docs/gorsel/davul-taslak/` altında (gece göğü: bas davulda ışıklar nefes alır, trampette yıldızlar çakar; gece
+  otoyolu: bas davulda lambalar parlar, trampette orta çizgi parıldar); test sürümünde açılmaz.
+- Neye bakılır (hız): davullu bir şarkıda zilin sık çaldığı bölümde gök ve yol biraz hızlanıyor mu, sakin bölümde
+  yavaşlıyor mu; güvenli mod açıkken fark olmamalı. **İlk çalışta etki olmayabilir:** davul analizi şarkı çalarken
+  biterse etki ancak şarkı yeniden açılınca gelir; şarkıyı yeniden açın. Bildirin: hız değişimi rahatsız ediyor mu.
 
 **I6. Paketsiz ton bgate'e geçti (13 Kasım 2026)**
 

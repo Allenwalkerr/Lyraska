@@ -20,13 +20,13 @@ dosya; telifli şarkı göndermeyin), hangi sürümde görüldüğü (Ayarlar �
 ## Desteklenen sürüm
 
 Yalnızca en güncel test sürümü desteklenir:
-https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
+https://github.com/Allenwalkerr/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
 
 Kurulum dosyasının bu depodan derlendiği GitHub'ın derleme kanıtıyla doğrulanabilir:
 
 ```sh
-gh attestation verify Lyraska-Kurulum.exe --repo lahmacunveayran/Lyraska \
-  --signer-workflow lahmacunveayran/Lyraska/.github/workflows/test-surumu.yml \
+gh attestation verify Lyraska-Kurulum.exe --repo Allenwalkerr/Lyraska \
+  --signer-workflow Allenwalkerr/Lyraska/.github/workflows/test-surumu.yml \
   --source-ref refs/heads/main
 ```
 

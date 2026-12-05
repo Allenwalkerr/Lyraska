@@ -6,6 +6,7 @@ export type Texture = {
  */
 detail: number, 
 /**
- * Hareket: vuruş yoğunluğu (0..1, şarkıya göre).
+ * Hareket: vuruş yoğunluğu (0..1, şarkıya göre). Davul paketi varsa varsayılan modda hi-hat
+ * yoğunluğu da katılır (hız sınırlı); güvenli modda katılmaz.
  */
 motion: number, };

@@ -53,6 +53,8 @@ uniform float uGlow;
 uniform float uTension;
 uniform float uBloom;
 uniform float uTime;
+uniform float uKick;
+uniform float uSnare;
 uniform vec3 uGlowLow;
 uniform vec3 uGlowHigh;
 uniform vec3 uSkyTop;
@@ -151,7 +153,8 @@ void main() {
       float edgeLine = smoothstep(aa, 0.0, abs(abs(x) - ROAD * 0.92) - 0.035);
       float dash = step(fract(z / DASH_PERIOD + uDash), 0.45);
       float center = smoothstep(aa, 0.0, abs(x) - 0.05) * dash;
-      ground = mix(ground, uLine * 0.45, max(edgeLine, center));
+      // Davul örneği (geliştirme bayrağı; kapalıyken 0): trampette orta çizgi parıldar.
+      ground = mix(ground, uLine * (0.45 + 0.55 * uSnare * center), max(edgeLine, center));
     }
     // Islak yolda ufuk parıltısının yansıması.
     vec3 tint = mix(uGlowLow, uGlowHigh, 0.3);
@@ -163,7 +166,8 @@ void main() {
       float near = smoothstep(2.0, 7.0, lz);
       float dz = z - lz;
       float side = min(abs(x - LAMP_SIDE + 0.6), abs(x + LAMP_SIDE - 0.6));
-      ground += uLampColor * 0.1 * near * exp(-lz * FOG) * exp(-side * side / 1.5 - dz * dz / 12.0);
+      ground += uLampColor * 0.1 * (1.0 + 1.5 * uKick) * near * exp(-lz * FOG)
+        * exp(-side * side / 1.5 - dz * dz / 12.0);
     }
     col = mix(uSkyBottom * 0.8, ground, fog);
   }
@@ -189,7 +193,9 @@ void main() {
         col = mix(col, uLine * 0.1, fade);
       }
       float d = length(p - head) * lz;
-      col += uLampColor * fade * (exp(-d * d / 0.012) * 0.9 + exp(-d * d / 0.35) * 0.1);
+      // Davul örneği: bas davulda lambalar parlar (kapalıyken 0).
+      col += uLampColor * fade * (exp(-d * d / 0.012) * 0.9 + exp(-d * d / 0.35) * 0.1)
+        * (1.0 + 1.5 * uKick);
     }
   }
 
@@ -238,6 +244,8 @@ export function createHighwayRenderer(canvas: HTMLCanvasElement): HighwayRendere
       ctx.uniform1f(uniforms.uTension, state.tension);
       ctx.uniform1f(uniforms.uBloom, state.bloom);
       ctx.uniform1f(uniforms.uTime, highwayClock(state));
+      ctx.uniform1f(uniforms.uKick, state.kick);
+      ctx.uniform1f(uniforms.uSnare, state.snare);
       const { from, to, mix } = state.palette;
       const a = themes[from % themes.length] ?? GLOW_FALLBACK;
       const b = themes[to % themes.length] ?? GLOW_FALLBACK;
@@ -266,6 +274,8 @@ type UniformName =
   | "uTension"
   | "uBloom"
   | "uTime"
+  | "uKick"
+  | "uSnare"
   | "uGlowLow"
   | "uGlowHigh"
   | "uSkyTop"
@@ -286,6 +296,8 @@ const UNIFORMS: UniformName[] = [
   "uTension",
   "uBloom",
   "uTime",
+  "uKick",
+  "uSnare",
   "uGlowLow",
   "uGlowHigh",
   "uSkyTop",

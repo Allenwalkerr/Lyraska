@@ -13,6 +13,7 @@ use rustfft::{Fft, FftPlanner};
 
 use super::beats::{self, BeatGrid, OnsetDetector};
 use super::cache::CachedAnalysis;
+use super::drums::DrumHits;
 use super::grid_fit;
 use super::key::{ChromaAnalyzer, KeyAnalysis, KeySource, MusicalKey};
 use super::key_bgate::{self, BgateAnalyzer};
@@ -76,6 +77,9 @@ pub struct Spectrogram {
     song_map: RwLock<Option<Arc<SongMap>>>,
     /// Analiz bitince kurulan koreografi (Görsel Yönetmen).
     choreography: RwLock<Option<Arc<Choreography>>>,
+    /// Şarkının davul vuruşları ("Davul paketi"; önbellekte yoksa `None`): koreografi nabzın türünü
+    /// bunlardan seçer ([`Self::set_drums`]).
+    drums: RwLock<Option<Arc<DrumHits>>>,
     /// Ölçülen ses yüksekliği ve gerçek tepe (sessiz şarkıda `None`). Hızlı ölçüm
     /// geçişiyle analiz bitmeden de gelebilir ([`Spectrogram::set_measured_loudness`]).
     loudness: RwLock<Option<Loudness>>,
@@ -121,6 +125,7 @@ impl Spectrogram {
             beats: RwLock::new(None),
             song_map: RwLock::new(None),
             choreography: RwLock::new(None),
+            drums: RwLock::new(None),
             loudness: RwLock::new(None),
             loudness_ready: AtomicBool::new(false),
             early_loudness: RwLock::new(None),
@@ -185,7 +190,13 @@ impl Spectrogram {
     /// Önbellekteki sonuçtan hazır (bitmiş) bir spektrogram kurar: şarkı yeniden
     /// çözülmez. Koreografi ve VU referansı saklanan veriden hesaplanır.
     pub fn from_saved(saved: SavedAnalysis) -> Arc<Self> {
+        Self::from_saved_with_drums(saved, None)
+    }
+
+    /// [`Self::from_saved`]; koreografi şarkının davul vuruşlarıyla kurulur (bir kez).
+    pub fn from_saved_with_drums(saved: SavedAnalysis, drums: Option<Arc<DrumHits>>) -> Arc<Self> {
         let spectrogram = Self::new();
+        spectrogram.set_drums(drums);
         spectrogram.set_sample_rate(saved.sample_rate);
         spectrogram.set_net(saved.net);
         spectrogram.push(&saved.levels, &saved.meters, &saved.onset);
@@ -363,6 +374,37 @@ impl Spectrogram {
         self.vu_reference.read().ok().and_then(|r| *r)
     }
 
+    /// Şarkının davul vuruşlarını verir ("Davul paketi"). Analiz iş parçacığı başlamadan çağrılmalı:
+    /// koreografi analiz bitince bunlarla kurulur. Analiz bitmişse koreografi (içe aktarılan
+    /// haritanınki de) hemen yeniden kurulur. Analiz ya da ritim modeli sürerken çağrılırsa yarışır
+    /// (davul kaybolabilir ya da eski ızgara geri gelebilir): bugünkü bütün çağrılar iş parçacığından önce.
+    pub(crate) fn set_drums(&self, drums: Option<Arc<DrumHits>>) {
+        if let Ok(mut stored) = self.drums.write() {
+            *stored = drums;
+        }
+        if !self.is_done() {
+            return;
+        }
+        let grid = self.beats.read().ok().and_then(|g| g.clone());
+        let map = self.song_map.read().ok().and_then(|m| m.clone());
+        if let (Some(grid), Some(map)) = (grid, map) {
+            let choreography = self.build_choreography(&grid, &map).map(Arc::new);
+            if let Ok(mut stored) = self.choreography.write() {
+                *stored = choreography;
+            }
+        }
+        if let Ok(mut imported) = self.imported.write() {
+            if let Some(i) = imported.as_mut() {
+                i.choreography = self.build_choreography(&i.beats, &i.map).map(Arc::new);
+            }
+        }
+    }
+
+    /// Şarkının davul vuruşları (verildiyse).
+    pub fn drums(&self) -> Option<Arc<DrumHits>> {
+        self.drums.read().ok().and_then(|d| d.clone())
+    }
+
     /// Şarkının koreografisi (içe aktarılan harita varsa ondan); analiz bitene kadar ya da
     /// ritim yoksa `None`.
     pub fn choreography(&self) -> Option<Arc<Choreography>> {
@@ -429,6 +471,7 @@ impl Spectrogram {
 
     /// Koreografi (bütün kareler hazırken).
     fn build_choreography(&self, grid: &BeatGrid, map: &SongMap) -> Option<Choreography> {
+        let drums = self.drums();
         let levels = self.levels.read().ok()?;
         let onset = self.onset.read().ok()?;
         Some(Choreography::build(
@@ -438,6 +481,7 @@ impl Spectrogram {
             BANDS,
             &onset,
             FRAMES_PER_SECOND,
+            drums.as_deref(),
         ))
     }
 
@@ -2629,6 +2673,46 @@ mod tests {
         assert!(!spectrogram.has_imported());
         assert_eq!(spectrogram.beat_grid(), Some(analysis_grid));
         assert_eq!(spectrogram.imported_key(), None);
+    }
+
+    /// Davul vuruşları sonradan verilirse (analiz bitmişken) koreografi, içe aktarılan haritanınki de,
+    /// davulla yeniden kurulur; `None` verilince davulsuz hâline döner.
+    #[test]
+    fn sonradan_verilen_davul_koreografiyi_yeniler() {
+        use crate::analysis::drums::{DrumHit, DrumHits};
+        use crate::analysis::fingerprint::tests::{analyze_samples, song};
+        use crate::director::DrumKind;
+        let rate = 44_100;
+        let spectrogram = analyze_samples(&song(1, 120.0, 20.0, rate), rate, "davul-sonra.wav");
+        let grid = spectrogram.beat_grid().unwrap();
+        let t = grid.beats[5] + 0.01;
+        let drum = |s: &Spectrogram| s.choreography().unwrap().frame_at(t, false).rhythm.drum;
+        assert_eq!(drum(&spectrogram), DrumKind::None);
+        let hits = Arc::new(DrumHits {
+            snare: grid
+                .beats
+                .iter()
+                .map(|&b| DrumHit {
+                    frame: (b * 100.0).round() as u32,
+                    strength: 0.7,
+                })
+                .collect(),
+            ..DrumHits::default()
+        });
+        spectrogram.set_drums(Some(Arc::clone(&hits)));
+        assert_eq!(drum(&spectrogram), DrumKind::Snare);
+        // İçe aktarılan haritanın koreografisi de davullu.
+        spectrogram.set_imported(
+            (*grid).clone(),
+            (*spectrogram.song_map().unwrap()).clone(),
+            None,
+        );
+        assert_eq!(drum(&spectrogram), DrumKind::Snare);
+        spectrogram.set_drums(None);
+        assert_eq!(drum(&spectrogram), DrumKind::None);
+        // Önbellekten açılışta da (bir kez kurulur).
+        let restored = Spectrogram::from_saved_with_drums(spectrogram.saved().unwrap(), Some(hits));
+        assert_eq!(drum(&restored), DrumKind::Snare);
     }
 
     /// Analiz sürerken uygulanan haritanın koreografisi analiz bitince kurulur.

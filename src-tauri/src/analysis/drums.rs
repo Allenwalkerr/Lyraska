@@ -12,8 +12,9 @@
 //! - **Cevap veremeyen şarkı** (20 dakikadan uzun, ağ hatası) boş sonuçla ve [`Status::Skipped`] ile saklanır: her
 //!   taramada yeniden denenmez; dosya değişince ya da sürüm artınca yeniden denenir. Açılamayan ya da çözmesi yarıda
 //!   kalan dosya saklanmaz ([`DrumResult::Unreadable`]): geçici hata kalıcı atlatmasın.
-//! - Görsel Yönetmen'e bağlanması 2. parça (plan `docs/arastirma/davul-olcum/PAKET-SONUC.md` §6); bu parça yalnızca
-//!   üretir ve saklar.
+//! - Görsel Yönetmen'e bağlı (2. parça, `docs/arastirma/davul-olcum/PAKET-SONUC.md` §6): oynatıcı çalan ve sıradaki
+//!   şarkının saklanan vuruşlarını açılışta okur ([`load`]; `audio::player::track_analysis`), koreografi nabzın türünü
+//!   onlardan seçer ([`crate::director`]). Oynatıcı bu parçayı hiç beklemez ve başlatmaz.
 
 use std::path::{Path, PathBuf};
 

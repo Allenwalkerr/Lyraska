@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Görselleri şarkıyı önceden bilen, çevrimdışı müzik çalar"
 authors = ["Lyraska katkıcıları"]
 license = "GPL-3.0-only"
-repository = "https://github.com/lahmacunveayran/Lyraska"
+repository = "https://github.com/Allenwalkerr/Lyraska"
 edition = "2021"
 rust-version = "1.97"
 

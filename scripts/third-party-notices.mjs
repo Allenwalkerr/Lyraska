@@ -300,7 +300,7 @@ function build() {
   lines.push("LYRASKA — ÜÇÜNCÜ TARAF LİSANS BİLDİRİMLERİ");
   lines.push("");
   lines.push(
-    "Lyraska GPL-3.0-only lisansıyla dağıtılır (kaynak kodu: https://github.com/lahmacunveayran/Lyraska).",
+    "Lyraska GPL-3.0-only lisansıyla dağıtılır (kaynak kodu: https://github.com/Allenwalkerr/Lyraska).",
   );
   lines.push(
     "Program aşağıdaki açık kaynak kütüphaneleri içerir. Her kütüphanenin lisansı ve telif sahipleri",

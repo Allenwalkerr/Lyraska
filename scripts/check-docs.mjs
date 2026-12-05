@@ -19,11 +19,11 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 // Depo içi yollar "/" ile (Windows'ta da ağaçtaki adlarla eşleşsin).
 import { basename, dirname, join } from "node:path/posix";
+import { CURRENT_OWNER, findOldOwnerLink } from "./lib/owner.mjs";
 import { SESSION_DOCS, checkSessionDoc } from "./lib/sessionDocs.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
-const OLD_OWNER = /github\.com\/gozlemesevdalisi\//i;
 /** Kullanıcıya ve oturumlara giden, bugünü anlatan belgeler (tarihsel kayıtlar hariç). */
 const LIVE_DOCS = [
   "CLAUDE.md",
@@ -137,6 +137,7 @@ for (const doc of [...LIVE_DOCS, "src-tauri/src/library/mod.rs"]) {
 }
 
 // 3. Eski hesap adına giden linkler (belgeler, kod, betikler, iş akışları, paketlenen dosyalar)
+const OWNER_CHECK_FILES = new Set(["scripts/check-docs.mjs", "scripts/lib/owner.test.mjs"]);
 const linkScan = [
   ...LIVE_DOCS,
   ...[...walk("src")].filter((p) => !p.includes("bindings")),
@@ -152,9 +153,9 @@ const linkScan = [
 ];
 for (const file of linkScan) {
   const text = read(file);
-  const m = OLD_OWNER.exec(text);
-  if (m && file !== "scripts/check-docs.mjs") {
-    problems.push(`${file}: eski hesap adına link (${m[0]}…); depo artık lahmacunveayran/Lyraska`);
+  const old = findOldOwnerLink(text);
+  if (old && !OWNER_CHECK_FILES.has(file)) {
+    problems.push(`${file}: eski hesap adına link (${old}…); depo artık ${CURRENT_OWNER}/Lyraska`);
   }
 }
 

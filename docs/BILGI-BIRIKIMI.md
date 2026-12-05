@@ -167,6 +167,9 @@ kısaltılır.
   klasörleri iş parçacığı bitince (panikte de) siler (thread-local `Drop`); eskiden `lyraska-test-<pid>` hiç silinmeyip
   bir makinede 389 klasör/6,3 GB oldu. Yeni test yardımcıları da kendi klasörünü silmeli; küresel durum (günlük) silinen
   klasörü yeniden yaratabilir, test sonunda kapatılır. Geçici klasörü silmeden önce `/tmp/lyraska-*` sayısına bakın.
+- **Depo geri yüklenince** (24 Kasım 2026): GitHub Actions geçmişi gelmez (koşu yok, yeniden çalıştırılacak iş yok);
+  Release dosyaları, PR'lar, otomatik birleşme ve ruleset'ler durur. PR'ın CI'ı dalda `workflow_dispatch` ile başlatılır
+  ya da main birleştirilir; boş commit atılmaz. Hesap adı değişince eski adres yönlendirmez (`check:docs` eski adları reddeder).
 
 ## 5. Teknik dersler
 
@@ -494,9 +497,9 @@ kısaltılır.
 ## 7. Proje sahibinin kararları (özet; ayrıntı devir notlarında)
 
 - Lyraska **ücretsiz** kalacak, ticarileştirme yok (22 Ekim 2026).
-- **Aynı anda en çok 2 iş** (13 Kasım 2026, 15:40; sahibi: "aynı anda çok iş yapıyoruz, takip etmesi zor; 2 mi
-  yapsak"): bulutta aynı anda en çok iki oturum çalışır (bağımsız incelemeler de iş sayılır; CI bekleyen PR sayılmaz).
-  Öteki işler "ara kayıt" commit'iyle kendi dalına kaydedilip sıraya alınır, biri bitince sıradaki kaldığı yerden sürer.
+- **Aynı anda 1 iş** (14 Kasım 2026, sahibi: "Şimdi aynı anda 1 iş yapalım"); bağımsız inceleme de iş sayılır, yazan
+  ve inceleyen sırayla çalışır. Öteki işler "ara kayıt" commit'iyle kendi dalına kaydedilip sıraya alınır. Eski karar:
+  13 Kasım'da aynı anda en çok 2 iş ("takip etmesi zor; 2 mi yapsak").
 - **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
   değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
   araştırması bu kuralla başladı: aday sırası "en yüksek beklenen isabet".

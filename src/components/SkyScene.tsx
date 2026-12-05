@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { VisualFrame } from "../lib/backend";
+import { NO_DRUM, drumPreviewEnabled, drumReaction, type DrumReaction } from "../lib/drumPreview";
 import {
   SKY_AT_REST,
   bandEnergies,
@@ -36,6 +37,8 @@ export function SkyScene({ playing, safe = false, look = "lake" }: SkySceneProps
   const renderer = useRef<Pick<SkyRenderer, "draw"> | null>(null);
   const sky = useRef<SkyState>(SKY_AT_REST);
   const reducedMotion = usePrefersReducedMotion();
+  // Davulun örnek tepkisi (geliştirme bayrağı; açılışta bir kez okunur).
+  const [drumPreview] = useState(drumPreviewEnabled);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -72,12 +75,17 @@ export function SkyScene({ playing, safe = false, look = "lake" }: SkySceneProps
         frame ? bandEnergies(frame.bands) : null,
         dt,
         reducedMotion,
-        frame ? directorInput(frame) : null,
+        frame
+          ? directorInput(
+              frame,
+              drumReaction(frame.director, { enabled: drumPreview, safe, reducedMotion }),
+            )
+          : null,
         safe,
       );
       renderer.current?.draw(sky.current);
     },
-    [reducedMotion, safe],
+    [reducedMotion, safe, drumPreview],
   );
   useVisualFeed(playing, onTick);
 
@@ -100,8 +108,14 @@ export function SkyScene({ playing, safe = false, look = "lake" }: SkySceneProps
   );
 }
 
-/** Yönetmen notunun göğün kullandığı kısmı; analiz bitmediyse `null`. */
-export function directorInput(frame: VisualFrame): DirectorInput | null {
+/**
+ * Yönetmen notunun göğün kullandığı kısmı; analiz bitmediyse `null`. `drum`: davulun örnek tepkisi
+ * (geliştirme bayrağı kapalıyken sıfır).
+ */
+export function directorInput(
+  frame: VisualFrame,
+  drum: DrumReaction = NO_DRUM,
+): DirectorInput | null {
   const d = frame.director;
   if (!d) return null;
   return {
@@ -113,5 +127,7 @@ export function directorInput(frame: VisualFrame): DirectorInput | null {
     release: d.rhythm.release,
     detail: d.texture.detail,
     motion: d.texture.motion,
+    kick: drum.kick,
+    snare: drum.snare,
   };
 }

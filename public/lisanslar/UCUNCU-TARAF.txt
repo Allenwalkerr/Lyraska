@@ -1,6 +1,6 @@
 LYRASKA — ÜÇÜNCÜ TARAF LİSANS BİLDİRİMLERİ
 
-Lyraska GPL-3.0-only lisansıyla dağıtılır (kaynak kodu: https://github.com/lahmacunveayran/Lyraska).
+Lyraska GPL-3.0-only lisansıyla dağıtılır (kaynak kodu: https://github.com/Allenwalkerr/Lyraska).
 Program aşağıdaki açık kaynak kütüphaneleri içerir. Her kütüphanenin lisansı ve telif sahipleri
 burada; lisans metinlerinin tamamı sonda (aynı metni kullananlar tek kez verilir).
 Bu dosya scripts/third-party-notices.mjs ile üretilir ve CI'da depodakiyle karşılaştırılır.
@@ -170,7 +170,7 @@ chacha20 0.10.2
   LICENSE-APACHE → metin e8541ea93f02
   LICENSE-MIT → metin 1038b7737a0a
 
-cookie 0.18.2
+cookie 0.18.3
   Lisans: MIT OR Apache-2.0
   Kaynak: https://github.com/SergioBenitez/cookie-rs
   Copyright 2017 Sergio Benitez
@@ -356,7 +356,7 @@ foldhash 0.2.0
   Copyright (c) 2024 Orson Peters
   LICENSE → metin b1181a40b2a7
 
-form_urlencoded 1.2.2
+form_urlencoded 1.2.3
   Lisans: MIT OR Apache-2.0
   Kaynak: https://github.com/servo/rust-url
   Copyright (c) 2013-2016 The rust-url developers
@@ -1516,7 +1516,7 @@ ureq-proto 0.7.1
   LICENSE-APACHE.txt → metin 283ea6cc2997
   LICENSE-MIT.txt → metin bdcf37a4554a
 
-url 2.5.8
+url 2.5.9
   Lisans: MIT OR Apache-2.0
   Kaynak: https://github.com/servo/rust-url
   Copyright (c) 2013-2025 The rust-url developers
@@ -4126,7 +4126,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-metin 33ed9a8ecf55 — kullananlar: form_urlencoded 1.2.2
+metin 33ed9a8ecf55 — kullananlar: form_urlencoded 1.2.3
 ------------------------------------------------------------------------------
 Copyright (c) 2013-2016 The rust-url developers
 
@@ -5182,7 +5182,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-metin 47c8d25246e6 — kullananlar: cookie 0.18.2
+metin 47c8d25246e6 — kullananlar: cookie 0.18.3
 ------------------------------------------------------------------------------
 Copyright (c) 2017 Sergio Benitez
 Copyright (c) 2014 Alex Crichton
@@ -8542,7 +8542,7 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-metin 7a8093fb4a93 — kullananlar: idna 1.1.0, percent-encoding 2.3.2, url 2.5.8
+metin 7a8093fb4a93 — kullananlar: idna 1.1.0, percent-encoding 2.3.2, url 2.5.9
 ------------------------------------------------------------------------------
 Copyright (c) 2013-2025 The rust-url developers
 
@@ -10115,7 +10115,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-metin 954f335b8baf — kullananlar: base64 0.23.1, bitflags 2.13.2, cfg-if 1.0.5, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, either 1.19.0, equivalent 1.0.2, filetime 0.2.29, fnv 1.0.7, form_urlencoded 1.2.2, glob 0.3.4, hashbrown 0.16.1, hashbrown 0.17.1, heck 0.5.0, httparse 1.10.1, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, itertools 0.15.0, keyboard-types 0.8.3, lazy_static 1.5.1, lock_api 0.4.14, log 0.4.34, maplit 1.0.2, matrixmultiply 0.3.11, mime 0.3.17, muda 0.20.0, ndarray 0.17.2, num-bigint 0.4.8, num-complex 0.4.6, num-integer 0.1.47, num-rational 0.4.2, num-traits 0.2.19, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, primal-check 0.3.4, prost 0.14.4, rawpointer 0.2.1, regex 1.13.1, regex-automata 0.4.18, regex-lite 0.1.9, regex-syntax 0.8.11, rtrb 0.4.0, rustls 0.23.46, scopeguard 1.2.0, serde_with 3.24.0, smallvec 1.16.2, stable_deref_trait 1.2.1, tar 0.4.46, tract-core 0.23.9, tract-data 0.23.9, tract-hir 0.23.9, tract-linalg 0.23.9, tract-nnef 0.23.9, tract-onnx 0.23.9, tract-onnx-opl 0.23.9, unicode-segmentation 1.13.3, url 2.5.8, uuid 1.26.1, window-vibrancy 0.8.1, wry 0.57.0
+metin 954f335b8baf — kullananlar: base64 0.23.1, bitflags 2.13.2, cfg-if 1.0.5, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, either 1.19.0, equivalent 1.0.2, filetime 0.2.29, fnv 1.0.7, form_urlencoded 1.2.3, glob 0.3.4, hashbrown 0.16.1, hashbrown 0.17.1, heck 0.5.0, httparse 1.10.1, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, itertools 0.15.0, keyboard-types 0.8.3, lazy_static 1.5.1, lock_api 0.4.14, log 0.4.34, maplit 1.0.2, matrixmultiply 0.3.11, mime 0.3.17, muda 0.20.0, ndarray 0.17.2, num-bigint 0.4.8, num-complex 0.4.6, num-integer 0.1.47, num-rational 0.4.2, num-traits 0.2.19, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, primal-check 0.3.4, prost 0.14.4, rawpointer 0.2.1, regex 1.13.1, regex-automata 0.4.18, regex-lite 0.1.9, regex-syntax 0.8.11, rtrb 0.4.0, rustls 0.23.46, scopeguard 1.2.0, serde_with 3.24.0, smallvec 1.16.2, stable_deref_trait 1.2.1, tar 0.4.46, tract-core 0.23.9, tract-data 0.23.9, tract-hir 0.23.9, tract-linalg 0.23.9, tract-nnef 0.23.9, tract-onnx 0.23.9, tract-onnx-opl 0.23.9, unicode-segmentation 1.13.3, url 2.5.9, uuid 1.26.1, window-vibrancy 0.8.1, wry 0.57.0
 ------------------------------------------------------------------------------
 Apache License
                         Version 2.0, January 2004
@@ -12421,7 +12421,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-metin c859d211879e — kullananlar: cookie 0.18.2
+metin c859d211879e — kullananlar: cookie 0.18.3
 ------------------------------------------------------------------------------
 Apache License
                         Version 2.0, January 2004

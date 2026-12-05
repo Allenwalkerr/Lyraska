@@ -50,6 +50,8 @@ function frame(section: number, release = 0, barPhase = 0.3, director = true): V
             anticipation: 0,
             release,
             barsConfident: true,
+            drum: "none",
+            drumPulse: 0,
           },
           texture: { detail: 0.5, motion: 0.5 },
         }

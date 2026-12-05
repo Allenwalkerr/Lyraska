@@ -32,6 +32,7 @@ import type { CrossfeedState } from "./bindings/CrossfeedState";
 import type { DesignMethod } from "./bindings/DesignMethod";
 import type { DirectorFrame } from "./bindings/DirectorFrame";
 import type { DropOutcome } from "./bindings/DropOutcome";
+import type { DrumKind } from "./bindings/DrumKind";
 import type { EqSettings } from "./bindings/EqSettings";
 import type { EqState } from "./bindings/EqState";
 import type { HeadphoneFilter } from "./bindings/HeadphoneFilter";
@@ -124,6 +125,7 @@ export type {
   DesignMethod,
   DirectorFrame,
   DropOutcome,
+  DrumKind,
   EqSettings,
   EqState,
   HeadphoneFilter,
