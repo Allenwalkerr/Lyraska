@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeClickProbe } from "./clickProbe.mjs";
+import { describeActionError, describeClickProbe } from "./clickProbe.mjs";
 
 /** @param {string} type @param {boolean} onButton @param {boolean} [cinema] @param {string} [target] */
 const ev = (type, onButton, cinema = false, target = "BUTTON.hw-button") => ({
@@ -70,5 +70,68 @@ describe("describeClickProbe", () => {
     expect(describeClickProbe({ ...base, events, dialogOpened: true })).toMatch(
       /^click düğmeye ulaştı, pencere açıldı/,
     );
+  });
+});
+
+describe("describeActionError", () => {
+  // Playwright'ın zaman aşımı iletisinin biçimi (playwright-core 1.5x: ilk satır, "Call log:", girintili adımlar).
+  const hoverTimeout = [
+    "TimeoutError: locator.hover: Timeout 30000ms exceeded.",
+    "Call log:",
+    "  - waiting for getByRole('button', { name: 'Resim seç…' })",
+    '    - locator resolved to <button type="button" class="photo-choose">Resim seç…</button>',
+    "  - attempting hover action",
+    "    2 × waiting for element to be visible, enabled and stable",
+    "      - element is not stable",
+    "    - retrying hover action",
+    "    - waiting 20ms",
+    "    2 × waiting for element to be visible, enabled and stable",
+    "      - element is not stable",
+    "    - retrying hover action",
+    "      - waiting 100ms",
+    "    57 × waiting for element to be visible, enabled and stable",
+    "       - element is not stable",
+    "     - retrying hover action",
+    "       - waiting 500ms",
+    "",
+  ].join("\n");
+
+  it("Playwright'ın neyi beklediğini atmaz: ilk satır ve son adımlar iletide", () => {
+    const text = describeActionError(new Error(hoverTimeout));
+    expect(text).toContain("Timeout 30000ms exceeded");
+    expect(text).toContain("57 × waiting for element to be visible, enabled and stable");
+    expect(text).toContain("element is not stable");
+  });
+
+  it("örtü varsa onu da yazar", () => {
+    const text = describeActionError(
+      "TimeoutError: locator.hover: Timeout 30000ms exceeded.\nCall log:\n  - attempting hover action\n" +
+        '    - <canvas class="photo-bars"></canvas> intercepts pointer events\n    - retrying hover action\n',
+    );
+    expect(text).toContain("intercepts pointer events");
+  });
+
+  it("uzun kayıt kısalır: ilk satır ve son 8 adım, arası atlandığı yazılarak", () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `    - adım ${i}`);
+    const text = describeActionError(`TimeoutError: x\nCall log:\n${lines.join("\n")}`);
+    expect(text).toContain("adım 39");
+    expect(text).toContain("adım 32");
+    expect(text).not.toContain("adım 31 ");
+    expect(text).toContain("32 adım atlandı");
+    expect(text.split(" · ")[0]).toBe("TimeoutError: x");
+  });
+
+  it("Playwright'ın renk kodları iletiye girmez", () => {
+    const text = describeActionError(
+      "TimeoutError: x\nCall log:\n\u001b[2m    2 × waiting for element to be visible and stable\u001b[22m\n" +
+        "\u001b[2m      - element is not stable\u001b[22m\n",
+    );
+    expect(text).toBe(
+      "TimeoutError: x · 2 × waiting for element to be visible and stable · element is not stable",
+    );
+  });
+
+  it("kayıt yoksa yalnızca ilk satır", () => {
+    expect(describeActionError(new Error("Hata: bir şey"))).toBe("Error: Hata: bir şey");
   });
 });
