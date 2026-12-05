@@ -304,32 +304,53 @@ mod tests {
         out
     }
 
-    /// Tek kanallı sinyalin gerçek tepesi: 8× sık örnekleme, 64 katsayılı pencereli sinc
-    /// (sınırlayıcının kendi ara değerleyicisinden çok daha ince).
-    fn true_peak_8x(signal: &[Sample]) -> Sample {
-        const OVERSAMPLE: usize = 8;
-        const HALF: isize = 32;
+    /// Pencereli sinc ara değerleyicinin katsayıları: her ara nokta (`p / oversample`) ve her
+    /// komşu örnek (`k`) için ayrı ayrı sinc ve Hann penceresi. Ölçerler katsayıları örnek başına
+    /// yeniden hesaplamaz (eskiden testlerin süresinin çoğu buydu); çarpma sırası
+    /// `x · sinc · pencere` aynı kaldığı için sonuç bit bit aynıdır.
+    fn sinc_table(oversample: usize, ks: &[isize], half: isize) -> Vec<Vec<(f64, f64)>> {
+        (0..oversample)
+            .map(|p| {
+                let frac = p as f64 / oversample as f64;
+                ks.iter()
+                    .map(|&k| {
+                        let x = k as f64 - frac;
+                        let sinc = if x.abs() < 1e-12 {
+                            1.0
+                        } else {
+                            (PI * x).sin() / (PI * x)
+                        };
+                        (sinc, 0.5 + 0.5 * (PI * x / half as f64).cos())
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// `sinc_table` katsayılarıyla gerçek tepe; `n`, `ks`'in en küçüğünden geriye ve en
+    /// büyüğünden ileriye taşmayan örnekler (`half` kenar atlanır).
+    fn oversampled_peak(signal: &[Sample], oversample: usize, ks: &[isize], half: isize) -> Sample {
+        let table = sinc_table(oversample, ks, half);
         let mut peak: f64 = 0.0;
-        // Kenarlar atlanır: yarım pencere tepeyi yanlış okur.
-        for n in HALF as usize..signal.len() - HALF as usize {
-            for p in 0..OVERSAMPLE {
-                let frac = p as f64 / OVERSAMPLE as f64;
+        for n in half as usize..signal.len() - half as usize {
+            for phase in &table {
                 let mut sum = 0.0;
-                for k in -HALF..HALF {
-                    let index = (n as isize + k) as usize;
-                    let x = k as f64 - frac;
-                    let sinc = if x.abs() < 1e-12 {
-                        1.0
-                    } else {
-                        (PI * x).sin() / (PI * x)
-                    };
-                    let window = 0.5 + 0.5 * (PI * x / HALF as f64).cos();
-                    sum += signal[index] * sinc * window;
+                for (&k, &(sinc, window)) in ks.iter().zip(phase) {
+                    sum += signal[(n as isize + k) as usize] * sinc * window;
                 }
                 peak = peak.max(sum.abs());
             }
         }
         peak
+    }
+
+    /// Tek kanallı sinyalin gerçek tepesi: 8× sık örnekleme, 64 katsayılı pencereli sinc
+    /// (sınırlayıcının kendi ara değerleyicisinden çok daha ince).
+    fn true_peak_8x(signal: &[Sample]) -> Sample {
+        const HALF: isize = 32;
+        // Kenarlar atlanır: yarım pencere tepeyi yanlış okur.
+        let ks: Vec<isize> = (-HALF..HALF).collect();
+        oversampled_peak(signal, 8, &ks, HALF)
     }
 
     fn dbtp(x: Sample) -> f64 {
@@ -604,27 +625,9 @@ mod tests {
     /// İnce gerçek tepe ölçer: 16× sık örnekleme, 128 katsayılı Hann pencereli sinc (sınırlayıcının
     /// kendi ara değerleyicisinden ve `true_peak_8x`ten bağımsız, geçiş bandı Nyquist'e çok yakın).
     fn true_peak_fine(signal: &[Sample]) -> Sample {
-        const OVERSAMPLE: usize = 16;
         const HALF: isize = 64;
-        let mut peak: f64 = 0.0;
-        for n in HALF as usize..signal.len() - HALF as usize {
-            for p in 0..OVERSAMPLE {
-                let frac = p as f64 / OVERSAMPLE as f64;
-                let mut sum = 0.0;
-                for k in -HALF + 1..=HALF {
-                    let x = k as f64 - frac;
-                    let sinc = if x.abs() < 1e-12 {
-                        1.0
-                    } else {
-                        (PI * x).sin() / (PI * x)
-                    };
-                    let window = 0.5 + 0.5 * (PI * x / HALF as f64).cos();
-                    sum += signal[(n as isize + k) as usize] * sinc * window;
-                }
-                peak = peak.max(sum.abs());
-            }
-        }
-        peak
+        let ks: Vec<isize> = (-HALF + 1..=HALF).collect();
+        oversampled_peak(signal, 16, &ks, HALF)
     }
 
     /// Belirli bir banttaki rastgele fazlı çok tonlu (gürültü benzeri) sinyal; örnek tepesi
