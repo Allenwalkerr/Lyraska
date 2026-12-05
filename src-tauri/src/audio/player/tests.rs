@@ -1637,8 +1637,15 @@ fn onbellekten_yenilemede_kareler_is_parcacigini_beklemeden_hazir() {
     };
     // Hiç bitmeyecek bir "çalan şarkı" analizi: yenileme iş parçacığı onu bekler.
     let never = Spectrogram::new();
-    let analysis =
-        Analysis::refresh(&path, cached, &context, Some(Arc::clone(&never)), stamp).unwrap();
+    let analysis = Analysis::refresh(
+        &path,
+        cached,
+        &context,
+        Some(Arc::clone(&never)),
+        stamp,
+        None,
+    )
+    .unwrap();
     assert_eq!(
         analysis.spectrogram.ready_frames(),
         frames,
@@ -1745,6 +1752,87 @@ fn crossfeed_sinirlanir_ve_her_oturuma_ulasir() {
         &session.shared.controls.crossfeed,
         &player.crossfeed_control
     ));
+    std::fs::remove_file(path).ok();
+}
+
+/// Davul paketinin vuruşları önbellekten Görsel Yönetmen'e gelir (açılışta, eskiyen parça yenilenirken);
+/// davul parçası yoksa ya da şarkı atlandıysa yönetmen davulsuz çalışır ve oynatıcı hiçbir şey beklemez.
+#[test]
+fn davul_vuruslari_onbellekten_yonetmene_gelir_oynatici_beklemez() {
+    use crate::analysis::drums::{self, DrumHit, DrumHits, Status};
+    use crate::analysis::fingerprint::tests::song;
+    use crate::director::DrumKind;
+    let rate = 44_100;
+    let samples = song(1, 120.0, 20.0, rate);
+    let path = temp_path("davul-yonetmen.wav");
+    write_wav(&path, rate, 1, samples.len(), |f, _| samples[f]);
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    let stamp = FileStamp::of(&path).unwrap();
+    let open = |cache: &Arc<AnalysisCache>| {
+        let mut player = Player::new();
+        player.set_analysis_cache(Arc::clone(cache));
+        player.load(&path, false).unwrap();
+        let spectrogram = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+        (player, spectrogram)
+    };
+
+    // Davul parçası yok (paket kurulu değil ya da henüz hesaplanmadı).
+    let (_first, spectrogram) = open(&cache);
+    assert!(spectrogram.drums().is_none());
+    assert!(wait_until_state(|| spectrogram.is_done()));
+    assert!(wait_until(|| cache.load(&path, stamp).unwrap().is_some()));
+    let grid = spectrogram.beat_grid().unwrap();
+    assert!(grid.beats.len() > 20);
+    let director = spectrogram.choreography().unwrap();
+    for &beat in &grid.beats {
+        let r = director.frame_at(beat + 0.01, false).rhythm;
+        assert_eq!((r.drum, r.drum_pulse), (DrumKind::None, 0.0));
+    }
+
+    // Ağ bu şarkıya cevap veremedi (atlandı): yine davulsuz.
+    drums::store(&cache, &path, stamp, Status::Skipped, &DrumHits::default()).unwrap();
+    let (_skipped, spectrogram) = open(&cache);
+    assert!(spectrogram.drums().is_none());
+
+    // Arka plan analizi davul parçasını hesapladı: her vuruşta bas davul.
+    let hits = DrumHits {
+        kick: grid
+            .beats
+            .iter()
+            .map(|&t| DrumHit {
+                frame: (t * 100.0).round() as u32,
+                strength: 0.9,
+            })
+            .collect(),
+        ..DrumHits::default()
+    };
+    drums::store(&cache, &path, stamp, Status::Done, &hits).unwrap();
+    let (second, spectrogram) = open(&cache);
+    assert!(
+        second.analysis.as_ref().unwrap().thread.is_none(),
+        "önbellekten anında"
+    );
+    assert_eq!(spectrogram.drums().as_deref(), Some(&hits));
+    let kick_at = |spectrogram: &Spectrogram| {
+        let director = spectrogram.choreography().unwrap();
+        let r = director.frame_at(grid.beats[6] + 0.01, false).rhythm;
+        // Varsayılan modda nabız × vuruşun gücü.
+        (
+            r.drum,
+            r.drum_pulse > 0.1 && (r.drum_pulse - 0.9 * r.pulse).abs() < 1e-6,
+        )
+    };
+    assert_eq!(kick_at(&spectrogram), (DrumKind::Kick, true));
+
+    // Eskiyen parça yenilenirken (ses yüksekliği hesabı değişti) de davul gelir.
+    cache
+        .lock_for_test()
+        .execute("UPDATE analyses SET loudness_version = 0", [])
+        .unwrap();
+    let (third, spectrogram) = open(&cache);
+    assert!(third.analysis.as_ref().unwrap().thread.is_some());
+    assert!(wait_until_state(|| spectrogram.is_done()));
+    assert_eq!(kick_at(&spectrogram), (DrumKind::Kick, true));
     std::fs::remove_file(path).ok();
 }
 

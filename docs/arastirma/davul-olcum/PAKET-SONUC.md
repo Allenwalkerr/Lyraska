@@ -86,7 +86,7 @@ Ryzen 7 7435HS'inde (AVX2, VNNI yok) ölçülmedi: DOGRULAMA I5.
 ## 4. Ne yapıldı, ne yapılmadı
 
 - Ürüne bağlandı: Ayarlar → Davul paketi, arka planda yalnızca davul parçası (`drum_hits`, `VERSIONS.drums`), kaldırınca
-  silinir. Görsel Yönetmen'e bağlanmadı (§6).
+  silinir. Görsel Yönetmen'e 14 Kasım'da bağlandı (§6).
 - Ölçülmedi: sahibinin bilgisayarında hız; sahibinin kütüphanesi (Türk müziği, elektronik, hip-hop); pencere boyu ve
   ısınma payının başka değerleri (ön kayıtta tek değer vardı; pencere etkisini küçültmek ayrı bir iş, §6).
 
@@ -103,7 +103,58 @@ Ryzen 7 7435HS'inde (AVX2, VNNI yok) ölçülmedi: DOGRULAMA I5.
 3. ENST'de R float32 WAV'ı okur (madmom int16'ya çevirmez); P1 aynı float sinyali int16 ölçeğinde (×32767) aldı (ön
    kayıt §2'deki tanım).
 
-## 6. 2. parçanın planı: Görsel Yönetmen'e bağlama (yazılı; bu işte uygulanmadı)
+## 6. 2. parça: Görsel Yönetmen'e bağlama (yapıldı, 14 Kasım 2026)
+
+Plan (13 Kasım, değişmeden aşağıda) uygulandı; sahibinin kararı (14 Kasım): "Davul vuruşunu yap." Ayrı, küçük PR,
+her adımda önce düşen test. Sapmalar maddenin sonunda.
+
+1. **Veri yolu: yapıldı.** `track_analysis.rs` (`cached_drums`) çalan ve sıradaki şarkının davul parçasını açılışta
+   önbellekten okur (`drums::load`; yalnızca `Status::Done`, atlanan şarkı `None`); `Spectrogram`'a koreografiden
+   önce verilir (`from_saved_with_drums`, `set_drums`). Önbellekten açılış, eskiyen parçanın yenilenmesi ve baştan
+   analiz üçü de taşır. Oynatıcı davulu beklemez ve başlatmaz; ses çıkış geri çağrısına bir şey eklenmedi.
+   _Sapma:_ `Option<Arc<DrumHits>>` `Spectrogram`'ın **içinde** bir alan (planda "yanında"): koreografi
+   `Spectrogram`'ın içinde kurulur (analiz bitince, ritim modeli gelince, içe aktarılan harita uygulanınca); davul
+   orada olmazsa her kurulumda ayrıca geçirilmesi gerekirdi.
+2. **Nabzın türü: yapıldı.** `Choreography::build(…, drums)`; `Rhythm.drum` (`DrumKind`: `none` / `kick` / `snare`)
+   ve `Rhythm.drum_pulse`. Zaman `pulses`'tan; ±30 ms içinde (en yakın vuruş) bas davul, yoksa trampet, yoksa yok.
+3. **Varsayılan mod: yapıldı.** Her nabız ayrı davul olayı, sınır yok; `drum_pulse` = `pulse` × vuruşun gücü (ruh
+   hâliyle aynı ölçek; bozuk güç 0, sırasız kayıt sıralanır).
+   _Not:_ olay zamanı plana göre ızgaradan geldiği için ızgara dışı vuruşlar (dolgu, senkop) olay değildir; vuruş
+   anında olay görsel bir seçenek olarak sahibine sorulabilir.
+4. **Güvenli mod: yapıldı.** Nabız zamanları `safe_pulses`'ın aynısı (≤ 1/sn); davul yalnızca o nabzın türünü seçer,
+   `drum_pulse` = `pulse`. _Sapma:_ tür "yok"sa `drum_pulse` 0 (nabız değil): böylece her karede `drum_pulse ≤ pulse`.
+   Hi-hat parlaklığa bağlanmaz. **Yalnızca varsayılan modda** `texture.motion` = %50 başlangıç gücü + %50 hi-hat
+   yoğunluğu (1 sn'lik üçgen pencere, şarkıya göre 0..1), saniyede en çok 0,5 değişir; hi-hat yoksa ya da yoğunluk
+   şarkı boyunca pek değişmiyorsa (yayılım < %20: düzenli hi-hat'te yalnızca nicemleme gürültüsü kalırdı) hareket
+   eskisi gibi. **Güvenli modda hareket davulsuz hâliyle bit bit aynı** (bağımsız inceleme: hi-hat güvenli modda da
+   beş sahnenin hızını değiştiriyordu, yumuşatmadan sonra en çok ±%10–35; "güvenli modun davranışı değiştirilmez").
+   `texture.motion` arayüzde yalnızca hız sürer (gece göğünün akışı, otoyolun kıvrımı, VU/spektrumun sahne ışığının
+   kayması; parlaklık değil). **Sahibinin kararı (14 Kasım):** hi-hat → sahne hızı "açık kalsın" (varsayılan mod).
+5. **Testler: yapıldı.** `director::tests`: `davulsuz_yonetmen_notu_degismez` (davuldan önceki koddan alınan özet: üç
+   şarkı, iki mod, 60 kare/sn, bütün alanların bitleri; boş davulla da aynı),
+   `guvenli_modda_davul_yeni_parlama_eklemez_hi_hat_hicbir_seye_dokunmaz` (her 8'likte hi-hat, her vuruşta bas
+   davul; 240/128/174 BPM, ölçüsü belirsiz dahil; güvenli modda hi-hat'li ve hi-hat'siz not her karede eşit,
+   varsayılan modda hi-hat yalnızca hareketi değiştirir), `ayni_anda_bas_davul_ve_trampet_bas_davul_sayilir` (pencere sınırları dahil),
+   `varsayilan_modda_her_davul_nabzi_ayri_olay_ve_gucle_olcekli`; `player::tests::davul_vuruslari_onbellekten_…`,
+   `spectrogram::tests::sonradan_verilen_davul_koreografiyi_yeniler`; arayüzde `drumPreview.test.ts`. Her kural bilerek
+   bozuldu, ilgili test düştü (devir notu). Bağımsız inceleme yapıldı: engelleyici bulgu yok; düzeltilenler:
+   yukarıdaki ölçek, sırasız kayıt, hi-hat nicemlemesi, `set_drums` yalnızca iş parçacığından önce, güvenli modda
+   hi-hat. `check:scenes`: sahnelerin bütün denetimleri aynen geçer; ayrıca sahte çekirdek her vuruşta davul taşır
+   ve gece göğüyle otoyol güvenli modda bayrak açıkken davullu ve davulsuz iki kez çizilip kare kare ölçülür
+   (`checkDrumFlashes`; yarı çözünürlük, 480 × 320, 20 kare/sn, 3 sn, denetim listesinin sonunda): WCAG penceresinde
+   saniyede ≤ 1 parlama, davul davulsuz koşuya göre 16 px blokta bir parlamadan ve tek kare sıçramaya 0,05'ten fazla
+   ekleyemez. Güvenli mod korumaları kaldırılınca düşer (sıçrama +0,17–0,24).
+6. **Arayüz: yapıldı (önizleme).** `bindings/` yeniden üretildi (`DrumKind`, `Rhythm`). Varsayılan görünüm
+   değişmedi; geliştirme bayrağı `lyraska.davulTaslak` = `"1"` (`src/lib/drumPreview.ts`) gece göğü (bas davulda
+   perde nefesi, trampette yıldız çakması) ve gece otoyolunda (bas davulda lambalar, trampette orta çizgi) örnek
+   gösterir; güvenli modda ve "animasyonları azalt"ta örnek yok; görünür olsun diye 0,25 sn'lik sönüm arayüzde.
+   Kayıtlar (drop dahil 5 sn, 20 kare/sn, animasyonlu WebP): `docs/gorsel/davul-taslak/`. **Sahibinin kararı (14
+   Kasım):** sahne tepkisi "Hiçbiri şimdilik": örnekler bayrağın arkasında kalır, varsayılan görünüm değişmez.
+   _Bilinen sınır:_ davul analizi şarkı çalarken biterse çalan şarkının koreografisi ancak bir sonraki açılışta
+   davullu olur; paket kaldırılınca çalan şarkı o açılış boyunca davullu kalır (ACIK-KONULAR).
+7. **Pencere etkisi: yapılmadı** (aşağıdaki plan maddesi 7; ayrı, ön kayıtlı deneme).
+
+### 6.1 Plan (13 Kasım 2026, değiştirilmedi)
 
 Karnenin §5.3 çerçevesi; ayrı, küçük PR, önce testler.
 

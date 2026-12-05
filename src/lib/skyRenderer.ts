@@ -74,6 +74,8 @@ uniform vec3 uEnergy;
 uniform float uTension;
 uniform float uBloom;
 uniform float uRipple;
+uniform float uKick;
+uniform float uSnare;
 uniform vec3 uZenith;
 uniform vec3 uHorizon;
 uniform vec3 uAuroraLow;
@@ -206,6 +208,8 @@ vec3 aurora(vec2 uv, float aspect, out float veil) {
   }
   // Açılım: uzama (%12) ile birlikte toplam parlaklık payı BLOOM_LUMINANCE kadar.
   sum *= 0.62 * (1.0 + ${(BLOOM_LUMINANCE - 0.12).toFixed(2)} * uBloom);
+  // Davul örneği (geliştirme bayrağı; kapalıyken 0): bas davulda perde nefes alır.
+  sum *= 1.0 + 0.45 * uKick;
   veil = clamp(dot(sum, vec3(0.2126, 0.7152, 0.0722)) * 4.0, 0.0, 1.0);
   return sum;
 }
@@ -236,8 +240,10 @@ vec3 sky(vec2 uv, float aspect, float pxPerUnit) {
     float distPx = length(fract(g) - 0.5 - offset * 0.7) * pxPerUnit / cells;
     float twinkle = 0.78 + 0.22 * sin(uTwinkle * (0.8 + 1.6 * hash(cell + 5.0)) + h * 40.0);
     float brightness = (0.25 + 0.75 * hash(cell + 9.0)) * mix(1.0, twinkle, 0.4 + 0.6 * uEnergy.z);
-    col += uStar * starGlow(distPx, mix(0.6, 1.3, hash(cell + 1.3)) * uPixel) * brightness * 0.8
-      * (1.0 - 0.55 * veil);
+    // Davul örneği: trampette yıldızların bir kısmı çakar (kapalıyken 0).
+    float spark = uSnare * step(0.55, hash(cell + 13.0));
+    col += uStar * starGlow(distPx, mix(0.6, 1.3, hash(cell + 1.3)) * uPixel * (1.0 + 1.6 * spark))
+      * brightness * (1.0 + 4.0 * spark) * 0.8 * (1.0 - 0.55 * veil);
   }
 
   // Lyra takımyıldızı: çizgiler müzikle hafifçe belirir; Vega'nın ince ışık çizgileri var.
@@ -376,6 +382,8 @@ export function createSkyRenderer(
       ctx.uniform1f(uniforms.uTension, state.tension);
       ctx.uniform1f(uniforms.uBloom, state.bloom);
       ctx.uniform1f(uniforms.uRipple, state.rippleTime);
+      ctx.uniform1f(uniforms.uKick, state.kick);
+      ctx.uniform1f(uniforms.uSnare, state.snare);
       const { from, to, mix } = state.palette;
       const a = resources.themes[from % resources.themes.length] ?? AURORA_FALLBACK;
       const b = resources.themes[to % resources.themes.length] ?? AURORA_FALLBACK;
@@ -408,6 +416,8 @@ type UniformName =
   | "uTension"
   | "uBloom"
   | "uRipple"
+  | "uKick"
+  | "uSnare"
   | "uLyra"
   | "uZenith"
   | "uHorizon"
@@ -440,6 +450,8 @@ function setup(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, look: SkyL
     uTension: location("uTension"),
     uBloom: location("uBloom"),
     uRipple: location("uRipple"),
+    uKick: location("uKick"),
+    uSnare: location("uSnare"),
     uLyra: location("uLyra"),
     uZenith: location("uZenith"),
     uHorizon: location("uHorizon"),

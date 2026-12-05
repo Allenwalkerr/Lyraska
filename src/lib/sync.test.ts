@@ -115,6 +115,8 @@ describe("görsel verinin ileri alınması", () => {
         anticipation: 0,
         release: 0,
         barsConfident: true,
+        drum: "none",
+        drumPulse: 0,
       },
       texture: { detail: 0.5, motion: 0.5 },
     },
