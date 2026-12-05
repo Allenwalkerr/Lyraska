@@ -1,6 +1,6 @@
 # main'de CI yeşil bitince Windows kurulum dosyasını derler ve "test-surumu" adlı
 # sabit GitHub Release'ini yeniler. İndirme linki hiç değişmez:
-# https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
+# https://github.com/Allenwalkerr/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
 #
 # Güvenlik (DENETIM.md C1, C2, C4; DENETIM-FAZ0.md G1, G2, G12, G14):
 # - CI'yi bekler (`workflow_run`), ama yalnızca bu deponun `main` dalına yapılan push'un CI'sini.

@@ -44,7 +44,7 @@ pub const SYNCED_TOLERANCE_SECS: f64 = 2.0;
 pub const USER_AGENT: &str = concat!(
     "Lyraska/",
     env!("CARGO_PKG_VERSION"),
-    " (https://github.com/lahmacunveayran/Lyraska)"
+    " (https://github.com/Allenwalkerr/Lyraska)"
 );
 
 /// Arama hataları. Mesajlar doğrudan kullanıcıya gösterilir.
@@ -799,7 +799,7 @@ mod tests {
         assert_eq!(
             USER_AGENT,
             format!(
-                "Lyraska/{} (https://github.com/lahmacunveayran/Lyraska)",
+                "Lyraska/{} (https://github.com/Allenwalkerr/Lyraska)",
                 env!("CARGO_PKG_VERSION")
             )
         );

@@ -11,7 +11,7 @@ testler dahil): [SAHIBIN-BILGISAYARI.md](SAHIBIN-BILGISAYARI.md).
 
 ## Nasıl kullanılır
 
-1. Test sürümünü kurun: https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
+1. Test sürümünü kurun: https://github.com/Allenwalkerr/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe
    Windows "bilinmeyen yayımcı" derse **Ek bilgi → Yine de çalıştır**.
 2. **Ayarlar** (sağ üstteki dişli) → **Program** bölümünde sürüm yazar (`0.1.N`; N, main'deki commit sayısıdır ve her test sürümünde artar; indirme sayfasının başlığında da aynı sürüm vardır). Maddelerdeki "0.0.x" sürümleri eski numaralamadır (0.0.99 son eskiydi); `0.1.N` hepsinden yenidir.
 3. Maddeleri sırayla deneyin. Her madde için bana yalnızca şunu yazmanız yeterli:
@@ -415,7 +415,7 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 **C4b. Hazır kulaklık listesi (kulaklık paketi, 13 Kasım 2026)**
 
 - Önce paketi hazırlayın (bir kez; başka program gerekmez): tarayıcıda
-  <https://github.com/lahmacunveayran/Lyraska/raw/main/src-tauri/kulaklik-paketi/hazirla.ps1> adresini açın,
+  <https://github.com/Allenwalkerr/Lyraska/raw/main/src-tauri/kulaklik-paketi/hazirla.ps1> adresini açın,
   **Ctrl+S** ile kaydedin. Kaydettiğiniz `hazirla.ps1`'e sağ tıklayın → **PowerShell ile çalıştır** (Windows 11'de bu
   seçenek sağ tık menüsünde **Daha fazla seçenek göster**'in altında olabilir). Betik AutoEq'in yalnızca hazır
   profillerini indirir (8 850 dosya, ~4,3 MB; Claude'un makinesinde curl ile 16 paralel indirmede 51 sn sürdü,

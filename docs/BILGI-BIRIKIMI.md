@@ -167,6 +167,9 @@ kısaltılır.
   klasörleri iş parçacığı bitince (panikte de) siler (thread-local `Drop`); eskiden `lyraska-test-<pid>` hiç silinmeyip
   bir makinede 389 klasör/6,3 GB oldu. Yeni test yardımcıları da kendi klasörünü silmeli; küresel durum (günlük) silinen
   klasörü yeniden yaratabilir, test sonunda kapatılır. Geçici klasörü silmeden önce `/tmp/lyraska-*` sayısına bakın.
+- **Depo geri yüklenince** (24 Kasım 2026): GitHub Actions geçmişi gelmez (koşu yok, yeniden çalıştırılacak iş yok);
+  Release dosyaları, PR'lar, otomatik birleşme ve ruleset'ler durur. PR'ın CI'ı dalda `workflow_dispatch` ile başlatılır
+  ya da main birleştirilir; boş commit atılmaz. Hesap adı değişince eski adres yönlendirmez (`check:docs` eski adları reddeder).
 
 ## 5. Teknik dersler
 

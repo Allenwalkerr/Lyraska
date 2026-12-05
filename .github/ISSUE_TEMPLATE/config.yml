@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Güvenlik açığı bildir (gizli)
-    url: https://github.com/lahmacunveayran/Lyraska/security/advisories/new
+    url: https://github.com/Allenwalkerr/Lyraska/security/advisories/new
     about: Güvenlik açıklarını herkese açık hata kaydıyla değil, buradan gizlice bildirin (SECURITY.md).

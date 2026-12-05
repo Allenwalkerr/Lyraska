@@ -88,7 +88,7 @@ başka belgede olan işlerde orası esastır; burada yalnızca yürütme sıras�
   3. Kurulu araçlar denetlenir, eksik olan kurulur: git, Rust (rustup), Python 3.12, ffmpeg, yt-dlp, Node.js (deponun
      sürümü). Yönetici onayı gerekirse sahibine hangi pencerede neye basacağı söylenir.
   4. Depo `git pull` ile güncellenir; iş `main`'den açılan ayrı bir dalda yapılır.
-  5. Test sürümü kurulur: <https://github.com/lahmacunveayran/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe>.
+  5. Test sürümü kurulur: <https://github.com/Allenwalkerr/Lyraska/releases/download/test-surumu/Lyraska-Kurulum.exe>.
      Windows "bilinmeyen yayımcı" derse **Ek bilgi → Yine de çalıştır**.
   6. **Ayarlar → Program**'daki sürüm numarası (`0.1.N`) not edilir; bütün sonuçlar bu numarayla yazılır.
 - **Beklenen sonuç:** araçların sürümleri ve `D:`'deki boş alan, oturumun ilk notuna yazılmış olur.
