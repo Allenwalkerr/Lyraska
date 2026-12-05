@@ -64,7 +64,7 @@ import {
 import { parseShard, pickShard } from "./lib/shard.mjs";
 import { runWithNetworkRetry } from "./lib/netRetry.mjs";
 import { startKeepAwake, stopKeepAwake } from "./lib/keepAwake.mjs";
-import { describeClickProbe, PROBE_EVENTS } from "./lib/clickProbe.mjs";
+import { describeActionError, describeClickProbe, PROBE_EVENTS } from "./lib/clickProbe.mjs";
 
 const PORT = 4179;
 /** Programın içerik güvenlik politikası (Tauri penceresindekiyle aynı). */
@@ -1982,6 +1982,56 @@ async function readClickProbe(page, navigations) {
 }
 
 /**
+ * "Resim seç…" düğmesinin o anki durumu (fare gelemeyince iletiye): yeri ve yarım saniye sonraki yeri
+ * (Playwright "kararlı" için iki karede aynı yeri ister), orta noktasında en üstteki öğe, düğmede ve
+ * atalarında süren animasyonlar, sinema görünümü, sekme görünür mü. Sayfa takılırsa 5 sn'de vazgeçilir.
+ */
+async function buttonState(page) {
+  const read = () =>
+    page.evaluate(() => {
+      const b = [...document.querySelectorAll("button")].find(
+        (x) => x.textContent?.trim() === "Resim seç…",
+      );
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      const name = (el) =>
+        el
+          ? el.tagName +
+            [...el.classList]
+              .slice(0, 2)
+              .map((c) => "." + c)
+              .join("")
+          : "yok";
+      const moving = [];
+      for (let el = b; el; el = el.parentElement) {
+        for (const a of el.getAnimations()) {
+          if (a.playState === "running")
+            moving.push(`${name(el)}:${a.animationName ?? a.transitionProperty ?? "?"}`);
+        }
+      }
+      return {
+        rect: [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(","),
+        top: top === b || b.contains(top) ? "düğme" : name(top),
+        moving: moving.slice(0, 4).join(" ") || "yok",
+        cinema: !!document.querySelector(".app.is-cinema"),
+        visible: document.visibilityState,
+      };
+    });
+  const timeout = (ms) => new Promise((_, no) => setTimeout(() => no(new Error(`${ms} ms`)), ms));
+  const first = await Promise.race([read(), timeout(5000)]);
+  if (!first) return "düğme belgede yok";
+  await new Promise((r) => setTimeout(r, 500));
+  const second = await Promise.race([read(), timeout(5000)]);
+  const where =
+    second && second.rect !== first.rect ? `${first.rect} → ${second.rect} (kayıyor)` : first.rect;
+  return (
+    `yer ${where} · ortada ${first.top} · animasyon ${first.moving} · ` +
+    `sinema ${first.cinema ? "açık" : "kapalı"} · sekme ${first.visible}`
+  );
+}
+
+/**
  * Resim seçilmemişken sahnenin ortasındaki "Resim seç…" düğmesi gerçekten tıklanabilmeli: tam
  * ekran çubuk tuvali (ya da başka bir katman) üstünü örtüp tıklamayı yutmamalı. Gerçek fareyle
  * tıklanır (Playwright önce düğmenin o noktada en üstte olduğunu denetler); dosya penceresi açılmalı.
@@ -2042,12 +2092,16 @@ async function checkPhotoChooseButton(browser) {
   try {
     await button.hover({ timeout: 30_000 });
   } catch (e) {
-    const reason = String(e)
-      .split("\n")
-      .filter((l, i) => i === 0 || /intercepts/.test(l))
-      .slice(0, 3)
-      .join(" · ");
-    problems.push(`${label}: fare düğmeye 30 sn'de gelemedi, üstü örtülü olabilir (${reason})`);
+    // Playwright'ın bekleme kaydı (görünür mü, kararlı mı, örtülü mü) ve o anki sayfa: düşüşün nedeni
+    // iletiden okunsun (5 Aralık 2026, PR #344: iki koşuda bu adımda düştü, ileti nedeni söylemiyordu).
+    const after = await responseMs().catch(() => "-");
+    const state = await buttonState(page).catch(
+      (err) => `düğmenin durumu okunamadı (${String(err).split("\n")[0]})`,
+    );
+    problems.push(
+      `${label}: fare düğmeye 30 sn'de gelemedi (${describeActionError(e)}) · sayfa yanıtı: önce ` +
+        `${quiet} ms, sonra ${after} ms · sayfada: ${state}`,
+    );
     await page.close();
     return problems;
   }
@@ -2089,12 +2143,7 @@ async function checkPhotoChooseButton(browser) {
     );
   } catch (e) {
     const after = await responseMs().catch(() => "-");
-    const reason = String(e)
-      .split("\n")
-      // Playwright'ın bekleme günlüğünden nedeni gösteren satırlar (örten öğe, kararsız, görünmez).
-      .filter((l, i) => i === 0 || /intercepts|element is|waiting for|retrying/.test(l))
-      .slice(0, 6)
-      .join(" · ");
+    const reason = describeActionError(e);
     const clicked = await readClickProbe(page, navigations)
       .then(describeClickProbe)
       .catch((err) => `tıklama kaydı okunamadı (${String(err).split("\n")[0]})`);
