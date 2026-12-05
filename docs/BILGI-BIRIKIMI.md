@@ -218,7 +218,8 @@ kısaltılır.
   döndüğünde işleyici çalışmış olmalıydı. Yerelde 18 koşulda (6×/20× kısma, `--disable-gpu`, sinema geçişinin
   çevresinde 100 ms adımlar) üretilemedi; CI'da sinema görünümünden tıklanan iki koşu (15,5 / 30,5 sn) geçmişti. Kök neden
   açık: denetim artık sayfada olayların hedefini, düğümün aynısı mı, sinemayı ve kareleri yazar (`scripts/lib/clickProbe.mjs`).
-  Yeniden düşerse önce iletinin "sayfada:" kısmı okunur; bekleme ya da yeniden deneme eklenmez.
+  Yeniden düşerse önce iletinin "sayfada:" kısmı okunur; bekleme ya da yeniden deneme eklenmez. 5 Aralık'ta (#344, iki koşu)
+  fare düğmeye 30 sn'de gelemedi; ileti artık Playwright'ın bekleme kaydını ve düğmenin durumunu (kayıyor mu, ortada ne var) yazar.
 - **Sinema görünümü ölçümü boyunca sayfayı uyanık tut** (12 Kasım 2026): `useIdle` 4 sn gerçek saatle çalışır; "denetimler
   görünürken" ölçen denetim fare hareketi + 1,2 sn bekleme + ölçüm yapar. Yavaş koşucuda ana iş parçacığı tıkanınca bu
   4 sn doluyor ("sinema görünümüne geçti (ölçülemedi)"). Çözüm `scripts/lib/keepAwake.mjs`: ölçüm boyunca her 0,5 sn
