@@ -1263,28 +1263,38 @@ mod tests {
         assert_eq!(r.verdict.beat_p95, Some(false));
     }
 
+    /// Giden, gelen ve çalışma klasörü.
+    type Leveled = (Side, Side, PathBuf);
+
+    /// Sentetik şarkı çifti ve ölçülen ses yükseklikleri: eşitleme açık (programdaki gibi).
+    /// Aynı çiftin birkaç ölçümü (stil, örtüşme) bir kez üretilen çifti paylaşır (üretim
+    /// belirlenimci; ölçüm dosyaları değiştirmez).
+    fn leveled_sides(seconds: f64, out_bpm: f64, in_bpm: f64) -> Leveled {
+        let (mut outgoing, mut incoming, dir) = synthetic_sides_bpm(seconds, out_bpm, in_bpm);
+        for side in [&mut outgoing, &mut incoming] {
+            side.loudness = analyze_song(&side.path, None).unwrap().loudness;
+        }
+        (outgoing, incoming, dir)
+    }
+
     /// Planlı geçiş (12 sn örtüşme) verilen stille ölçülür: (giden BPM, gelen BPM, giden
-    /// çıkış vuruşu, gelen giriş vuruşu). Eşitleme açık (programdaki gibi).
+    /// çıkış vuruşu, gelen giriş vuruşu). `sides`: `leveled_sides(60.0, …)`.
     fn measure_bass_style(
         (out_bpm, in_bpm): (f64, f64),
         style: TransitionStyle,
+        (outgoing, incoming, dir): &Leveled,
     ) -> TransitionReport {
         let speed = out_bpm / in_bpm;
         let in_at = 0.1 + 20.0 * 60.0 / in_bpm;
         let out_at = 0.25 + 40.0 * 60.0 / out_bpm;
         let mut plan = planned(out_at, in_at, 12.0, speed);
         plan.style = style;
-        let (mut outgoing, mut incoming, dir) = synthetic_sides_bpm(60.0, out_bpm, in_bpm);
-        for side in [&mut outgoing, &mut incoming] {
-            side.loudness = analyze_song(&side.path, None).unwrap().loudness;
-        }
         let options = MeasureOptions {
             normalize: true,
             post_roll_secs: 3.5,
             ..MeasureOptions::default()
         };
-        let r = measure_transition(&outgoing, &incoming, &plan, &options, &dir).unwrap();
-        std::fs::remove_dir_all(dir).ok();
+        let r = measure_transition(outgoing, incoming, &plan, &options, dir).unwrap();
         assert!(r.blended && r.contributions_aligned, "{r:?}");
         r
     }
@@ -1294,8 +1304,10 @@ mod tests {
     #[test]
     fn bas_takasi_planli_gecisin_bas_cakismasini_giderir() {
         for pair in [(124.0, 126.0), (126.0, 124.0), (120.0, 120.0)] {
-            let before = measure_bass_style(pair, TransitionStyle::EqualPower);
-            let after = measure_bass_style(pair, TransitionStyle::BassSwap);
+            let sides = leveled_sides(60.0, pair.0, pair.1);
+            let before = measure_bass_style(pair, TransitionStyle::EqualPower, &sides);
+            let after = measure_bass_style(pair, TransitionStyle::BassSwap, &sides);
+            std::fs::remove_dir_all(&sides.2).ok();
             let (b, a) = (
                 before.bass_simultaneous.clone().unwrap(),
                 after.bass_simultaneous.clone().unwrap(),
@@ -1631,21 +1643,25 @@ mod tests {
             (124.0, 126.0, 16.0),
             (124.0, 126.0, 20.0),
         ];
+        // İki tempo çifti, beş örtüşme: her çift bir kez üretilir ve ölçülür.
+        let mut sides: Vec<((f64, f64), Leveled)> = Vec::new();
         for (out_bpm, in_bpm, overlap) in cases {
             let in_at = 0.1 + 20.0 * 60.0 / in_bpm;
             let out_at = 0.25 + 40.0 * 60.0 / out_bpm;
-            let (mut outgoing, mut incoming, dir) = synthetic_sides_bpm(52.0, out_bpm, in_bpm);
-            for side in [&mut outgoing, &mut incoming] {
-                side.loudness = analyze_song(&side.path, None).unwrap().loudness;
+            if !sides.iter().any(|(bpm, _)| *bpm == (out_bpm, in_bpm)) {
+                sides.push(((out_bpm, in_bpm), leveled_sides(52.0, out_bpm, in_bpm)));
             }
+            let (_, (outgoing, incoming, dir)) = sides
+                .iter()
+                .find(|(bpm, _)| *bpm == (out_bpm, in_bpm))
+                .unwrap();
             let plan = planned(out_at, in_at, overlap, out_bpm / in_bpm);
             let options = MeasureOptions {
                 normalize: true,
                 post_roll_secs: 3.5,
                 ..MeasureOptions::default()
             };
-            let r = measure_transition(&outgoing, &incoming, &plan, &options, &dir).unwrap();
-            std::fs::remove_dir_all(dir).ok();
+            let r = measure_transition(outgoing, incoming, &plan, &options, dir).unwrap();
             let label = format!("{out_bpm} ↔ {in_bpm} BPM, {overlap} sn");
             assert!(r.blended && r.contributions_aligned, "{label}: {r:?}");
             let click = r.click.clone().unwrap();
@@ -1661,6 +1677,9 @@ mod tests {
             assert_eq!(r.verdict.click, Some(true), "{label}");
             let lag = r.time_base.incoming.blend_vs_solo.unwrap();
             assert!(lag.ms.abs() < 0.05, "{label}: {lag:?}");
+        }
+        for (_, (_, _, dir)) in sides {
+            std::fs::remove_dir_all(dir).ok();
         }
     }
 }

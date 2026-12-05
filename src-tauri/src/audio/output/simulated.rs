@@ -42,6 +42,8 @@ struct Streams {
     open: Vec<(u64, PathBuf)>,
     /// Her açılışta o an açık olan akışların yolları (yeni akış dahil).
     opened: Vec<(PathBuf, Vec<PathBuf>)>,
+    /// Kısılmadan (çalarken) durdurulan akışların yolları: hoparlörde "tık".
+    cut: Vec<PathBuf>,
     /// Bu şarkının akışı açılırken çağrılır (aygıt açılırken durdurmak için); bir kez.
     hooks: Vec<(PathBuf, Box<dyn FnOnce() + Send>)>,
 }
@@ -79,6 +81,13 @@ pub fn max_open_streams(paths: &[&Path]) -> usize {
             .max()
             .unwrap_or(0)
     })
+}
+
+/// `path`'in akışı kaç kez kısılmadan (sesi sürerken) durduruldu.
+pub fn cut_streams(path: &Path) -> usize {
+    streams()
+        .as_ref()
+        .map_or(0, |s| s.cut.iter().filter(|p| *p == path).count())
 }
 
 /// `path`'in akışı açılırken (akış açık sayıldıktan sonra) `hook` bir kez çağrılır.
@@ -164,7 +173,8 @@ pub fn spawn(
         ));
     }
     let frames_per_step = (f64::from(spec.sample_rate) * STEP_SECONDS) as usize;
-    let stream = stream_opened(shared.first_path());
+    let path = shared.first_path();
+    let stream = stream_opened(path.clone());
     let spawned = std::thread::Builder::new()
         .name("lyraska-sanal-cikis".to_owned())
         .spawn(move || {
@@ -195,6 +205,12 @@ pub fn spawn(
                 fade.wrote(frames_per_step, silent, renderer.latency_frames());
                 shared.faded_out.store(fade.faded_out(0), Ordering::Release);
                 std::thread::sleep(STEP_SLEEP);
+            }
+            // Durduruldu: kısılma hoparlöre ulaşmadan durdurulduysa "tık" kaydedilir.
+            if !fade.faded_out(0) {
+                if let (Some(path), Some(s)) = (path, streams().as_mut()) {
+                    s.cut.push(path);
+                }
             }
         });
     if spawned.is_err() {
