@@ -1010,7 +1010,8 @@ fn takilmayi_bekleyen_oturum_varken_yeni_hazirlik_bekler() {
     let b = rts01_song("rts01-takma-b.wav");
     let mut player = Player::new();
     let first = Player::prepare(player.begin_transition(&a, true, None));
-    let started = first.session_shared().expect("ilk hazırlık oturum açtı");
+    // Zayıf tutamaç: güçlü tutamaç oturumun kapanmasını (bütün tutamaçlar bırakılınca) engellerdi.
+    let started = Arc::downgrade(&first.session_shared().expect("ilk hazırlık oturum açtı"));
     let second = player.begin_transition(&b, true, None);
     let second_thread = std::thread::spawn(move || Player::prepare(second));
     std::thread::sleep(Duration::from_millis(100));
@@ -1019,10 +1020,18 @@ fn takilmayi_bekleyen_oturum_varken_yeni_hazirlik_bekler() {
         0,
         "yeni hazırlık, takılmayı bekleyen oturumu beklemedi"
     );
+    let installed = Instant::now();
     player.install(first).unwrap();
     let second_ready = second_thread.join().unwrap();
     assert!(
-        started.faded_out.load(Ordering::Acquire),
+        installed.elapsed() < Duration::from_secs(30),
+        "yeni hazırlık kapanan oturumu sınıra kadar bekledi: {:?}",
+        installed.elapsed()
+    );
+    assert!(started.upgrade().is_none(), "eskimiş oturum kapanmadı");
+    assert_eq!(
+        output::simulated::cut_streams(&a),
+        0,
         "eskimiş oturum kısılmadan kesildi"
     );
     assert_eq!(
@@ -1111,16 +1120,27 @@ fn takilmayan_oturum_kisilarak_kapanir() {
     let b = ramp_song("rts01-kis-b.wav");
     let mut player = Player::new();
     let first = Player::prepare(player.begin_transition(&a, true, None));
-    let started = first.session_shared().expect("ilk hazırlık oturum açtı");
-    assert!(wait_until(
-        || started.output_heard.load(Ordering::Acquire) > 0
-    ));
+    // Zayıf tutamaç: güçlü tutamaç oturumun kapanmasını (bütün tutamaçlar bırakılınca) engellerdi.
+    let started = Arc::downgrade(&first.session_shared().expect("ilk hazırlık oturum açtı"));
+    assert!(wait_until(|| started
+        .upgrade()
+        .is_some_and(|s| s.output_heard.load(Ordering::Acquire) > 0)));
     let second = player.begin_transition(&b, true, None);
     player.install(first).unwrap();
     assert!(player.session.is_none(), "eskimiş oturum takılmadı");
-    player.install(Player::prepare(second)).unwrap();
+    let preparing = Instant::now();
+    let second = Player::prepare(second);
+    // Eski oturumun kapanması beklenir ama "takıldı" sınırına (testte 60 sn) kadar değil.
     assert!(
-        started.faded_out.load(Ordering::Acquire),
+        preparing.elapsed() < Duration::from_secs(30),
+        "yeni hazırlık kapanan oturumu sınıra kadar bekledi: {:?}",
+        preparing.elapsed()
+    );
+    player.install(second).unwrap();
+    assert!(started.upgrade().is_none(), "takılmayan oturum kapanmadı");
+    assert_eq!(
+        output::simulated::cut_streams(&a),
+        0,
         "takılmayan oturum kısılmadan kesildi"
     );
     assert_eq!(
