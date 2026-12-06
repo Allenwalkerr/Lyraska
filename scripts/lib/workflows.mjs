@@ -15,7 +15,8 @@
 // - Elle verilen girdiler (`inputs.*`) kabuğa gömülmez: yalnızca `AD: ${{ inputs.x }}` biçiminde env'e.
 // - "Dal temizliği" (dal silen tek iş akışı): yalnızca elle başlatma, yalnızca main'den, üst düzeyde izin
 //   yok, işi scripts/dal-temizligi.sh yapar (o betiğin güvenlik testleri dalTemizligi.test.mjs).
-// - ci.yml: zorunlu işler ve zorunlu komutlar yerinde; iş düzeyinde `if` yalnızca bilinen üç yerde.
+// - ci.yml: zorunlu işler ve zorunlu komutlar yerinde; iş düzeyinde `if` yalnızca bilinen dört yerde (sahne
+//   parçalarınınki "degisiklik" işinin kararı: scripts/lib/sceneInputs.mjs).
 
 /** ci.yml'de bulunması zorunlu işler (silinen bir iş kapıyı da siler). */
 export const REQUIRED_CI_JOBS = [
@@ -24,6 +25,7 @@ export const REQUIRED_CI_JOBS = [
   "cekirdek",
   "hlsl",
   "guvenlik",
+  "degisiklik",
   "sahneler-parca",
   "windows-testler",
   "windows-kurulum",
@@ -34,6 +36,7 @@ export const REQUIRED_CI_JOBS = [
 /** ci.yml'de iş düzeyinde `if` taşıyabilen işler ve tam koşulları. */
 export const CI_JOB_CONDITIONS = {
   "windows-kurulum": "github.event_name != 'push'",
+  "sahneler-parca": "needs.degisiklik.outputs.sahne == 'true'",
   sahneler: "always()",
   windows: "always()",
 };
@@ -57,6 +60,11 @@ export const REQUIRED_CI_COMMANDS = [
   { name: "npm run check:commands", match: has("npm run check:commands"), min: 1 },
   { name: "npm run check:notices", match: has("npm run check:notices"), min: 1 },
   { name: "npm run check:scenes", match: has("npm run check:scenes"), min: 1 },
+  {
+    name: "node scripts/sahne-gerekli.mjs",
+    match: has("node scripts/sahne-gerekli.mjs"),
+    min: 1,
+  },
   { name: "cargo fmt --check", match: has("cargo fmt --check"), min: 1 },
   {
     name: "cargo clippy --all-targets --locked -- -D warnings (Linux ve Windows)",
