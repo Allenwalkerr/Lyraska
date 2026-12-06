@@ -1663,7 +1663,7 @@ fn onbellekten_yenilemede_kareler_is_parcacigini_beklemeden_hazir() {
         &context,
         Some(Arc::clone(&never)),
         stamp,
-        None,
+        (None, crate::analysis::drums::generation()),
     )
     .unwrap();
     assert_eq!(
@@ -1672,6 +1672,60 @@ fn onbellekten_yenilemede_kareler_is_parcacigini_beklemeden_hazir() {
         "kareler iş parçacığından önce hazır"
     );
     drop(analysis); // bekleyen iş parçacığı iptalle biter
+    std::fs::remove_file(path).ok();
+}
+
+/// Davul kayıtları değişince analizi henüz bitmemiş şarkıya dokunulmaz (`set_drums` analizle yarışırdı); analiz
+/// bitince bir sonraki karede gelir.
+#[test]
+fn davul_yenilemesi_analiz_bitmeden_dokunmaz_bitince_gelir() {
+    use crate::analysis::drums::{self, DrumHit, DrumHits, Status};
+    let path = ramp_song("davul-bitmeden.wav");
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    let stamp = FileStamp::of(&path).unwrap();
+    let mut first = Player::new();
+    first.set_analysis_cache(Arc::clone(&cache));
+    first.load(&path, false).unwrap();
+    assert!(wait_until(|| cache.load(&path, stamp).unwrap().is_some()));
+    drop(first);
+    cache
+        .lock_for_test()
+        .execute("UPDATE analyses SET loudness_version = 0", [])
+        .unwrap();
+    let cached = cache.load(&path, stamp).unwrap().unwrap();
+    let mut player = Player::new();
+    player.set_analysis_cache(Arc::clone(&cache));
+    // Sıradaki şarkının yenilemesi hiç bitmeyecek bir "çalan şarkı"yı bekler: analizi sürüyor.
+    let never = Spectrogram::new();
+    let analysis = Analysis::refresh(
+        &path,
+        cached,
+        &player.analysis_context,
+        Some(Arc::clone(&never)),
+        stamp,
+        (None, drums::generation()),
+    )
+    .unwrap();
+    let spectrogram = Arc::clone(&analysis.spectrogram);
+    player.next_path = Some(path.clone());
+    player.next_analysis = Some(analysis);
+
+    let hits = DrumHits {
+        kick: vec![DrumHit {
+            frame: 100,
+            strength: 0.9,
+        }],
+        ..DrumHits::default()
+    };
+    drums::store(&cache, &path, stamp, Status::Done, &hits).unwrap();
+    player.refresh_drums();
+    assert!(!spectrogram.is_settled());
+    assert!(spectrogram.drums().is_none(), "analiz sürerken dokunulmaz");
+
+    never.cancel(); // bekleyen yenileme başlar ve biter
+    assert!(wait_until_state(|| spectrogram.is_settled()));
+    player.refresh_drums();
+    assert_eq!(spectrogram.drums().as_deref(), Some(&hits), "bitince gelir");
     std::fs::remove_file(path).ok();
 }
 
@@ -1854,6 +1908,73 @@ fn davul_vuruslari_onbellekten_yonetmene_gelir_oynatici_beklemez() {
     assert!(wait_until_state(|| spectrogram.is_done()));
     assert_eq!(kick_at(&spectrogram), (DrumKind::Kick, true));
     std::fs::remove_file(path).ok();
+}
+
+/// Şarkı çalarken arka plan davul parçasını bitirirse vuruşlar yeniden açmayı beklemeden (bir sonraki görsel
+/// karede) çalan ve sıradaki şarkıya gelir; davul paketi kaldırılınca (`drums::clear`) ikisinden de gider.
+/// Eskiden yalnızca şarkı açılırken okunuyordu: biten davul ancak yeniden açılışta gelir, paket kaldırılınca çalan
+/// şarkı davullu kalırdı.
+#[test]
+fn calarken_biten_davul_gelir_paket_kaldirilinca_gider() {
+    use crate::analysis::drums::{self, DrumHit, DrumHits, Status};
+    use crate::analysis::fingerprint::tests::song;
+    use crate::director::DrumKind;
+    let rate = 44_100;
+    let samples = song(1, 120.0, 20.0, rate);
+    let path = temp_path("davul-calarken.wav");
+    let next = temp_path("davul-calarken-sonraki.wav");
+    for p in [&path, &next] {
+        write_wav(p, rate, 1, samples.len(), |f, _| samples[f]);
+    }
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    let mut player = Player::new();
+    player.set_analysis_cache(Arc::clone(&cache));
+    player.load(&path, false).unwrap();
+    player.set_next(Some(next.clone()));
+    let spectrogram =
+        |player: &Player, p: &Path| Arc::clone(&player.analysis_for(p).unwrap().spectrogram);
+    let (now, later) = (spectrogram(&player, &path), spectrogram(&player, &next));
+    assert!(wait_until_state(|| now.is_settled() && later.is_settled()));
+    let _ = player.visual_now();
+    assert!(now.drums().is_none() && later.drums().is_none());
+
+    let grid = now.beat_grid().unwrap();
+    let hits = DrumHits {
+        kick: grid
+            .beats
+            .iter()
+            .map(|&t| DrumHit {
+                frame: (t * 100.0).round() as u32,
+                strength: 0.9,
+            })
+            .collect(),
+        ..DrumHits::default()
+    };
+    let kick = |s: &Spectrogram| {
+        let r = s
+            .choreography()
+            .unwrap()
+            .frame_at(grid.beats[6] + 0.01, false)
+            .rhythm;
+        r.drum == DrumKind::Kick
+    };
+    // Arka plan iki şarkının davulunu bitirdi: bir sonraki karede ikisine de gelir, koreografi yenilenir.
+    for p in [&path, &next] {
+        drums::store(&cache, p, FileStamp::of(p).unwrap(), Status::Done, &hits).unwrap();
+    }
+    let _ = player.visual_now();
+    assert_eq!(now.drums().as_deref(), Some(&hits), "çalan şarkı");
+    assert_eq!(later.drums().as_deref(), Some(&hits), "sıradaki şarkı");
+    assert!(kick(&now) && kick(&later));
+
+    // Paket kaldırıldı: bir sonraki karede ikisinden de gider.
+    drums::clear(&cache).unwrap();
+    let _ = player.visual_now();
+    assert!(now.drums().is_none() && later.drums().is_none());
+    assert!(!kick(&now) && !kick(&later));
+    for p in [&path, &next] {
+        std::fs::remove_file(p).ok();
+    }
 }
 
 // Analiz CPU işidir: bitişi süreyle değil durumla beklenir (yükte 5 sn'yi aşıyordu).
