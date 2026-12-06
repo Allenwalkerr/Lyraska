@@ -71,8 +71,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Önbellek: yalnızca çıkan ONNX dosyası. Anahtar, modeli belirleyen her şeyin özeti: ağırlıkların adresi
+      # ve SHA-256'sı (ritim-modeli.sh), paketler, çevirici ve programın beklediği özet. Önbellekten gelen
+      # dosyaya güvenilmez: ritim-modeli.sh her koşuda özetini denetler, yanlışsa baştan hazırlar.
+      - name: Ritim modeli önbellek anahtarı
+        id: ritim-anahtar
+        run: |
+          ozet=$( { cat scripts/ritim-modeli.sh src-tauri/ritim-modeli/gereksinim.txt \
+            src-tauri/ritim-modeli/onnx_cevir.py
+            grep '^pub const MODEL_SHA256' src-tauri/src/analysis/rhythm_net.rs; } | sha256sum | cut -c1-32)
+          echo "key=ritim-modeli-$ozet" >> "$GITHUB_OUTPUT"
+      - name: Ritim modelinin önbelleği
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ritim-modeli-onbellek/ritim-modeli.onnx
+          key: ${{ steps.ritim-anahtar.outputs.key }}
       - name: Modeli hazırla
-        run: scripts/ritim-modeli.sh "$RUNNER_TEMP/ritim-modeli/ritim-modeli.onnx"
+        run: |
+          scripts/ritim-modeli.sh "$RUNNER_TEMP/ritim-modeli/ritim-modeli.onnx" \
+            ~/ritim-modeli-onbellek/ritim-modeli.onnx
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ritim-modeli

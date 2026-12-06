@@ -635,7 +635,9 @@ kısaltılır.
   8'den sonra yazılır. Makam/usul, armonik gerilim ve "her özelliğe karne" fikirlerini beğendi; akademisyenden
   yardım istenmez (Türk müziğinin doğru cevabı başka kaynaktan).
 - **Ritim modeli kurulum dosyasına gömülü** (7 Kasım 2026): Beat This small0 (MIT, 8 MB) CI'da indirilir, SHA-256 ile
-  denetlenir ve programla gelir; depoya girmez, sahibine iş düşmez. Büyük model (final0) gerekirse sonra.
+  denetlenir ve programla gelir; depoya girmez, sahibine iş düşmez. Büyük model (final0) gerekirse sonra. 5 Aralık'tan
+  beri çıkan ONNX `actions/cache`'te: JKU ya da PyTorch sunucusu düşse de CI geçer; önbellekteki dosya her koşuda
+  SHA-256 ile denetlenir, yanlışsa silinip baştan hazırlanır (ikisi de düşükse iş kırmızı).
 - **Sözü internette arama: yalnızca LRCLIB, yalnızca düğmeyle** (7 Kasım 2026; 30 Ekim'deki "program söz indirmez,
   programa ağ kodu girmez" kararının yerine; sahibinin sorusu "her şarkıya tek tek mi yazacağım?", ölçüm
   `docs/arastirma/sozler/lrclib/`: 80 şarkının 35'inde doğru söz). Program internete yalnızca kullanıcı Sözler
