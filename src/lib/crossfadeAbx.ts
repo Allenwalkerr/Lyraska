@@ -19,6 +19,8 @@ export interface KindChoice {
   neutral: string;
   /** Özette tercih edilen geçişin adı. */
   winner: string;
+  /** Öldürme eşiğinde "… varsayılan olmaz" denen özellik (eşiği olmayan türde kullanılmaz). */
+  feature: string;
 }
 
 export const KIND_CHOICES: readonly KindChoice[] = [
@@ -29,6 +31,7 @@ export const KIND_CHOICES: readonly KindChoice[] = [
       "Programın vuruşa ve cümleye hizalanmış geçişi, aynı yerde yapılan 5 saniyelik düz geçişle karşılaştırılır.",
     neutral: "Geçiş yöntemi",
     winner: "akıllı geçiş",
+    feature: "akıllı geçiş",
   },
   {
     kind: "bassSwapVsNoSwap",
@@ -37,6 +40,25 @@ export const KIND_CHOICES: readonly KindChoice[] = [
       "Aynı hizalı geçiş iki kez çizilir: birinde iki şarkının bası takas edilir, ötekinde edilmez.",
     neutral: "Bas geçişi",
     winner: "bas takaslı geçiş",
+    feature: "bas takası",
+  },
+  {
+    kind: "sweepVsPlain",
+    label: "Süzgeçli ↔ süzgeçsiz çıkış",
+    detail:
+      "Aynı hizalı geçiş iki kez çizilir: birinde giden şarkı geçişin ikinci yarısında giderek incelir (bası ve ortası süzülür), ötekinde süzülmez.",
+    neutral: "Giden şarkının sonu",
+    winner: "süzgeçli çıkış",
+    feature: "süzgeçli çıkış",
+  },
+  {
+    kind: "echoVsPlain",
+    label: "Yankılı ↔ yankısız çıkış",
+    detail:
+      "Aynı hizalı geçiş iki kez çizilir: birinde giden şarkı son çeyrekte bir vuruşta kesilir ve son vuruşu vuruş vuruş azalan yankılarla söner, ötekinde böyle bitmez.",
+    neutral: "Giden şarkının çıkışı",
+    winner: "yankılı çıkış",
+    feature: "yankılı çıkış",
   },
 ];
 
@@ -100,7 +122,7 @@ export function thresholdText(threshold: Threshold, summary: KindSummary): strin
   const choice = kindChoice(summary.kind);
   const kill =
     threshold.killBelow !== null
-      ? ` ${threshold.killBelow} kezden azsa bas takası varsayılan olmaz.`
+      ? ` ${threshold.killBelow} kezden azsa ${choice.feature} varsayılan olmaz.`
       : "";
   const base = `Eşik (${threshold.pairs} çift): en az ${threshold.targetAtLeast} kez ${choice.winner} tercih edilmeli (hedef).${kill}`;
   if (summary.pairs !== threshold.pairs) {

@@ -58,7 +58,10 @@ pub fn thresholds(kind: ComparisonKind) -> &'static [Threshold] {
     }];
     match kind {
         ComparisonKind::SmartVsFlat => &FLAT,
-        ComparisonKind::BassSwapVsNoSwap => &SWAP,
+        // Çıkış efekti de bas takası gibi: tercih edilmezse varsayılan olmaz.
+        ComparisonKind::BassSwapVsNoSwap
+        | ComparisonKind::SweepVsPlain
+        | ComparisonKind::EchoVsPlain => &SWAP,
     }
 }
 
@@ -514,14 +517,26 @@ mod tests {
             kind: ComparisonKind::BassSwapVsNoSwap,
             ..record(PairLabel::One, PairLabel::One, 100 + i)
         }));
+        file.trials.extend((0..3).map(|i| PairRecord {
+            kind: ComparisonKind::EchoVsPlain,
+            ..record(PairLabel::Two, PairLabel::One, 200 + i)
+        }));
         let s = summarize(&file);
-        assert_eq!(s.kinds.len(), 2);
+        assert_eq!(s.kinds.len(), ComparisonKind::ALL.len());
         let of = |k| s.kinds.iter().find(|x| x.kind == k).unwrap().clone();
         let flat = of(ComparisonKind::SmartVsFlat);
         let swap = of(ComparisonKind::BassSwapVsNoSwap);
+        let sweep = of(ComparisonKind::SweepVsPlain);
+        let echo = of(ComparisonKind::EchoVsPlain);
         assert_eq!((flat.pairs, flat.smart_preferred), (20, 11));
         assert_eq!((swap.pairs, swap.smart_preferred), (10, 10));
         assert_eq!(swap.p_value, binomial_tail(10, 10));
+        assert_eq!((sweep.pairs, sweep.smart_preferred), (0, 0));
+        assert_eq!((echo.pairs, echo.smart_preferred), (3, 0));
+        // Çıkış efektleri bas takası gibi: 20 çiftte < 12 ise varsayılan olmaz.
+        for k in [sweep, echo] {
+            assert_eq!(k.thresholds, swap.thresholds);
+        }
     }
 
     #[test]

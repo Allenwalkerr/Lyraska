@@ -64,7 +64,7 @@ Durum: `[ ]` yapılmadı, `[x]` yapıldı (sonucu belirtilen yere yazılır). S�
 | SB-12 | Tını: "aynı alt tür" ölçütü               | Ölçüm   | SB-08        | ölçülmedi                                                   | §4.3                               | [ ]   |
 | SB-13 | Y2: DJ mixleri                            | Ölçüm   | SB-01        | ölçülmedi                                                   | YEREL-OTURUM Y2                    | [ ]   |
 | SB-14 | Faz 8 ölçümleri                           | Ölçüm   | araç yok     | —                                                           | §4.3                               | [ ]   |
-| SB-15 | Kör geçiş testi                           | Kulak   | SB-08        | 20–30 çift + 20 çift                                        | DOGRULAMA I3                       | [ ]   |
+| SB-15 | Kör geçiş testi                           | Kulak   | SB-08        | 20–30 çift + 3 × 20 çift                                    | DOGRULAMA I3                       | [ ]   |
 | SB-16 | Akıllı geçiş ve bas takası                | Kulak   | SB-08        | 20 çift                                                     | DOGRULAMA B18, H10                 | [ ]   |
 | SB-17 | Zaman germe (iki kör test)                | Kulak   | germe üründe | 2 × 20 çift                                                 | DOGRULAMA H13                      | [ ]   |
 | SB-18 | ABX kör testi                             | Kulak   | SB-02        | ölçülmedi                                                   | DOGRULAMA B9                       | [ ]   |
@@ -193,6 +193,7 @@ Genel koşul: kulaklıkla, sessiz bir yerde, sahibinin kendi şarkılarıyla; bi
 - **SB-15, kör geçiş testi:** DOGRULAMA I3. **Kör test → Geçiş** sekmesinde iki test yapılır:
   - **Akıllı ↔ düz:** bir türde 20–30 çift;
   - **Bas takaslı ↔ takassız:** 20 çift.
+  - **Süzgeçli ↔ süzgeçsiz çıkış** ve **Yankılı ↔ yankısız çıkış:** 20'şer çift (efektler bu sonuca göre açılır).
 
   Sonuç yalnızca test bitince görünür. Sonuç dosyası
   `%APPDATA%\io.github.gozlemesevdalisi.lyraska\gecis-testi.json`; depoya yalnızca sayılar girer.

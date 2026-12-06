@@ -22,7 +22,7 @@ use super::decode_thread::decode_loop;
 use super::session::{NextPlan, Segment, SharedState, RING_SECONDS};
 use crate::analysis::spectrogram::Spectrogram;
 use crate::audio::crossfade::planned::EnginePlan;
-use crate::audio::crossfade::CrossfadeControl;
+use crate::audio::crossfade::{CrossfadeControl, OutroEffect};
 use crate::audio::decode::Decoder;
 use crate::audio::loudness::Loudness;
 use crate::audio::normalize::{LoudnessControl, TrackLevels};
@@ -117,10 +117,19 @@ pub fn render_offline(request: &OfflineRequest) -> Result<OfflineRender, AudioEr
 
 /// [`render_offline`], ama planlı geçişte bas takası (P5) `bass_swap` ile seçilir. Oynatıcı
 /// takası açık kurar ([`crate::audio::crossfade::bass_swap::DEFAULT_ENABLED`]); ölçüm aracı iki
-/// durumu da çalar (önce/sonra).
+/// durumu da çalar (önce/sonra). Çıkış efekti yok (oynatıcının varsayılanı).
 pub fn render_offline_with(
     request: &OfflineRequest,
     bass_swap: bool,
+) -> Result<OfflineRender, AudioError> {
+    render_offline_styled(request, bass_swap, OutroEffect::None)
+}
+
+/// [`render_offline_with`], ama planlı geçişte giden şarkının çıkış efekti (P7) de seçilir.
+pub fn render_offline_styled(
+    request: &OfflineRequest,
+    bass_swap: bool,
+    outro: OutroEffect,
 ) -> Result<OfflineRender, AudioError> {
     let mut decoder = Decoder::open(&request.first)?;
     let start_frame = if request.start_secs > 0.0 {
@@ -149,10 +158,11 @@ pub fn render_offline_with(
     levels.set_loudness(0, request.first_loudness);
     levels.set_album_mode(loudness.album_active());
     let controls = RenderControls {
-        crossfade: Arc::new(CrossfadeControl::with_bass_swap(
-            request.crossfade_secs,
-            bass_swap,
-        )),
+        crossfade: Arc::new({
+            let control = CrossfadeControl::with_bass_swap(request.crossfade_secs, bass_swap);
+            control.set_outro_effect(outro);
+            control
+        }),
         loudness,
         levels: Arc::clone(&levels),
         ..RenderControls::default()

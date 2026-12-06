@@ -238,6 +238,46 @@ fn bas_takasi_karsilastirmasinda_yalnizca_bas_takasi_farkli() {
 }
 
 #[test]
+fn cikis_efekti_karsilastirmasinda_yalnizca_giden_sarkinin_sonu_farkli() {
+    for (name, kind) in [
+        ("kor-gecis-suzgec", ComparisonKind::SweepVsPlain),
+        ("kor-gecis-yanki", ComparisonKind::EchoVsPlain),
+    ] {
+        let d = drawn(name, kind);
+        let (ch, rate) = (d.channels, d.rate);
+        assert_eq!(d.baseline_engine, d.engine, "{kind:?}");
+        assert_eq!(d.smart.len(), d.baseline.len(), "{kind:?}");
+        let secs = d.frames() as f64 / f64::from(rate);
+        let mid = d.mid_frame as f64 / f64::from(rate);
+        let overlap = d.engine.overlap_secs;
+        let part = |s: &[Sample], from: f64, to: f64| window(s, ch, rate, from, to);
+        let rms = |s: &[Sample]| (s.iter().map(|x| x * x).sum::<f64>() / s.len() as f64).sqrt();
+        let difference = |from: f64, to: f64| {
+            let (a, b) = (part(&d.smart, from, to), part(&d.baseline, from, to));
+            let diff: Vec<Sample> = a.iter().zip(&b).map(|(x, y)| x - y).collect();
+            rms(&diff) / rms(&b)
+        };
+        // İki çizim de bas takaslı (oynatıcının varsayılanı); efekt başlamadan önce örnek örnek aynı:
+        // geçişten önce ve örtüşmenin ilk çeyreğinde.
+        assert!(difference(0.5, 3.5) < 1e-6, "{kind:?} giriş");
+        let start = mid - overlap / 2.0;
+        assert!(
+            difference(start, start + overlap / 4.0) < 1e-6,
+            "{kind:?} ilk çeyrek"
+        );
+        // Örtüşmenin son çeyreğinde giden şarkı farklı çekilir. Fark küçüktür: sentetik gidenin
+        // gücü bastadır ve bas takası onu ikinci yarıda zaten almıştır; efektin kendisi
+        // `filter_sweep`/`echo_out` ve oynatıcının testlerinde ölçülür. Burada ölçülen, efektin
+        // akıllı çizime girdiği ve yalnızca orada olduğu: aynı yerlerden binlerce kat büyük (ölçülen
+        // süzgeçte ≈ 0,005, yankıda ≈ 0,009).
+        let late = difference(mid + overlap / 4.0, mid + overlap / 2.0 - 0.1);
+        assert!(late > 1e-3, "{kind:?} son çeyrek etkisiz: {late}");
+        // Geçişten sonra (yalnızca gelen) aynı.
+        assert!(difference(secs - 3.0, secs) < 1e-3, "{kind:?} çıkış");
+    }
+}
+
+#[test]
 fn duzey_farki_olculur_kazanc_uygulanmaz_etiketler_dogru_yere() {
     let mut d = drawn("kor-gecis-esit", ComparisonKind::SmartVsFlat);
     // Gerçek çiftte düzey farkı küçük (yalnızca karışım yöntemi): ölçülür, eşiğin altında.
