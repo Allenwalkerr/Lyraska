@@ -17,6 +17,7 @@
 //!   onlardan seçer ([`crate::director`]). Oynatıcı bu parçayı hiç beklemez ve başlatmaz.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::{params, OptionalExtension};
 
@@ -262,6 +263,16 @@ pub fn load(
     }))
 }
 
+/// Saklanan davul kayıtlarının değişim sayacı: her [`store`] ve [`clear`] sonrası artar. Oynatıcı çalan ve sıradaki
+/// şarkının vuruşlarını açılışta bir kez okur; sayaç değişince yeniden okur (şarkı çalarken biten davul analizi gelsin,
+/// paket kaldırılınca gitsin). Süreç geneli tek sayaç: başka bir şarkının kaydı yalnızca gereksiz bir okuma yaptırır.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Davul kayıtlarının şu anki değişim sayısı ([`GENERATION`]).
+pub fn generation() -> u64 {
+    GENERATION.load(Ordering::Acquire)
+}
+
 /// Davul parçasını saklar (aynı yolun eski kaydının yerini alır).
 pub fn store(
     cache: &AnalysisCache,
@@ -286,6 +297,7 @@ pub fn store(
             encode(hits)
         ],
     )?;
+    GENERATION.fetch_add(1, Ordering::AcqRel);
     Ok(())
 }
 
@@ -293,6 +305,7 @@ pub fn store(
 /// yeniden kurulunca baştan hesaplansın).
 pub fn clear(cache: &AnalysisCache) -> Result<(), CacheError> {
     cache.lock()?.execute("DELETE FROM drum_hits", [])?;
+    GENERATION.fetch_add(1, Ordering::AcqRel);
     Ok(())
 }
 
