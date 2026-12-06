@@ -220,6 +220,9 @@ kısaltılır.
   açık: denetim artık sayfada olayların hedefini, düğümün aynısı mı, sinemayı ve kareleri yazar (`scripts/lib/clickProbe.mjs`).
   Yeniden düşerse önce iletinin "sayfada:" kısmı okunur; bekleme ya da yeniden deneme eklenmez. 5 Aralık'ta (#344, iki koşu)
   fare düğmeye 30 sn'de gelemedi; ileti artık Playwright'ın bekleme kaydını ve düğmenin durumunu (kayıyor mu, ortada ne var) yazar.
+- **Sahne denetimi yalnızca gerekince** (5 Aralık 2026, sahibinin kararı): PR sahneleri etkileyen bir dosyaya
+  dokunmuyorsa (`scripts/lib/sceneInputs.mjs`; son 60 PR'ın 34'ü) üç Windows parçası atlanır; main'e push her zaman tam.
+  Sahne denetiminin okuduğu yeni bir dosya eklenirse o listeye de eklenir.
 - **Sinema görünümü ölçümü boyunca sayfayı uyanık tut** (12 Kasım 2026): `useIdle` 4 sn gerçek saatle çalışır; "denetimler
   görünürken" ölçen denetim fare hareketi + 1,2 sn bekleme + ölçüm yapar. Yavaş koşucuda ana iş parçacığı tıkanınca bu
   4 sn doluyor ("sinema görünümüne geçti (ölçülemedi)"). Çözüm `scripts/lib/keepAwake.mjs`: ölçüm boyunca her 0,5 sn
