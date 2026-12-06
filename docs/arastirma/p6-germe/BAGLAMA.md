@@ -1,0 +1,57 @@
+# P6 bağlama: zaman germeyi çalmaya bağlamak (yöntem, 6 Aralık 2026)
+
+Bu belge kod yazılmadan önce yazıldı. Ölçüm ve seçim: [SONUC.md](SONUC.md). Bungee'nin bağımsız incelemesi ve onun
+"bağlarken bilinecekler" listesi: `src-tauri/src/audio/stretch.rs` başı.
+
+## 1. Bugün ne oluyor
+
+Planlı geçişte gelen şarkı giriş noktasından `s` hızıyla açılır (`planned_blend.rs`). Hız, dönüştürücünün örnekleme
+hızına katılır (`Converter::with_speed`): varispeed. Pencere bitince çözme aynı dönüştürücüyle sürer (`Handover`).
+Yani gelen şarkı **sonuna kadar** `s` hızında, perdesi `s` oranında kaymış çalar (DJ'in hız sürgüsünü bırakması). Bir
+sonraki geçiş bu hıza göre ölçeklenir (`scale_for_speed`). Fark ≤ %2'dir (`MAX_VARISPEED_DIFF`, sahibinin K1 kararı).
+
+## 2. Yöntem
+
+**Karar: germe varispeed'in yerine geçer, zaman eşlemesi aynen kalır.** Sabit `s` hızında germe de şarkı zamanını
+gerçek zamanın `s` katı ilerletir. Bu yüzden şarkı saati, görseller, segmentler, sonraki geçişin ölçeklenmesi ve
+bütün zaman tabanı testleri değişmez; değişen yalnızca perdedir (aynı kalır).
+
+1. Zincir: çöz → aygıt hızına çevir (`Converter`, hız 1) → **ger** (`s`) → karışım ve sonrası. Germe aygıt hızında
+   çalışır (SONUC §5). Çözme iş parçacığında; gerçek zamanlı geri çağrıya dokunulmaz.
+2. Germe şarkı sonuna kadar sürer (varispeed gibi). Seçilmeyen yol: pencereden sonra vuruş vuruş 1'e dönen rampa
+   (Bittner). Gerekçe: sonraki geçişin planı sabit hız varsayıyor; rampa, planlayıcıyı ve zaman eşlemesini değiştirir.
+   Germe ±%2'de varispeed'den az bozuyor (SONUC §4.5, D1), bu yüzden şarkı boyunca germe bugünden kötü değil.
+3. Akan germe (`StreamStretch`): giriş parça parça eklenir, çıktı parça parça alınır. Tek uygulama: çevrimdışı
+   `stretch` da onu kullanır (her şey aynı kodla sınanır). Bungee taneciği konumun yaklaşık yarım pencere ilerisini
+   ister; girişte o kadar yoksa ve giriş bitmediyse tanecik beklenir (çıktı gecikir, kayma olmaz). Bellek kuruluşta
+   ayrılır; giriş tamponunun okunan başı atılır.
+4. Varsayılan: **varispeed kalır**; germe ayarla seçilir. Hangisinin varsayılan olacağına sahibinin kör tercihi
+   (SONUC §6, Test 2) karar verir. P7'deki çıkış efektlerinin kuralının aynısı.
+5. Bit-perfect'te geçiş yok (K6), germe de yok.
+
+## 3. Kabul (kod yazılmadan önce)
+
+Akan germe (1. parça, bağlanmadan):
+
+- Akan çıktı, aynı girişin tek seferde verildiği çıktıyla bit bit aynı; parça boyu sonucu değiştirmez.
+- Gecikme yok: tık, beklenen yerde (< 0,6 ms; çevrimdışı testlerle aynı matris).
+- Giriş bitmeden tanecik istenen girişi beklemeden üretmez: çıktı her zaman girişin gerçek değerleriyle hesaplanır.
+
+Bağlama (2. parça):
+
+- Germe kapalıyken (varispeed) çıktı bugünküyle bit bit aynı.
+- Germe açıkken şarkı saati varispeed'le aynı (segment, konum, görsel karesi; mevcut zaman tabanı testi germeli
+  geçişe genişletilir).
+- Planlı geçişin M2'si (`gecis_olcum`): vuruş farkı %95 ≤ 10 ms, germeli de.
+- Gelen şarkının perdesi korunur (sinüste ±%0,5), varispeed'de kayar (testin karşıtı).
+- Bağımsız Opus incelemesi (gerçek zaman ve eşzamanlılık kuralı).
+
+Sonra (3. parça): kör geçiş testine "germe ↔ varispeed" türü (SONUC §6 Test 2). Ayrı ve ölçüme bağlı (4. parça):
+germeyle %2'den büyük farkı hizalamak (planlayıcı ve seçici değişir; DJ'ler %86'da ≤ %5).
+
+## 4. Bilinen sınırlar
+
+- Sahibinin işlemcisinde süre ölçülmedi (bulutta katsayı 0,017).
+- Bungee'de tepe +3,2 dB'e kadar artabilir: germe çıktısı taşma korumasından önce kırpılmaz (iç işleme `f64`,
+  Bungee `f32`; dönüşüm germenin iki ucunda).
+- Girişteki NaN ≈ 104 ms bozar; çözücü çıktısı sonlu (decode testleri), yine de girişte temizlenir.
