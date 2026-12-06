@@ -137,4 +137,10 @@ Son durumda geçenler (`precheck.rs` testleri):
 - vurmalısız bölümde "ölçülemedi";
 - 30 sn'lik örtüşme test profilinde ≤ 1 sn.
 
-Ürüne henüz bağlı değil. Sıradaki adım §3'teki gerçek müzik ölçümü (2. parça).
+Ürüne henüz bağlı değil.
+
+### 5.2 Gerçek müzik (2. parça, 6 Aralık): kabul edilmedi
+
+Ölçüm [`M1C-IKI-ASAMALI-KAPI.md`](M1C-IKI-ASAMALI-KAPI.md) §5'te somutlaştırıldı ve §8.1'de: GTZAN ve Ballroom çiftlerinde
+doğru hizalı çiftlerin %36–45'inde "kaldı", %36–49'unda "ölçülemedi" (kabul ≤ %5 ve ≤ %25). Yapay 20 ms kaymayı
+yakalıyor (%93–96). Ürüne bağlanmaz; yeni yöntem yeni ön kayıtla.
