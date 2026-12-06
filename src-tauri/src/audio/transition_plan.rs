@@ -59,8 +59,8 @@ pub const DEFAULT_BARS: u32 = 16;
 const BAR_OPTIONS: [u32; 3] = [16, 8, 4];
 /// Cümle başı: bu kadar ölçünün katları (8 ölçü).
 const PHRASE_BARS: usize = 8;
-/// Beklenen ölçüdeki vuruş (yalnızca 4/4 planlanır).
-const BEATS_PER_BAR: f64 = 4.0;
+/// Beklenen ölçüdeki vuruş (yalnızca 4/4 planlanır). Motorun sayısıyla tek kaynak (`crossfade::planned`).
+const BEATS_PER_BAR: f64 = crate::audio::crossfade::planned::BEATS_PER_BAR as f64;
 /// `Safe` geçişin süresi (saniye); P1 motorunun kabul ettiği en uzun süre (10 sn) içinde.
 pub const SAFE_SECONDS: f64 = 5.0;
 /// Motorun bugün bekletebildiği en uzun örtüşme (saniye): `MAX_HOLD_SAMPLES` f64 örnek, stereo,

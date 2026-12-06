@@ -8,7 +8,11 @@
 //!   kuru sesten süzülmüşe bir karede geçmek tık yapar (bozmayla: 80 Hz'de ikinci fark 6 000 kat). Süzgeç pencerenin
 //!   başından arka planda çalışır (belleği ısınır); sıfır bellekle süpürmenin başında açmak tık yapmıyor (rampa örter),
 //!   yalnızca ilk periyotta küçük bir sapma bırakıyordu (30 Hz'de tepe 0,465 / 0,455; ölçüldü).
-//! - **Ses hiçbir frekansta yükselmez:** iki kat ikinci derece Butterworth (`Q = 1/√2`, 24 dB/oktav), tepesiz.
+//! - **Genlik yanıtı hiçbir frekansta 1'i geçmez:** iki kat ikinci derece Butterworth (`Q = 1/√2`, 24 dB/oktav),
+//!   tepesiz; sinüs yükselmez. Keskin kenarlı seste (kare, testere) her yüksek geçiren gibi dalga biçiminde aşım olur:
+//!   en kötü durum 50–150 Hz'lik karede tepe girişin 2,6 katı (1 Hz – 2 kHz kare ve testere tarandı;
+//!   bağımsız inceleme, 6 Aralık 2026). Giden şarkı aynı anda eşit güçle
+//!   kısılır ve çıkıştaki taşma koruması (−1 dBTP) her zaman açıktır (bit-perfect'te geçiş yok); sınır testle tutulur.
 //! - **Kesim her karede değişir ve fermuar sesi yoktur:** süzgeç Simper'in TPT durum değişkenli yapısıdır (Cytomic,
 //!   "Linear Trapezoidal Optimised SVF"). Önce devrik doğrudan biçim II ile 16 karede bir katsayı yenilemek denendi:
 //!   süpürmenin sonunda her adım küçük bir sıçrama yaptı (80 Hz'lik sinüste ikinci fark girişinkinin 1,55 katı, ≈ −75 dB
@@ -232,6 +236,26 @@ mod tests {
             let y = sweep(&sine(freq, len, 0.5), len, 333);
             let gain = 20.0 * (peak(&y) / 0.5).log10();
             assert!(gain < 0.1, "{freq} Hz: +{gain} dB");
+        }
+    }
+
+    /// Keskin kenarlı seste aşım sınırlı kalır (bağımsız incelemenin bulgusu: sinüs testi bunu görmüyordu).
+    #[test]
+    fn kare_dalgada_asim_sinirli() {
+        let len = 4 * RATE as usize;
+        for freq in [2.0, 30.0, 50.0, 100.0, 200.0, 1_000.0] {
+            let x: Vec<Sample> = (0..len)
+                .map(|n| {
+                    if (freq * n as f64 / f64::from(RATE)).fract() < 0.5 {
+                        0.5
+                    } else {
+                        -0.5
+                    }
+                })
+                .collect();
+            let y = sweep(&x, len, 500);
+            assert!(y.iter().all(|v| v.is_finite()));
+            assert!(peak(&y) <= 2.7 * 0.5, "{freq} Hz kare: tepe {}", peak(&y));
         }
     }
 

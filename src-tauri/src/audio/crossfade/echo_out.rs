@@ -12,7 +12,9 @@
 //!   pencerenin sonunda sıfıra iner. Pencereden taşan kuyruk olmaz.
 //! - Gönderim penceresinin kenarları ve kuru sesin kesilişi rampalıdır ([`RAMP_SECS`]); süzgeç gönderim bitince de
 //!   çalışır (çınlaması kesilmez): tık yok.
-//! - Ses yükselmez: yankının kopyaları üst üste binmez (gönderim tek vuruş, gecikme bir vuruş), kazanç ≤ 1.
+//! - Yankının kopyaları üst üste binmez (gönderim tek vuruş, gecikme bir vuruş), kazancı ≤ 1: sinüs yükselmez. Gönderimin
+//!   yüksek geçireni keskin kenarlı seste (kare) dalga biçiminde aşım yapar: en kötü durum 150–200 Hz'lik karede tepe
+//!   girişin 1,85 katı (1 Hz – 2 kHz kare ve testere tarandı; bağımsız inceleme, 6 Aralık 2026). Çıkıştaki taşma koruması (−1 dBTP) her zaman açıktır; sınır testle tutulur.
 //!
 //! Saf hesap: dosya, kilit, oynatıcı durumu yok; ses iş parçacığına dokunulmaz (çözme iş parçacığında).
 
@@ -337,6 +339,25 @@ mod tests {
                 dy <= 1.5 * dx,
                 "{freq} Hz: ikinci fark {dy:e} > 1,5 × {dx:e}"
             );
+        }
+    }
+
+    /// Keskin kenarlı seste yankının aşımı sınırlı kalır (bağımsız incelemenin bulgusu).
+    #[test]
+    fn kare_dalgada_yanki_asimi_sinirli() {
+        for freq in [2.0, 30.0, 150.0, 200.0, 1_000.0] {
+            let x: Vec<Sample> = (0..LEN)
+                .map(|n| {
+                    if (freq * n as f64 / f64::from(RATE)).fract() < 0.5 {
+                        0.5
+                    } else {
+                        -0.5
+                    }
+                })
+                .collect();
+            let y = run(&x, 1000);
+            assert!(y.iter().all(|v| v.is_finite()));
+            assert!(peak(&y) <= 2.0 * 0.5, "{freq} Hz kare: tepe {}", peak(&y));
         }
     }
 
