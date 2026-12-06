@@ -35,6 +35,7 @@
 
 pub mod bass_swap;
 pub mod bench;
+pub mod echo_out;
 pub mod filter_sweep;
 pub mod measure;
 pub mod planned;
