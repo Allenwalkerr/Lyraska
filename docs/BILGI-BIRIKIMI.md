@@ -220,6 +220,9 @@ kısaltılır.
   açık: denetim artık sayfada olayların hedefini, düğümün aynısı mı, sinemayı ve kareleri yazar (`scripts/lib/clickProbe.mjs`).
   Yeniden düşerse önce iletinin "sayfada:" kısmı okunur; bekleme ya da yeniden deneme eklenmez. 5 Aralık'ta (#344, iki koşu)
   fare düğmeye 30 sn'de gelemedi; ileti artık Playwright'ın bekleme kaydını ve düğmenin durumunu (kayıyor mu, ortada ne var) yazar.
+- **Sahne denetimi yalnızca gerekince** (5 Aralık 2026, sahibinin kararı): PR sahneleri etkileyen bir dosyaya
+  dokunmuyorsa (`scripts/lib/sceneInputs.mjs`; son 60 PR'ın 34'ü) üç Windows parçası atlanır; main'e push her zaman tam.
+  Sahne denetiminin okuduğu yeni bir dosya eklenirse o listeye de eklenir.
 - **Sinema görünümü ölçümü boyunca sayfayı uyanık tut** (12 Kasım 2026): `useIdle` 4 sn gerçek saatle çalışır; "denetimler
   görünürken" ölçen denetim fare hareketi + 1,2 sn bekleme + ölçüm yapar. Yavaş koşucuda ana iş parçacığı tıkanınca bu
   4 sn doluyor ("sinema görünümüne geçti (ölçülemedi)"). Çözüm `scripts/lib/keepAwake.mjs`: ölçüm boyunca her 0,5 sn
@@ -635,7 +638,9 @@ kısaltılır.
   8'den sonra yazılır. Makam/usul, armonik gerilim ve "her özelliğe karne" fikirlerini beğendi; akademisyenden
   yardım istenmez (Türk müziğinin doğru cevabı başka kaynaktan).
 - **Ritim modeli kurulum dosyasına gömülü** (7 Kasım 2026): Beat This small0 (MIT, 8 MB) CI'da indirilir, SHA-256 ile
-  denetlenir ve programla gelir; depoya girmez, sahibine iş düşmez. Büyük model (final0) gerekirse sonra.
+  denetlenir ve programla gelir; depoya girmez, sahibine iş düşmez. Büyük model (final0) gerekirse sonra. 5 Aralık'tan
+  beri çıkan ONNX `actions/cache`'te: JKU ya da PyTorch sunucusu düşse de CI geçer; önbellekteki dosya her koşuda
+  SHA-256 ile denetlenir, yanlışsa silinip baştan hazırlanır (ikisi de düşükse iş kırmızı).
 - **Sözü internette arama: yalnızca LRCLIB, yalnızca düğmeyle** (7 Kasım 2026; 30 Ekim'deki "program söz indirmez,
   programa ağ kodu girmez" kararının yerine; sahibinin sorusu "her şarkıya tek tek mi yazacağım?", ölçüm
   `docs/arastirma/sozler/lrclib/`: 80 şarkının 35'inde doğru söz). Program internete yalnızca kullanıcı Sözler

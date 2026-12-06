@@ -71,8 +71,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Önbellek: yalnızca çıkan ONNX dosyası. Anahtar, modeli belirleyen her şeyin özeti: ağırlıkların adresi
+      # ve SHA-256'sı (ritim-modeli.sh), paketler, çevirici ve programın beklediği özet. Önbellekten gelen
+      # dosyaya güvenilmez: ritim-modeli.sh her koşuda özetini denetler, yanlışsa baştan hazırlar.
+      - name: Ritim modeli önbellek anahtarı
+        id: ritim-anahtar
+        run: |
+          ozet=$( { cat scripts/ritim-modeli.sh src-tauri/ritim-modeli/gereksinim.txt \
+            src-tauri/ritim-modeli/onnx_cevir.py
+            grep '^pub const MODEL_SHA256' src-tauri/src/analysis/rhythm_net.rs; } | sha256sum | cut -c1-32)
+          echo "key=ritim-modeli-$ozet" >> "$GITHUB_OUTPUT"
+      - name: Ritim modelinin önbelleği
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ritim-modeli-onbellek/ritim-modeli.onnx
+          key: ${{ steps.ritim-anahtar.outputs.key }}
       - name: Modeli hazırla
-        run: scripts/ritim-modeli.sh "$RUNNER_TEMP/ritim-modeli/ritim-modeli.onnx"
+        run: |
+          scripts/ritim-modeli.sh "$RUNNER_TEMP/ritim-modeli/ritim-modeli.onnx" \
+            ~/ritim-modeli-onbellek/ritim-modeli.onnx
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ritim-modeli
@@ -249,8 +266,30 @@ jobs:
           # zizmor'un çevrimiçi denetimleri (sahte commit, bilinen açıklı eylem) için salt okuma.
           GH_TOKEN: ${{ github.token }}
 
+  # Sahne denetimi bu koşuda gerekli mi? PR'da yalnızca sahneleri etkileyen bir dosya değiştiyse; main'e
+  # push ve elle başlatmada her zaman (proje sahibinin kararı, 5 Aralık 2026). Liste ve gerekçe:
+  # scripts/lib/sceneInputs.mjs. Bu iş düşerse sahne parçaları atlanır ve "Sahneler" kırmızı olur.
+  degisiklik:
+    name: Değişen dosyalar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sahne: ${{ steps.karar.outputs.sahne }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Sahne denetimi gerekli mi
+        id: karar
+        env:
+          OLAY: ${{ github.event_name }}
+        run: node scripts/sahne-gerekli.mjs
+
   sahneler-parca:
     name: Sahneler (Windows, Edge) · parça ${{ matrix.shard }}
+    needs: degisiklik
+    if: needs.degisiklik.outputs.sahne == 'true'
     # Gece göğü ve gece otoyolu gerçek Windows'ta, programın kullandığı Edge motoruyla
     # açılır: gölgelendiriciler Windows'ta (ANGLE → Direct3D 11) derlenir mi, görüntü
     # çiziliyor mu, Lyra yıldızları görünüyor mu? Ayrıntı: scripts/check-scenes.mjs
@@ -406,19 +445,28 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # Üç sahne parçasının ortak sonucu, eski tek işin adıyla (koruma kuralı bu adı bekleyebilir).
+  # Üç sahne parçasının ortak sonucu, eski tek işin adıyla (koruma kuralı bu adı bekleyebilir). Parçalar
+  # yalnızca "degisiklik" işi başarıyla "gerekli değil" dediyse atlanmış sayılabilir.
   sahneler:
     name: Sahneler (Windows, Edge)
-    needs: [sahneler-parca]
+    needs: [degisiklik, sahneler-parca]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Üç sahne parçası da geçti mi
         env:
+          DEGISIKLIK: ${{ needs.degisiklik.result }}
+          GEREKLI: ${{ needs.degisiklik.outputs.sahne }}
           SONUC: ${{ needs.sahneler-parca.result }}
         run: |
-          echo "Sahne parçaları: $SONUC"
+          echo "Değişen dosyalar: $DEGISIKLIK · sahne gerekli: $GEREKLI · sahne parçaları: $SONUC"
+          [ "$DEGISIKLIK" = success ] || exit 1
+          if [ "$GEREKLI" = false ]; then
+            [ "$SONUC" = skipped ] || exit 1
+            echo "Bu PR sahneleri etkileyen bir dosyaya dokunmuyor; sahne denetimi atlandı."
+            exit 0
+          fi
           [ "$SONUC" = success ] || exit 1
 
   # `main`'in koruma kuralı bu adı zorunlu denetim olarak bekler: iki Windows parçasının ortak
