@@ -1,6 +1,6 @@
 //! Kör geçiş testi (M4a, `docs/dj/YOL-HARITASI-TASLAK.md` §3.10): aynı şarkı çiftinin iki geçişi,
-//! hangisinin hangisi olduğu bilinmeden dinlenir ve biri tercih edilir. İki karşılaştırma türü
-//! vardır ([`ComparisonKind`]); her çiftte akıllı çizim aynıdır:
+//! hangisinin hangisi olduğu bilinmeden dinlenir ve biri tercih edilir. Dört karşılaştırma türü
+//! vardır ([`ComparisonKind`]); ilk ikisinde akıllı çizim aynıdır:
 //!
 //! - **Akıllı** çizim: oynatıcının yaptığı planlı geçiş (P4b planı, vuruş ve cümle hizası,
 //!   varispeed) ve bas takası (P5, oynatıcının varsayılanı).
@@ -10,6 +10,9 @@
 //!   ayrı bir yerde yapılsaydı kulak farklı müzik bölümlerini karşılaştırırdı).
 //! - Ya da **bas takasısız planlı** çizim (`BassSwapVsNoSwap`): aynı plan, eşit güçlü karışım; P5'in
 //!   öldürme ölçütü (20 çiftte < 12 ise bas takası varsayılan olmaz) bununla sınanır.
+//! - Çıkış efekti (P7, `SweepVsPlain`, `EchoVsPlain`): akıllı çizim aynı plan ve bas takasıyla, ama
+//!   giden şarkı süzgeç süpürmesiyle ya da yankılı çıkışla çekilir ([`OutroEffect`]); karşısı efektsiz.
+//!   Efekt oynatıcıda varsayılan kapalıdır; sahibinin bu türlerdeki tercihine göre konur.
 //!
 //! İkisi de oynatıcının gerçek yolundan aygıtsız çalınır ([`render_offline_with`]: çözme,
 //! dönüştürücü, karışım, eşitleme, taşma koruması); dinletilen, programın çalacağının aynısıdır.
@@ -59,10 +62,13 @@ use self::results::{PairRecord, PlanKind, PlanRecord, ResultsError, SkippedPair,
 use super::abx::{self, AbxSource, Clips, Playback};
 use super::crossfade::bass_swap;
 use super::crossfade::planned::EnginePlan;
+use super::crossfade::OutroEffect;
 use super::decode::Decoder;
 use super::loudness::Loudness;
 use super::output;
-use super::player::offline::{render_offline_with, OfflineRender, OfflineRequest, OfflineSegment};
+use super::player::offline::{
+    render_offline_styled, OfflineRender, OfflineRequest, OfflineSegment,
+};
 use super::transition_plan::{
     plan_transition, PlanConfig, PlanInput, TransitionPlan, TransitionStyle, SAFE_SECONDS,
 };
@@ -96,10 +102,28 @@ pub enum ComparisonKind {
     SmartVsFlat,
     /// Aynı plan, bas takasısız (eşit güçlü karışım): P5'in öldürme ölçütü.
     BassSwapVsNoSwap,
+    /// Aynı plan ve bas takası; akıllıda giden şarkı süzgeç süpürmesiyle çekilir (P7).
+    SweepVsPlain,
+    /// Aynı plan ve bas takası; akıllıda giden şarkı yankılı çıkışla çekilir (P7).
+    EchoVsPlain,
 }
 
 impl ComparisonKind {
-    pub const ALL: [Self; 2] = [Self::SmartVsFlat, Self::BassSwapVsNoSwap];
+    pub const ALL: [Self; 4] = [
+        Self::SmartVsFlat,
+        Self::BassSwapVsNoSwap,
+        Self::SweepVsPlain,
+        Self::EchoVsPlain,
+    ];
+
+    /// Akıllı çizimin çıkış efekti (karşı çizim hep efektsiz).
+    fn smart_outro(self) -> OutroEffect {
+        match self {
+            Self::SmartVsFlat | Self::BassSwapVsNoSwap => OutroEffect::None,
+            Self::SweepVsPlain => OutroEffect::FilterSweep,
+            Self::EchoVsPlain => OutroEffect::EchoOut,
+        }
+    }
 
     /// Karşı çizimin motor planı ve bas takası: akıllı planın aynı ortası etrafında.
     fn baseline(self, smart: EnginePlan) -> (EnginePlan, bool) {
@@ -120,6 +144,7 @@ impl ComparisonKind {
                 (plan, false)
             }
             Self::BassSwapVsNoSwap => (smart, false),
+            Self::SweepVsPlain | Self::EchoVsPlain => (smart, bass_swap::DEFAULT_ENABLED),
         }
     }
 }
@@ -287,6 +312,7 @@ fn render_planned(
     incoming: &PairSide,
     engine: EnginePlan,
     bass_swap: bool,
+    outro: OutroEffect,
     half: f64,
     device_rate: u32,
 ) -> Result<(OfflineRender, usize), AudioError> {
@@ -309,7 +335,7 @@ fn render_planned(
         plan: Some(engine),
         first_speed: 1.0,
     };
-    let render = render_offline_with(&request, bass_swap)?;
+    let render = render_offline_styled(&request, bass_swap, outro)?;
     let mid = match render.segments.get(1) {
         Some(next) if render.blended => next.first_output_frame as usize + render.latency_frames,
         _ => {
@@ -362,6 +388,7 @@ pub(crate) fn draw(
         incoming,
         engine,
         bass_swap::DEFAULT_ENABLED,
+        kind.smart_outro(),
         half,
         device_rate,
     )?;
@@ -371,6 +398,7 @@ pub(crate) fn draw(
         incoming,
         baseline_engine,
         baseline_swap,
+        OutroEffect::None,
         half,
         device_rate,
     )?;

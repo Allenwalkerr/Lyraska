@@ -3,4 +3,4 @@
 /**
  * Akıllı çizim neyle karşılaştırılıyor.
  */
-export type ComparisonKind = "smartVsFlat" | "bassSwapVsNoSwap";
+export type ComparisonKind = "smartVsFlat" | "bassSwapVsNoSwap" | "sweepVsPlain" | "echoVsPlain";

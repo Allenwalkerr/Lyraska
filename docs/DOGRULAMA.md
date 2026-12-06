@@ -976,7 +976,9 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   çiftlerden birine (çalma sırasındaki ardışık iki şarkı) ya da **Giden** / **Gelen** listelerinden iki şarkıya basın;
   "hizalanabiliyor" yazınca **Çifti hazırla**. **1** ve **2**'yi istediğiniz kadar dinleyin (ikisi de aynı yerde
   geçer), isterseniz "tanıyor muydunuz"u işaretleyin, beğendiğinizi seçin, **Sonraki çift**.
-- Hedef: bu türde **20–30 çift**; sonra aynısını **Bas takaslı ↔ takassız** ile **20 çift**. Sonuç ancak bir türde
+- Hedef: bu türde **20–30 çift**; sonra aynısını **Bas takaslı ↔ takassız** ile **20 çift**; sonra **Süzgeçli ↔
+  süzgeçsiz çıkış** ve **Yankılı ↔ yankısız çıkış** ile **20'şer çift** (6 Aralık 2026; iki efekt programda
+  varsayılan kapalı, 20 çiftte 12'den az tercih edilen açılmaz). Sonuç ancak bir türde
   20 çift dolunca ve **Testi bitir**'e basınca görünür (test sürerken bilerek gösterilmez; "Sonuç hazır" yazar).
 - Neye bakılır: "1" ile "2" arasında yazı, renk ya da süre farkı görünmemeli; çiftin hazırlanması birkaç saniye
   sürer, program donmamalı; **Testi bitir** ile çalan şarkı kaldığı yerde duraklatılmış geri gelmeli. Hizalanamayan

@@ -39,8 +39,15 @@ describe("kör geçiş testi yardımcıları", () => {
 
   it("dinlerken gösterilen adlar ipucu vermez", () => {
     for (const choice of KIND_CHOICES) {
-      expect(choice.neutral).not.toMatch(/akıllı|düz|takas/i);
+      expect(choice.neutral).not.toMatch(/akıllı|düz|takas|süzgeç|yankı|efekt/i);
     }
+    // Her tür kurulumda seçilebilir (çekirdeğin bütün türleri).
+    expect(KIND_CHOICES.map((c) => c.kind)).toEqual([
+      "smartVsFlat",
+      "bassSwapVsNoSwap",
+      "sweepVsPlain",
+      "echoVsPlain",
+    ]);
     expect(labelAccusative("one")).toBe("1'i");
     expect(labelAccusative("two")).toBe("2'yi");
   });
@@ -62,6 +69,18 @@ describe("kör geçiş testi yardımcıları", () => {
     // Çift sayısı eşiğinkinden farklıysa hüküm verilmez.
     expect(swap(11, 23)).toMatch(/Şu an 23 çift var; eşik 20 çift için/);
     expect(swap(11, 23)).not.toMatch(/Sonuç:/);
+    expect(swap(11)).toMatch(/12 kezden azsa bas takası varsayılan olmaz/);
+  });
+
+  it("çıkış efektlerinin eşiği kendi adını söyler", () => {
+    const text = (kind: "sweepVsPlain" | "echoVsPlain") =>
+      thresholdText(
+        { pairs: 20, killBelow: 12, targetAtLeast: 15 },
+        kindSummary({ kind, smartPreferred: 15, pairs: 20 }),
+      );
+    expect(text("sweepVsPlain")).toMatch(/en az 15 kez süzgeçli çıkış tercih edilmeli/);
+    expect(text("sweepVsPlain")).toMatch(/12 kezden azsa süzgeçli çıkış varsayılan olmaz/);
+    expect(text("echoVsPlain")).toMatch(/12 kezden azsa yankılı çıkış varsayılan olmaz/);
   });
 
   it("özet dürüst: çift sayısı, olasılık, düzey ipucu, tekrar, tek dinleyici", () => {
