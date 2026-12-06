@@ -490,6 +490,9 @@ kısaltılır.
   yüksek geçiren (Butterworth) bile keskin kenarlı seste dalga biçiminde aşım yapar; süzgeç süpürmesinde kare dalganın
   tepesi girişin 2,6 katı, yankının gönderiminde 1,85 katı çıktı. Sinüs testleri bunu görmez; tepe iddiası kare ve
   testere taramasıyla (1 Hz – 2 kHz) sınanır, iddia "genlik yanıtı" ile "tepe" diye ayrı yazılır.
+- **C/C++ kütüphanesinin çöküşü Rust'ta yakalanmaz** (6 Aralık 2026, Bungee incelemesi): Bungee 64 Hz altı ve aşırı
+  örnekleme hızında süreci SIGSEGV ile düşürüyordu; `panic = "abort"` bile değil, doğrudan çöküş. Yabancı koda giden
+  her değer (hız, uzunluk, kanal) Rust tarafında aralık denetiminden geçer; aralığın dışı hata türüyle reddedilir.
 
 ## 6. Lisans dersleri
 

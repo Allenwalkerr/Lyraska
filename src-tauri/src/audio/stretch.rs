@@ -7,6 +7,15 @@
 //! aralığını istediğini söyler (`specify_grain`), o aralık verilir (`analyse_grain`), çıktı parçası alınır
 //! (`synthesise_grain`). Her çıktı parçası girişteki başlangıç ve bitiş konumuyla damgalıdır; konumu 0'dan önce olan
 //! (ön ısınma, `preroll`) çıktı atılır. Bu yüzden API gecikmesi yoktur: çıktının ilk örneği girişin 0. örneğidir.
+//!
+//! Çalmaya bağlarken bilinmesi gerekenler (bağımsız inceleme, 6 Aralık 2026; ölçüldü):
+//! - Tepe artabilir: tepesi 1,0 olan tık 1,08 hızda 1,45 (+3,2 dB). Çıktı taşma korumasından önce kırpılmamalı.
+//! - Girişteki tek bir NaN ya da sonsuz örnek çıktının ≈ 104 ms'sini bozar (panik yok); giriş önceden temizlenmeli.
+//! - Bungee konumun yaklaşık yarım pencere ilerisini ister (44,1 kHz'de ≈ 16 000 kare): akışta o kadar ileri bakış.
+//! - Konum `i32`'dir (2³¹ kare: 44,1 kHz'de 13,5 saat): akışta konum parça göreli tutulmalı.
+//! - Hız değişiminde `reset` verilmez; `speed` değiştirilip `next` çağrılır. Çıktı tamponu bir sonraki
+//!   `synthesise_grain`'e kadar geçerlidir, hemen kopyalanır.
+//! - Sona sessizlik verildiği için çok yavaş hızda (0,5) son birkaç ms söner; ±%8'de önemsiz, akışta hiç yok.
 
 use super::Sample;
 use bungee_rs::{OutputChunk, Request, Stretcher};
@@ -23,6 +32,11 @@ pub enum StretchError {
 /// Kabul edilen hız aralığı. Geçişte kullanılan ±%8 ölçüldü (SONUC.md); dışı reddedilir.
 pub const MIN_SPEED: f64 = 0.5;
 pub const MAX_SPEED: f64 = 2.0;
+
+/// Kabul edilen örnekleme hızı. Bungee adım boyunu `log2(hız) − 6` ile bulur: 64 Hz altı ve aşırı hız C++ tarafında
+/// süreci çökertir (bağımsız inceleme, 6 Aralık 2026). Aralık bugünkü ses aygıtlarını kapsar.
+pub const MIN_SAMPLE_RATE: u32 = 8_000;
+pub const MAX_SAMPLE_RATE: u32 = 768_000;
 
 /// Bir çıktı parçasının en çok kare sayısı için yer (Bungee kendi tamponunu döndürür; bu yalnızca başlangıç).
 const OUTPUT_PLACEHOLDER: usize = 8;
@@ -42,8 +56,8 @@ pub fn stretch(
     if !(MIN_SPEED..=MAX_SPEED).contains(&speed) {
         return Err(StretchError::Input("hız aralık dışında"));
     }
-    if sample_rate == 0 {
-        return Err(StretchError::Input("örnekleme hızı sıfır"));
+    if !(MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(&sample_rate) {
+        return Err(StretchError::Input("örnekleme hızı aralık dışında"));
     }
     let target = (frames as f64 / speed).round() as usize;
     let mut out: Vec<Vec<Sample>> = vec![Vec::with_capacity(target); count];
@@ -173,6 +187,43 @@ mod tests {
         assert!(error_ms.abs() < 0.5, "tık {error_ms} ms kaymış");
     }
 
+    /// Gecikmesizlik yalnızca bir hızda değil: örnekleme hızları × hızlar × tık konumları (baş, orta, son).
+    #[test]
+    fn gecikmesizlik_hiz_ve_konumdan_bagimsiz() {
+        for rate in [44_100u32, 48_000, 96_000] {
+            let n = rate as usize;
+            for speed in [0.5, 0.92, 1.08, 2.0] {
+                for at in [100usize, n / 2, n - 200] {
+                    let mut input = vec![0.0; n];
+                    for (k, v) in input[at..at + 32].iter_mut().enumerate() {
+                        *v = (1.0 - k as f64 / 32.0) * if k % 2 == 0 { 1.0 } else { -1.0 };
+                    }
+                    let out = stretch(&[input], rate, speed).unwrap();
+                    let peak = out[0]
+                        .iter()
+                        .enumerate()
+                        .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+                        .unwrap()
+                        .0;
+                    let error_ms = (peak as f64 - at as f64 / speed) / f64::from(rate) * 1000.0;
+                    assert!(
+                        error_ms.abs() < 0.6,
+                        "{rate} Hz, {speed}×, {at}: {error_ms} ms"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ozdes_kanallar_ozdes_kalir() {
+        let x = sine(440.0, 1.0);
+        let out = stretch(&vec![x; 6], RATE, 0.96).unwrap();
+        for channel in &out[1..] {
+            assert_eq!(channel, &out[0]);
+        }
+    }
+
     #[test]
     fn stereo_kanallar_ayri_kalir() {
         let left = sine(440.0, 1.0);
@@ -181,6 +232,25 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert!(rms(&out[0]) > 0.2);
         assert!(rms(&out[1]) < 1e-3, "sağ kanala sızma: {}", rms(&out[1]));
+    }
+
+    /// Bağımsız incelemenin bulgusu: Bungee adım boyunu `log2(hız) − 6` ile bulur; 64 Hz altında ve çok büyük hızda
+    /// C++ tarafında süreç çöküyordu (SIGSEGV, bellek tükenmesi). Rust yakalayamaz; giriş reddedilmeli.
+    #[test]
+    fn gecersiz_ornekleme_hizi_reddedilir() {
+        let x = vec![0.0; 4_000];
+        for rate in [1, 32, 63, 7_999, 768_001, 3_000_000_000] {
+            assert!(
+                stretch(std::slice::from_ref(&x), rate, 1.04).is_err(),
+                "{rate} Hz"
+            );
+        }
+        for rate in [MIN_SAMPLE_RATE, 44_100, 192_000, MAX_SAMPLE_RATE] {
+            assert!(
+                stretch(std::slice::from_ref(&x), rate, 1.04).is_ok(),
+                "{rate} Hz"
+            );
+        }
     }
 
     #[test]
