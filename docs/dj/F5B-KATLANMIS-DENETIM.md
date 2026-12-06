@@ -79,6 +79,48 @@ M1c'nin çiftleri ve işaretlerden gelen gerçekleri aynen kullanılır (§3–�
   arasında görülür.
 - Gri bant ve işaretlerin oynaklığı M1c'deki gibi.
 
-## 6. Sonuçlar
+## 6. Sonuçlar (6 Aralık 2026)
 
-(ölçümden sonra yazılacak)
+Yeniden üretme: `katli_olcum zarflar` ve `katli` (M1c'nin `sarkilar` ve `ciftler.jsonl`'ı üzerinde), sonra
+`python3 -I docs/arastirma/kapi-olcum/katli_rapor.py <gtzan katli.jsonl> docs/arastirma/kapi-olcum/gtzan-sarkilar.txt <ballroom katli.jsonl>`.
+
+**Seçim (geliştirme, 712 çift; iyi 119):**
+
+| Yöntem | F-a iyi→kaldı | F-b ±20→kaldı | F-c kötü→geçti | F-d iyi→ölçülemedi |
+| ------ | ------------- | ------------- | -------------- | ------------------ |
+| V1     | %28,6         | %96,2         | %3,5           | %58,0              |
+| V2     | %66,4         | %97,6         | %1,8           | %13,4              |
+| V3     | %77,3         | %100          | %1,8           | %13,4              |
+| V4     | %55,5         | %97,3         | %1,8           | %16,8              |
+
+Kurala göre V1 seçildi. V1 test kümesinin dans türlerinde (142 çift, iyi 40) F-a %42,5 ve F-d %30, Ballroom'da
+F-a %45,1 ve F-d %38,4 verdi. **Kabul edilmedi; ses denetimi ürüne girmez.** (Test ve Ballroom'da öteki adayların da
+hiçbiri dört koşulu birden tutmadı: en iyi F-a V4'ün test dans %22,5'i.)
+
+**Katlama beklenen etkiyi yapmadı.** Ölçülebilirliği büyük ölçüde artırdı (iyi çiftte "ölçülemedi" %58 → %13–17),
+ama iyi çiftte "kaldı" da arttı.
+
+### 6.1 Keşif (ön kayıtsız, karar için değil, sonraki işin yönü için)
+
+Pencere gecikmeleri ayrıca kaydedildi. İyi çiftlerde (işaretlere göre `|Δ| ≤ 10 ms`) ölçülen gecikmenin ortancası
+dağılımı şöyle:
+
+| Set      | Yöntem | %10    | %25   | %50  | %75  | %90   | 30 ms üstü |
+| -------- | ------ | ------ | ----- | ---- | ---- | ----- | ---------- |
+| GTZAN    | V2     | −123,5 | −10,5 | −1,7 | 5,9  | 22,4  | %27,9      |
+| GTZAN    | V3     | −196,6 | −20,7 | −0,8 | 15,1 | 181,1 | %45,3      |
+| GTZAN    | V4     | −11,4  | −5,1  | −0,5 | 4,8  | 10,9  | %6,8       |
+| Ballroom | V4     | −13,3  | −6,4  | −0,6 | 3,8  | 10,8  | %12,8      |
+
+Okuma:
+
+- Kick bandındaki yöntemler (V1–V3) gerçek müzikte sık sık yarım vuruşa kayıyor. Yalnızca o banda bakınca vurmalı
+  desen belirsiz kalıyor.
+- Geniş bant akı (V4) doğru merkezde, ama oynaklığı ±11–13 ms (%10–%90). Yani **sesle 10 ms hassasiyetinde denetim
+  bu yöntemlerle mümkün değil**: hükmün eşiği ölçümün kendi gürültüsünün içinde kalıyor.
+- V4 ile yalnızca kaba hatayı (`|τ|` > 25 ms) aramak: iyi çiftte yanlış alarm %8–13. Kaba hatalı çiftlerin (ızgara
+  yanlış ya da `|Δ|` > 40 ms) ancak %55–63'ünü yakalıyor. Kaçanların çoğu tempo oktavı hatası; vuruşlar yine kick'e
+  oturduğu için sesle "hizalı" görünüyor (flam yok, ama ölçü ve cümle hizası yanlış).
+- Sonuç: ses denetimi şimdilik ürüne girmeyecek. Kaba hatanın asıl kaynağı (tempo oktavı) ızgaradan denetlenmeli.
+  Kurulu olduğunda davul paketinin bas davul vuruşları (ADTOF) daha keskin bir zarf verebilir; o ölçüm sahibinin
+  bilgisayarında olur.

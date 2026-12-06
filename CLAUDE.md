@@ -241,6 +241,7 @@ lyraska/
 │   │                         # davul_paket.rs: davul paketinin eşdeğerlik ölçümü (madmom'un sinyaliyle port, ürünün yolu, 48 kHz)
 │   │                         # yapi_olcum.rs: yapı karnesi (SongFormBench; bölüm sınırı HR.5F/HR3F, etiket PWF/Sf; mir_eval ile birebir)
 │   │                         # kapi_olcum.rs: "DJ'e hazır" bayrağı ve geçiş ön denetimi gerçek şarkı çiftlerinde (M1c; işaretlerden gerçek gecikme)
+│   │                         # katli_olcum.rs: ses denetiminin vuruşa katlanmış adayları aynı çiftlerde (F5b; spektral akı zarfları)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
 │   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli
 │   │                         # çalıştırıcısının küçük, özgün deneme modelleri; data/ton-modeli/ ton ağının deneme modeli;

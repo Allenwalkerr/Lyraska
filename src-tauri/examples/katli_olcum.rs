@@ -339,7 +339,7 @@ fn folded(out: &Path) -> Result<(), String> {
                 .map(|v| v.iter().map(|d| d["hukum"].clone()).collect::<Vec<_>>())),
         );
         for (name, idx) in [("V2", 0usize), ("V3", 1), ("V4", 2)] {
-            let verdicts: Vec<&str> = [0.0, SHIFT_MS, -SHIFT_MS]
+            let checks: Vec<(&str, Vec<Option<f64>>)> = [0.0, SHIFT_MS, -SHIFT_MS]
                 .iter()
                 .map(|shift| {
                     let plan = Plan {
@@ -349,10 +349,13 @@ fn folded(out: &Path) -> Result<(), String> {
                         speed,
                         beat,
                     };
-                    folded_check(&ea[idx], &eb[idx], &plan).0
+                    folded_check(&ea[idx], &eb[idx], &plan)
                 })
                 .collect();
+            let verdicts: Vec<&str> = checks.iter().map(|c| c.0).collect();
             methods.insert(name.into(), json!(verdicts));
+            // δ = 0'da pencere gecikmeleri (ms): hükmün dağılımı için (bilgi).
+            methods.insert(format!("{name}_gecikme"), json!(checks[0].1));
         }
         pair["yontemler"] = Value::Object(methods);
         if let Some(obj) = pair.as_object_mut() {
