@@ -294,7 +294,7 @@ fn geometry(a: &Song, b: &Song) -> Option<(f64, f64, usize)> {
     [32usize, 16].into_iter().find_map(|n| {
         let ka = a_last - n as f64;
         let tb = b_anchor + b_first * pb;
-        (ka >= 0.0 && tb + n as f64 * pb <= b_limit + 1e-9).then(|| (a_anchor + ka * pa, tb, n))
+        (ka >= 0.0 && tb + n as f64 * pb <= b_limit + 1e-9).then_some((a_anchor + ka * pa, tb, n))
     })
 }
 

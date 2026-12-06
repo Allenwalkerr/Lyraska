@@ -22,7 +22,7 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
    `-yedek-drop` dalındaki `docs/arastirma/drop/DURUM.md`); önce DnB temposu (sürekli sub bas
    kick kanıtını örtüyor, `tempo.rs`) ve hip-hop drop'u; maksumda yanlış aksak (`meter.rs`).
 
-Açık küçük işler (bulut): M1b kararı (GTZAN, 12 Kasım: bayrak AUC 0,654; ön kayıtlı eşik seçimi kesinliği tutmadı, 0,906 < 0,92, eşik aynı; seçenekler: eşik kalır / sürekli güveni planlayıcıya vermek / bağımsız sette paylı hedef; `ritim-olcum/`); ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04.
+Açık küçük işler (bulut): M1b/M1c sonrası (6 Aralık, `docs/dj/M1C-IKI-ASAMALI-KAPI.md`: bayrak kalır, çift kesinliği 0,77 / 0,87 < 0,95; ses denetimi gerçek müzikte kabul edilmedi): desen farkına dayanıklı ses denetimi ve tempo oktavı denetimi; ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04.
 
 ## Proje sahibinden beklenenler: en sona, sahibinin bilgisayarında
 

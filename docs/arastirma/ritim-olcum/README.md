@@ -421,6 +421,9 @@ kesinliği ≥ 0,94) denenir; ancak aynı 998 şarkıda ikinci bakış olur, ba�
 Ballroom dışı başka bir set) doğrulanmalı; (3) ikili bayrak yerine sürekli güveni (artık ortancası, AUC 0,830)
 planlayıcıya ve seçiciye vermek: eşik kararı geçişin türüne göre (hizalı geçiş sıkı, zor çift cezası yumuşak) verilir.
 
+**Devamı (6 Aralık 2026):** seçenek (3)'ün yerine çift düzeyinde ön kayıtlı ölçüm yapıldı:
+[`docs/dj/M1C-IKI-ASAMALI-KAPI.md`](../../dj/M1C-IKI-ASAMALI-KAPI.md). Bugünkü eşikler kalır.
+
 ## Sırada
 
 1. Sahibinin bilgisayarında: kütüphanenin yeniden analizi (model ilk açılışta arka planda bütün şarkılarda bir kez

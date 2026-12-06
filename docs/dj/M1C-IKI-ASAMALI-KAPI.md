@@ -106,6 +106,74 @@ Her kural iki biçimde ölçülür: tek başına ve ses denetimiyle. Ölçülenl
 - Set içi çiftler: türler karışmaz (GTZAN'da hiphop–hiphop gibi). Ürünün kütüphanesi karışıktır.
 - Ballroom'da model iyimser (eğitimde gördü).
 
-## 8. Sonuçlar
+## 8. Sonuçlar (6 Aralık 2026)
 
-(ölçümden sonra yazılacak)
+**Yeniden üretme:** dal `claude/zen-shannon-tcg0hq-m1c`, `cargo run --release --example kapi_olcum` (önce `sarkilar`, sonra
+`ciftler`; ritim modeli SHA-256 denetimli), sonra
+`python3 -I docs/arastirma/kapi-olcum/kapi_rapor.py <gtzan> <ballroom>`. Ham çiftler:
+[`gtzan-ciftler-2026-12-06.jsonl`](../arastirma/kapi-olcum/gtzan-ciftler-2026-12-06.jsonl),
+[`ballroom-ciftler-2026-12-06.jsonl`](../arastirma/kapi-olcum/ballroom-ciftler-2026-12-06.jsonl). Bayrak GTZAN'da
+997 şarkının 997'sinde M1b'deki koşuyla aynı (305 hazır); Ballroom'da 266/698 hazır. Çiftler: GTZAN 2 744 (27'si
+sığmadı), Ballroom 2 041. GTZAN'da `jazz_00054` açılmıyor, `classical_00080`'in haritası yok, `reggae_00086` işaretsiz.
+
+### 8.1 Ses denetimi (F5): kabul edilmedi
+
+| Set         | Çift | İyi / kötü / gri | F-a iyi→kaldı (≤ %5) | F-b ±20 ms→kaldı (≥ %90) | F-c kötü→geçti (≤ %10) | F-d iyi→ölçülemedi (≤ %25) |
+| ----------- | ---- | ---------------- | -------------------- | ------------------------ | ---------------------- | -------------------------- |
+| GTZAN dans  | 581  | 171 / 252 / 158  | **%38,6**            | %95,2                    | %9,1                   | **%36,3**                  |
+| GTZAN hepsi | 2744 | 386 / 1942 / 416 | **%35,8**            | %96,0                    | %2,5                   | **%49,0**                  |
+| Ballroom    | 2041 | 495 / 1098 / 448 | **%45,1**            | %92,8                    | %2,6                   | **%38,4**                  |
+
+Ölçülen gecikme ile işaretlerden gelen `Δ` arasındaki fark: ortanca ~12 ms, %90'ı 170–240 ms. Ölçülebilir
+pencerelerin %26–28'inde ölçülen gecikme 100 ms'yi aşıyor, çoğu `±T/2` sınırında (yarım vuruş).
+
+**Okuma.** Denetim yapay kaydırmayı yakalıyor (F-b) ve kötü çiftlerin azını geçiriyor (F-c). Ama doğru hizalı çiftlerin
+üçte birinden fazlasında "kaldı" diyor ve yarısına yakınında ölçemiyor. Ürüne girse iyi geçişlerin büyük kısmını
+gereksiz yere düz geçişe düşürürdü. Olası neden (ölçülmedi, sonraki işin hipotezi): 100–400 Hz bandı gerçek müzikte
+trampetin gövdesini de içeriyor ve iki şarkının vurmalı deseni farklı (birinde kick 1–3'te, ötekinde vurgu 2–4'te).
+`±T/2` içinde ilinti, desen farkını yarım vuruş kayması sanıyor. §5.1'deki uyarı (bant benim sentetik kick'ime
+göre seçildi) gerçek çıktı. **Karar (önceden yazılan kurala göre): ses denetimi ürüne bağlanmaz.**
+
+### 8.2 Kapı (M1b): bugünkü bayrak kalır, ama çift kesinliği hedefin altında
+
+| Set      | Kural | Kapsam | Kesinlik [%95 GA]       | Temkinli |
+| -------- | ----- | ------ | ----------------------- | -------- |
+| GTZAN    | K0    | 0,126  | **0,770** [0,705–0,830] | 0,545    |
+| GTZAN    | K1    | 0,281  | 0,543 [0,487–0,593]     | 0,369    |
+| GTZAN    | K2    | 0,272  | 0,526 [0,474–0,577]     | 0,361    |
+| GTZAN    | K3    | 0,915  | 0,181 [0,161–0,202]     | 0,152    |
+| Ballroom | K0    | 0,210  | **0,870** [0,825–0,909] | 0,624    |
+| Ballroom | K1    | 0,459  | 0,664 [0,620–0,703]     | 0,451    |
+| Ballroom | K2    | 0,382  | 0,706 [0,660–0,752]     | 0,474    |
+| Ballroom | K3    | 1,000  | 0,311 [0,279–0,342]     | 0,243    |
+
+(Ses denetimli biçimler de raporda var; kabul edilmediği için aday değiller.)
+
+**Karar: GTZAN'da kesinliği ≥ 0,95 olan aday yok; K0 kalır, ürün eşiği değişmez.** Bayrağı gevşetmek (K1, K2)
+çift kesinliğini belirgin düşürüyor: şarkı başına ölçülen M1b'deki küçük düşüş (0,93 → 0,91), çiftte iki şarkı
+birlikte istendiği için büyüyor.
+
+**Asıl bulgu: bugünkü bayrağın kendisi de çiftte 0,95'e ulaşmıyor** (GTZAN 0,77, Ballroom 0,87). Kötü K0 çiftlerinin
+nedeni (GTZAN 345 / Ballroom 428 çift):
+
+| Neden                             | GTZAN                           | Ballroom |
+| --------------------------------- | ------------------------------- | -------- |
+| iyi                               | 188                             | 267      |
+| gri (10–20 ms)                    | 101                             | 121      |
+| ızgara yanlış                     | 33 (23'ü tempo oktavı ≠ işaret) | 1        |
+| sabit fark > 20 ms                | 17                              | 15       |
+| kayma > 20 ms (örtüşmede birikme) | 6                               | 24       |
+
+Sınırlar: gri bant (~%30) işaretlerin oynaklığı yüzünden belirsiz; ana kesinlik onu dışarıda bırakır. GTZAN'daki
+"ızgara yanlış"ın çoğu (33'ün 23'ü) ızgaranın işaretlerin iki katı ya da yarısı tempoda olması: vuruşlar yine kick'e oturuyorsa
+flam duyulmaz, ama ölçü ve cümle hizası yanlış olur. Bu etiket ön kayıtta "kötü" sayıldı, öyle bırakıldı.
+
+### 8.3 Ne demek, sırada ne var
+
+- Hizalı geçişlerin ~%13–23'ü bugün 20 ms'den büyük vuruş farkı, birikmiş kayma ya da yanlış tempo oktavıyla çalıyor olabilir (gri
+  bant dahil edilmeden). Sesle denetim bunu yakalamanın yolu, ama bugünkü yöntem gerçek müzikte işlemiyor.
+- Sırada (yeni ön kayıtla, bu verinin aynısını yeniden kullanarak değil): ses denetiminin vurmalı desen farkına
+  dayanıklı hâli. Adaylar: yalnızca kick bandı ama sub-bastan arındırılmış başlangıç (ör. 40–100 Hz'de sürekli bası
+  bastıran yüksek geçiren türev), arama aralığını tam vuruşa genişletip ölçü düzeyinde (1–3 / 2–4) ilinti, ya da
+  davul paketinin bas davul vuruşlarını kullanmak. Seçim önce GTZAN'ın bir kısmında, kabul kalan kısımda ve Ballroom'da.
+- Tempo oktavı: ızgara ile tempo oktavı ayrı denetlenmeli (ölçü/cümle hizasını bozuyor).
