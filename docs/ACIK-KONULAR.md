@@ -16,7 +16,7 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
    `docs/gorsel/davul-taslak/`). Açık küçükler: oynatıcı kilidi altında 0,46 ms'lik davul sorgusu (açılışta ve kayıtlar değişince); 1. parçadan kalan sınırsız açma. HTDemucs + ADTOF ölçüldü (`davul-olcum/FUZYON-SONUC.md`); sonra F4 (Demucs→ADTOF + LarsNet kick) yeni ön kayıtla ikinci sette ve HTDemucs'u tract'ta çalıştırma (STFT dışarıda).
 3. **Otomatik DJ** (Faz 6–7; `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim `SECIM-ARASTIRMASI.md`, geçiş
    `docs/arastirma/akilli-gecis/`). Akıllı geçiş P1–P5, S1, S2, beğen düğmesi, S4 sessiz seçici ve P6
-   ön çalışması (#277, öneri Signalsmith Stretch) birleşti. Akıllı geçiş düğmesi (#287) ve F6 Otomatik DJ paneli v1 (#292) birleşti. Sırada: P7 yankı/süzgeç (1. parça süzgeç süpürmesi yapıldı, bağlı değil; 2. yankılı çıkış, 3. planlı geçişe bağlama: varsayılan sahibinin kör tercihine kadar kapalı). Sonra Sahneler v2 (yeni sahne önce
+   ön çalışması (#277, öneri Signalsmith Stretch) birleşti. Akıllı geçiş düğmesi (#287) ve F6 Otomatik DJ paneli v1 (#292) birleşti. Sırada: P7 yankı/süzgeç (1. parça süzgeç süpürmesi, 2. parça yankılı çıkış yapıldı, bağlı değil; 3. planlı geçişe bağlama: varsayılan sahibinin kör tercihine kadar kapalı). Sonra Sahneler v2 (yeni sahne önce
    seçenek + önizlemeyle sorulur), en son Faz 8 karnesi; v1.0 çıtası Faz 8'den sonra (6 Kasım).
 4. En son: drop v2, karar **B** (ikisi programda, varsayılan eski, İşaretle'de yan yana; sahibinin işaretiyle seçim;
    `-yedek-drop` dalındaki `docs/arastirma/drop/DURUM.md`); önce DnB temposu (sürekli sub bas
