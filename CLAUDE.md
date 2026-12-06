@@ -128,7 +128,7 @@ lyraska/
 │   │   │   ├── biquad.rs     #   ikinci dereceden süzgeçler: sekiz tür; RBJ ve analog eğriye eşlenmiş tasarım
 │   │   │   ├── crossfade.rs  #   akıllı geçiş (Faz 6, 1. bölüm): eşit güçlü üst üste binme, albüm sırası kuralı, şarkı sonunu bekleten kuyruk (karıştırma çözme iş parçacığında)
 │   │   │   ├── transition_plan.rs # akıllı geçiş planlayıcısı (P4a, saf hesap; motora P4b'de bağlandı): iki şarkının özetinden (`PlanInput`) geçiş türü (güvenli / hizalı), giden şarkıda cümle başı, gelende giriş, ölçü, varispeed oranı ve Türkçe gerekçe
-│   │   │   │                 #   crossfade/: geçişin ölçümü (P2): measure.rs vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık; bench.rs ölçüm tezgâhı; synthetic.rs vuruşları bilinen sentetik şarkılar; planned.rs planlı geçişin saf kısmı (P4b): motor planı, pencere, hıza göre ölçekleme; bass_swap.rs bas takası (P5): planlı geçişte alçak raf süzgeçleri, takas zamanlaması
+│   │   │   │                 #   crossfade/: geçişin ölçümü (P2): measure.rs vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık; bench.rs ölçüm tezgâhı; synthetic.rs vuruşları bilinen sentetik şarkılar; planned.rs planlı geçişin saf kısmı (P4b): motor planı, pencere, hıza göre ölçekleme; bass_swap.rs bas takası (P5): planlı geçişte alçak raf süzgeçleri, takas zamanlaması; filter_sweep.rs süzgeç süpürmesi (P7, 1. parça; henüz bağlı değil): giden şarkıda ortadan sona yüksek geçiren süpürme (TPT SVF, 24 dB/oktav)
 │   │   │   ├── crossfeed.rs  #   crossfeed: orta/yan biçimi, orta ses bit bit aynı, yan ses hiçbir frekansta yükselmez
 │   │   │   ├── loudness.rs   #   EBU R128 ses yüksekliği (LUFS) ve gerçek tepe (dBTP) ölçümü
 │   │   │   ├── normalize.rs  #   çalarken eşitleme (−14 LUFS) ve ekolayzerin boşluğa göre taşma koruması
