@@ -1,7 +1,8 @@
 //! Süzgeç süpürmesi (yol haritası P7, 1. parça): planlı geçişte giden şarkının sesi yüksek geçiren bir süzgeçle
 //! "incelerek" çekilir. Bas takasının ([`super::bass_swap`]) olduğu ölçü sınırından (pencerenin ortası) pencerenin
 //! sonuna kadar kesim frekansı [`START_HZ`]'den [`END_HZ`]'e logaritmik (kulağa eşit adımlarla) yükselir.
-//! Henüz oynatıcıya bağlı değil (3. parçada stil seçimiyle; varsayılan sahibinin kör tercihine kadar kapalı).
+//! Oynatıcı planlı geçişte [`super::OutroEffect::FilterSweep`] seçiliyse kullanır; varsayılan kapalı (sahibinin kör
+//! tercihine kadar).
 //!
 //! - **Süpürmeden önce çıkış girişe bit bit eşittir.** Süzülmüş ses çıkışa [`RAMP_SECS`]'lik bir rampayla karışır:
 //!   kuru sesten süzülmüşe bir karede geçmek tık yapar (bozmayla: 80 Hz'de ikinci fark 6 000 kat). Süzgeç pencerenin

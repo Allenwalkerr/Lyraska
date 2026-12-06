@@ -68,6 +68,39 @@ pub struct CrossfadeControl {
     /// Yalnızca planlı geçiş (akıllı geçiş düğmesi): plan yoksa ya da `Safe` ise bekletmeli düz
     /// geçiş (P1) yapılmaz, şarkılar boşluksuz art arda çalar.
     planned_only: AtomicBool,
+    /// Planlı geçişte giden şarkının çıkış efekti ([`OutroEffect`], P7); `u8` olarak.
+    outro: AtomicU8,
+}
+
+/// Planlı geçişte giden şarkının çıkış efekti (P7). Varsayılan [`OutroEffect::None`]: sahibinin
+/// kör tercihine kadar kapalı (kullanıcı ayarı henüz yok).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OutroEffect {
+    /// Efekt yok: giden şarkı yalnızca eşit güçlü karışımla (ve bas takasıyla) kısılır.
+    #[default]
+    None,
+    /// Süzgeç süpürmesi ([`filter_sweep`]): pencerenin ortasından sonuna incelerek çekilir.
+    FilterSweep,
+    /// Yankılı çıkış ([`echo_out`]): son çeyrekte vuruşta kesilir, son vuruşu yankılanır.
+    EchoOut,
+}
+
+impl OutroEffect {
+    fn to_u8(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::FilterSweep => 1,
+            Self::EchoOut => 2,
+        }
+    }
+
+    fn from_u8(value: u8) -> Self {
+        match value {
+            1 => Self::FilterSweep,
+            2 => Self::EchoOut,
+            _ => Self::None,
+        }
+    }
 }
 
 /// Yalnızca planlı geçiş kipinde bekletilen son (saniye). Kuyruk düz geçiş için gerekmez; planlı
@@ -83,6 +116,7 @@ impl Default for CrossfadeControl {
             seconds: AtomicU8::new(0),
             bass_swap: AtomicBool::new(bass_swap::DEFAULT_ENABLED),
             planned_only: AtomicBool::new(false),
+            outro: AtomicU8::new(OutroEffect::None.to_u8()),
         }
     }
 }
@@ -111,6 +145,16 @@ impl CrossfadeControl {
     /// Planlı geçişte bas takasını aç/kapat (bir sonraki planlı geçişte geçerli olur).
     pub fn set_bass_swap(&self, enabled: bool) {
         self.bass_swap.store(enabled, Ordering::Relaxed);
+    }
+
+    /// Planlı geçişte giden şarkının çıkış efekti.
+    pub fn outro_effect(&self) -> OutroEffect {
+        OutroEffect::from_u8(self.outro.load(Ordering::Relaxed))
+    }
+
+    /// Çıkış efektini seç (bir sonraki planlı geçişte geçerli olur).
+    pub fn set_outro_effect(&self, effect: OutroEffect) {
+        self.outro.store(effect.to_u8(), Ordering::Relaxed);
     }
 
     /// Yalnızca planlı geçiş kipi açık mı (akıllı geçiş düğmesi).

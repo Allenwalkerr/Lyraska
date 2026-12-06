@@ -1,7 +1,8 @@
 //! Yankılı çıkış (yol haritası P7, 2. parça): planlı geçişte giden şarkı vuruşa oturan yankılarla çekilir. Pencerenin son
 //! çeyreğinde vuruşa düşen **kesme karesinde** kuru ses kısa bir rampayla kesilir; kesmeden önceki son vuruş gecikme
-//! hattına alınmıştır, kesmeden sonra onun yankıları vuruş vuruş azalarak çalar. Henüz oynatıcıya bağlı değil (3. parçada
-//! stil seçimiyle; varsayılan sahibinin kör tercihine kadar kapalı). Vuruşun uzunluğu dışarıdan verilir (planın ölçüsünden).
+//! hattına alınmıştır, kesmeden sonra onun yankıları vuruş vuruş azalarak çalar. Oynatıcı planlı geçişte
+//! [`super::OutroEffect::EchoOut`] seçiliyse kullanır; varsayılan kapalı (sahibinin kör tercihine kadar). Vuruşun uzunluğu
+//! dışarıdan verilir (planın ölçüsünden, [`super::planned::EnginePlan::beat_secs`]).
 //!
 //! - **Gönderimden önce çıkış girişe bit bit eşittir** (gecikme hattı boş, kuru ses aynen).
 //! - **Yankıda bas yok:** gönderilen ses [`SEND_HIGHPASS_HZ`]'de yüksek geçiren süzgeçten geçer; yankı gelen şarkının

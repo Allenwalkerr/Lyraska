@@ -29,7 +29,9 @@ use super::measure::{
     BEAT_P95_TARGET_MS, CLICK_TARGET_DBFS, LOUDNESS_JUMP_TARGET_LU, RESIDUAL_WINDOW_FRAMES,
     TRUE_PEAK_TARGET_DBTP,
 };
-use super::planned::{EnginePlan, MAX_OVERLAP_SECS, MAX_SPEED_DEVIATION, MIN_OVERLAP_SECS};
+use super::planned::{
+    EnginePlan, BEATS_PER_BAR, MAX_OVERLAP_SECS, MAX_SPEED_DEVIATION, MIN_OVERLAP_SECS,
+};
 use super::synthetic::write_wav_f32;
 use super::MAX_SECONDS;
 use crate::analysis::evaluate::BEAT_TOLERANCE;
@@ -113,6 +115,8 @@ impl TransitionPlan {
                     in_at_secs,
                     overlap_secs,
                     speed,
+                    // Tezgâh çıkış efekti (P7) seçmez; vuruş yalnızca alanı doldurur (4 ölçü varsayımı).
+                    beat_secs: overlap_secs / f64::from(4 * BEATS_PER_BAR),
                 };
                 let sane = [out_at_secs, in_at_secs, overlap_secs, speed]
                     .iter()

@@ -44,7 +44,14 @@ pub struct EnginePlan {
     pub overlap_secs: f64,
     /// Gelen şarkının hızı (1 = normal; 1,02 = %2 hızlı).
     pub speed: f64,
+    /// Giden şarkının bir vuruşu (çalma saniyesi): örtüşme / (ölçü × [`BEATS_PER_BAR`]). Yankılı
+    /// çıkış ([`super::echo_out`]) yankıyı buna oturtur.
+    pub beat_secs: f64,
 }
+
+/// Hizalı plandaki ölçünün vuruş sayısı: planlayıcı 4/4 olmayan şarkıyı hizalamaz
+/// (`SafeCause::NotFourFour`), bu yüzden hizalı planın ölçüsü hep 4 vuruştur.
+pub const BEATS_PER_BAR: u32 = 4;
 
 /// Bir şarkının akıştaki yerine göre geçişin penceresi (çıkış karesi, aygıt hızında).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,12 +77,14 @@ impl EnginePlan {
             in_at_secs: plan.in_at_secs,
             overlap_secs: plan.overlap_secs,
             speed,
+            beat_secs: plan.overlap_secs / f64::from(plan.bars.max(1) * BEATS_PER_BAR),
         };
         let sane = [
             engine.out_at_secs,
             engine.in_at_secs,
             engine.overlap_secs,
             engine.speed,
+            engine.beat_secs,
             out_speed,
         ]
         .iter()
@@ -84,6 +93,7 @@ impl EnginePlan {
             && engine.in_at_secs >= 0.0
             && (MIN_OVERLAP_SECS..=MAX_OVERLAP_SECS).contains(&engine.overlap_secs)
             && (engine.speed - 1.0).abs() <= MAX_SPEED_DEVIATION
+            && plan.bars > 0
             && out_speed > 0.0;
         sane.then_some(engine)
     }
@@ -175,6 +185,9 @@ mod tests {
         assert_eq!(engine.overlap_secs, 30.0);
         assert_eq!(engine.speed, 1.01);
         assert!((engine.consumed_secs() - 30.3).abs() < 1e-12);
+        // Vuruş: 30 sn / (ölçü × 4).
+        let bars = plan(TransitionStyle::Aligned).bars;
+        assert!((engine.beat_secs - 30.0 / f64::from(bars * BEATS_PER_BAR)).abs() < 1e-12);
     }
 
     #[test]
@@ -214,6 +227,10 @@ mod tests {
         assert_eq!(EnginePlan::from_plan(&p, 1.0), None);
         let mut p = plan(TransitionStyle::Aligned);
         p.in_at_secs = -1.0;
+        assert_eq!(EnginePlan::from_plan(&p, 1.0), None);
+        // Ölçüsüz hizalı plan: vuruş bilinmez.
+        let mut p = plan(TransitionStyle::Aligned);
+        p.bars = 0;
         assert_eq!(EnginePlan::from_plan(&p, 1.0), None);
         assert_eq!(
             EnginePlan::from_plan(&plan(TransitionStyle::Aligned), 0.0),

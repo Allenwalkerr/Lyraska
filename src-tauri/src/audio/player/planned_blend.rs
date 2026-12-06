@@ -9,6 +9,9 @@
 //! çözülüp karıştırılır ([`crate::audio::crossfade::mix_range`]); bellek dilim kadardır ve halka
 //! tampon beslenmeye devam eder (uzun örtüşmede de takılma riski yok).
 //!
+//! Çıkış efekti (P7): seçildiyse ([`OutroEffect`]) giden şarkı karışımdan ve bas takasından önce süzgeç
+//! süpürmesinden ya da yankılı çıkıştan geçer; gelen şarkıya dokunulmaz. Varsayılan efekt yok.
+//!
 //! Gerçek zamanlı ses iş parçacığına dokunmaz: her şey çözme iş parçacığında.
 //!
 //! Yarım kalma: pencere başlamadan sıradaki değişirse, açılamazsa ya da albüm sırasına dönerse
@@ -19,7 +22,10 @@ use super::decode_thread::blend_ratio;
 use super::next_track::{attach_blend, open_next};
 use super::session::SharedState;
 use crate::audio::crossfade::bass_swap::BassSwap;
+use crate::audio::crossfade::echo_out::EchoOut;
+use crate::audio::crossfade::filter_sweep::FilterSweep;
 use crate::audio::crossfade::planned::{EnginePlan, Window};
+use crate::audio::crossfade::OutroEffect;
 use crate::audio::crossfade::{album_order, mix_range, TailHold};
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::output::OutputSpec;
@@ -68,6 +74,40 @@ struct Mix {
     stream_start: u64,
     /// Bas takası (P5): iki kaynağın bas rafları; `None`: kapalı ya da pencere çok kısa.
     bass: Option<BassSwap>,
+    /// Giden şarkının çıkış efekti (P7); `None`: seçilmedi ya da pencere/vuruş çok kısa.
+    outro: Option<Outro>,
+}
+
+/// Seçilen çıkış efektinin durumu (süzgeç ve gecikme hattı `begin`'de ayrılır).
+enum Outro {
+    Sweep(FilterSweep),
+    Echo(EchoOut),
+}
+
+impl Outro {
+    /// Seçime göre kurar. Yankının vuruşu planın vuruşundan (aygıt karesi).
+    fn new(effect: OutroEffect, plan: &EnginePlan, spec: OutputSpec, len: usize) -> Option<Self> {
+        match effect {
+            OutroEffect::None => None,
+            OutroEffect::FilterSweep => {
+                FilterSweep::new(spec.sample_rate, spec.channels, len).map(Self::Sweep)
+            }
+            OutroEffect::EchoOut => {
+                let beat = (plan.beat_secs * f64::from(spec.sample_rate)).round();
+                if !(beat.is_finite() && beat >= 1.0) {
+                    return None;
+                }
+                EchoOut::new(spec.sample_rate, spec.channels, len, beat as usize).map(Self::Echo)
+            }
+        }
+    }
+
+    fn process_outgoing(&mut self, block: &mut [Sample], first_index: usize) {
+        match self {
+            Self::Sweep(sweep) => sweep.process_outgoing(block, first_index),
+            Self::Echo(echo) => echo.process_outgoing(block, first_index),
+        }
+    }
 }
 
 /// Pencere bitince çözmenin sürdüğü yer: gelen şarkı.
@@ -278,6 +318,12 @@ impl PlannedBlend {
         } else {
             None
         };
+        let outro = Outro::new(
+            shared.controls.crossfade.outro_effect(),
+            &self.plan,
+            spec,
+            len as usize,
+        );
         Ok(Some(Mix {
             decoder,
             converter,
@@ -290,6 +336,7 @@ impl PlannedBlend {
             ratio,
             stream_start,
             bass,
+            outro,
         }))
     }
 }
@@ -314,6 +361,10 @@ impl Mix {
         }
         let available = ((self.ready.len() - self.head) / channels).min(frames);
         let first = self.mixed as usize;
+        if let Some(outro) = self.outro.as_mut() {
+            // Çıkış efekti yalnızca giden şarkıya, bas takasından önce.
+            outro.process_outgoing(outgoing, first);
+        }
         if let Some(bass) = self.bass.as_mut() {
             // Bas takası: her kaynağın bası kendi rafından geçer; sonra eşit güçlü karışım.
             bass.process_outgoing(outgoing, first);

@@ -594,6 +594,7 @@ fn plan_uygulanmadiysa_cizim_reddedilir() {
         in_at_secs: 2.0,
         overlap_secs: 20.0,
         speed: 1.0,
+        beat_secs: 0.5,
     };
     let first = seg(0, 0);
     // Gelen giriş noktası gidenin çıkış karesine (480 000) düşmeli.

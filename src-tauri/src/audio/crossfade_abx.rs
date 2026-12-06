@@ -115,6 +115,7 @@ impl ComparisonKind {
                         .max(0.0),
                     overlap_secs: flat,
                     speed: 1.0,
+                    beat_secs: smart.beat_secs,
                 };
                 (plan, false)
             }

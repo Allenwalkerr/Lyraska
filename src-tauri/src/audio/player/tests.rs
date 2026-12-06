@@ -4467,6 +4467,8 @@ fn engine_plan(
         in_at_secs,
         overlap_secs,
         speed,
+        // 4 ölçü × 4 vuruş.
+        beat_secs: overlap_secs / 16.0,
     }
 }
 
@@ -4560,6 +4562,82 @@ fn planli_gecis_bas_takasi_yalniz_pencerede_ve_yalniz_acikken_calisir() {
         None,
     );
     assert_eq!(flat, plain);
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn planli_gecis_cikis_efekti_yalniz_giden_sarkiya_ve_yalniz_secilince_uygulanir() {
+    use crate::audio::crossfade::echo_out::EchoOut;
+    use crate::audio::crossfade::filter_sweep::FilterSweep;
+    use crate::audio::crossfade::OutroEffect;
+    // A: 4 sn 440 Hz, B: 4 sn 660 Hz (8 kHz). Plan: A'nın 0,5. saniyesinden 2 sn (vuruş 0,125 sn).
+    let a = tone_song("cikis-efekti-a.wav", 440.0, 32_000);
+    let b = tone_song("cikis-efekti-b.wav", 660.0, 32_000);
+    let (xa, xb) = (decoded(&a), decoded(&b));
+    let (start, len, beat) = (4_000usize, 16_000usize, 1_000usize);
+    let expected_with = |effect: &dyn Fn(&mut [Sample])| {
+        let mut out_part = xa[start * 2..(start + len) * 2].to_vec();
+        effect(&mut out_part);
+        let mut expected = xa[..start * 2].to_vec();
+        crate::audio::crossfade::mix(
+            &out_part,
+            &xb[start * 2..(start + len) * 2],
+            2,
+            len / 2,
+            1.0,
+            &mut expected,
+        );
+        expected.extend_from_slice(&xb[(start + len) * 2..]);
+        expected
+    };
+    let run = |outro: OutroEffect| {
+        let controls = crossfading(1, false);
+        controls.crossfade.set_outro_effect(outro);
+        decode_planned(
+            &[&a, &b],
+            8_000,
+            controls,
+            Some(engine_plan(0.5, 0.5, 2.0, 1.0)),
+            None,
+        )
+        .0
+    };
+    let plain = expected_with(&|_| {});
+    // Varsayılan: efekt yok, düz eşit güçlü karışım bit bit.
+    assert_eq!(OutroEffect::default(), OutroEffect::None);
+    assert_eq!(run(OutroEffect::None), plain);
+
+    let sweep = expected_with(&|part| {
+        FilterSweep::new(8_000, 2, len)
+            .unwrap()
+            .process_outgoing(part, 0)
+    });
+    let echo = expected_with(&|part| {
+        EchoOut::new(8_000, 2, len, beat)
+            .unwrap()
+            .process_outgoing(part, 0)
+    });
+    for (outro, expected) in [
+        (OutroEffect::FilterSweep, sweep),
+        (OutroEffect::EchoOut, echo),
+    ] {
+        let received = run(outro);
+        assert_eq!(received.len(), expected.len(), "{outro:?}");
+        // Pencereden önce ve sonra bit bit aynı; pencerede yalnızca giden şarkı işlenir.
+        assert_eq!(&received[..start * 2], &plain[..start * 2], "{outro:?}");
+        assert_eq!(
+            &received[(start + len) * 2..],
+            &plain[(start + len) * 2..],
+            "{outro:?}"
+        );
+        let worst = worst_difference(&received, &expected);
+        assert!(worst < 1e-12, "{outro:?} motorda sapıyor: {worst}");
+        assert!(
+            worst_difference(&received, &plain) > 0.05,
+            "{outro:?} etkisiz"
+        );
+    }
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
 }
