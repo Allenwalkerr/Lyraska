@@ -21,6 +21,7 @@
 //!
 //! Saf hesap: dosya, kilit, oynatıcı durumu yok; ürünün oynatıcısına henüz bağlı değil.
 
+use super::planned::MAX_OVERLAP_SECS;
 use crate::audio::Sample;
 use std::f64::consts::PI;
 
@@ -48,6 +49,11 @@ pub const MIN_MEASURABLE: usize = 2;
 pub const SMOOTH_SIGMA_FRAMES: f64 = 2.0;
 
 const REFERENCE_RATE: f64 = 48_000.0;
+/// Kabul edilen örnekleme hızı; dışı "ölçülemedi".
+const MIN_SAMPLE_RATE: u32 = 8_000;
+const MAX_SAMPLE_RATE: u32 = 768_000;
+/// En uzun vuruş (30 BPM) ve örtüşme ([`MAX_OVERLAP_SECS`], motorunki): bellek sınırlı kalsın.
+const MAX_BEAT_SECS: f64 = 2.0;
 
 /// Bir şarkının çözülmüş bölümü (tek kanal).
 #[derive(Debug, Clone, Copy)]
@@ -112,7 +118,8 @@ impl Envelope {
     /// `secs` (şarkı zamanı) anındaki değer, doğrusal ara değerle; zarfın dışı 0.
     pub fn at(&self, secs: f64) -> f64 {
         let x = (secs - self.first_secs) * self.fps;
-        if !x.is_finite() || x < 0.0 {
+        // Zarfın sonundan ötesi 0; dizin hesabı taşmasın diye önce (bağımsız inceleme).
+        if !x.is_finite() || x < 0.0 || x >= self.values.len() as f64 {
             return 0.0;
         }
         let i = x.floor() as usize;
@@ -126,7 +133,15 @@ impl Envelope {
 
 /// Kick bandının başlangıç zarfı.
 pub fn kick_envelope(excerpt: &Excerpt) -> Envelope {
-    let rate = f64::from(excerpt.sample_rate.max(1));
+    // Aşırı hız pencereyi ve tabloları sınırsız büyütürdü (bağımsız inceleme): boş zarf, sonuç "ölçülemedi".
+    if !(MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(&excerpt.sample_rate) {
+        return Envelope {
+            values: Vec::new(),
+            fps: 1.0,
+            first_secs: excerpt.start_secs,
+        };
+    }
+    let rate = f64::from(excerpt.sample_rate);
     let scale = rate / REFERENCE_RATE;
     let window = ((WINDOW_AT_48K as f64 * scale).round() as usize).max(16);
     let hop = ((HOP_AT_48K as f64 * scale).round() as usize).max(1);
@@ -207,8 +222,10 @@ pub fn check_envelopes(a: &Envelope, b: &Envelope, plan: &Alignment) -> Report {
     .iter()
     .all(|x| x.is_finite())
         && plan.overlap_secs > 0.0
+        && plan.overlap_secs <= MAX_OVERLAP_SECS
         && plan.speed > 0.0
-        && plan.beat_secs > 0.0;
+        && plan.beat_secs > 0.0
+        && plan.beat_secs <= MAX_BEAT_SECS;
     if !sane {
         return inconclusive(Vec::new());
     }
@@ -337,6 +354,41 @@ fn measure_window(lags: &[f64], max_lag: isize, step: f64) -> WindowLag {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Bağımsız incelemenin bulguları (6 Aralık 2026): çok büyük zamanda `at` taşıyordu (testte panik); sınırsız
+    /// örtüşme petabaytlarca bellek istiyordu (SIGABRT).
+    #[test]
+    fn asiri_girdiler_panik_ve_sinirsiz_bellek_yapmaz() {
+        let e = Envelope {
+            values: vec![1.0; 10],
+            fps: 187.5,
+            first_secs: 0.0,
+        };
+        assert_eq!(e.at(1e30), 0.0);
+        assert_eq!(e.at(f64::MAX), 0.0);
+        for (overlap_secs, beat_secs) in [(1e12, 0.5), (30.0, 1e9), (f64::MAX, 0.5)] {
+            let plan = Alignment {
+                out_at_secs: 0.0,
+                in_at_secs: 0.0,
+                overlap_secs,
+                speed: 1.0,
+                beat_secs,
+            };
+            assert_eq!(
+                check_envelopes(&e, &e, &plan).verdict,
+                Verdict::Inconclusive
+            );
+        }
+        let silent = vec![0.0; 1_000];
+        for sample_rate in [0, 1, u32::MAX] {
+            let env = kick_envelope(&Excerpt {
+                mono: &silent,
+                sample_rate,
+                start_secs: 0.0,
+            });
+            assert!(env.values.len() <= 1_000, "{sample_rate} Hz");
+        }
+    }
 
     /// Gerçekçi kick'li sentetik şarkı (tek kanal). `crossfade::synthetic`'in kick'i saf 60 Hz sinüstür: altındaki
     /// 55 Hz bas ters fazda başlayınca kick'in ilk ~50 ms'sini söndürür ve bandın enerjisi geç yükselir (ölçüldü:
