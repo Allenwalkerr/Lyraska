@@ -22,7 +22,7 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
    `-yedek-drop` dalındaki `docs/arastirma/drop/DURUM.md`); önce DnB temposu (sürekli sub bas
    kick kanıtını örtüyor, `tempo.rs`) ve hip-hop drop'u; maksumda yanlış aksak (`meter.rs`).
 
-Açık küçük işler (bulut): M1b/M1c sonrası (6 Aralık, `docs/dj/M1C-IKI-ASAMALI-KAPI.md`: bayrak kalır, çift kesinliği 0,77 / 0,87 < 0,95; ses denetimi gerçek müzikte kabul edilmedi): desen farkına dayanıklı ses denetimi ve tempo oktavı denetimi; ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04.
+Açık küçük işler (bulut): M1b/M1c sonrası (6 Aralık, `docs/dj/M1C-IKI-ASAMALI-KAPI.md`: bayrak kalır, çift kesinliği 0,77 / 0,87 < 0,95; ses denetimi gerçek müzikte kabul edilmedi): F5b (vuruşa katlı) da kabul edilmedi, sesle 10 ms hassasiyet bu yöntemlerle yok (`docs/dj/F5B-KATLANMIS-DENETIM.md`); sırada tempo oktavı denetimi ve Bungee; ses denetimi için davul paketinin bas davul zarfı sahibinin bilgisayarında; ton ölçümü (≥ %80) hiç yapılmadı; CI kapısı KAP-04.
 
 ## Proje sahibinden beklenenler: en sona, sahibinin bilgisayarında
 
