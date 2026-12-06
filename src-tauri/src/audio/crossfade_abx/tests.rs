@@ -271,7 +271,7 @@ fn cikis_efekti_karsilastirmasinda_yalnizca_giden_sarkinin_sonu_farkli() {
         // akıllı çizime girdiği ve yalnızca orada olduğu: aynı yerlerden binlerce kat büyük (ölçülen
         // süzgeçte ≈ 0,005, yankıda ≈ 0,009).
         let late = difference(mid + overlap / 4.0, mid + overlap / 2.0 - 0.1);
-        assert!(late > 1e-3, "{kind:?} son çeyrek etkisiz: {late}");
+        assert!(late > 2e-3, "{kind:?} son çeyrek etkisiz: {late}");
         // Geçişten sonra (yalnızca gelen) aynı.
         assert!(difference(secs - 3.0, secs) < 1e-3, "{kind:?} çıkış");
     }

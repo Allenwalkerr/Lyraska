@@ -486,6 +486,10 @@ kısaltılır.
 - **madmom'un `remix`'i int16'yı keser** (aynı gün): stereo int16 WAV'ın ortalaması `astype(int16)` ile sıfıra doğru;
   float WAV'ı int16'ya çevirmeden okur ve pencereyi bölmez. Birebir karşılaştırmada madmom'un `SignalProcessor`
   çıktısı dosyaya dökülüp Rust'a verilir (`paket_sinyal.py`); ürünün yolu ayrıca ölçülür.
+- **"Ses yükselmez" sinüsle kanıtlanmaz** (6 Aralık 2026, P7'nin bağımsız incelemesi): genlik yanıtı tepesiz bir
+  yüksek geçiren (Butterworth) bile keskin kenarlı seste dalga biçiminde aşım yapar; süzgeç süpürmesinde kare dalganın
+  tepesi girişin 2,6 katı, yankının gönderiminde 1,85 katı çıktı. Sinüs testleri bunu görmez; tepe iddiası kare ve
+  testere taramasıyla (1 Hz – 2 kHz) sınanır, iddia "genlik yanıtı" ile "tepe" diye ayrı yazılır.
 
 ## 6. Lisans dersleri
 
