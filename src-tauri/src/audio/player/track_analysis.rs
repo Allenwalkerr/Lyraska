@@ -4,7 +4,9 @@
 //!
 //! "Davul paketi"nin vuruşları (Görsel Yönetmen nabzın türünü onlardan seçer) yalnızca önbellekten
 //! okunur: şarkının davul parçası henüz hesaplanmadıysa ya da paket yoksa yok sayılır; oynatıcı
-//! davul analizini hiç beklemez, başlatmaz (arka plan analizi hesaplar).
+//! davul analizini hiç beklemez, başlatmaz (arka plan analizi hesaplar). Şarkı çalarken kayıtlar değişirse
+//! (arka plan davulu bitirdi, paket kaldırıldı: [`drums::generation`]) bir sonraki görsel karede yeniden okunur
+//! ([`Player::refresh_drums`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
@@ -26,6 +28,8 @@ pub(super) struct Analysis {
     pub(super) path: PathBuf,
     pub(super) spectrogram: Arc<Spectrogram>,
     pub(super) thread: Option<JoinHandle<()>>,
+    /// Vuruşları okunduğunda davul kayıtlarının değişim sayısı ([`drums::generation`]).
+    drums_generation: u64,
 }
 
 /// Analizlerin ortak bağlamı: önbellek ve oynatıcının süren analiz sayacı
@@ -63,6 +67,8 @@ impl Analysis {
         after: Option<Arc<Spectrogram>>,
     ) -> Option<Self> {
         let stamp = FileStamp::of(path);
+        // Sayaç okumadan önce: arada yazılan kayıt bir sonraki karede yeniden okunur, kaçmaz.
+        let drums_generation = drums::generation();
         let drums = cached_drums(context.cache.as_deref(), path, stamp);
         if let (Some(cache), Some(stamp)) = (&context.cache, stamp) {
             let cached = match cache.load(path, stamp) {
@@ -95,11 +101,19 @@ impl Analysis {
                             path: path.to_path_buf(),
                             spectrogram: Spectrogram::from_saved_with_drums(cached.saved, drums),
                             thread: None,
+                            drums_generation,
                         });
                     }
                     // Bir parçası eskimiş (ör. ritim hesabı değişti): kareler hemen kullanılır,
                     // yalnızca eskiyen parça yeniden hesaplanır.
-                    return Self::refresh(path, cached, context, after, stamp, drums);
+                    return Self::refresh(
+                        path,
+                        cached,
+                        context,
+                        after,
+                        stamp,
+                        (drums, drums_generation),
+                    );
                 }
             }
         }
@@ -140,6 +154,7 @@ impl Analysis {
             path: path.to_path_buf(),
             spectrogram,
             thread: Some(thread),
+            drums_generation,
         })
     }
 }
@@ -153,7 +168,7 @@ impl Analysis {
         context: &AnalysisContext,
         after: Option<Arc<Spectrogram>>,
         stamp: FileStamp,
-        drums: Option<Arc<DrumHits>>,
+        (drums, drums_generation): (Option<Arc<DrumHits>>, u64),
     ) -> Option<Self> {
         let spectrogram = Spectrogram::new();
         spectrogram.set_drums(drums);
@@ -194,6 +209,7 @@ impl Analysis {
             path: path.to_path_buf(),
             spectrogram,
             thread: Some(thread),
+            drums_generation,
         })
     }
 }
@@ -260,6 +276,36 @@ impl Player {
         } else {
             self.analysis = None;
             self.analysis = Analysis::start(path, &self.analysis_context, None);
+        }
+    }
+
+    /// Davul kayıtları değiştiyse ([`drums::generation`]) çalan ve sıradaki şarkının vuruşlarını yeniden okur; değişen
+    /// vuruşlarla koreografi yenilenir ([`Spectrogram::set_drums`]). Her görsel karede çağrılır; sayaç aynıysa iki sayı
+    /// karşılaştırmasıdır. Analizi tamamen bitmemiş (ritim modeli dahil) şarkıya dokunulmaz: `set_drums` analizle
+    /// yarışırdı; sayaç geride kaldığı için sonraki karelerde yeniden denenir.
+    pub(super) fn refresh_drums(&mut self) {
+        let generation = drums::generation();
+        let cache = self.analysis_context.cache.clone();
+        for analysis in [&mut self.analysis, &mut self.next_analysis]
+            .into_iter()
+            .flatten()
+        {
+            let spectrogram = &analysis.spectrogram;
+            if analysis.drums_generation == generation
+                || spectrogram.is_cancelled()
+                || !spectrogram.is_settled()
+            {
+                continue;
+            }
+            analysis.drums_generation = generation;
+            let fresh = cached_drums(
+                cache.as_deref(),
+                &analysis.path,
+                FileStamp::of(&analysis.path),
+            );
+            if fresh.as_deref() != spectrogram.drums().as_deref() {
+                spectrogram.set_drums(fresh);
+            }
         }
     }
 
