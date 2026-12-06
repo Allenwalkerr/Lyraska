@@ -143,6 +143,7 @@ lyraska/
 │   │   │   ├── crossfade_abx.rs # kör geçiş testi (M4a): akıllı geçiş (plan + bas takası) aynı yerde ya düz 5 sn geçişle ya bas takasısız planla, ya da aynı plan çıkış efektli (süzgeç, yankı; P7) ve efektsiz karşılaştırılır (tür kayda yazılır); çevrimdışı çalmayla çizilir, geçişin ortasına göre aynı uzunlukta kesilir, kazanç verilmeden (özdeş bölümler özdeş kalır; farklı bölümün düzey farkı kayda) "1"/"2" diye tohumlu rastgele dinletilir, dosya işi oynatıcının kilidi dışında; results.rs yerel sonuç JSON'u (bozuk dosya kenara alınır, yazma tek sırada), tür başına özet (ilk yanıtlarla çift sayısı, binom p, tekrarlar, tanıdıklık; tür başına eşikler bilgi); pair.rs komutların işi (çiftin iki yanı önbellekten, önden denetim, ilerleme; arayüze ipucu gitmez)
 │   │   │   ├── waveform.rs   #   görseller (MilkDrop) için ham dalga: çözme iş parçacığının yazdığı 44,1 kHz kopya,
 │   │   │   │                 #   önceden ayrılmış 4 sn halka; komut iş parçacığı duyulan ana kadarki 1024 örneği okur
+│   │   │   ├── stretch.rs    #   zaman germe (P6, 1. parça; henüz çalmaya bağlı değil): Bungee Basic ile çevrimdışı germe, perde aynı, gecikmesiz (konum damgalı çıktı, ön ısınma ve NaN konumlu parçalar atılır)
 │   │   │   ├── spectrum.rs   #   "Kendi resmin" çubukları: aynı kopyadan 200 çubuk, 20 Hz – 2 kHz doğrusal, 4096 örnek Hann, doğrusal genlik
 │   │   │   └── player/       #   oynatıcı: mod.rs genel yüz (Player, durum özeti); session.rs oturum, iş parçacıkları,
 │   │   │                     #   halka tampon (rtrb), paylaşılan durum; decode_thread.rs çözme iş parçacığı;
@@ -260,6 +261,7 @@ lyraska/
 │   │                         # indirip çevirir; kullanıcının bilgisayarında), karmalı gereksinim.txt, LICENSE; model depoya ve kuruluma asla girmez
 │   ├── soz-modeli/           # söz modelinin harf listesi (tokens.txt, programa gömülür; bayt bayt aynı kalır) ve
 │   │                         # LICENSE (Omnilingual ASR, Apache-2.0); model dosyasının kendisi depoya girmez
+│   ├── bungee-lisanslar/     # zaman germenin (bungee-sys içindeki Bungee, Eigen, KISS FFT) lisans metinleri; `npm run notices` okur
 │   ├── vendor/hlslparser/    # projectM'in hlslparser'ı (MIT, 349b7cc2db31; LYRASKA işaretli iki küçük yama)
 │   ├── windows/hooks.nsh     # NSIS kurulum kancaları: "Birlikte aç" kaydı (varsayılan çaları değiştirmeden), kaldırınca temizlik
 │   ├── tauri.conf.json       # Pencere, güvenlik, Windows NSIS kurulum ayarları

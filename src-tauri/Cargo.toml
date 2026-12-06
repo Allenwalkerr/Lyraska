@@ -28,6 +28,9 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 walkdir = "2"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 rubato = "5"
+# Zaman germe (akıllı geçiş P6; ölçüm ve seçim docs/arastirma/p6-germe/SONUC.md): Bungee Basic, MPL-2.0. C++20
+# kaynağı crate'in içinde (CMake ≥ 3.30 ile derlenir); sürüm sabit.
+bungee-rs = "=0.1.1"
 miniz_oxide = "0.8"
 # Söz modelinin emisyonları önbellekte yarım duyarlıkla (analysis/lyrics_cache.rs); tract zaten getiriyor.
 half = "2.7"
