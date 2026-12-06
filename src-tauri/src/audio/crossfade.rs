@@ -39,6 +39,7 @@ pub mod echo_out;
 pub mod filter_sweep;
 pub mod measure;
 pub mod planned;
+pub mod precheck;
 pub mod synthetic;
 
 use std::collections::VecDeque;
