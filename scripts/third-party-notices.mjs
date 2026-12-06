@@ -222,6 +222,36 @@ function embeddedPackages() {
         ["libc-bottom-half/cloudlibc/LICENSE", read(`${licenses}/cloudlibc-LICENSE`)],
       ]),
     },
+    // Zaman germe (`bungee-sys` crate'inin içinde C++ olarak derlenir; crate'in kendi lisansı yukarıda Rust
+    // bölümünde). Metinler crate'in vendor/ klasöründen kopyalandı: src-tauri/bungee-lisanslar/.
+    {
+      name: "Bungee (zaman germe, bungee-sys içinde)",
+      version: "2.3.25",
+      license: "MPL-2.0",
+      repository: "https://github.com/bungee-audio-stretch/bungee",
+      texts: new Map([["LICENSE", read("src-tauri/bungee-lisanslar/bungee-LICENSE")]]),
+    },
+    {
+      name: "Eigen (Bungee'nin içinde, yalnızca başlıklar)",
+      version: "Bungee 2.3.25 ile gelen",
+      license: "MPL-2.0; bazı dosyalar Apache-2.0 ve BSD-3-Clause",
+      repository: "https://gitlab.com/libeigen/eigen",
+      texts: new Map([
+        ["COPYING.MPL2", read("src-tauri/bungee-lisanslar/eigen-COPYING.MPL2")],
+        ["COPYING.APACHE", read("src-tauri/bungee-lisanslar/eigen-COPYING.APACHE")],
+        ["COPYING.BSD", read("src-tauri/bungee-lisanslar/eigen-COPYING.BSD")],
+      ]),
+    },
+    {
+      name: "KISS FFT (Bungee'nin içinde)",
+      version: "Bungee 2.3.25 ile gelen",
+      license: "BSD-3-Clause",
+      repository: "https://github.com/mborgerding/kissfft",
+      texts: new Map([
+        ["COPYING", read("src-tauri/bungee-lisanslar/kissfft-COPYING")],
+        ["LICENSES/BSD-3-Clause", read("src-tauri/bungee-lisanslar/kissfft-BSD-3-Clause")],
+      ]),
+    },
   ];
 }
 
@@ -358,7 +388,7 @@ function build() {
   section(`JAVASCRIPT KÜTÜPHANELERİ (${npm.length}; arayüz)`, npm);
   const embedded = embeddedPackages();
   section(
-    `GÖMÜLÜ C/C++ KÜTÜPHANELERİ (${embedded.length}; MilkDrop gölgelendirici çeviricisi, WebAssembly)`,
+    `GÖMÜLÜ C/C++ KÜTÜPHANELERİ (${embedded.length}; MilkDrop gölgelendirici çeviricisi (WebAssembly) ve zaman germe)`,
     embedded,
   );
   const data = embeddedData();

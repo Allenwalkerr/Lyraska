@@ -156,6 +156,19 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - **AGPL ya da ticari kullanım yasağı yok.** projectM'in preset setleri **kullanılmadı ve dağıtılmaz**; çeviri oranı
   yalnızca geliştiricinin bilgisayarında ölçüldü (bkz. ROADMAP).
 
+## Zaman germe: Bungee Basic (P6)
+
+- **Kaynak:** `bungee-rs` ve `bungee-sys` 0.1.1 (crates.io, MPL-2.0; Eduard Müller). `bungee-sys`, Bungee v2.3.25'in C++
+  kaynağını (MPL-2.0; Parabola Research) ve onun alt modüllerini içinde taşır, derlemede CMake ile derler.
+- **Programa giren C++:** Bungee (MPL-2.0); Eigen başlıkları (MPL-2.0, bazı dosyalar Apache-2.0 ve BSD-3-Clause;
+  MINPACK lisanslı `unsupported/` modülleri kullanılmıyor, Bungee'nin kaynağında `unsupported` geçmiyor); KISS FFT
+  (BSD-3-Clause). `cxxopts` yalnızca Bungee'nin komut satırı aracında, programa girmez.
+- **GPL-3.0 ile birleşme:** MPL-2.0 §3.3 (ikincil lisans) izin verir. Bungee dosyalarında "Incompatible With Secondary
+  Licenses" bildirimi yok. Bungee dosyalarını değiştirirsek değişikliği MPL altında açık tutarız (bugün değişiklik yok).
+- **Metinler:** `src-tauri/bungee-lisanslar/` (crate'in `vendor/` klasöründen kopya); `npm run notices` bunları
+  `public/lisanslar/UCUNCU-TARAF.txt`'ye "Gömülü C/C++ kütüphaneleri" bölümüne yazar.
+- **Seçim:** `docs/arastirma/p6-germe/SONUC.md`.
+
 ## Ton profilleri (Krumhansl ve Kessler, 1982)
 
 - **Ne için:** ton tespiti (`src-tauri/src/analysis/key.rs`): her tonda 12 perdenin ne kadar "yerinde" duyulduğunu

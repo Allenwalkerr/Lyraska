@@ -54,6 +54,7 @@ pub mod punch;
 pub mod render;
 pub mod resample;
 pub mod spectrum;
+pub mod stretch;
 pub mod tag_meta;
 pub mod transition_plan;
 pub mod waveform;
