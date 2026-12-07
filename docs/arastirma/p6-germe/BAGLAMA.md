@@ -83,3 +83,37 @@ dönüştürücünün çıktısında, aygıt hızında, şarkı sonuna kadar; ç
 - Bungee'de tepe +3,2 dB'e kadar artabilir: germe çıktısı taşma korumasından önce kırpılmaz (iç işleme `f64`,
   Bungee `f32`; dönüşüm germenin iki ucunda).
 - Girişteki NaN ≈ 104 ms bozar; çözücü çıktısı sonlu (decode testleri), yine de girişte temizlenir.
+
+## 6. 4. parça: germeyle %5'e kadar hizalama (ön kayıt, 7 Aralık 2026; kod ve ölçümden önce)
+
+**Neden:** SONUC §6 Test 2 ≈ ±%4 tempo farkı ister; program en çok %2 hizalıyor (`MAX_VARISPEED_DIFF`, K1). DJ'lerin hız
+değişimi %93,4'te %5'ten az (Raveform, I-100), Kim 2020'de %86,1 (I-042): %2 profesyonel ölçünün altında.
+
+**Değişiklik:**
+
+1. `PlanConfig` hız eşlemenin üst sınırını taşır, `TempoMatch`'ten türer: varispeed **%2 (değişmez, K1: perde)**, germe
+   **%5**. `PlanConfig::default()` = `TempoMatch::default()`'un ayarı (bugün varispeed): Otomatik DJ ve oynatıcı varsayılanı
+   değiştiğinde birlikte izler. Oynatıcı planı `CrossfadeControl::tempo_match()` ile yapar.
+2. Kör geçiş testinin "Germeli ↔ varispeed" türü germe sınırıyla planlar: %1–5 çiftler hizalanır, karşı çizim aynı hızda
+   varispeed (Test 2'nin sorusu tam budur). Öteki türler varsayılanla. Çift önerisi türe göre (incelemenin küçük bulgusu 3).
+3. Otomatik DJ'in gerekçe metni sınırı sabit %2 yerine ayardan okur.
+
+**%5'in gerekçesi:** Bungee'nin bozması (D1, 11 gerçek parça) ±%4'te 0,97–1,16 dB, ±%6'da 1,01–1,27 dB; sahibinin K1 ile
+kabul ettiği varispeed ±%2'de 2,37–2,50 dB (SONUC §2). Zaman oynaması ±%8'de ≤ 0,37 ms (S3). %8'e (planlayıcının üst
+sınırı) gidilmez: bütün şarkı gerilmiş çalar, %5 DJ'lerin büyük çoğunluğunu kapsar; ötesi yeni ölçümle.
+
+**Kabul (hepsi; biri tutmazsa sınır geçen en büyük değere iner: %4, yoksa %2):**
+
+- K1. Varispeed ayarında planlayıcı bugünküyle aynı plan verir: tempo ızgarasında (60–180 BPM, %0–8, oktavlar) eski ve
+  yeni planlar alan alan eşit; bütün mevcut testler değişmeden geçer.
+- K2. Germe ayarında %4 ve %5 çift hizalanır, %5 + ε `Safe`; sınır iki yönde aynı; kalan kayma yalnızca ölçüm hatası.
+- K3. Oynatıcıda %5 germeli planlı geçiş (0,95 ve 1,05): şarkı saati varispeed'le aynı, perde korunur (±%0,5).
+- K4. M2, sentetik (`gecis_olcum --germe`, 120 → 126 ve 120 → 114,3 BPM): vuruş farkı %95 ≤ 10 ms; zarf kayması |·| ≤ 1 ms,
+  ilinti ≥ 0,9.
+- K5. **Gerçek müzik** (SONUC'un 11 CC BY parçası, `olcum/muzik.py`; ses depoya girmez): ardışık 10 çift (m01 → m02 …),
+  açık planla (giden 20. sn'den, 8 sn örtüşme), hız 0,95 · 0,96 · 1,04 · 1,05, germe ve varispeed (40 + 40 koşu). Germede
+  gelen şarkının zarf kayması |·| ≤ 1 ms ve ilinti ≥ 0,9 her koşuda; gerçek tepe ≤ −1 dBTP; tık ölçüsü varispeed'den
+  kötü değil (+3 dB pay). Varispeed kontrol: zarf kayması |·| ≤ 0,1 ms (ölçünün kendisi).
+- K6. Bilgi (karara girmez): GTZAN gerçekçi kütüphanesinde (`gtzan_tests.rs`) hizalanan geçiş oranı %2 ↔ %5; bulutta
+  germenin gerçek zaman katsayısı (sahibinin işlemcisi F1, ayrı iş).
+- K7. Bağımsız Opus incelemesi (planlayıcı ve ses yolu).
