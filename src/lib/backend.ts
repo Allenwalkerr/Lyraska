@@ -418,6 +418,7 @@ export const CROSSFADE_OVERVIEW_EMPTY: CrossfadeAbxOverview = {
     { kind: "bassSwapVsNoSwap", pairs: 0 },
     { kind: "sweepVsPlain", pairs: 0 },
     { kind: "echoVsPlain", pairs: 0 },
+    { kind: "stretchVsVarispeed", pairs: 0 },
   ],
   revealPairs: 20,
   summary: null,

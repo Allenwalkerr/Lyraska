@@ -918,23 +918,24 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 
 ---
 
-**H13. Zaman germe (P6): iki kör tercih ve işlemci (henüz programda yok)**
+**H13. Zaman germe (P6): iki kör tercih ve işlemci (Test 2 programda, 7 Aralık 2026)**
 
 - Durum: bulutta ölçülüp **Bungee** önerildi, Signalsmith Stretch ikinci aday (`docs/arastirma/p6-germe/SONUC.md`);
-  hiçbiri kulakla dinlenmedi. Germe programa girince (sonraki PR) denenir; şimdi denenecek bir şey yok. İki test de
-  **zorunlu**; ikisi de ±%4 tempoda (T = 0,96 ve 1,04), kendi şarkılarınızla.
+  hiçbiri kulakla dinlenmedi. Germe planlı geçişe bağlandı (varsayılan kapalı) ve Test 2 programda. Test 1'in betiği
+  henüz yok. İki test de **zorunlu**, kendi şarkılarınızla.
 - **Test 1, Bungee ↔ Signalsmith (hangisi programda kalacak):** size gizli adlı dosya çiftleri verilir (`cift-01-1.wav`,
   `cift-01-2.wav` …; hangisinin hangisi olduğu ayrı, kapalı bir dosyada). 10 şarkı × 2 tempo = 20 çift; her çiftte
   hangisini daha temiz bulduğunuzu "1" ya da "2" diye yazarsınız. Lyraska'nın ABX'i bu iş için kullanılamaz: iki germe
   çıktısını "aynı kayıt değil" diye reddeder (ölçüldü).
-- **Test 2, germe ↔ varispeed (germe ürüne girecek mi):** **Kör test → Geçiş** sekmesinde yeni karşılaştırma türüyle,
-  tempoları yaklaşık %4 farklı 20 şarkı çiftinde "1" ya da "2" (biri germeli hizalı geçiş, öbürü aynı yerde varispeed'li
-  hizalı geçiş).
+- **Test 2, germe ↔ varispeed (germe ürüne girecek mi):** **Kör test → Geçiş** sekmesinde **"Germeli ↔ varispeed"**
+  türüyle, temposu farklı 20 şarkı çiftinde "1" ya da "2" (biri germeli hizalı geçiş, öbürü aynı yerde varispeed'li hizalı
+  geçiş). Program bugün en çok %2 tempo farkını hizalar; daha büyük fark germeyle ayrı iştir. Temposu aynı çift bu türde
+  reddedilir (iki geçiş aynı olurdu).
 - Neye bakılır: bir yöntem 20'de 15 ve üstü yeğlenirse "yeğleniyor" sayılır (rastlantıyla olasılığı %2). Test 1'de
   Signalsmith yeğlenirse programa o girer; Test 2'de varispeed yeğlenirse germe ürüne girmez (yol haritası P6 öldürme
   maddesi). 15'in altı "fark gösterilemedi" demektir, "fark yok" değil: gerçek tercih %70 olsa bile 20 çiftte 15'e
-  ulaşma şansı yalnızca %42'dir. O durumda bulutta ölçülen seçim kalır. Aynı oturumda program günlüğündeki germe süresi
-  (Ryzen'de gerçek zamanın ≤ 0,2 katı olmalı).
+  ulaşma şansı yalnızca %42'dir. O durumda bulutta ölçülen seçim kalır. Germe süresi henüz günlüğe yazılmıyor (ayrı iş; Ryzen'de gerçek
+  zamanın ≤ 0,2 katı olmalı).
 - Olmadıysa: sonucu ve duyduğunuz bozulmayı (ör. "zil sesleri bulanık", "vokal yankılı", "bas zayıfladı") yazın.
 
 ## I. Günlük kullanım

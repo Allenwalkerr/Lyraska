@@ -1,5 +1,5 @@
 //! Kör geçiş testi (M4a, `docs/dj/YOL-HARITASI-TASLAK.md` §3.10): aynı şarkı çiftinin iki geçişi,
-//! hangisinin hangisi olduğu bilinmeden dinlenir ve biri tercih edilir. Dört karşılaştırma türü
+//! hangisinin hangisi olduğu bilinmeden dinlenir ve biri tercih edilir. Beş karşılaştırma türü
 //! vardır ([`ComparisonKind`]); ilk ikisinde akıllı çizim aynıdır:
 //!
 //! - **Akıllı** çizim: oynatıcının yaptığı planlı geçiş (P4b planı, vuruş ve cümle hizası,
@@ -13,6 +13,9 @@
 //! - Çıkış efekti (P7, `SweepVsPlain`, `EchoVsPlain`): akıllı çizim aynı plan ve bas takasıyla, ama
 //!   giden şarkı süzgeç süpürmesiyle ya da yankılı çıkışla çekilir ([`OutroEffect`]); karşısı efektsiz.
 //!   Efekt oynatıcıda varsayılan kapalıdır; sahibinin bu türlerdeki tercihine göre konur.
+//! - Zaman germe (P6, `StretchVsVarispeed`): aynı plan ve bas takası; akıllı çizimde gelen şarkının hızı
+//!   germeyle (perde aynı), karşısında varispeed'le (perde kayar). Zaman eşlemesi ikisinde aynıdır
+//!   ([`TempoMatch`]). Hız 1 olan çiftte iki çizim aynı olurdu: o çift bu türde hazırlanmaz.
 //!
 //! İkisi de oynatıcının gerçek yolundan aygıtsız çalınır ([`render_offline_with`]: çözme,
 //! dönüştürücü, karışım, eşitleme, taşma koruması); dinletilen, programın çalacağının aynısıdır.
@@ -62,7 +65,7 @@ use self::results::{PairRecord, PlanKind, PlanRecord, ResultsError, SkippedPair,
 use super::abx::{self, AbxSource, Clips, Playback};
 use super::crossfade::bass_swap;
 use super::crossfade::planned::EnginePlan;
-use super::crossfade::OutroEffect;
+use super::crossfade::{OutroEffect, TempoMatch};
 use super::decode::Decoder;
 use super::loudness::Loudness;
 use super::output;
@@ -106,23 +109,42 @@ pub enum ComparisonKind {
     SweepVsPlain,
     /// Aynı plan ve bas takası; akıllıda giden şarkı yankılı çıkışla çekilir (P7).
     EchoVsPlain,
+    /// Aynı plan ve bas takası; akıllıda gelen şarkının hızı germeyle, karşısında varispeed'le (P6).
+    StretchVsVarispeed,
 }
 
 impl ComparisonKind {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::SmartVsFlat,
         Self::BassSwapVsNoSwap,
         Self::SweepVsPlain,
         Self::EchoVsPlain,
+        Self::StretchVsVarispeed,
     ];
 
     /// Akıllı çizimin çıkış efekti (karşı çizim hep efektsiz).
     fn smart_outro(self) -> OutroEffect {
         match self {
-            Self::SmartVsFlat | Self::BassSwapVsNoSwap => OutroEffect::None,
+            Self::SmartVsFlat | Self::BassSwapVsNoSwap | Self::StretchVsVarispeed => {
+                OutroEffect::None
+            }
             Self::SweepVsPlain => OutroEffect::FilterSweep,
             Self::EchoVsPlain => OutroEffect::EchoOut,
         }
+    }
+
+    /// Akıllı çizimin hız eşleme yolu (karşı çizim hep varispeed, oynatıcının varsayılanı).
+    fn smart_tempo(self) -> TempoMatch {
+        match self {
+            Self::StretchVsVarispeed => TempoMatch::Stretch,
+            _ => TempoMatch::Varispeed,
+        }
+    }
+
+    /// Bu tür bu planda iki farklı çizim verir mi. Germe ile varispeed yalnızca hızda ayrışır: hız 1'de
+    /// (iki şarkının temposu aynı) ikisi örnek örnek aynıdır, dinletilecek fark yoktur.
+    fn differs(self, engine: &EnginePlan) -> bool {
+        self != Self::StretchVsVarispeed || engine.speed != 1.0
     }
 
     /// Karşı çizimin motor planı ve bas takası: akıllı planın aynı ortası etrafında.
@@ -144,7 +166,9 @@ impl ComparisonKind {
                 (plan, false)
             }
             Self::BassSwapVsNoSwap => (smart, false),
-            Self::SweepVsPlain | Self::EchoVsPlain => (smart, bass_swap::DEFAULT_ENABLED),
+            Self::SweepVsPlain | Self::EchoVsPlain | Self::StretchVsVarispeed => {
+                (smart, bass_swap::DEFAULT_ENABLED)
+            }
         }
     }
 }
@@ -304,6 +328,14 @@ impl Drawings {
     }
 }
 
+/// Bir çizimin karışım biçimi: bas takası, giden şarkının çıkış efekti, gelenin hız eşleme yolu.
+#[derive(Debug, Clone, Copy)]
+struct DrawStyle {
+    bass_swap: bool,
+    outro: OutroEffect,
+    tempo: TempoMatch,
+}
+
 /// Planlı bir çizimi (gidenin `half` sn önce başlayıp geçişin ortasından `half` sn sonrasına kadar)
 /// oynatıcının yolundan çalar. Dönen ikinci değer geçişin ortasının tampondaki karesi. Plan
 /// uygulanmadıysa (giden çıkış noktasında, gelen giriş noktasında aynı karede değilse) hata.
@@ -311,8 +343,7 @@ fn render_planned(
     outgoing: &PairSide,
     incoming: &PairSide,
     engine: EnginePlan,
-    bass_swap: bool,
-    outro: OutroEffect,
+    style: DrawStyle,
     half: f64,
     device_rate: u32,
 ) -> Result<(OfflineRender, usize), AudioError> {
@@ -334,9 +365,9 @@ fn render_planned(
         max_frames: Some((frames * dev).ceil() as usize),
         plan: Some(engine),
         first_speed: 1.0,
-        tempo: super::crossfade::TempoMatch::Varispeed,
+        tempo: style.tempo,
     };
-    let render = render_offline_styled(&request, bass_swap, outro)?;
+    let render = render_offline_styled(&request, style.bass_swap, style.outro)?;
     let mid = match render.segments.get(1) {
         Some(next) if render.blended => next.first_output_frame as usize + render.latency_frames,
         _ => {
@@ -382,14 +413,24 @@ pub(crate) fn draw(
     let engine = EnginePlan::from_plan(plan, 1.0).ok_or_else(|| {
         AudioError::CrossfadeAbx(format!("bu çiftte akıllı geçiş planı yok: {}", plan.reason))
     })?;
+    if !kind.differs(&engine) {
+        return Err(AudioError::CrossfadeAbx(
+            "Bu iki şarkının temposu aynı: geçişte hız değişmiyor, germe ile varispeed aynı sesi verir. \
+             Temposu farklı bir çift seçin."
+                .to_owned(),
+        ));
+    }
     let dev = f64::from(device_rate);
     let half = engine.overlap_secs / 2.0 + ROLL_SECS;
     let (smart, smart_mid) = render_planned(
         outgoing,
         incoming,
         engine,
-        bass_swap::DEFAULT_ENABLED,
-        kind.smart_outro(),
+        DrawStyle {
+            bass_swap: bass_swap::DEFAULT_ENABLED,
+            outro: kind.smart_outro(),
+            tempo: kind.smart_tempo(),
+        },
         half,
         device_rate,
     )?;
@@ -398,8 +439,11 @@ pub(crate) fn draw(
         outgoing,
         incoming,
         baseline_engine,
-        baseline_swap,
-        OutroEffect::None,
+        DrawStyle {
+            bass_swap: baseline_swap,
+            outro: OutroEffect::None,
+            tempo: TempoMatch::Varispeed,
+        },
         half,
         device_rate,
     )?;
