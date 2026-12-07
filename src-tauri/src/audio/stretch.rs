@@ -1,7 +1,8 @@
 //! Zaman germe (akıllı geçiş P6, 1. parça): perdeyi değiştirmeden hızı değiştirmek. Yöntem Bungee Basic
 //! (`bungee-rs`, MPL-2.0; seçim ve ölçüm `docs/arastirma/p6-germe/SONUC.md`). Bu parça yalnızca kütüphanenin her
 //! hedefte (Windows'ta MSVC dahil) derlenip bağlandığını ve doğru çalıştığını kanıtlar: çevrimdışı germe, testleriyle.
-//! Çalmaya henüz bağlı değil. Bağlanınca germe çözme iş parçacığında yapılır, gerçek zamanlı geri çağrıda değil.
+//! Çalmaya 2. parçada bağlandı (`TempoMatch::Stretch`, varsayılan kapalı; `Converter::with_tempo`): germe çözme iş
+//! parçacığında yapılır, gerçek zamanlı geri çağrıda değil.
 //!
 //! Bungee "tanecik" (grain) API'si: her adımda istek (`Request`: girişteki konum, hız) verilir, Bungee girişin hangi
 //! aralığını istediğini söyler (`specify_grain`), o aralık verilir (`analyse_grain`), çıktı parçası alınır
@@ -12,7 +13,8 @@
 //! - Tepe artabilir: tepesi 1,0 olan tık 1,08 hızda 1,45 (+3,2 dB). Çıktı taşma korumasından önce kırpılmamalı.
 //! - Girişteki tek bir NaN ya da sonsuz örnek çıktının ≈ 104 ms'sini bozar (panik yok); giriş önceden temizlenmeli.
 //! - Bungee konumun yaklaşık yarım pencere ilerisini ister (44,1 kHz'de ≈ 16 000 kare): akışta o kadar ileri bakış.
-//! - Konum `i32`'dir (2³¹ kare: 44,1 kHz'de 13,5 saat): akışta konum parça göreli tutulmalı.
+//! - Konum `i32`'dir (2³¹ kare: 44,1 kHz'de 13,5 saat, 384 kHz'de 1,55 saat). Akan germe sınıra yaklaşınca
+//!   bozuk ses yerine hata verir ([`StreamStretch::push`]); konumu parça göreli tutmak gerekmedi (şarkı başına).
 //! - Hız değişiminde `reset` verilmez; `speed` değiştirilip `next` çağrılır. Çıktı tamponu bir sonraki
 //!   `synthesise_grain`'e kadar geçerlidir, hemen kopyalanır.
 //! - Sona sessizlik verildiği için çok yavaş hızda (0,5) son birkaç ms söner; ±%8'de önemsiz, akışta hiç yok.
@@ -69,6 +71,8 @@ pub struct StreamStretch {
     placeholder: Vec<f32>,
     idle_grains: usize,
     done: bool,
+    /// Eklenebilecek en çok kare (Bungee'nin `i32` konumu ve ileri bakışı için pay bırakılmış).
+    max_frames: usize,
 }
 
 impl StreamStretch {
@@ -106,6 +110,7 @@ impl StreamStretch {
             placeholder: vec![0.0; OUTPUT_PLACEHOLDER * channels],
             idle_grains: 0,
             done: false,
+            max_frames: (i32::MAX as usize).saturating_sub(4 * max_input),
         })
     }
 
@@ -119,6 +124,11 @@ impl StreamStretch {
                 "örnek sayısı kanal sayısına bölünmüyor",
             ));
         }
+        if self.pushed + samples.len() / self.channels > self.max_frames {
+            return Err(StretchError::Input(
+                "akış Bungee'nin konum sınırını aşıyor (2³¹ kare)",
+            ));
+        }
         self.input
             .extend(samples.iter().map(|&v| if v.is_finite() { v } else { 0.0 }));
         self.pushed += samples.len() / self.channels;
@@ -128,6 +138,11 @@ impl StreamStretch {
     /// Giriş bitti: kalan tanecikler girişin sonundan sonrası sessizlik sayılarak hesaplanır.
     pub fn finish(&mut self) {
         self.finished = true;
+    }
+
+    /// Giriş bitti mi ([`Self::finish`] çağrıldı mı)?
+    pub fn is_finished(&self) -> bool {
+        self.finished
     }
 
     /// Bütün çıktı verildi mi (giriş bittikten sonra)?
@@ -399,6 +414,22 @@ mod tests {
         stream.pull(&mut out);
         assert!(stream.is_done());
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn akan_germe_konum_sinirinda_hata_verir() {
+        // Bungee konumu `i32` taşır; sınırı aşan giriş bozuk ses yerine hata. Sınır payı ileri bakıştan büyük.
+        let mut stream = StreamStretch::new(RATE, 2, 1.02).unwrap();
+        let limit = stream.max_frames;
+        assert!(limit < i32::MAX as usize && limit > 1 << 30, "{limit}");
+        stream.max_frames = 1_000;
+        assert!(stream.push(&[0.0; 2 * 1_000]).is_ok());
+        assert_eq!(
+            stream.push(&[0.0; 2]),
+            Err(StretchError::Input(
+                "akış Bungee'nin konum sınırını aşıyor (2³¹ kare)"
+            ))
+        );
     }
 
     #[test]

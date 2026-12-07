@@ -49,7 +49,33 @@ Bağlama (2. parça):
 Sonra (3. parça): kör geçiş testine "germe ↔ varispeed" türü (SONUC §6 Test 2). Ayrı ve ölçüme bağlı (4. parça):
 germeyle %2'den büyük farkı hizalamak (planlayıcı ve seçici değişir; DJ'ler %86'da ≤ %5).
 
-## 4. Bilinen sınırlar
+## 4. Sonuç (2. parça, 7 Aralık 2026)
+
+Bağlandı: `TempoMatch` (`crossfade.rs`; `Varispeed` varsayılan, `Stretch` ayarla). `Converter::with_tempo`'da germe
+dönüştürücünün çıktısında, aygıt hızında, şarkı sonuna kadar; çözme iş parçacığında. Kullanıcıya açık ayar yok
+(kör testten sonra).
+
+- Kapalıyken bit bit aynı: bütün mevcut testler değişmeden geçiyor; varispeed yolu eski koddur (`with_speed`).
+- Şarkı saati aynı: oynatıcı testi (`planli_geciste_germe_zamani_varispeed_gibi_tutar_perdeyi_korur`) segmentlerin
+  (ilk çıkış karesi, başlangıç karesi, hız, oran) ve uzunluğun varispeed'le aynı, pencere öncesinin bit bit aynı
+  olduğunu sınar. Dönüştürücü testi: darbe hıza göre beklenen yerde (< 0,6 ms), parça boyu 1 / 4096 / 50 000 aynı çıktı.
+- Perde: 660 Hz gelen şarkı germede 660 Hz'de (±1 dB), kaymış bileşen < 0,1; varispeed'de 660·1,02 Hz (testin karşıtı).
+  Dönüştürücüde tonun genliği ±1 dB, gürültü −48,5 / −51,2 dB.
+- M2 (`gecis_olcum --sentetik --sentetik-bpm 120,122`, elle vuruş hizalı plan, bas takası, hız 120/122): ikisi de
+  bütün ölçütlerden geçti. Dikkat: raporun "vuruş farkı" bilinen vuruşları oynatıcının konum hesabıyla eşler, sesten
+  ölçmez; iki yolda zaman eşlemesi aynı olduğu için aynı çıkar (0,017 ms). Sesten ölçüm için ölçüm aracına zarf
+  kayması eklendi (`playbackVsDecodedEnvelope`, 20 ms kutu süzgeci, perdeden bağımsız): gelen şarkı germede
+  −0,010 ms (ilinti 0,978), varispeed'de −0,0006 ms (0,999999). Dalga biçimiyle kayma germede anlamsız (ilinti 0,14):
+  perde korunduğu için çalınış hızlandırılmış çözümlüye benzemez. Tık kalıntısı germede −115,8 dBFS (varispeed
+  −112,1), bas en kötü pencere +2,17 dB (ikisinde aynı).
+- Sınır: sentetik çift; gerçek şarkıda germe ölçümü sahibinin bilgisayarında (kör test, SONUC §6).
+- Bağımsız Opus incelemesi (7 Aralık 2026): kritik bulgu yok. Önemli bulgu: gelen şarkı pencerede biterse çözme
+  döngüsü dönüştürücüyü ikinci kez boşaltıyor, germede bu hataydı ve çalma duruyordu; düzeltildi, iki test. Küçük
+  bulgu: Bungee konumu `i32` (384 kHz'de 1,55 saat); sınırda bozuk ses yerine hata, test. Doğrulananlar: germe
+  yalnızca çözme iş parçacığında; 10 dakikalık şarkıda bellek sabit, darbeler ±0,023 ms; uzunluk 0 – 100 003 karede
+  varispeed'le aynı; varispeed yolu değişmedi.
+
+## 5. Bilinen sınırlar
 
 - Sahibinin işlemcisinde süre ölçülmedi (bulutta katsayı 0,017).
 - Bungee'de tepe +3,2 dB'e kadar artabilir: germe çıktısı taşma korumasından önce kırpılmaz (iç işleme `f64`,

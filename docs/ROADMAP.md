@@ -364,9 +364,9 @@ germe; **bit-perfect modda geçiş yok** (sıra seçilir, şarkılar boşluksuz 
       ardışık çiftlerin %93,8'inde fark %8'den az): tempo farkı eşikten büyükse, tempo şarkı içinde değişiyorsa ya da beat
       güveni düşükse hizalama yapılmaz, kısa güvenli geçiş kullanılır
 - [ ] Perdeyi bozmadan tempo eşitleme: ölçüldü (P6, #323, `docs/arastirma/p6-germe/SONUC.md`): öneri Bungee
-      (MPL-2.0), yedek Signalsmith Stretch (MIT); Rubber Band ve `timestretch` ölçüde geride. Sırada: çözme iş
-      parçacığına bağlama (kabul: MSVC'de derleme ve bağlama CI'da; olmazsa Signalsmith) ve sahibinin iki kör testi
-      (DOGRULAMA H13)
+      (MPL-2.0), yedek Signalsmith Stretch (MIT); Rubber Band ve `timestretch` ölçüde geride. Çözme iş
+      parçacığına bağlandı (`TempoMatch`, varsayılan varispeed; `BAGLAMA.md` §4). Sırada: kör geçiş testine
+      "germe ↔ varispeed" türü ve sahibinin iki kör testi (DOGRULAMA H13)
 - [ ] Geçiş stilleri: crossfade, bas takası, yankılı çıkış
 - [ ] Kullanıcı kontrolü: şarkı çifti başına geçiş noktası, stil ve uzunluk ayarı; "geçişi dinle" önizlemesi
 - [ ] Görsel Yönetmen geçişi de koreografe eder

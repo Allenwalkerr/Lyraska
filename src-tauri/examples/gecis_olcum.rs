@@ -20,6 +20,7 @@
 //! - `--planli`: planı planlayıcı yapar (iki şarkının analizinden; `Safe` ise `--sure` uzunluğunda
 //!   düz geçiş); `Aligned` planı oynatıcının yaptığı gibi bas takasıyla ölçer. Plan (noktalar, örtüşme, hız,
 //!   gerekçe) raporun `plan` alanındadır
+//! - `--germe`: gelen şarkının hızı varispeed yerine zaman germeyle (P6; planda `"tempo": "stretch"`)
 //! - `--aygit <Hz>` (48000), `--esitleme acik|kapali` (açık), `--once <sn>`, `--sonra <sn>` (5; ikisi de
 //!   en az 3,5)
 //! - `--vuruslar-giden <json>`, `--vuruslar-gelen <json>`: bilinen vuruşlar (saniye dizisi)
@@ -38,6 +39,7 @@ use lyraska_lib::audio::crossfade::bench::{
     analyze_song, measure_transition, MeasureOptions, Side, TransitionPlan, TransitionStyle,
 };
 use lyraska_lib::audio::crossfade::synthetic::pair;
+use lyraska_lib::audio::crossfade::TempoMatch;
 use lyraska_lib::audio::transition_plan::{plan_transition, PlanConfig};
 use std::path::{Path, PathBuf};
 
@@ -66,6 +68,7 @@ fn main() {
             cue_in_secs: None,
             overlap_secs: None,
             varispeed: None,
+            tempo: TempoMatch::Varispeed,
             reason: None,
         },
     };
@@ -166,7 +169,7 @@ fn main() {
             Err(e) => fail(format!("{}: analiz edilemedi: {e}", side.path.display())),
         }
     }
-    let plan = if args.iter().any(|a| a == "--planli") {
+    let mut plan = if args.iter().any(|a| a == "--planli") {
         match (&outgoing.plan_input, &incoming.plan_input) {
             (Some(out), Some(inc)) => {
                 let planned = plan_transition(out, inc, PlanConfig::default());
@@ -178,6 +181,9 @@ fn main() {
     } else {
         plan
     };
+    if args.iter().any(|a| a == "--germe") {
+        plan.tempo = TempoMatch::Stretch;
+    }
     let report = measure_transition(&outgoing, &incoming, &plan, &options, &work_dir)
         .unwrap_or_else(|e| fail(format!("ölçülemedi: {e}")));
     std::fs::remove_dir_all(&work_dir).ok();

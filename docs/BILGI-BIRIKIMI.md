@@ -493,6 +493,13 @@ kısaltılır.
 - **C/C++ kütüphanesinin çöküşü Rust'ta yakalanmaz** (6 Aralık 2026, Bungee incelemesi): Bungee 64 Hz altı ve aşırı
   örnekleme hızında süreci SIGSEGV ile düşürüyordu; `panic = "abort"` bile değil, doğrudan çöküş. Yabancı koda giden
   her değer (hız, uzunluk, kanal) Rust tarafında aralık denetiminden geçer; aralığın dışı hata türüyle reddedilir.
+- **Ölçüm aracının "vuruş farkı" sesten ölçmez** (7 Aralık 2026, P6 bağlama): `gecis_olcum` bilinen vuruşları oynatıcının
+  konum hesabıyla eşler; zaman eşlemesi aynı iki yol (varispeed, germe) aynı sonucu verir, ses ne olursa olsun. Sesi
+  sınayan ölçüm ayrıca gerekir (zarf kayması, `playbackVsDecodedEnvelope`). Genel ders: bir ölçütün neyi gerçekten
+  ölçtüğü, yeni yol eklenince kodundan yeniden okunur.
+- **Yeni yol eskinin örtük sözleşmesine uymalı** (aynı gün, bağımsız inceleme): çözme döngüsü dönüştürücüyü bazen iki kez
+  boşaltır; eski yeniden örnekleyicide ikincisi boş çıktıydı, germede hataydı ve çalma duruyordu (şarkı pencerede
+  bitince). Bir bileşenin yerine geçen kod, eskinin tekrar çağrı ve boş girdi davranışını testle aynen taşır.
 
 ## 6. Lisans dersleri
 

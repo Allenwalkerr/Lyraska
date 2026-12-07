@@ -12,6 +12,9 @@
 //! Çıkış efekti (P7): seçildiyse ([`OutroEffect`]) giden şarkı karışımdan ve bas takasından önce süzgeç
 //! süpürmesinden ya da yankılı çıkıştan geçer; gelen şarkıya dokunulmaz. Varsayılan efekt yok.
 //!
+//! Hız (P6): gelen şarkının hızı varispeed ya da zaman germeyle ([`TempoMatch`]) uygulanır; zaman eşlemesi ikisinde
+//! aynı, germede perde korunur. Germe dönüştürücünün içinde ([`Converter::with_tempo`]); pencere bitince de sürer.
+//!
 //! Gerçek zamanlı ses iş parçacığına dokunmaz: her şey çözme iş parçacığında.
 //!
 //! Yarım kalma: pencere başlamadan sıradaki değişirse, açılamazsa ya da albüm sırasına dönerse
@@ -25,8 +28,8 @@ use crate::audio::crossfade::bass_swap::BassSwap;
 use crate::audio::crossfade::echo_out::EchoOut;
 use crate::audio::crossfade::filter_sweep::FilterSweep;
 use crate::audio::crossfade::planned::{EnginePlan, Window};
-use crate::audio::crossfade::OutroEffect;
 use crate::audio::crossfade::{album_order, mix_range, TailHold};
+use crate::audio::crossfade::{OutroEffect, TempoMatch};
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::output::OutputSpec;
 use crate::audio::resample::Converter;
@@ -294,12 +297,14 @@ impl PlannedBlend {
                 return Ok(None);
             }
         };
-        let converter = Converter::with_speed(
+        // Hız varispeed ya da germeyle (P6); zaman eşlemesi ve uzunluk ikisinde aynı.
+        let converter = Converter::with_tempo(
             info.sample_rate,
             info.channels,
             spec.sample_rate,
             spec.channels,
             self.plan.speed,
+            shared.controls.crossfade.tempo_match() == TempoMatch::Stretch,
         )?;
         let len = self.window.len;
         let switch_frame = stream_start + len / 2;

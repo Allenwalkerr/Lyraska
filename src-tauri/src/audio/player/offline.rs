@@ -22,7 +22,7 @@ use super::decode_thread::decode_loop;
 use super::session::{NextPlan, Segment, SharedState, RING_SECONDS};
 use crate::analysis::spectrogram::Spectrogram;
 use crate::audio::crossfade::planned::EnginePlan;
-use crate::audio::crossfade::{CrossfadeControl, OutroEffect};
+use crate::audio::crossfade::{CrossfadeControl, OutroEffect, TempoMatch};
 use crate::audio::decode::Decoder;
 use crate::audio::loudness::Loudness;
 use crate::audio::normalize::{LoudnessControl, TrackLevels};
@@ -61,6 +61,9 @@ pub struct OfflineRequest {
     /// İlk şarkının çalma hızı (1 = normal). Yalnızca ölçüm içindir: planlı geçişte gelen şarkının
     /// tek başına çalınışı aynı hızla karşılaştırılır. Oynatıcı oturumu hep normal hızda açar.
     pub first_speed: f64,
+    /// Hızın uygulanışı (P6): planlı geçişte gelen şarkının ve `first_speed`'in. Oynatıcının varsayılanı
+    /// [`TempoMatch::Varispeed`].
+    pub tempo: TempoMatch,
 }
 
 /// Çalınan bir şarkının çıkış akışındaki yeri (oynatıcının konum hesabıyla aynı).
@@ -144,12 +147,13 @@ pub fn render_offline_styled(
         channels,
         mode: OutputMode::Shared,
     };
-    let converter = Converter::with_speed(
+    let converter = Converter::with_tempo(
         info.sample_rate,
         info.channels,
         spec.sample_rate,
         channels,
         request.first_speed,
+        request.tempo == TempoMatch::Stretch,
     )?;
     let loudness = Arc::new(LoudnessControl::new(request.normalize));
     let levels = Arc::new(TrackLevels::new());
@@ -161,6 +165,7 @@ pub fn render_offline_styled(
         crossfade: Arc::new({
             let control = CrossfadeControl::with_bass_swap(request.crossfade_secs, bass_swap);
             control.set_outro_effect(outro);
+            control.set_tempo_match(request.tempo);
             control
         }),
         loudness,
@@ -349,6 +354,7 @@ mod tests {
             max_frames: None,
             plan: None,
             first_speed: 1.0,
+            tempo: TempoMatch::Varispeed,
         }
     }
 

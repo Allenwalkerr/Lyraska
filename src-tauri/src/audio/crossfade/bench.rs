@@ -33,6 +33,7 @@ use super::planned::{
     EnginePlan, BEATS_PER_BAR, MAX_OVERLAP_SECS, MAX_SPEED_DEVIATION, MIN_OVERLAP_SECS,
 };
 use super::synthetic::write_wav_f32;
+use super::TempoMatch;
 use super::MAX_SECONDS;
 use crate::analysis::evaluate::BEAT_TOLERANCE;
 use crate::analysis::spectrogram::{analyze_source_with, NetRun, Spectrogram};
@@ -51,6 +52,9 @@ const MAX_LAG_SECS: f64 = 0.05;
 /// kadar süren bölüm (açılışın ses geçişinden uzak).
 const LAG_WINDOW_START_SECS: f64 = 0.5;
 const LAG_WINDOW_SECS: f64 = 2.0;
+/// Zarf ölçümünün kutu süzgeci (sn). Daha kısası tonun dalgalanmasını izler: germede perde
+/// korunurken faz değiştiği için ilinti düşer (sentetik çiftte 2 ms'de 0,41, 20 ms'de 0,98).
+const ENVELOPE_SECS: f64 = 0.020;
 /// Tık ölçüsünün örtüşmenin iki yanına taşan payı (saniye).
 const CLICK_MARGIN_SECS: f64 = 0.1;
 
@@ -77,6 +81,9 @@ pub struct TransitionPlan {
     /// Gelen şarkının hızı (varispeed; 1 = değişmez). Yalnızca planlı geçişte.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub varispeed: Option<f64>,
+    /// Gelen şarkının hızının uygulanışı (P6): varispeed (varsayılan, oynatıcınınki) ya da zaman germe.
+    #[serde(default)]
+    pub tempo: TempoMatch,
     /// Planın gerekçesi (planlayıcıdan; bilgi).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -100,6 +107,7 @@ impl TransitionPlan {
             cue_in_secs: engine.map(|e| e.in_at_secs),
             overlap_secs: engine.map(|e| e.overlap_secs),
             varispeed: engine.map(|e| e.speed),
+            tempo: TempoMatch::default(),
             reason: Some(plan.reason.clone()),
         }
     }
@@ -323,6 +331,10 @@ pub struct SideTimeBase {
     /// Tek başına çalınış ↔ çözülen örnekler (analizin girdisi), oynatıcının konum hesabıyla
     /// eşlenmiş: dönüştürücünün gecikmesi, sarmanın konumu, taşma korumasının gecikmesi dışında.
     pub playback_vs_decoded: Option<LagMs>,
+    /// Aynısı ses zarfıyla (tam dalga doğrultma + 20 ms kutu süzgeci; ikisine aynı süzgeç, kayma
+    /// getirmez): perdeden bağımsız. Germede (P6) perde korunduğu için dalga biçimi çözülen
+    /// örneklerin hızlandırılmışına benzemez; zamanlamayı bu ölçer.
+    pub playback_vs_decoded_envelope: Option<LagMs>,
     /// Geçişteki payı ↔ tek başına çalınışı, oynatıcının konum hesabıyla eşlenmiş: gelen şarkının
     /// başlangıç karesi (`start_frame`), gidenin sonu.
     pub blend_vs_solo: Option<LagMs>,
@@ -552,6 +564,7 @@ pub fn measure_transition(
                 ..e
             }),
             first_speed: 1.0,
+            tempo: plan.tempo,
         };
     let (la, lb) = (outgoing.loudness, incoming.loudness);
     let from_start = |mut r: OfflineRequest| {
@@ -630,6 +643,10 @@ pub fn measure_transition(
     let b_solo = render_offline_with(&b_request, false)?;
     report.time_base.outgoing.playback_vs_decoded = playback_vs_decoded(&a_solo, &a);
     report.time_base.incoming.playback_vs_decoded = playback_vs_decoded(&b_solo, &b);
+    report.time_base.outgoing.playback_vs_decoded_envelope =
+        playback_vs_decoded_envelope(&a_solo, &a);
+    report.time_base.incoming.playback_vs_decoded_envelope =
+        playback_vs_decoded_envelope(&b_solo, &b);
     for (side, decoded, base) in [
         (outgoing, &a, &mut report.time_base.outgoing),
         (incoming, &b, &mut report.time_base.incoming),
@@ -950,6 +967,43 @@ fn verdict_of(report: &TransitionReport) -> Verdict {
 /// saatinde `i − gecikme`, şarkıda `start_frame + (i − gecikme) · oran` karesidir; o karedeki
 /// çözülmüş örnek ara değerle bulunur ve ikisi ilişkilendirilir.
 fn playback_vs_decoded(render: &OfflineRender, decoded: &Decoded) -> Option<LagMs> {
+    let (played, predicted) = playback_and_prediction(render, decoded)?;
+    lag_ms(&played, &predicted, render.sample_rate)
+}
+
+/// `playback_vs_decoded`'ın ses zarfıyla olanı (perdeden bağımsız; germeli çalınış için).
+fn playback_vs_decoded_envelope(render: &OfflineRender, decoded: &Decoded) -> Option<LagMs> {
+    let (played, predicted) = playback_and_prediction(render, decoded)?;
+    let width = ((ENVELOPE_SECS * f64::from(render.sample_rate)).round() as usize).max(1);
+    lag_ms(
+        &envelope(&played, width),
+        &envelope(&predicted, width),
+        render.sample_rate,
+    )
+}
+
+/// Ses zarfı: tam dalga doğrultma ve `width` örneklik kutu süzgeci (ortalaması çıkarılmış).
+fn envelope(x: &[Sample], width: usize) -> Vec<Sample> {
+    let mut out = Vec::with_capacity(x.len());
+    let mut sum = 0.0;
+    for i in 0..x.len() {
+        sum += x[i].abs();
+        if i >= width {
+            sum -= x[i - width].abs();
+        }
+        out.push(sum / width as Sample);
+    }
+    let mean = out.iter().sum::<Sample>() / out.len().max(1) as Sample;
+    out.iter_mut().for_each(|v| *v -= mean);
+    out
+}
+
+/// Tek başına çalınışın penceresi ve oynatıcının konum hesabıyla o pencereye düşen çözülmüş
+/// örnekler (tek kanal).
+fn playback_and_prediction(
+    render: &OfflineRender,
+    decoded: &Decoded,
+) -> Option<(Vec<Sample>, Vec<Sample>)> {
     let seg = render.segments.first()?;
     let rate = render.sample_rate;
     let dev = f64::from(rate);
@@ -966,7 +1020,7 @@ fn playback_vs_decoded(render: &OfflineRender, decoded: &Decoded) -> Option<LagM
     let predicted: Vec<Sample> = (from..to)
         .map(|i| decoded.at(seg.start_frame as f64 + (i - lat) as f64 * seg.rate_ratio))
         .collect();
-    lag_ms(&played, &predicted, rate)
+    Some((played, predicted))
 }
 
 /// Çözülen örneklerin kayıpsız kaynağa göre kayması (şarkının zaman tabanında; ms).
@@ -993,6 +1047,44 @@ mod tests {
     use super::*;
     use crate::audio::player::offline::OfflineSegment;
     use crate::audio::test_util::temp_path;
+
+    #[test]
+    fn zarf_kaymasi_perdeden_bagimsiz_kaymayi_bulur() {
+        // Aynı yerlerde başlayan ama farklı perdeli patlamalar: dalga biçimiyle ilinti zayıf,
+        // zarfla kayma bulunur. Çalınış 3 ms geç.
+        let rate = 48_000u32;
+        let dev = f64::from(rate);
+        let bursts = |hz: f64, delay: f64| -> Vec<Sample> {
+            (0..(2.0 * dev) as usize)
+                .map(|i| {
+                    let t = i as f64 / dev - delay;
+                    let phase = t.rem_euclid(0.5);
+                    if t >= 0.0 && phase < 0.1 {
+                        (2.0 * std::f64::consts::PI * hz * t).sin() * (-phase * 30.0).exp()
+                    } else {
+                        0.0
+                    }
+                })
+                .collect()
+        };
+        let width = (ENVELOPE_SECS * dev).round() as usize;
+        let played = bursts(660.0, 0.103);
+        let predicted = bursts(440.0, 0.100);
+        let lag = lag_ms(
+            &envelope(&played, width),
+            &envelope(&predicted, width),
+            rate,
+        )
+        .unwrap();
+        assert!((lag.ms - 3.0).abs() < 0.2, "zarf kayması {} ms", lag.ms);
+        assert!(lag.correlation > 0.9, "ilinti {}", lag.correlation);
+        let wave = lag_ms(&played, &predicted, rate).unwrap();
+        assert!(
+            wave.correlation < 0.5,
+            "dalga ilintisi {}",
+            wave.correlation
+        );
+    }
 
     /// Sentetik çifti yazar; (giden, gelen) yanlarını bilinen vuruşlarla döndürür.
     fn synthetic_sides(seconds: f64) -> (Side, Side, PathBuf) {
@@ -1037,6 +1129,7 @@ mod tests {
             cue_in_secs: None,
             overlap_secs: None,
             varispeed: None,
+            tempo: TempoMatch::Varispeed,
             reason: None,
         };
         let options = MeasureOptions {
@@ -1151,6 +1244,7 @@ mod tests {
             cue_in_secs: Some(in_at),
             overlap_secs: Some(overlap),
             varispeed: Some(speed),
+            tempo: TempoMatch::Varispeed,
             reason: None,
         }
     }
@@ -1449,6 +1543,7 @@ mod tests {
             cue_in_secs: None,
             overlap_secs: None,
             varispeed: None,
+            tempo: TempoMatch::Varispeed,
             reason: None,
         };
         let options = MeasureOptions {
@@ -1525,6 +1620,7 @@ mod tests {
             cue_in_secs: None,
             overlap_secs: None,
             varispeed: None,
+            tempo: TempoMatch::Varispeed,
             reason: None,
         };
         let options = MeasureOptions {
@@ -1571,6 +1667,7 @@ mod tests {
             cue_in_secs: None,
             overlap_secs: None,
             varispeed: None,
+            tempo: TempoMatch::Varispeed,
             reason: None,
         };
         let dir = std::env::temp_dir();
@@ -1602,6 +1699,7 @@ mod tests {
             cue_in_secs: None,
             overlap_secs: None,
             varispeed: None,
+            tempo: TempoMatch::Varispeed,
             reason: None,
         };
         let refused = |plan: &TransitionPlan| {

@@ -15,6 +15,11 @@
 //! ifade edilemeyeceğinden (FFT boyutu patlar) bu durumda rubato'nun sinc ara değerleyicisi
 //! (`Async`, keyfi oran) kullanılır; hız 1 iken eski FFT yolu aynen sürer.
 //!
+//! Zaman germe (P6, [`Converter::with_tempo`]): hız varispeed yerine germeyle uygulanabilir. Şarkı önce
+//! aygıtın hızına hızsız çevrilir, sonra perdesi korunarak gerilir ([`super::stretch::StreamStretch`]). Zaman
+//! eşlemesi varispeed'inkiyle aynıdır (çıkışın `i`. karesi şarkının `i · speed · rate_in / rate_out`. karesi),
+//! toplam uzunluk da: yalnızca perde değişmez (`docs/arastirma/p6-germe/BAGLAMA.md`).
+//!
 //! Çözücü iş parçacığında çalışır (gerçek zamanlı değil); bellek ayırabilir.
 
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
@@ -23,6 +28,7 @@ use rubato::{
     WindowFunction,
 };
 
+use super::stretch::StreamStretch;
 use super::{AudioError, Sample};
 
 /// Yeniden örnekleyicinin işlediği blok (giriş karesi).
@@ -50,6 +56,14 @@ pub struct Converter {
     rate_in: u32,
     /// Çıkış karesi / giriş karesi (hız dahil): `rate_out / (rate_in · speed)`.
     ratio: f64,
+    /// Yeniden örnekleyicinin oranı: varispeed'de `ratio`, germede hızsız `rate_out / rate_in`.
+    resample_ratio: f64,
+    /// Germe (P6): yeniden örnekleyicinin çıktısı perdesi korunarak gerilir; `None`: germe yok.
+    stretch: Option<StreamStretch>,
+    /// Germeden geçen yeniden örnekleyici çıktısı (bir dilim).
+    unstretched: Vec<Sample>,
+    /// Germenin verdiği toplam kare (sondaki uzunluk için).
+    stretched_out: u64,
     /// Hız uygulanıyor mu (1'den farklı)?
     sped: bool,
 }
@@ -74,18 +88,42 @@ impl Converter {
         channels_out: usize,
         speed: f64,
     ) -> Result<Self, AudioError> {
+        Self::with_tempo(rate_in, channels_in, rate_out, channels_out, speed, false)
+    }
+
+    /// [`Self::with_speed`] ile aynı zaman eşlemesi ve uzunluk; `stretch` ise hız varispeed yerine zaman
+    /// germeyle uygulanır (perde aynı kalır). Hız 1 iken ikisi de [`Self::new`].
+    pub fn with_tempo(
+        rate_in: u32,
+        channels_in: usize,
+        rate_out: u32,
+        channels_out: usize,
+        speed: f64,
+        stretch: bool,
+    ) -> Result<Self, AudioError> {
         let speed = if speed.is_finite() && speed > 0.0 && (speed - 1.0).abs() >= 1e-9 {
             speed
         } else {
             1.0
         };
         let ratio = f64::from(rate_out) / (f64::from(rate_in) * speed);
-        let resampler: Option<Box<dyn Resampler<Sample>>> = if speed != 1.0 {
+        let stretch = if stretch && speed != 1.0 {
+            Some(
+                StreamStretch::new(rate_out, channels_out.max(1), speed)
+                    .map_err(|e| AudioError::Output(e.to_string()))?,
+            )
+        } else {
+            None
+        };
+        // Germede yeniden örnekleyici hızsızdır; hızı germe uygular.
+        let resample_speed = if stretch.is_some() { 1.0 } else { speed };
+        let resample_ratio = f64::from(rate_out) / (f64::from(rate_in) * resample_speed);
+        let resampler: Option<Box<dyn Resampler<Sample>>> = if resample_speed != 1.0 {
             let params =
                 SincInterpolationParameters::new(SPEED_SINC_LEN, WindowFunction::BlackmanHarris2);
             Some(Box::new(
                 Async::<Sample>::new_sinc(
-                    ratio,
+                    resample_ratio,
                     1.0,
                     &params,
                     CHUNK_FRAMES,
@@ -123,6 +161,10 @@ impl Converter {
             frames_out: 0,
             rate_in,
             ratio,
+            resample_ratio,
+            stretch,
+            unstretched: Vec::new(),
+            stretched_out: 0,
             sped: speed != 1.0,
         })
     }
@@ -147,7 +189,7 @@ impl Converter {
     /// çıkış karesinden). Sıradaki şarkı aynı dönüştürücüden geçerse çıkışta tam bu karede
     /// başlar (yeniden örnekleyicinin gecikmesi başta atıldığı için çıkış girişle hizalıdır).
     pub fn input_end_frame(&self) -> u64 {
-        if self.resampler.is_none() {
+        if self.resampler.is_none() && self.stretch.is_none() {
             return self.frames_in;
         }
         (self.frames_in as f64 * self.ratio).round() as u64
@@ -161,21 +203,64 @@ impl Converter {
         if self.resampler.is_none() {
             map_channels(chunk, self.channels_in, self.channels_out, &mut self.output);
             self.frames_out += frames as u64;
-            return Ok(&self.output);
+        } else {
+            map_channels(chunk, self.channels_in, self.channels_out, &mut self.input);
+            self.run_blocks(false)?;
         }
-        map_channels(chunk, self.channels_in, self.channels_out, &mut self.input);
-        self.run_blocks(false)?;
+        self.run_stretch(false)?;
         Ok(&self.output)
     }
 
     /// Şarkı bitince kalan örnekleri verir. Toplam uzunluk giriş süresine denk gelir.
     pub fn finish(&mut self) -> Result<&[Sample], AudioError> {
         self.output.clear();
-        if self.resampler.is_none() {
-            return Ok(&self.output);
+        if self.resampler.is_some() {
+            self.run_blocks(true)?;
         }
-        self.run_blocks(true)?;
+        self.run_stretch(true)?;
         Ok(&self.output)
+    }
+
+    /// Germe açıksa `output`'taki (yeniden örneklenmiş) dilimi gerer ve yerine koyar. Sonda toplam uzunluk
+    /// varispeed'inkine (`round(frames_in · ratio)`) eşitlenir: eksik kalan sessizlikle tamamlanır, fazlası atılır.
+    fn run_stretch(&mut self, flush: bool) -> Result<(), AudioError> {
+        let Some(stretch) = self.stretch.as_mut() else {
+            return Ok(());
+        };
+        let channels = self.channels_out;
+        // Boşaltılmış germeye boş dilim: çıktı yok (varispeed'deki gibi; çözme döngüsü pencerede biten
+        // şarkının dönüştürücüsünü ikinci kez boşaltır). Boş olmayan dilim aşağıda hata verir.
+        if stretch.is_finished() && self.output.is_empty() {
+            return Ok(());
+        }
+        std::mem::swap(&mut self.output, &mut self.unstretched);
+        self.output.clear();
+        stretch
+            .push(&self.unstretched)
+            .map_err(|e| AudioError::Output(e.to_string()))?;
+        self.unstretched.clear();
+        if flush {
+            stretch.finish();
+        }
+        stretch.pull(&mut self.output);
+        let mut frames = (self.output.len() / channels) as u64;
+        if flush {
+            let expected = (self.frames_in as f64 * self.ratio).round() as u64;
+            let total = self.stretched_out + frames;
+            if total > expected {
+                let keep = frames.saturating_sub(total - expected);
+                self.output.truncate(keep as usize * channels);
+                frames = keep;
+            } else {
+                self.output.resize(
+                    self.output.len() + (expected - total) as usize * channels,
+                    0.0,
+                );
+                frames += expected - total;
+            }
+        }
+        self.stretched_out += frames;
+        Ok(())
     }
 
     fn run_blocks(&mut self, flush: bool) -> Result<(), AudioError> {
@@ -183,7 +268,7 @@ impl Converter {
             return Ok(());
         };
         let channels = self.channels_out;
-        let expected_total = (self.frames_in as f64 * self.ratio).round() as u64;
+        let expected_total = (self.frames_in as f64 * self.resample_ratio).round() as u64;
         loop {
             let need = resampler.input_frames_next();
             let available = self.input.len() / channels;
@@ -433,6 +518,119 @@ mod tests {
         );
         let b = convert_all(
             &mut Converter::with_speed(44_100, 1, 48_000, 1, 1.0).unwrap(),
+            &input,
+            999,
+        );
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn germeli_donusum_sureyi_hiz_kadar_kaydirir_tonu_korur() {
+        for (from, to, speed) in [
+            (44_100u32, 48_000u32, 1.02),
+            (48_000, 48_000, 0.98),
+            (44_100, 44_100, 1.0163),
+        ] {
+            let freq = 2000.0;
+            let input = sine(freq, from, from as usize * 3);
+            let mut converter = Converter::with_tempo(from, 1, to, 1, speed, true).unwrap();
+            let out = convert_all(&mut converter, &input, 1000);
+            // Süre varispeed'inkiyle aynı (zaman eşlemesi aynı).
+            let mut varispeed = Converter::with_speed(from, 1, to, 1, speed).unwrap();
+            let reference = convert_all(&mut varispeed, &input, 1000);
+            assert_eq!(out.len(), reference.len(), "{from}→{to} ×{speed}: süre");
+            assert_eq!(converter.input_end_frame(), out.len() as u64);
+            // Ton korunur: perde kaymaz (varispeed'de frekans × hız olurdu).
+            let middle = &out[to as usize / 2..out.len() - to as usize / 2];
+            let (kept, noise_db) = fit(middle, freq, to);
+            let (shifted, _) = fit(middle, freq * speed, to);
+            // Germe saydam değil: sinüste kalan ≈ −49 … −51 dB (varispeed'de < −90 dB); bozulma sınırı.
+            assert!(
+                noise_db < -45.0,
+                "{from}→{to} ×{speed}: kalan {noise_db:.1} dB"
+            );
+            assert!(
+                (20.0 * (kept / 0.5).log10()).abs() < 1.0,
+                "{from}→{to} ×{speed}: genlik {kept}"
+            );
+            assert!(shifted < 0.1 * kept, "{from}→{to} ×{speed}: perde kaymış");
+        }
+    }
+
+    #[test]
+    fn germeli_donusumde_darbe_hiza_gore_yerinde_parca_boyundan_bagimsiz() {
+        // Girişte 1,5. saniyedeki darbe çıkışta 1,5 / hız saniyesinde (varispeed'deki yer; gecikme yok).
+        let (from, to, speed) = (44_100u32, 48_000u32, 1.02);
+        let mut input = vec![0.0; from as usize * 3];
+        for (k, v) in input[from as usize * 3 / 2..][..32].iter_mut().enumerate() {
+            *v = (1.0 - k as f64 / 32.0) * if k % 2 == 0 { 1.0 } else { -1.0 };
+        }
+        let run = |chunk: usize| {
+            let mut converter = Converter::with_tempo(from, 1, to, 1, speed, true).unwrap();
+            let out = convert_all(&mut converter, &input, chunk);
+            assert_eq!(converter.input_end_frame(), out.len() as u64);
+            out
+        };
+        let out = run(777);
+        let peak = out
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+            .unwrap()
+            .0;
+        let want = 1.5 / speed * f64::from(to);
+        let error_ms = (peak as f64 - want) / f64::from(to) * 1000.0;
+        assert!(
+            error_ms.abs() < 0.6,
+            "darbe {peak}, beklenen {want} ({error_ms} ms)"
+        );
+        for chunk in [1usize, 4_096, 50_000] {
+            assert_eq!(run(chunk), out, "parça {chunk}");
+        }
+    }
+
+    #[test]
+    fn ikinci_bosaltma_ve_sonraki_bos_islem_hata_vermez() {
+        // Çözme döngüsü pencerede biten şarkının dönüştürücüsünü ikinci kez boşaltır; varispeed'de bu boş
+        // çıktıdır, germede de öyle olmalı (hata çalmayı durdurur).
+        let input: Vec<Sample> = (0..4_000).map(|i| (i as f64 * 0.05).sin() * 0.3).collect();
+        for stretch in [false, true] {
+            let mut c = Converter::with_tempo(44_100, 1, 48_000, 2, 1.02, stretch).unwrap();
+            c.process(&input).unwrap();
+            c.finish().unwrap();
+            assert!(
+                c.finish().unwrap().is_empty(),
+                "germe {stretch}: ikinci boşaltma"
+            );
+            assert!(
+                c.process(&[]).unwrap().is_empty(),
+                "germe {stretch}: boş işlem"
+            );
+        }
+    }
+
+    #[test]
+    fn germeli_donusturucu_sonrakine_gecmez_hiz_bir_ve_kapaliyken_eski_yol() {
+        let stretched = Converter::with_tempo(44_100, 2, 48_000, 2, 1.01, true).unwrap();
+        assert!(!stretched.continues(44_100, 2));
+        let input = sine(500.0, 44_100, 20_000);
+        let plain = convert_all(
+            &mut Converter::new(44_100, 1, 48_000, 1).unwrap(),
+            &input,
+            999,
+        );
+        // Hız 1: germe kurulmaz, `new` ile bit bit aynı (ve sonrakine geçer).
+        let mut one = Converter::with_tempo(44_100, 1, 48_000, 1, 1.0, true).unwrap();
+        assert!(one.continues(44_100, 1));
+        assert_eq!(convert_all(&mut one, &input, 999), plain);
+        // Germe kapalı: `with_speed` ile bit bit aynı.
+        let a = convert_all(
+            &mut Converter::with_tempo(44_100, 1, 48_000, 1, 1.01, false).unwrap(),
+            &input,
+            999,
+        );
+        let b = convert_all(
+            &mut Converter::with_speed(44_100, 1, 48_000, 1, 1.01).unwrap(),
             &input,
             999,
         );
