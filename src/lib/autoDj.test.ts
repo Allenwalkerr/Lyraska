@@ -7,7 +7,6 @@ import {
   buildRequest,
   curvePoints,
   curveTarget,
-  focusAfterResult,
   setSummary,
   stepKeyText,
   stepRefs,
@@ -124,22 +123,5 @@ describe("Otomatik DJ yardımcıları", () => {
     expect(stepKeyText("8B")).toBe("Do majör (8B)");
     expect(stepKeyText("13A")).toBe("13A");
     expect(stepKeyText(null)).toBeNull();
-  });
-});
-
-describe("focusAfterResult", () => {
-  const a = set([step(0)]);
-  const b = set([step(0)]);
-  it("odak yalnızca isteğin sonucu (yeni set) gelince alınır", () => {
-    const pending = { target: { kind: "replace" as const, index: 1 }, from: a };
-    // Önceki isteğin geç kalan etkisi aynı seti görür: hedef harcanmaz (yük altında görülen yarış).
-    expect(focusAfterResult(pending, a)).toBeNull();
-    expect(focusAfterResult(pending, b)).toEqual({ kind: "replace", index: 1 });
-  });
-  it("ilk öneride önceki set yoksa ilk set sonuçtur; set yoksa hedef yok", () => {
-    const pending = { target: { kind: "summary" as const }, from: null };
-    expect(focusAfterResult(pending, a)).toEqual({ kind: "summary" });
-    expect(focusAfterResult(pending, null)).toBeNull();
-    expect(focusAfterResult(null, a)).toBeNull();
   });
 });

@@ -5,9 +5,7 @@ import {
   EXPLORATION_MAX_PCT,
   MINUTES_RANGE,
   TRACKS_RANGE,
-  type PendingFocus,
   curvePoints,
-  focusAfterResult,
   setSummary,
   stepKeyText,
 } from "../lib/autoDj";
@@ -65,14 +63,15 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const working = busy || replacing !== null;
   // Öneri ya da değiştirme sonucu gelince odağın gideceği yer: değiştirilen satırın "Buradan değiştir"i
-  // (satır yeniden oluşsa da) ya da set özeti. Hata olursa odak olduğu yerde kalır. Hedef yalnızca isteğin sonucu
-  // gelince harcanır (`focusAfterResult`).
-  const pendingFocus = useRef<PendingFocus | null>(null);
+  // (satır yeniden oluşsa da) ya da set özeti. Hata olursa odak olduğu yerde kalır.
+  const pendingFocus = useRef<{ kind: "replace"; index: number } | { kind: "summary" } | null>(
+    null,
+  );
   const replaceButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const summary = useRef<HTMLParagraphElement | null>(null);
   useEffect(() => {
-    const target = focusAfterResult(pendingFocus.current, set);
-    if (!target) return;
+    const target = pendingFocus.current;
+    if (!target || !set) return;
     pendingFocus.current = null;
     if (target.kind === "summary") summary.current?.focus();
     else replaceButtons.current[target.index]?.focus();
@@ -82,12 +81,12 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
   }, [error]);
   const suggest = () => {
     if (working) return;
-    pendingFocus.current = { target: { kind: "summary" }, from: set };
+    pendingFocus.current = { kind: "summary" };
     void autoDj.suggest();
   };
   const replace = (index: number) => {
     if (working) return;
-    pendingFocus.current = { target: { kind: "replace", index }, from: set };
+    pendingFocus.current = { kind: "replace", index };
     void autoDj.replace(index);
   };
   const curve = CURVES.find((c) => c.id === options.curve) ?? CURVES[0]!;
