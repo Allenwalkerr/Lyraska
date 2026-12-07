@@ -798,3 +798,53 @@ fn ilerleme_sayilari_verir_ozeti_yirmiye_kadar_saklar() {
     assert!(broken.notice.is_some() && broken.summary.is_none());
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// Her tür iki çizimi yalnızca kendi farkıyla ayırır: başka bir boyut da ayrışırsa dinleyicinin
+/// tercihi o türün özelliğine yazılamaz (ör. germe türünde karşı çizim bas takasını bırakırsa
+/// tercih germeden mi bas takasından mı, bilinemez).
+#[test]
+fn her_tur_iki_cizimi_yalnizca_kendi_farkiyla_ayirir() {
+    let smart = EnginePlan {
+        out_at_secs: 60.0,
+        in_at_secs: 8.0,
+        overlap_secs: 16.0,
+        speed: 1.02,
+        beat_secs: 0.5,
+    };
+    for kind in ComparisonKind::ALL {
+        let [(se, ss), (be, bs)] = kind.draw_styles(smart);
+        assert_eq!(se, smart, "{kind:?}: akıllı çizim planın kendisi");
+        assert!(ss.bass_swap, "{kind:?}: akıllı çizimde bas takası açık");
+        let mut differs = Vec::new();
+        if se != be {
+            differs.push("plan");
+        }
+        if ss.bass_swap != bs.bass_swap {
+            differs.push("bas takası");
+        }
+        if ss.outro != bs.outro {
+            differs.push("çıkış efekti");
+        }
+        if ss.tempo != bs.tempo {
+            differs.push("hız yolu");
+        }
+        let expected: &[&str] = match kind {
+            // Düz geçiş, bilerek bütün akıllı geçişe karşı: plan ve bas takası birlikte.
+            ComparisonKind::SmartVsFlat => &["plan", "bas takası"],
+            ComparisonKind::BassSwapVsNoSwap => &["bas takası"],
+            ComparisonKind::SweepVsPlain | ComparisonKind::EchoVsPlain => &["çıkış efekti"],
+            ComparisonKind::StretchVsVarispeed => &["hız yolu"],
+        };
+        assert_eq!(differs, expected, "{kind:?}");
+        assert_eq!(
+            bs.tempo,
+            TempoMatch::Varispeed,
+            "{kind:?}: karşı çizim oynatıcının varsayılanı"
+        );
+        assert_eq!(
+            bs.outro,
+            OutroEffect::None,
+            "{kind:?}: karşı çizim efektsiz"
+        );
+    }
+}

@@ -171,6 +171,30 @@ impl ComparisonKind {
             }
         }
     }
+
+    /// İki çizimin planı ve karışım biçimi: `[akıllı, karşı]`. [`draw`] yalnızca bunu kullanır; tür
+    /// başına iki çizimin hangi boyutta ayrıştığı (yalnızca kendi farkı) buradan sınanır.
+    fn draw_styles(self, smart: EnginePlan) -> [(EnginePlan, DrawStyle); 2] {
+        let (baseline_engine, baseline_swap) = self.baseline(smart);
+        [
+            (
+                smart,
+                DrawStyle {
+                    bass_swap: bass_swap::DEFAULT_ENABLED,
+                    outro: self.smart_outro(),
+                    tempo: self.smart_tempo(),
+                },
+            ),
+            (
+                baseline_engine,
+                DrawStyle {
+                    bass_swap: baseline_swap,
+                    outro: OutroEffect::None,
+                    tempo: TempoMatch::Varispeed,
+                },
+            ),
+        ]
+    }
 }
 
 /// İki çizimin etiketi: dinleyici yalnızca bunu görür.
@@ -329,7 +353,7 @@ impl Drawings {
 }
 
 /// Bir çizimin karışım biçimi: bas takası, giden şarkının çıkış efekti, gelenin hız eşleme yolu.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct DrawStyle {
     bass_swap: bool,
     outro: OutroEffect,
@@ -422,28 +446,20 @@ pub(crate) fn draw(
     }
     let dev = f64::from(device_rate);
     let half = engine.overlap_secs / 2.0 + ROLL_SECS;
+    let [(smart_engine, smart_style), (baseline_engine, baseline_style)] = kind.draw_styles(engine);
     let (smart, smart_mid) = render_planned(
         outgoing,
         incoming,
-        engine,
-        DrawStyle {
-            bass_swap: bass_swap::DEFAULT_ENABLED,
-            outro: kind.smart_outro(),
-            tempo: kind.smart_tempo(),
-        },
+        smart_engine,
+        smart_style,
         half,
         device_rate,
     )?;
-    let (baseline_engine, baseline_swap) = kind.baseline(engine);
     let (baseline, baseline_mid) = render_planned(
         outgoing,
         incoming,
         baseline_engine,
-        DrawStyle {
-            bass_swap: baseline_swap,
-            outro: OutroEffect::None,
-            tempo: TempoMatch::Varispeed,
-        },
+        baseline_style,
         half,
         device_rate,
     )?;
