@@ -21,6 +21,8 @@ export interface KindChoice {
   winner: string;
   /** Öldürme eşiğinde "… varsayılan olmaz" denen özellik (eşiği olmayan türde kullanılmaz). */
   feature: string;
+  /** Öldürme eşiğinin altının anlamı, varsayılan "<özellik> varsayılan olmaz"dan farklıysa. */
+  killMeaning?: string;
 }
 
 export const KIND_CHOICES: readonly KindChoice[] = [
@@ -64,10 +66,11 @@ export const KIND_CHOICES: readonly KindChoice[] = [
     kind: "stretchVsVarispeed",
     label: "Germeli ↔ varispeed",
     detail:
-      "Aynı hizalı geçiş iki kez çizilir: gelen şarkının hızı birinde sesi inceltip kalınlaştırmadan (zaman germe), ötekinde plak hızını değiştirir gibi (ses biraz kayar) ayarlanır. Yalnızca temposu farklı çiftlerde.",
+      "Aynı hizalı geçiş iki kez çizilir: gelen şarkının hızı birinde sesi inceltip kalınlaştırmadan (zaman germe), ötekinde plak hızını değiştirir gibi (ses biraz kayar) ayarlanır. Yalnızca temposu %1–2 farklı çiftlerde.",
     neutral: "Gelen şarkının sesi",
     winner: "germeli geçiş",
     feature: "zaman germe",
+    killMeaning: "varispeed yeğleniyor demektir, zaman germe ürüne girmez",
   },
 ];
 
@@ -129,16 +132,15 @@ export function progressText(pairs: number, reveal: number): string {
 /** Bir eşiğin bilgi metni; çift sayısı eşiğin çift sayısındaysa ona göre hüküm de. */
 export function thresholdText(threshold: Threshold, summary: KindSummary): string {
   const choice = kindChoice(summary.kind);
+  const meaning = choice.killMeaning ?? `${choice.feature} varsayılan olmaz`;
   const kill =
-    threshold.killBelow !== null
-      ? ` ${threshold.killBelow} kezden azsa ${choice.feature} varsayılan olmaz.`
-      : "";
+    threshold.killBelow !== null ? ` ${threshold.killBelow} kezden azsa ${meaning}.` : "";
   const base = `Eşik (${threshold.pairs} çift): en az ${threshold.targetAtLeast} kez ${choice.winner} tercih edilmeli (hedef).${kill}`;
   if (summary.pairs !== threshold.pairs) {
     return `${base} Şu an ${summary.pairs} çift var; eşik ${threshold.pairs} çift için yazıldı, bilgi olarak.`;
   }
   if (threshold.killBelow !== null && summary.smartPreferred < threshold.killBelow) {
-    return `${base} Sonuç: ${summary.smartPreferred}, öldürme eşiğinin altında.`;
+    return `${base} Sonuç: ${summary.smartPreferred}, öldürme eşiğinin altında: ${meaning}.`;
   }
   if (summary.smartPreferred >= threshold.targetAtLeast) {
     return `${base} Sonuç: ${summary.smartPreferred}, hedefe ulaşıldı.`;

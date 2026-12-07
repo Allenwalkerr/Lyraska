@@ -929,11 +929,12 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   çıktısını "aynı kayıt değil" diye reddeder (ölçüldü).
 - **Test 2, germe ↔ varispeed (germe ürüne girecek mi):** **Kör test → Geçiş** sekmesinde **"Germeli ↔ varispeed"**
   türüyle, temposu farklı 20 şarkı çiftinde "1" ya da "2" (biri germeli hizalı geçiş, öbürü aynı yerde varispeed'li hizalı
-  geçiş). Program bugün en çok %2 tempo farkını hizalar; daha büyük fark germeyle ayrı iştir. Temposu aynı çift bu türde
-  reddedilir (iki geçiş aynı olurdu).
+  geçiş). Program bugün en çok %2 tempo farkını hizalar; daha büyük fark germeyle ayrı iştir. Bu türde temposu %1–2
+  farklı çift seçin: farkı %1'den az olan çift reddedilir (germe ile varispeed arasındaki fark duyulmaz). Şartname ≈ %4
+  diyor; %1–2'deki sonuç %4 için hüküm değildir, %4'teki test 4. parçadan sonra.
 - Neye bakılır: bir yöntem 20'de 15 ve üstü yeğlenirse "yeğleniyor" sayılır (rastlantıyla olasılığı %2). Test 1'de
-  Signalsmith yeğlenirse programa o girer; Test 2'de varispeed yeğlenirse germe ürüne girmez (yol haritası P6 öldürme
-  maddesi). 15'in altı "fark gösterilemedi" demektir, "fark yok" değil: gerçek tercih %70 olsa bile 20 çiftte 15'e
+  Signalsmith yeğlenirse programa o girer; Test 2'de germe 20'de 5 ve altıysa (varispeed yeğleniyor) germe ürüne girmez
+  (yol haritası P6 öldürme maddesi; program sonuçta böyle yazar). 15'in altı "fark gösterilemedi" demektir, "fark yok" değil: gerçek tercih %70 olsa bile 20 çiftte 15'e
   ulaşma şansı yalnızca %42'dir. O durumda bulutta ölçülen seçim kalır. Germe süresi henüz günlüğe yazılmıyor (ayrı iş; Ryzen'de gerçek
   zamanın ≤ 0,2 katı olmalı).
 - Olmadıysa: sonucu ve duyduğunuz bozulmayı (ör. "zil sesleri bulanık", "vokal yankılı", "bas zayıfladı") yazın.

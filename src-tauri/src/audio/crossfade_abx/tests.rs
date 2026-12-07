@@ -233,16 +233,20 @@ fn germe_karsilastirmasinda_gelen_perdesini_korur_varispeedde_kayar() {
 
 #[test]
 fn germe_karsilastirmasi_hizi_ayni_ciftte_reddedilir_kayda_yazmaz() {
-    // Hız 1'de germe ile varispeed aynı sesi verir: dinletilecek fark yok. Çift "plan yok" sayılmaz.
+    // Hız 1'de germe ile varispeed aynı sesi verir; %1'in altındaki hız farkında perde kayması
+    // (≤ 17 sent) müzikte zor duyulur ve çift germenin bozulmasını işlenmemiş sesle ölçerdi.
+    // Çift "plan yok" sayılmaz, kayda yazılmaz.
     let (mut request, dir) = request("kor-gecis-germe-hiz", 60.0);
     request.kind = ComparisonKind::StretchVsVarispeed;
     let mut plan = planned(&request);
-    plan.varispeed_ratio = 1.0;
-    let error = CrossfadeAbx::prepare_with_plan(&request, &plan)
-        .err()
-        .unwrap();
-    assert!(error.to_string().contains("temposu"), "{error}");
-    assert!(!request.results_path.exists());
+    for ratio in [1.0, 1.0002, 0.9998, 1.009, 0.991] {
+        plan.varispeed_ratio = ratio;
+        let error = CrossfadeAbx::prepare_with_plan(&request, &plan)
+            .err()
+            .unwrap_or_else(|| panic!("{ratio}: reddedilmedi"));
+        assert!(error.to_string().contains("%1"), "{ratio}: {error}");
+        assert!(!request.results_path.exists(), "{ratio}");
+    }
     // Öteki türler aynı planla hazırlanır.
     request.kind = ComparisonKind::BassSwapVsNoSwap;
     assert!(CrossfadeAbx::prepare_with_plan(&request, &plan).is_ok());
@@ -846,5 +850,28 @@ fn her_tur_iki_cizimi_yalnizca_kendi_farkiyla_ayirir() {
             OutroEffect::None,
             "{kind:?}: karşı çizim efektsiz"
         );
+    }
+}
+
+#[test]
+fn germe_turu_en_az_yuzde_bir_hiz_farki_ister_iki_yonde_de() {
+    let engine = |speed| EnginePlan {
+        out_at_secs: 60.0,
+        in_at_secs: 8.0,
+        overlap_secs: 16.0,
+        speed,
+        beat_secs: 0.5,
+    };
+    let kind = ComparisonKind::StretchVsVarispeed;
+    // Sınır iki yönde aynı: hızlanma 1,01, yavaşlama 1/1,01 (perde kayması ikisinde de 17,2 sent).
+    for speed in [1.01, 1.0 / 1.01, 1.02, 0.98] {
+        assert!(kind.differs(&engine(speed)), "{speed}");
+    }
+    for speed in [1.0, 1.0001, 1.0099, 1.0 / 1.0099, 0.991] {
+        assert!(!kind.differs(&engine(speed)), "{speed}");
+    }
+    // Öteki türler hız farkına bakmaz.
+    for other in ComparisonKind::ALL.into_iter().filter(|k| *k != kind) {
+        assert!(other.differs(&engine(1.0)), "{other:?}");
     }
 }

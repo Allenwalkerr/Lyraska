@@ -141,10 +141,13 @@ impl ComparisonKind {
         }
     }
 
-    /// Bu tür bu planda iki farklı çizim verir mi. Germe ile varispeed yalnızca hızda ayrışır: hız 1'de
-    /// (iki şarkının temposu aynı) ikisi örnek örnek aynıdır, dinletilecek fark yoktur.
+    /// Bu tür bu planda sınanacak farkı verir mi. Germe ile varispeed yalnızca hızda ayrışır: hız 1'de
+    /// ikisi örnek örnek aynıdır; hız farkı [`MIN_STRETCH_DIFF`]'ten küçükse varispeed'in perde
+    /// kayması (≤ 17 sent) müzikte zor duyulur ve çift, sorulanı (perde korunuyor mu) değil germenin
+    /// bozulmasını işlenmemiş sese karşı ölçerdi. Sınır iki yönde aynı: `hız` ya da `1 / hız`.
     fn differs(self, engine: &EnginePlan) -> bool {
-        self != Self::StretchVsVarispeed || engine.speed != 1.0
+        let diff = engine.speed.max(1.0 / engine.speed) - 1.0;
+        self != Self::StretchVsVarispeed || diff >= MIN_STRETCH_DIFF - 1e-9
     }
 
     /// Karşı çizimin motor planı ve bas takası: akıllı planın aynı ortası etrafında.
@@ -196,6 +199,11 @@ impl ComparisonKind {
         ]
     }
 }
+
+/// Germe ↔ varispeed türünün istediği en küçük hız farkı (`hız` ya da `1 / hız` eksi 1): %1, perde
+/// kayması 17 sent. Planlayıcı en çok [`super::transition_plan::MAX_VARISPEED_DIFF`] (%2) hizalar;
+/// SONUC.md §6 Test 2'nin istediği ±%4 henüz yok (P6 4. parça).
+const MIN_STRETCH_DIFF: f64 = 0.01;
 
 /// İki çizimin etiketi: dinleyici yalnızca bunu görür.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -439,8 +447,8 @@ pub(crate) fn draw(
     })?;
     if !kind.differs(&engine) {
         return Err(AudioError::CrossfadeAbx(
-            "Bu iki şarkının temposu aynı: geçişte hız değişmiyor, germe ile varispeed aynı sesi verir. \
-             Temposu farklı bir çift seçin."
+            "Bu iki şarkının temposu birbirine çok yakın (fark %1'den az): germe ile varispeed \
+             arasındaki fark duyulmaz. Temposu %1–2 farklı bir çift seçin."
                 .to_owned(),
         ));
     }
