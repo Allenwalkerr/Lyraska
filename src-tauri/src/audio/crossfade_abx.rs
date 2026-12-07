@@ -334,6 +334,7 @@ fn render_planned(
         max_frames: Some((frames * dev).ceil() as usize),
         plan: Some(engine),
         first_speed: 1.0,
+        tempo: super::crossfade::TempoMatch::Varispeed,
     };
     let render = render_offline_styled(&request, bass_swap, outro)?;
     let mid = match render.segments.get(1) {

@@ -71,6 +71,36 @@ pub struct CrossfadeControl {
     planned_only: AtomicBool,
     /// Planlı geçişte giden şarkının çıkış efekti ([`OutroEffect`], P7); `u8` olarak.
     outro: AtomicU8,
+    /// Planlı geçişte gelen şarkının hızının nasıl uygulandığı ([`TempoMatch`], P6); `u8` olarak.
+    tempo: AtomicU8,
+}
+
+/// Planlı geçişte gelen şarkının hızı nasıl uygulanır (P6). Varsayılan [`TempoMatch::Varispeed`]: hangisinin
+/// kalacağına sahibinin kör tercihi karar verir (`docs/arastirma/p6-germe/BAGLAMA.md`; kullanıcı ayarı henüz yok).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TempoMatch {
+    /// Hız örnekleme hızına katılır: perde de aynı oranda kayar (≤ %2'de ≤ 34 sent).
+    #[default]
+    Varispeed,
+    /// Zaman germe (Bungee): perde aynı kalır; zaman eşlemesi ve uzunluk varispeed'le aynı.
+    Stretch,
+}
+
+impl TempoMatch {
+    fn to_u8(self) -> u8 {
+        match self {
+            Self::Varispeed => 0,
+            Self::Stretch => 1,
+        }
+    }
+
+    fn from_u8(value: u8) -> Self {
+        match value {
+            1 => Self::Stretch,
+            _ => Self::Varispeed,
+        }
+    }
 }
 
 /// Planlı geçişte giden şarkının çıkış efekti (P7). Varsayılan [`OutroEffect::None`]: sahibinin
@@ -118,6 +148,7 @@ impl Default for CrossfadeControl {
             bass_swap: AtomicBool::new(bass_swap::DEFAULT_ENABLED),
             planned_only: AtomicBool::new(false),
             outro: AtomicU8::new(OutroEffect::None.to_u8()),
+            tempo: AtomicU8::new(TempoMatch::Varispeed.to_u8()),
         }
     }
 }
@@ -156,6 +187,16 @@ impl CrossfadeControl {
     /// Çıkış efektini seç (bir sonraki planlı geçişte geçerli olur).
     pub fn set_outro_effect(&self, effect: OutroEffect) {
         self.outro.store(effect.to_u8(), Ordering::Relaxed);
+    }
+
+    /// Planlı geçişte gelen şarkının hızının uygulanışı.
+    pub fn tempo_match(&self) -> TempoMatch {
+        TempoMatch::from_u8(self.tempo.load(Ordering::Relaxed))
+    }
+
+    /// Hızın uygulanışını seç (bir sonraki planlı geçişte geçerli olur).
+    pub fn set_tempo_match(&self, tempo: TempoMatch) {
+        self.tempo.store(tempo.to_u8(), Ordering::Relaxed);
     }
 
     /// Yalnızca planlı geçiş kipi açık mı (akıllı geçiş düğmesi).

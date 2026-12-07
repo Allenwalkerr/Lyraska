@@ -4705,6 +4705,61 @@ fn planli_gecis_gelen_sarkiyi_hizla_calar_konum_sarki_zamaninda_kalir() {
 }
 
 #[test]
+fn planli_geciste_germe_zamani_varispeed_gibi_tutar_perdeyi_korur() {
+    use crate::audio::crossfade::TempoMatch;
+    // A: 5 sn 440 Hz, B: 5 sn 660 Hz (8 kHz). Plan: A'nın 1. saniyesinden 2 sn, B'nin 0,5. saniyesinden, hız 1,02.
+    let a = tone_song("planli-germe-a.wav", 440.0, 40_000);
+    let b = tone_song("planli-germe-b.wav", 660.0, 40_000);
+    let speed = 1.02;
+    let run = |tempo: TempoMatch| {
+        let controls = crossfading(1, false);
+        controls.crossfade.set_tempo_match(tempo);
+        let (received, shared) = decode_planned(
+            &[&a, &b],
+            8_000,
+            controls,
+            Some(engine_plan(1.0, 0.5, 2.0, speed)),
+            None,
+        );
+        let segments = shared.segments.lock().unwrap().clone();
+        (received, segments)
+    };
+    assert_eq!(TempoMatch::default(), TempoMatch::Varispeed);
+    let (vari, vari_segments) = run(TempoMatch::Varispeed);
+    let (stretched, stretch_segments) = run(TempoMatch::Stretch);
+    // Zaman eşlemesi aynı: segmentler (başlangıç karesi, hız, oran) ve toplam uzunluk.
+    assert_eq!(stretch_segments.len(), 2);
+    for (x, y) in vari_segments.iter().zip(&stretch_segments) {
+        assert_eq!(x.first_output_frame, y.first_output_frame);
+        assert_eq!(x.start_frame, y.start_frame);
+        assert_eq!(x.speed, y.speed);
+        assert_eq!(x.rate_ratio, y.rate_ratio);
+    }
+    assert_eq!(stretched.len(), vari.len());
+    // Pencereden önce (yalnızca A) bit bit aynı.
+    assert_eq!(&stretched[..8_000 * 2], &vari[..8_000 * 2]);
+    // Pencereden sonra B: germede 660 Hz (perde aynı), varispeed'de 660 × 1,02.
+    let left = |x: &[Sample]| -> Vec<Sample> {
+        // Toplam ≈ 8 000 + 16 000 + 19 294 kare; pencereden sonraki 2 – 16. bin kare.
+        x[(24_000 + 2_000) * 2..(24_000 + 16_000) * 2]
+            .chunks_exact(2)
+            .map(|f| f[0])
+            .collect()
+    };
+    let (kept, _) = crate::audio::test_util::fit(&left(&stretched), 660.0, 8_000);
+    let (shifted, _) = crate::audio::test_util::fit(&left(&stretched), 660.0 * speed, 8_000);
+    assert!((20.0 * (kept / 0.5).log10()).abs() < 1.0, "germe: {kept}");
+    assert!(shifted < 0.1 * kept, "germe perdeyi kaydırdı: {shifted}");
+    let (vari_shifted, _) = crate::audio::test_util::fit(&left(&vari), 660.0 * speed, 8_000);
+    assert!(
+        (20.0 * (vari_shifted / 0.5).log10()).abs() < 0.5,
+        "varispeed: {vari_shifted}"
+    );
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
 fn planli_gecis_kapaliyken_ve_baska_cift_icin_planda_akis_degismez() {
     let a = tone_song("planli-kapali-a.wav", 440.0, 24_000);
     let b = tone_song("planli-kapali-b.wav", 660.0, 20_000);

@@ -126,14 +126,14 @@ lyraska/
 │   │   │   ├── bass.rs       #   bas düğmesi (raf, 0–18 dB), derinlik (alt oktav), küçük hoparlör bası, bas tepesi ölçümü
 │   │   │   ├── punch.rs      #   vuruş: davulun ilk anını güçlendiren dinamik bas rafı (sürekli bas aynen kalır)
 │   │   │   ├── biquad.rs     #   ikinci dereceden süzgeçler: sekiz tür; RBJ ve analog eğriye eşlenmiş tasarım
-│   │   │   ├── crossfade.rs  #   akıllı geçiş (Faz 6, 1. bölüm): eşit güçlü üst üste binme, albüm sırası kuralı, şarkı sonunu bekleten kuyruk (karıştırma çözme iş parçacığında)
+│   │   │   ├── crossfade.rs  #   akıllı geçiş (Faz 6, 1. bölüm): eşit güçlü üst üste binme, albüm sırası kuralı, şarkı sonunu bekleten kuyruk (karıştırma çözme iş parçacığında); hız eşleme türü (`TempoMatch`: varispeed ya da germe)
 │   │   │   ├── transition_plan.rs # akıllı geçiş planlayıcısı (P4a, saf hesap; motora P4b'de bağlandı): iki şarkının özetinden (`PlanInput`) geçiş türü (güvenli / hizalı), giden şarkıda cümle başı, gelende giriş, ölçü, varispeed oranı ve Türkçe gerekçe
 │   │   │   │                 #   crossfade/: geçişin ölçümü (P2): measure.rs vuruş farkı, bas çakışması, LUFS sıçraması, tepe, tık; bench.rs ölçüm tezgâhı; synthetic.rs vuruşları bilinen sentetik şarkılar; planned.rs planlı geçişin saf kısmı (P4b): motor planı, pencere, hıza göre ölçekleme; bass_swap.rs bas takası (P5): planlı geçişte alçak raf süzgeçleri, takas zamanlaması; filter_sweep.rs süzgeç süpürmesi (P7, 1. parça): giden şarkıda ortadan sona yüksek geçiren süpürme (TPT SVF, 24 dB/oktav); echo_out.rs yankılı çıkış (P7, 2. parça): son çeyrekte vuruşta kesme, son vuruşun basız, azalan yankıları; ikisi planlı geçişte `OutroEffect` ile seçilir (P7, 3. parça; varsayılan kapalı, kullanıcı ayarı yok); precheck.rs geçiş ön denetimi (F5, 1. parça; henüz bağlı değil): planın üst üste koyduğu iki bölümde kick'lerin sesten hizası (100–400 Hz başlangıç zarfı, pencere başına çapraz ilinti, ≤ 10 ms)
 │   │   │   ├── crossfeed.rs  #   crossfeed: orta/yan biçimi, orta ses bit bit aynı, yan ses hiçbir frekansta yükselmez
 │   │   │   ├── loudness.rs   #   EBU R128 ses yüksekliği (LUFS) ve gerçek tepe (dBTP) ölçümü
 │   │   │   ├── normalize.rs  #   çalarken eşitleme (−14 LUFS) ve ekolayzerin boşluğa göre taşma koruması
 │   │   │   ├── peq.rs        #   kulaklık düzeltmesi (AutoEq/Equalizer APO) ve elle parametrik EQ; A/B eşit yükseklikte
-│   │   │   ├── resample.rs   #   şarkıyı aygıtın hızına çevirme (rubato FFT, yüksek kalite), mono → stereo
+│   │   │   ├── resample.rs   #   şarkıyı aygıtın hızına çevirme (rubato FFT, yüksek kalite), mono → stereo; planlı geçişte hız varispeed ya da germe (`with_tempo`)
 │   │   │   ├── limiter.rs    #   taşma koruması: ileriye bakan gerçek tepe sınırlayıcı (−1 dBTP, 8× ara değer)
 │   │   │   ├── render.rs     #   gerçek zamanlı doldurma, ekolayzer, bas, crossfeed, eşitleme, taşma koruması, duraklatma geçişi
 │   │   │   ├── output.rs     #   çıkış soyutlaması, özel mod tamsayı biçimi; output/wasapi.rs = Windows WASAPI
@@ -143,7 +143,7 @@ lyraska/
 │   │   │   ├── crossfade_abx.rs # kör geçiş testi (M4a): akıllı geçiş (plan + bas takası) aynı yerde ya düz 5 sn geçişle ya bas takasısız planla, ya da aynı plan çıkış efektli (süzgeç, yankı; P7) ve efektsiz karşılaştırılır (tür kayda yazılır); çevrimdışı çalmayla çizilir, geçişin ortasına göre aynı uzunlukta kesilir, kazanç verilmeden (özdeş bölümler özdeş kalır; farklı bölümün düzey farkı kayda) "1"/"2" diye tohumlu rastgele dinletilir, dosya işi oynatıcının kilidi dışında; results.rs yerel sonuç JSON'u (bozuk dosya kenara alınır, yazma tek sırada), tür başına özet (ilk yanıtlarla çift sayısı, binom p, tekrarlar, tanıdıklık; tür başına eşikler bilgi); pair.rs komutların işi (çiftin iki yanı önbellekten, önden denetim, ilerleme; arayüze ipucu gitmez)
 │   │   │   ├── waveform.rs   #   görseller (MilkDrop) için ham dalga: çözme iş parçacığının yazdığı 44,1 kHz kopya,
 │   │   │   │                 #   önceden ayrılmış 4 sn halka; komut iş parçacığı duyulan ana kadarki 1024 örneği okur
-│   │   │   ├── stretch.rs    #   zaman germe (P6; henüz çalmaya bağlı değil, yöntem `docs/arastirma/p6-germe/BAGLAMA.md`): Bungee Basic, akan germe (`StreamStretch`: tanecik girişini bekler, parça boyundan bağımsız) ve onun üstünde çevrimdışı germe; perde aynı, gecikmesiz (konum damgalı çıktı, ön ısınma ve NaN konumlu parçalar atılır)
+│   │   │   ├── stretch.rs    #   zaman germe (P6; çalmaya `TempoMatch` ayarıyla bağlı, varsayılan kapalı; yöntem ve sonuç `docs/arastirma/p6-germe/BAGLAMA.md`): Bungee Basic, akan germe (`StreamStretch`: tanecik girişini bekler, parça boyundan bağımsız) ve onun üstünde çevrimdışı germe; perde aynı, gecikmesiz (konum damgalı çıktı, ön ısınma ve NaN konumlu parçalar atılır)
 │   │   │   ├── spectrum.rs   #   "Kendi resmin" çubukları: aynı kopyadan 200 çubuk, 20 Hz – 2 kHz doğrusal, 4096 örnek Hann, doğrusal genlik
 │   │   │   └── player/       #   oynatıcı: mod.rs genel yüz (Player, durum özeti); session.rs oturum, iş parçacıkları,
 │   │   │                     #   halka tampon (rtrb), paylaşılan durum; decode_thread.rs çözme iş parçacığı;
