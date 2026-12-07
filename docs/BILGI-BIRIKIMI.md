@@ -220,6 +220,10 @@ kısaltılır.
   açık: denetim artık sayfada olayların hedefini, düğümün aynısı mı, sinemayı ve kareleri yazar (`scripts/lib/clickProbe.mjs`).
   Yeniden düşerse önce iletinin "sayfada:" kısmı okunur; bekleme ya da yeniden deneme eklenmez. 5 Aralık'ta (#344, iki koşu)
   fare düğmeye 30 sn'de gelemedi; ileti artık Playwright'ın bekleme kaydını ve düğmenin durumunu (kayıyor mu, ortada ne var) yazar.
+  7 Aralık'ta main'in son üç push'unun ikisinde ve bir PR'ın iki koşusunda düştü; sayfanın yanıtı fare gelmeden 8,8 sn'ye
+  çıkmıştı. Playwright kaydındaki son adım takıldığı adım değildir, yalnızca 5 sn dolduğunda ulaşılan adımdır. İleti artık
+  ana iş parçacığının doluluğunu (CDP `Performance`: betik, yerleşim, stil) ve uzun görevleri yazar: dolu ise neden
+  sayfanın işi, boşsa bekleme dışarıda (ekran kartı süreci).
 - **Sahne denetimi yalnızca gerekince** (5 Aralık 2026, sahibinin kararı): PR sahneleri etkileyen bir dosyaya
   dokunmuyorsa (`scripts/lib/sceneInputs.mjs`; son 60 PR'ın 34'ü) üç Windows parçası atlanır; main'e push her zaman tam.
   Sahne denetiminin okuduğu yeni bir dosya eklenirse o listeye de eklenir.
