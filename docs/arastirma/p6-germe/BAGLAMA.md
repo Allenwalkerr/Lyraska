@@ -46,7 +46,8 @@ Bağlama (2. parça):
 - Gelen şarkının perdesi korunur (sinüste ±%0,5), varispeed'de kayar (testin karşıtı).
 - Bağımsız Opus incelemesi (gerçek zaman ve eşzamanlılık kuralı).
 
-Sonra (3. parça): kör geçiş testine "germe ↔ varispeed" türü (SONUC §6 Test 2). Ayrı ve ölçüme bağlı (4. parça):
+Sonra (3. parça, yapıldı 7 Aralık 2026): kör geçiş testine "germe ↔ varispeed" türü (SONUC §6 Test 2;
+`ComparisonKind::StretchVsVarispeed`, eşik 20'de 15, öldürmesiz; hız 1 olan çift reddedilir). Ayrı ve ölçüme bağlı (4. parça):
 germeyle %2'den büyük farkı hizalamak (planlayıcı ve seçici değişir; DJ'ler %86'da ≤ %5).
 
 ## 4. Sonuç (2. parça, 7 Aralık 2026)

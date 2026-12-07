@@ -60,6 +60,15 @@ export const KIND_CHOICES: readonly KindChoice[] = [
     winner: "yankılı çıkış",
     feature: "yankılı çıkış",
   },
+  {
+    kind: "stretchVsVarispeed",
+    label: "Germeli ↔ varispeed",
+    detail:
+      "Aynı hizalı geçiş iki kez çizilir: gelen şarkının hızı birinde sesi inceltip kalınlaştırmadan (zaman germe), ötekinde plak hızını değiştirir gibi (ses biraz kayar) ayarlanır. Yalnızca temposu farklı çiftlerde.",
+    neutral: "Gelen şarkının sesi",
+    winner: "germeli geçiş",
+    feature: "zaman germe",
+  },
 ];
 
 export function kindChoice(kind: ComparisonKind): KindChoice {

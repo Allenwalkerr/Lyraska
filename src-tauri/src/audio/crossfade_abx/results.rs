@@ -56,8 +56,16 @@ pub fn thresholds(kind: ComparisonKind) -> &'static [Threshold] {
         kill_below: Some(12),
         target_at_least: 15,
     }];
+    // Zaman germe (P6, SONUC.md §6 Test 2): 20'de 15 "yeğleniyor" (p = 0,021); altı "fark gösterilemedi",
+    // germe programda kalır (öldürme yok), varsayılan olmaz.
+    const STRETCH: [Threshold; 1] = [Threshold {
+        pairs: 20,
+        kill_below: None,
+        target_at_least: 15,
+    }];
     match kind {
         ComparisonKind::SmartVsFlat => &FLAT,
+        ComparisonKind::StretchVsVarispeed => &STRETCH,
         // Çıkış efekti de bas takası gibi: tercih edilmezse varsayılan olmaz.
         ComparisonKind::BassSwapVsNoSwap
         | ComparisonKind::SweepVsPlain
@@ -507,6 +515,16 @@ mod tests {
         assert_eq!(
             (t.len(), t[0].pairs, t[0].kill_below, t[0].target_at_least),
             (1, 20, Some(12), 15)
+        );
+    }
+
+    #[test]
+    fn germenin_esigi_20de_15_oldurmesiz() {
+        // SONUC.md §6 Test 2: altı "fark gösterilemedi", germe programda kalır.
+        let t = thresholds(ComparisonKind::StretchVsVarispeed);
+        assert_eq!(
+            (t.len(), t[0].pairs, t[0].kill_below, t[0].target_at_least),
+            (1, 20, None, 15)
         );
     }
 

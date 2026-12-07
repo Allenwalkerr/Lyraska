@@ -211,6 +211,45 @@ fn iki_cizim_ayni_yerde_yalnizca_karisim_farkli() {
 }
 
 #[test]
+fn germe_karsilastirmasinda_gelen_perdesini_korur_varispeedde_kayar() {
+    let d = drawn("kor-gecis-germe", ComparisonKind::StretchVsVarispeed);
+    let (ch, rate) = (d.channels, d.rate);
+    // Aynı plan, aynı uzunluk: zaman eşlemesi iki yolda aynı (P6), yalnızca perde farklı.
+    assert_eq!(d.baseline_engine, d.engine);
+    assert_eq!(d.smart.len(), d.baseline.len());
+    let speed = d.engine.speed;
+    assert!((speed - 120.0 / 122.0).abs() < 1e-9, "{speed}");
+    // Geçişten önce yalnızca giden: örnek örnek aynı.
+    let head = |s: &[Sample]| window(s, ch, rate, 0.5, 3.5);
+    assert_eq!(head(&d.smart), head(&d.baseline));
+    // Son 3 sn (yalnızca gelen): germede bas 82 Hz'de kalır, varispeed'de 82 · hız Hz'e kayar.
+    let secs = d.frames() as f64 / f64::from(rate);
+    let amp = |s: &[Sample], hz: f64| fit(&window(s, ch, rate, secs - 3.0, secs), hz, rate).0;
+    let (kept, shifted) = (amp(&d.smart, 82.0), amp(&d.smart, 82.0 * speed));
+    assert!(kept > 5.0 * shifted, "germe: {kept} {shifted}");
+    let (kept, shifted) = (amp(&d.baseline, 82.0), amp(&d.baseline, 82.0 * speed));
+    assert!(shifted > 5.0 * kept, "varispeed: {shifted} {kept}");
+}
+
+#[test]
+fn germe_karsilastirmasi_hizi_ayni_ciftte_reddedilir_kayda_yazmaz() {
+    // Hız 1'de germe ile varispeed aynı sesi verir: dinletilecek fark yok. Çift "plan yok" sayılmaz.
+    let (mut request, dir) = request("kor-gecis-germe-hiz", 60.0);
+    request.kind = ComparisonKind::StretchVsVarispeed;
+    let mut plan = planned(&request);
+    plan.varispeed_ratio = 1.0;
+    let error = CrossfadeAbx::prepare_with_plan(&request, &plan)
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("temposu"), "{error}");
+    assert!(!request.results_path.exists());
+    // Öteki türler aynı planla hazırlanır.
+    request.kind = ComparisonKind::BassSwapVsNoSwap;
+    assert!(CrossfadeAbx::prepare_with_plan(&request, &plan).is_ok());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn bas_takasi_karsilastirmasinda_yalnizca_bas_takasi_farkli() {
     let d = drawn("kor-gecis-bas", ComparisonKind::BassSwapVsNoSwap);
     let (ch, rate) = (d.channels, d.rate);

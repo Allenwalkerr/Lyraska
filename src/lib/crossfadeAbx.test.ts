@@ -39,7 +39,9 @@ describe("kör geçiş testi yardımcıları", () => {
 
   it("dinlerken gösterilen adlar ipucu vermez", () => {
     for (const choice of KIND_CHOICES) {
-      expect(choice.neutral).not.toMatch(/akıllı|düz|takas|süzgeç|yankı|efekt/i);
+      expect(choice.neutral).not.toMatch(
+        /akıllı|düz|takas|süzgeç|yankı|efekt|germe|varispeed|hız/i,
+      );
     }
     // Her tür kurulumda seçilebilir (çekirdeğin bütün türleri).
     expect(KIND_CHOICES.map((c) => c.kind)).toEqual([
@@ -47,6 +49,7 @@ describe("kör geçiş testi yardımcıları", () => {
       "bassSwapVsNoSwap",
       "sweepVsPlain",
       "echoVsPlain",
+      "stretchVsVarispeed",
     ]);
     expect(labelAccusative("one")).toBe("1'i");
     expect(labelAccusative("two")).toBe("2'yi");
@@ -81,6 +84,19 @@ describe("kör geçiş testi yardımcıları", () => {
     expect(text("sweepVsPlain")).toMatch(/en az 15 kez süzgeçli çıkış tercih edilmeli/);
     expect(text("sweepVsPlain")).toMatch(/12 kezden azsa süzgeçli çıkış varsayılan olmaz/);
     expect(text("echoVsPlain")).toMatch(/12 kezden azsa yankılı çıkış varsayılan olmaz/);
+  });
+
+  it("germenin eşiği öldürmesiz: 20'de 15 hedef, altı yalnızca 'hedefin altında'", () => {
+    const text = (smart: number) =>
+      thresholdText(
+        { pairs: 20, killBelow: null, targetAtLeast: 15 },
+        kindSummary({ kind: "stretchVsVarispeed", smartPreferred: smart, pairs: 20 }),
+      );
+    expect(text(15)).toMatch(
+      /en az 15 kez germeli geçiş tercih edilmeli \(hedef\)\. Sonuç: 15, hedefe/,
+    );
+    expect(text(9)).toMatch(/hedefin altında/);
+    expect(text(9)).not.toMatch(/varsayılan olmaz|öldürme/);
   });
 
   it("özet dürüst: çift sayısı, olasılık, düzey ipucu, tekrar, tek dinleyici", () => {
