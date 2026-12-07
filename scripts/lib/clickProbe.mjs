@@ -93,3 +93,50 @@ export function describeActionError(error) {
   const tail = skipped > 0 ? [`${skipped} adım atlandı`, ...steps.slice(skipped)] : steps;
   return [first, ...tail].join(" · ");
 }
+
+/**
+ * CDP `Performance.getMetrics` ölçümü (saniye): yalnızca kullanılan alanlar.
+ * @typedef {{
+ *   Timestamp: number,
+ *   TaskDuration: number,
+ *   ScriptDuration: number,
+ *   LayoutDuration: number,
+ *   RecalcStyleDuration: number,
+ * }} MainThreadMetrics
+ */
+
+/** Ana iş parçacığının bu paydan az dolu olduğu aralıkta bekleme başka yerdedir. */
+const IDLE_SHARE = 0.25;
+
+/**
+ * İki ölçüm arasında ana iş parçacığının ne kadar dolu olduğu ve uzun görevler (ms). Sayfa yavaş yanıt verirken
+ * ana iş parçacığı doluysa neden sayfanın kendi işidir (betik, yerleşim, stil); boşsa bekleme dışarıdadır (ekran
+ * kartı süreci, süreçler arası ileti). 7 Aralık 2026: "Resim seç…" iki koşuda düştü, sayfanın yanıtı 8,8 sn'ye
+ * çıkmıştı ve nedeni iletide yoktu.
+ * @param {MainThreadMetrics | null} before
+ * @param {MainThreadMetrics | null} after
+ * @param {number[]} longTasks
+ * @returns {string}
+ */
+export function describeMainThread(before, after, longTasks) {
+  if (!before || !after || after.Timestamp <= before.Timestamp)
+    return "ana iş parçacığı ölçülemedi";
+  const ms = (/** @type {number} */ seconds) => Math.round(seconds * 1000);
+  const wall = after.Timestamp - before.Timestamp;
+  const d = (/** @type {keyof MainThreadMetrics} */ k) => after[k] - before[k];
+  const busy = d("TaskDuration");
+  const share = busy / wall;
+  const parts =
+    `betik ${ms(d("ScriptDuration"))}, yerleşim ${ms(d("LayoutDuration"))}, ` +
+    `stil ${ms(d("RecalcStyleDuration"))} ms`;
+  const idle = share < IDLE_SHARE ? " · bekleme ana iş parçacığı dışında" : "";
+  const tasks =
+    longTasks.length === 0
+      ? "uzun görev yok"
+      : `uzun görev ${longTasks.length} (en uzun ${Math.round(Math.max(...longTasks))} ms, toplam ` +
+        `${Math.round(longTasks.reduce((x, y) => x + y, 0))} ms)`;
+  return (
+    `ana iş parçacığı ${ms(wall)} ms'nin ${ms(busy)} ms'si dolu ` +
+    `(%${Math.round(share * 100)}; ${parts})${idle} · ${tasks}`
+  );
+}

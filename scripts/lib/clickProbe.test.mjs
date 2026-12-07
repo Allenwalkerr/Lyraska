@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeActionError, describeClickProbe } from "./clickProbe.mjs";
+import { describeActionError, describeClickProbe, describeMainThread } from "./clickProbe.mjs";
 
 /** @param {string} type @param {boolean} onButton @param {boolean} [cinema] @param {string} [target] */
 const ev = (type, onButton, cinema = false, target = "BUTTON.hw-button") => ({
@@ -133,5 +133,35 @@ describe("describeActionError", () => {
 
   it("kayıt yoksa yalnızca ilk satır", () => {
     expect(describeActionError(new Error("Hata: bir şey"))).toBe("Error: Hata: bir şey");
+  });
+});
+
+describe("describeMainThread", () => {
+  const at = (seconds, task, script = 0, layout = 0, style = 0) => ({
+    Timestamp: seconds,
+    TaskDuration: task,
+    ScriptDuration: script,
+    LayoutDuration: layout,
+    RecalcStyleDuration: style,
+  });
+
+  it("geçen süreyi, ana iş parçacığının dolu payını ve en büyük kalemi yazar", () => {
+    const text = describeMainThread(at(10, 1), at(15, 5.5, 0.5, 3, 1), [900, 120, 2500]);
+    expect(text).toBe(
+      "ana iş parçacığı 5000 ms'nin 4500 ms'si dolu (%90; betik 500, yerleşim 3000, stil 1000 ms) · " +
+        "uzun görev 3 (en uzun 2500 ms, toplam 3520 ms)",
+    );
+  });
+
+  it("ana iş parçacığı boşken bekleme başka yerde (ekran kartı, süreçler arası) diye yazılır", () => {
+    const text = describeMainThread(at(0, 0), at(8, 0.4), []);
+    expect(text).toContain("8000 ms'nin 400 ms'si dolu (%5");
+    expect(text).toContain("bekleme ana iş parçacığı dışında");
+    expect(text).toContain("uzun görev yok");
+  });
+
+  it("ölçüm yoksa söyler", () => {
+    expect(describeMainThread(null, at(1, 1), [])).toBe("ana iş parçacığı ölçülemedi");
+    expect(describeMainThread(at(1, 1), at(1, 1), [])).toBe("ana iş parçacığı ölçülemedi");
   });
 });

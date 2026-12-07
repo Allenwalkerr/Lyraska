@@ -64,7 +64,12 @@ import {
 import { parseShard, pickShard } from "./lib/shard.mjs";
 import { runWithNetworkRetry } from "./lib/netRetry.mjs";
 import { startKeepAwake, stopKeepAwake } from "./lib/keepAwake.mjs";
-import { describeActionError, describeClickProbe, PROBE_EVENTS } from "./lib/clickProbe.mjs";
+import {
+  describeActionError,
+  describeClickProbe,
+  describeMainThread,
+  PROBE_EVENTS,
+} from "./lib/clickProbe.mjs";
 
 const PORT = 4179;
 /** Programın içerik güvenlik politikası (Tauri penceresindekiyle aynı). */
@@ -1953,8 +1958,56 @@ const clickProbeScript = `
     }
     const tick = () => { if (probe.armed) probe.frames += 1; requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
+    // Uzun görevler (≥ 50 ms; başlangıç ve süre, ms): yavaş yanıtın sayfanın kendi işi mi olduğu.
+    window.__longTasks = [];
+    try {
+      new PerformanceObserver((list) => {
+        for (const t of list.getEntries()) {
+          if (window.__longTasks.length < 500) window.__longTasks.push([t.startTime, t.duration]);
+        }
+      }).observe({ type: "longtask", buffered: true });
+    } catch {}
   })();
 `;
+
+/**
+ * Ana iş parçacığının ölçümü (CDP `Performance`): `describeMainThread`'in girdisi. Sayfa takılırsa 5 sn'de
+ * vazgeçilir (null); denetimin sonucunu değiştirmez, yalnızca iletiye girer.
+ */
+async function mainThreadMeter(page) {
+  const session = await page
+    .context()
+    .newCDPSession(page)
+    .catch(() => null);
+  if (session) await session.send("Performance.enable").catch(() => {});
+  const within = (promise) =>
+    Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), 5000))]).catch(
+      () => null,
+    );
+  return {
+    /** Anlık ölçüm ve sayfanın saati (`performance.now()`, uzun görevleri süzmek için). */
+    async read() {
+      if (!session) return null;
+      const result = await within(session.send("Performance.getMetrics"));
+      const at = await within(page.evaluate(() => performance.now()));
+      if (!result || at === null) return null;
+      return { metrics: Object.fromEntries(result.metrics.map((m) => [m.name, m.value])), at };
+    },
+    /** İki ölçüm arası, tek satır. */
+    async describe(from, to) {
+      if (!from || !to) return "ana iş parçacığı ölçülemedi";
+      const tasks =
+        (await within(
+          page.evaluate(
+            ([a, b]) =>
+              (window.__longTasks ?? []).filter(([s]) => s >= a && s < b).map(([, d]) => d),
+            [from.at, to.at],
+          ),
+        )) ?? [];
+      return describeMainThread(from.metrics, to.metrics, tasks);
+    },
+  };
+}
 
 /** Kaydı tıklanacak düğmeyle başlatır (önceki olaylar silinir). */
 async function armClickProbe(button) {
@@ -2084,10 +2137,14 @@ async function checkPhotoChooseButton(browser) {
   };
   // Sakin sayfanın yanıtı (fare gelmeden önce üç ölçümün ortancası); yazılımla çizen makinede kendisi de
   // 100 ms'yi aşabilir (#235: 130 ms).
+  const meter = await mainThreadMeter(page);
+  const atStart = await meter.read();
   const quiet = [await responseMs(), await responseMs(), await responseMs()].sort(
     (a, b) => a - b,
   )[1];
   const calmMs = Math.max(50, 1.5 * quiet);
+  const atHover = await meter.read();
+  const threadBefore = await meter.describe(atStart, atHover);
   const hoverStarted = Date.now();
   try {
     await button.hover({ timeout: 30_000 });
@@ -2098,9 +2155,11 @@ async function checkPhotoChooseButton(browser) {
     const state = await buttonState(page).catch(
       (err) => `düğmenin durumu okunamadı (${String(err).split("\n")[0]})`,
     );
+    const threadAfter = await meter.describe(atHover, await meter.read());
     problems.push(
       `${label}: fare düğmeye 30 sn'de gelemedi (${describeActionError(e)}) · sayfa yanıtı: önce ` +
-        `${quiet} ms, sonra ${after} ms · sayfada: ${state}`,
+        `${quiet} ms, sonra ${after} ms · sayfada: ${state} · fare gelmeden: ${threadBefore} · ` +
+        `sonra: ${threadAfter}`,
     );
     await page.close();
     return problems;
@@ -2137,9 +2196,11 @@ async function checkPhotoChooseButton(browser) {
       polling: 100,
     });
     const cinema = (await readClickProbe(page, navigations)).events.some((e) => e.cinema);
+    const threadAfter = await meter.describe(atHover, await meter.read());
     console.log(
       `${label}: tıklanınca dosya seçme penceresi açılıyor (fare geldikten sonra sayfa ${settleMs} ms'de ` +
-        `sakinleşti; ${cinema ? "sinema görünümünden" : "denetimler görünürken"} tıklandı)`,
+        `sakinleşti; ${cinema ? "sinema görünümünden" : "denetimler görünürken"} tıklandı) · ` +
+        `fare gelmeden: ${threadBefore} · sonra: ${threadAfter}`,
     );
   } catch (e) {
     const after = await responseMs().catch(() => "-");
@@ -2147,10 +2208,11 @@ async function checkPhotoChooseButton(browser) {
     const clicked = await readClickProbe(page, navigations)
       .then(describeClickProbe)
       .catch((err) => `tıklama kaydı okunamadı (${String(err).split("\n")[0]})`);
+    const threadAfter = await meter.describe(atHover, await meter.read());
     problems.push(
       `${label}: tıklanamıyor ya da pencere açılmıyor (${reason}) · sayfa yanıtı: tıklamadan önce ` +
         `${before} ms (sakin ${quiet} ms; fare geldikten ${settleMs} ms sonra), sonra ${after} ms · ` +
-        `sayfada: ${clicked}`,
+        `sayfada: ${clicked} · fare gelmeden: ${threadBefore} · sonra: ${threadAfter}`,
     );
   }
   await page.close();
