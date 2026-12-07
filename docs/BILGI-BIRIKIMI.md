@@ -223,7 +223,10 @@ kısaltılır.
   7 Aralık'ta main'in son üç push'unun ikisinde ve bir PR'ın iki koşusunda düştü; sayfanın yanıtı fare gelmeden 8,8 sn'ye
   çıkmıştı. Playwright kaydındaki son adım takıldığı adım değildir, yalnızca 5 sn dolduğunda ulaşılan adımdır. İleti artık
   ana iş parçacığının doluluğunu (CDP `Performance`: betik, yerleşim, stil) ve uzun görevleri yazar: dolu ise neden
-  sayfanın işi, boşsa bekleme dışarıda (ekran kartı süreci).
+  sayfanın işi, boşsa bekleme dışarıda (ekran kartı süreci). İlk ölçüm (#360'ın koşusu): fare gelmeden %71, sonra 15 sn'nin
+  %89'u dolu (betik 6 sn, 134 uzun görev). Neden: sanal saat ilerlemezken sahne her karede aynı görüntüyü yeniden çiziyor.
+  Tıklama denetimi artık fare ve tıklama boyunca sahnenin karelerini bekletir (`holdSceneFrames`; katmanlar yerinde, örten
+  tuval bozmayla yine yakalandı).
 - **Sahne denetimi yalnızca gerekince** (5 Aralık 2026, sahibinin kararı): PR sahneleri etkileyen bir dosyaya
   dokunmuyorsa (`scripts/lib/sceneInputs.mjs`; son 60 PR'ın 34'ü) üç Windows parçası atlanır; main'e push her zaman tam.
   Sahne denetiminin okuduğu yeni bir dosya eklenirse o listeye de eklenir.

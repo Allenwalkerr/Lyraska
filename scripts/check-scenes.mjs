@@ -365,10 +365,21 @@ const STEP_MS = 250;
 const virtualTime = (stepMs) => `
   (() => {
     const realFrame = window.requestAnimationFrame.bind(window);
-    const time = { allowed: 0, done: 0, now: 0, lastFrame: -1 };
+    // Denetimin kendi kare sayacı (tıklama kaydı) sahnenin bekletilmesinden etkilenmesin.
+    window.__realFrame = realFrame;
+    const time = { allowed: 0, done: 0, now: 0, lastFrame: -1, hold: false, held: [] };
     window.__sceneTime = time;
-    window.requestAnimationFrame = (callback) =>
-      realFrame((frame) => {
+    // Kareleri bekletme (\`holdSceneFrames\`): sahnenin istekleri saklanır, bırakılınca sürer.
+    window.__releaseSceneFrames = () => {
+      time.hold = false;
+      for (const callback of time.held.splice(0)) window.requestAnimationFrame(callback);
+    };
+    window.requestAnimationFrame = (callback) => {
+      if (time.hold) {
+        time.held.push(callback);
+        return 0;
+      }
+      return realFrame((frame) => {
         if (frame !== time.lastFrame) {
           time.lastFrame = frame;
           if (time.done < time.allowed) {
@@ -385,8 +396,20 @@ const virtualTime = (stepMs) => `
         }
         callback(time.now);
       });
+    };
   })();
 `;
+
+/**
+ * Sahnenin karelerini bekletir: sahne (ve sayfadaki her `requestAnimationFrame` döngüsü) yeni kare çizmez,
+ * belge ve katmanlar olduğu gibi kalır. Sanal saat ilerlemezken sahne her karede aynı görüntüyü yeniden
+ * çiziyordu; yazılımla çizen CI'da bu ana iş parçacığını %89 dolduruyordu (7 Aralık 2026, "Resim seç…").
+ */
+async function holdSceneFrames(page) {
+  await page.evaluate(() => {
+    window.__sceneTime.hold = true;
+  });
+}
 
 /** Sahneyi `ms` kadar (sanal) ilerletir ve sahnenin o kareleri işlemesini bekler. */
 async function advance(page, ms, stepMs = STEP_MS) {
@@ -1956,8 +1979,9 @@ const clickProbeScript = `
           cinema: !!document.querySelector(".app.is-cinema") });
       }, true);
     }
-    const tick = () => { if (probe.armed) probe.frames += 1; requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
+    const frame = window.__realFrame ?? requestAnimationFrame;
+    const tick = () => { if (probe.armed) probe.frames += 1; frame(tick); };
+    frame(tick);
     // Uzun görevler (≥ 50 ms; başlangıç ve süre, ms): yavaş yanıtın sayfanın kendi işi mi olduğu.
     window.__longTasks = [];
     try {
@@ -2137,6 +2161,8 @@ async function checkPhotoChooseButton(browser) {
   };
   // Sakin sayfanın yanıtı (fare gelmeden önce üç ölçümün ortancası); yazılımla çizen makinede kendisi de
   // 100 ms'yi aşabilir (#235: 130 ms).
+  // Fare ve tıklama boyunca sahne yeni kare çizmez (katmanlar yerinde; denetlenen, düğmenin üstte olması).
+  await holdSceneFrames(page);
   const meter = await mainThreadMeter(page);
   const atStart = await meter.read();
   const quiet = [await responseMs(), await responseMs(), await responseMs()].sort(
