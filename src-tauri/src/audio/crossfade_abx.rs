@@ -141,11 +141,17 @@ impl ComparisonKind {
         }
     }
 
+    /// Bu türün planlayıcı ayarı: germe ↔ varispeed türü germenin sınırıyla (%4) planlar, çünkü
+    /// akıllı çizimi germelidir; öbür türler oynatıcının varsayılanıyla (varispeed, %2).
+    pub(crate) fn plan_config(self) -> PlanConfig {
+        PlanConfig::for_tempo(self.smart_tempo())
+    }
+
     /// Bu tür bu planda sınanacak farkı verir mi. Germe ile varispeed yalnızca hızda ayrışır: hız 1'de
     /// ikisi örnek örnek aynıdır; hız farkı [`MIN_STRETCH_DIFF`]'ten küçükse varispeed'in perde
     /// kayması (≤ 17 sent) müzikte zor duyulur ve çift, sorulanı (perde korunuyor mu) değil germenin
     /// bozulmasını işlenmemiş sese karşı ölçerdi. Sınır iki yönde aynı: `hız` ya da `1 / hız`.
-    fn differs(self, engine: &EnginePlan) -> bool {
+    pub(crate) fn differs(self, engine: &EnginePlan) -> bool {
         let diff = engine.speed.max(1.0 / engine.speed) - 1.0;
         self != Self::StretchVsVarispeed || diff >= MIN_STRETCH_DIFF - 1e-9
     }
@@ -201,9 +207,13 @@ impl ComparisonKind {
 }
 
 /// Germe ↔ varispeed türünün istediği en küçük hız farkı (`hız` ya da `1 / hız` eksi 1): %1, perde
-/// kayması 17 sent. Planlayıcı en çok [`super::transition_plan::MAX_VARISPEED_DIFF`] (%2) hizalar;
-/// SONUC.md §6 Test 2'nin istediği ±%4 henüz yok (P6 4. parça).
+/// kayması 17 sent. Bu türde planlayıcı germenin sınırıyla en çok
+/// [`super::transition_plan::MAX_STRETCH_DIFF`] (%4) hizalar (BAGLAMA §7): çift %1–4 farklı olur.
 const MIN_STRETCH_DIFF: f64 = 0.01;
+
+/// Germe ↔ varispeed türünde temposu çok yakın çiftin nedeni (önden denetim ve hazırlık aynı metni verir).
+pub(crate) const TOO_CLOSE_FOR_STRETCH: &str = "Bu iki şarkının temposu birbirine çok yakın (fark \
+     %1'den az): germe ile varispeed arasındaki fark duyulmaz. Temposu %1–4 farklı bir çift seçin.";
 
 /// İki çizimin etiketi: dinleyici yalnızca bunu görür.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -446,11 +456,7 @@ pub(crate) fn draw(
         AudioError::CrossfadeAbx(format!("bu çiftte akıllı geçiş planı yok: {}", plan.reason))
     })?;
     if !kind.differs(&engine) {
-        return Err(AudioError::CrossfadeAbx(
-            "Bu iki şarkının temposu birbirine çok yakın (fark %1'den az): germe ile varispeed \
-             arasındaki fark duyulmaz. Temposu %1–2 farklı bir çift seçin."
-                .to_owned(),
-        ));
+        return Err(AudioError::CrossfadeAbx(TOO_CLOSE_FOR_STRETCH.to_owned()));
     }
     let dev = f64::from(device_rate);
     let half = engine.overlap_secs / 2.0 + ROLL_SECS;
@@ -750,7 +756,7 @@ impl CrossfadeAbx {
         let plan = plan_transition(
             &request.outgoing.plan_input,
             &request.incoming.plan_input,
-            PlanConfig::default(),
+            request.kind.plan_config(),
         );
         Self::prepare_with_plan(request, &plan)
     }

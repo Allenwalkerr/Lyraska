@@ -51,6 +51,8 @@ pub(super) struct SongClock {
 /// Planlı geçiş: pencere başlamadan beklerken ve karışırken.
 pub(super) struct PlannedBlend {
     plan: EnginePlan,
+    /// Planın yapıldığı hız yolu ([`super::session::NextPlan::tempo`]).
+    tempo: TempoMatch,
     /// Pencere, dönüştürücünün çıkış karesi cinsinden (başı mutlak).
     window: Window,
     to: PathBuf,
@@ -158,7 +160,7 @@ impl PlannedBlend {
         floor: u64,
     ) -> Option<Self> {
         let next = shared.peek_next()?;
-        let plan = shared.next_plan_for(&current.path, &next)?;
+        let (plan, tempo) = shared.next_plan_with_tempo(&current.path, &next)?;
         let relative = plan.window(clock.start_secs, clock.speed, spec.sample_rate)?;
         let start = clock.out_start + relative.start;
         if start < produced {
@@ -175,6 +177,7 @@ impl PlannedBlend {
         }
         Some(Self {
             plan,
+            tempo,
             window: Window {
                 start,
                 len: relative.len,
@@ -297,14 +300,15 @@ impl PlannedBlend {
                 return Ok(None);
             }
         };
-        // Hız varispeed ya da germeyle (P6); zaman eşlemesi ve uzunluk ikisinde aynı.
+        // Hız varispeed ya da germeyle (P6), planın yapıldığı yolla; zaman eşlemesi ve uzunluk ikisinde
+        // aynı.
         let converter = Converter::with_tempo(
             info.sample_rate,
             info.channels,
             spec.sample_rate,
             spec.channels,
             self.plan.speed,
-            shared.controls.crossfade.tempo_match() == TempoMatch::Stretch,
+            self.tempo == TempoMatch::Stretch,
         )?;
         let len = self.window.len;
         let switch_frame = stream_start + len / 2;

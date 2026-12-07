@@ -171,13 +171,15 @@ export function useCrossfadeAbx(
     return () => window.clearInterval(timer);
   }, [visible, status.active, apply]);
 
-  // Seçilen çiftin önden denetimi: hizalanamıyorsa nedeni dinlemeden önce görünür.
-  const pairKey = outgoing !== null && incoming !== null ? `${outgoing}\n${incoming}` : null;
+  // Seçilen çiftin önden denetimi: hizalanamıyorsa nedeni dinlemeden önce görünür. Tür de anahtarda:
+  // germe ↔ varispeed türü daha geniş tempo farkını hizalar (%4) ve çok yakın çifti reddeder.
+  const pairKey =
+    outgoing !== null && incoming !== null ? `${outgoing}\n${incoming}\n${kind}` : null;
   useEffect(() => {
     if (outgoing === null || incoming === null) return;
-    const key = `${outgoing}\n${incoming}`;
+    const key = `${outgoing}\n${incoming}\n${kind}`;
     let current = true;
-    crossfadeAbxCheck({ outgoing, incoming })
+    crossfadeAbxCheck({ outgoing, incoming }, kind)
       .then((check) => {
         if (current && alive.current) setChecked({ key, check });
       })
@@ -188,7 +190,7 @@ export function useCrossfadeAbx(
     return () => {
       current = false;
     };
-  }, [outgoing, incoming, checkRound]);
+  }, [outgoing, incoming, kind, checkRound]);
   const check = checked !== null && checked.key === pairKey ? checked.check : null;
 
   const setPair = useCallback((out: string | null, inc: string | null) => {

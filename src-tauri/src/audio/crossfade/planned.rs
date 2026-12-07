@@ -18,16 +18,26 @@ pub const MIN_OVERLAP_SECS: f64 = 1.0;
 /// dilim kadar); sınır bellek değil, bir politikadır: planlayıcının varsayılanı
 /// ([`crate::audio::transition_plan::ENGINE_MAX_OVERLAP_SECS`], ≈ 41,7 sn) üstünde bir güvenlik payı.
 pub const MAX_OVERLAP_SECS: f64 = 60.0;
-/// Motorun kabul ettiği hız sapması (±): planlayıcı en çok %2 verir; fazlası bozuk plandır.
+/// Motorun kabul ettiği hız sapması, planlayıcının tanımıyla simetrik (`max(hız, 1/hız) − 1`):
+/// planlayıcı en çok %2 (varispeed) ya da %4 (germe; motorun sınırı %5, pay) verir; fazlası bozuk plandır.
 pub const MAX_SPEED_DEVIATION: f64 = 0.05;
+
+/// Hız motorun sınırında mı ([`MAX_SPEED_DEVIATION`]; tam sınır kayan nokta payıyla içeride:
+/// `105/100 − 1` 0,05'ten biraz büyük çıkar).
+pub fn speed_in_range(speed: f64) -> bool {
+    speed.is_finite() && speed > 0.0 && speed.max(1.0 / speed) - 1.0 <= MAX_SPEED_DEVIATION + 1e-9
+}
 
 // Derleme zamanı tutarlılık: planlayıcının varsayılan sınırı (bekletme kuyruğundan türer, 48 kHz
 // stereo varsayımıyla), planlı geçişin sınırının içinde; planlı geçiş akıtıldığı için sınırı bellek
 // değil politika belirler ve düz geçişin `MAX_SECONDS`'inden uzundur.
 const _: () = {
     use crate::audio::crossfade::{MAX_HOLD_SAMPLES, MAX_SECONDS};
-    use crate::audio::transition_plan::ENGINE_MAX_OVERLAP_SECS;
+    use crate::audio::transition_plan::{
+        ENGINE_MAX_OVERLAP_SECS, MAX_STRETCH_DIFF, MAX_VARISPEED_DIFF,
+    };
     assert!(ENGINE_MAX_OVERLAP_SECS <= MAX_OVERLAP_SECS);
+    assert!(MAX_VARISPEED_DIFF <= MAX_SPEED_DEVIATION && MAX_STRETCH_DIFF <= MAX_SPEED_DEVIATION);
     assert!(ENGINE_MAX_OVERLAP_SECS * 48_000.0 * 2.0 <= MAX_HOLD_SAMPLES as f64 + 1.0);
     assert!(MIN_OVERLAP_SECS < MAX_SECONDS as f64);
     assert!(MAX_OVERLAP_SECS > MAX_SECONDS as f64);
@@ -92,7 +102,7 @@ impl EnginePlan {
             && engine.out_at_secs >= 0.0
             && engine.in_at_secs >= 0.0
             && (MIN_OVERLAP_SECS..=MAX_OVERLAP_SECS).contains(&engine.overlap_secs)
-            && (engine.speed - 1.0).abs() <= MAX_SPEED_DEVIATION
+            && speed_in_range(engine.speed)
             && plan.bars > 0
             && out_speed > 0.0;
         sane.then_some(engine)
@@ -159,6 +169,29 @@ mod tests {
             overlap_secs: 30.0,
             varispeed_ratio: 1.01,
             reason: String::new(),
+        }
+    }
+
+    #[test]
+    fn motor_planlayicinin_hiz_sinirindaki_plani_iki_yonde_kabul_eder() {
+        use crate::audio::crossfade::TempoMatch;
+        use crate::audio::transition_plan::PlanConfig;
+        // Planlayıcı tam sınırdaki farkı hizalar (`105/100 − 1`, kayan noktada 0,05'ten biraz
+        // büyük); motor aynı planı reddederse oynatıcı planı bırakır, söz verilen geçiş olmaz.
+        for tempo in [TempoMatch::Varispeed, TempoMatch::Stretch] {
+            let limit = PlanConfig::for_tempo(tempo).max_speed_diff();
+            for (a, b) in [
+                (100.0, 100.0 * (1.0 + limit)),
+                (100.0 * (1.0 + limit), 100.0),
+            ] {
+                let mut p = plan(TransitionStyle::Aligned);
+                p.varispeed_ratio = a / b;
+                assert!(
+                    EnginePlan::from_plan(&p, 1.0).is_some(),
+                    "{tempo:?}: hız {} reddedildi",
+                    p.varispeed_ratio
+                );
+            }
         }
     }
 

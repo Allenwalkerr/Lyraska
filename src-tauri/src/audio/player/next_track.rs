@@ -11,6 +11,7 @@ use super::session::{NextAnalysis, NextPlan, Segment, SharedState};
 use super::{Analysis, Player};
 use crate::analysis::spectrogram::{Spectrogram, FRAMES_PER_SECOND};
 use crate::audio::crossfade::planned::{scale_for_speed, EnginePlan};
+use crate::audio::crossfade::TempoMatch;
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::output::{OutputMode, OutputSpec};
 use crate::audio::resample::Converter;
@@ -94,8 +95,8 @@ impl Player {
         session.shared.set_next_plan(plan);
     }
 
-    /// Planın girdileri (ödünç, kopyasız): şarkı çifti, giden şarkının hızı ve iki analizin
-    /// sürümleri. Geçiş kapalıyken, bit-perfect'te ya da analiz bitmediyse `None`.
+    /// Planın girdileri (ödünç, kopyasız): şarkı çifti, giden şarkının hızı, iki analizin
+    /// sürümleri ve hız eşlemenin yolu. Geçiş kapalıyken, bit-perfect'te ya da analiz bitmediyse `None`.
     fn plan_parts<R>(&self, f: impl FnOnce(Option<PlanParts<'_>>) -> R) -> R {
         let Some(session) = self.session.as_ref() else {
             return f(None);
@@ -136,6 +137,7 @@ impl Player {
             from_speed_bits: last.speed.to_bits(),
             from_duration_bits: last.info.duration_secs.map(f64::to_bits),
             revisions: (revisions(a), revisions(b)),
+            tempo: self.crossfade.tempo_match(),
         }))
     }
 
@@ -160,11 +162,12 @@ impl Player {
             speed,
         );
         let inc = input(b, None)?;
-        let plan = plan_transition(&out, &inc, PlanConfig::default());
+        let plan = plan_transition(&out, &inc, PlanConfig::for_tempo(key.tempo));
         Some(NextPlan {
             from: key.from.clone(),
             to: key.to.clone(),
             plan: EnginePlan::from_plan(&plan, speed)?,
+            tempo: key.tempo,
         })
     }
 }
@@ -178,6 +181,8 @@ pub(super) struct PlanKey {
     from_duration_bits: Option<u64>,
     /// Her analiz için (ritim sürümü, içe aktarılan harita sürümü).
     revisions: ((u64, u64), (u64, u64)),
+    /// Hız eşlemenin yolu: sınırı belirler (varispeed %2, germe %4); değişince yeniden planlanır.
+    tempo: TempoMatch,
 }
 
 /// [`PlanKey`]'in ödünç hali (her durum sorgusunda kopyasız karşılaştırmak için).
@@ -187,6 +192,7 @@ struct PlanParts<'a> {
     from_speed_bits: u64,
     from_duration_bits: Option<u64>,
     revisions: ((u64, u64), (u64, u64)),
+    tempo: TempoMatch,
 }
 
 impl PlanParts<'_> {
@@ -197,6 +203,7 @@ impl PlanParts<'_> {
             from_speed_bits: self.from_speed_bits,
             from_duration_bits: self.from_duration_bits,
             revisions: self.revisions,
+            tempo: self.tempo,
         }
     }
 }
@@ -208,6 +215,7 @@ impl PlanKey {
             && self.from_speed_bits == parts.from_speed_bits
             && self.from_duration_bits == parts.from_duration_bits
             && self.revisions == parts.revisions
+            && self.tempo == parts.tempo
     }
 }
 
@@ -226,11 +234,21 @@ impl SharedState {
     }
 
     /// `from` → `to` çiftinin planı; oynatıcı başka bir çift için yazdıysa `None`.
+    #[cfg(test)]
     pub(super) fn next_plan_for(&self, from: &Path, to: &Path) -> Option<EnginePlan> {
+        self.next_plan_with_tempo(from, to).map(|(plan, _)| plan)
+    }
+
+    /// [`Self::next_plan_for`] ve planın yapıldığı hız yolu (tek okumada).
+    pub(super) fn next_plan_with_tempo(
+        &self,
+        from: &Path,
+        to: &Path,
+    ) -> Option<(EnginePlan, TempoMatch)> {
         let slot = self.next_plan.lock().ok()?;
         slot.as_ref()
             .filter(|p| p.from == from && p.to == to)
-            .map(|p| p.plan)
+            .map(|p| (p.plan, p.tempo))
     }
 
     /// Sıradaki şarkının yolu (almadan).

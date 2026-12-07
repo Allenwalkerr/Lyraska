@@ -432,11 +432,15 @@ export interface CrossfadePair {
   incoming: string;
 }
 
-/** Kör geçiş testi: çiftte geçiş vuruşa hizalanabilir mi (dinlemeden önce; kayda yazmaz). */
-export function crossfadeAbxCheck(pair: CrossfadePair): Promise<PairCheck> {
+/**
+ * Kör geçiş testi: çiftte geçiş vuruşa hizalanabilir mi (dinlemeden önce; kayda yazmaz). Tür,
+ * hazırlıkla aynı planlayıcı ayarını seçer (germe ↔ varispeed %4'e kadar hizalar).
+ */
+export function crossfadeAbxCheck(pair: CrossfadePair, kind: ComparisonKind): Promise<PairCheck> {
   return invoke<PairCheck>("crossfade_abx_check", {
     outgoing: pair.outgoing,
     incoming: pair.incoming,
+    kind,
   });
 }
 
