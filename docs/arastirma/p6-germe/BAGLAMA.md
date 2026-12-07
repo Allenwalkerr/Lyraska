@@ -47,7 +47,8 @@ Bağlama (2. parça):
 - Bağımsız Opus incelemesi (gerçek zaman ve eşzamanlılık kuralı).
 
 Sonra (3. parça, yapıldı 7 Aralık 2026): kör geçiş testine "germe ↔ varispeed" türü (SONUC §6 Test 2;
-`ComparisonKind::StretchVsVarispeed`, eşik 20'de 15, öldürmesiz; hız 1 olan çift reddedilir). Ayrı ve ölçüme bağlı (4. parça):
+`ComparisonKind::StretchVsVarispeed`, eşik 20'de 15; 20'de ≤ 5 germe ürüne girmez; hız farkı %1'den az çift reddedilir;
+bağımsız inceleme 7 Aralık: bu iki eksik onunla bulundu, ses tarafında sızıntı ya da karışan etken ölçülmedi). Ayrı ve ölçüme bağlı (4. parça):
 germeyle %2'den büyük farkı hizalamak (planlayıcı ve seçici değişir; DJ'ler %86'da ≤ %5).
 
 ## 4. Sonuç (2. parça, 7 Aralık 2026)

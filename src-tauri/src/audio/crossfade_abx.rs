@@ -141,10 +141,13 @@ impl ComparisonKind {
         }
     }
 
-    /// Bu tür bu planda iki farklı çizim verir mi. Germe ile varispeed yalnızca hızda ayrışır: hız 1'de
-    /// (iki şarkının temposu aynı) ikisi örnek örnek aynıdır, dinletilecek fark yoktur.
+    /// Bu tür bu planda sınanacak farkı verir mi. Germe ile varispeed yalnızca hızda ayrışır: hız 1'de
+    /// ikisi örnek örnek aynıdır; hız farkı [`MIN_STRETCH_DIFF`]'ten küçükse varispeed'in perde
+    /// kayması (≤ 17 sent) müzikte zor duyulur ve çift, sorulanı (perde korunuyor mu) değil germenin
+    /// bozulmasını işlenmemiş sese karşı ölçerdi. Sınır iki yönde aynı: `hız` ya da `1 / hız`.
     fn differs(self, engine: &EnginePlan) -> bool {
-        self != Self::StretchVsVarispeed || engine.speed != 1.0
+        let diff = engine.speed.max(1.0 / engine.speed) - 1.0;
+        self != Self::StretchVsVarispeed || diff >= MIN_STRETCH_DIFF - 1e-9
     }
 
     /// Karşı çizimin motor planı ve bas takası: akıllı planın aynı ortası etrafında.
@@ -171,7 +174,36 @@ impl ComparisonKind {
             }
         }
     }
+
+    /// İki çizimin planı ve karışım biçimi: `[akıllı, karşı]`. [`draw`] yalnızca bunu kullanır; tür
+    /// başına iki çizimin hangi boyutta ayrıştığı (yalnızca kendi farkı) buradan sınanır.
+    fn draw_styles(self, smart: EnginePlan) -> [(EnginePlan, DrawStyle); 2] {
+        let (baseline_engine, baseline_swap) = self.baseline(smart);
+        [
+            (
+                smart,
+                DrawStyle {
+                    bass_swap: bass_swap::DEFAULT_ENABLED,
+                    outro: self.smart_outro(),
+                    tempo: self.smart_tempo(),
+                },
+            ),
+            (
+                baseline_engine,
+                DrawStyle {
+                    bass_swap: baseline_swap,
+                    outro: OutroEffect::None,
+                    tempo: TempoMatch::Varispeed,
+                },
+            ),
+        ]
+    }
 }
+
+/// Germe ↔ varispeed türünün istediği en küçük hız farkı (`hız` ya da `1 / hız` eksi 1): %1, perde
+/// kayması 17 sent. Planlayıcı en çok [`super::transition_plan::MAX_VARISPEED_DIFF`] (%2) hizalar;
+/// SONUC.md §6 Test 2'nin istediği ±%4 henüz yok (P6 4. parça).
+const MIN_STRETCH_DIFF: f64 = 0.01;
 
 /// İki çizimin etiketi: dinleyici yalnızca bunu görür.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -329,7 +361,7 @@ impl Drawings {
 }
 
 /// Bir çizimin karışım biçimi: bas takası, giden şarkının çıkış efekti, gelenin hız eşleme yolu.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct DrawStyle {
     bass_swap: bool,
     outro: OutroEffect,
@@ -415,35 +447,27 @@ pub(crate) fn draw(
     })?;
     if !kind.differs(&engine) {
         return Err(AudioError::CrossfadeAbx(
-            "Bu iki şarkının temposu aynı: geçişte hız değişmiyor, germe ile varispeed aynı sesi verir. \
-             Temposu farklı bir çift seçin."
+            "Bu iki şarkının temposu birbirine çok yakın (fark %1'den az): germe ile varispeed \
+             arasındaki fark duyulmaz. Temposu %1–2 farklı bir çift seçin."
                 .to_owned(),
         ));
     }
     let dev = f64::from(device_rate);
     let half = engine.overlap_secs / 2.0 + ROLL_SECS;
+    let [(smart_engine, smart_style), (baseline_engine, baseline_style)] = kind.draw_styles(engine);
     let (smart, smart_mid) = render_planned(
         outgoing,
         incoming,
-        engine,
-        DrawStyle {
-            bass_swap: bass_swap::DEFAULT_ENABLED,
-            outro: kind.smart_outro(),
-            tempo: kind.smart_tempo(),
-        },
+        smart_engine,
+        smart_style,
         half,
         device_rate,
     )?;
-    let (baseline_engine, baseline_swap) = kind.baseline(engine);
     let (baseline, baseline_mid) = render_planned(
         outgoing,
         incoming,
         baseline_engine,
-        DrawStyle {
-            bass_swap: baseline_swap,
-            outro: OutroEffect::None,
-            tempo: TempoMatch::Varispeed,
-        },
+        baseline_style,
         half,
         device_rate,
     )?;

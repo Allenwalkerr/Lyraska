@@ -86,17 +86,20 @@ describe("kör geçiş testi yardımcıları", () => {
     expect(text("echoVsPlain")).toMatch(/12 kezden azsa yankılı çıkış varsayılan olmaz/);
   });
 
-  it("germenin eşiği öldürmesiz: 20'de 15 hedef, altı yalnızca 'hedefin altında'", () => {
+  it("germenin eşiği: 20'de 15 hedef, 6'dan azsa varispeed yeğleniyor ve germe ürüne girmez", () => {
     const text = (smart: number) =>
       thresholdText(
-        { pairs: 20, killBelow: null, targetAtLeast: 15 },
+        { pairs: 20, killBelow: 6, targetAtLeast: 15 },
         kindSummary({ kind: "stretchVsVarispeed", smartPreferred: smart, pairs: 20 }),
       );
     expect(text(15)).toMatch(
-      /en az 15 kez germeli geçiş tercih edilmeli \(hedef\)\. Sonuç: 15, hedefe/,
+      /en az 15 kez germeli geçiş tercih edilmeli \(hedef\)\. 6 kezden azsa varispeed yeğleniyor demektir, zaman germe ürüne girmez\. Sonuç: 15, hedefe/,
     );
-    expect(text(9)).toMatch(/hedefin altında/);
-    expect(text(9)).not.toMatch(/varsayılan olmaz|öldürme/);
+    expect(text(9)).toMatch(/Sonuç: 9, hedefin altında/);
+    expect(text(6)).toMatch(/Sonuç: 6, hedefin altında/);
+    expect(text(5)).toMatch(
+      /Sonuç: 5, öldürme eşiğinin altında: varispeed yeğleniyor demektir, zaman germe ürüne girmez\./,
+    );
   });
 
   it("özet dürüst: çift sayısı, olasılık, düzey ipucu, tekrar, tek dinleyici", () => {

@@ -56,11 +56,12 @@ pub fn thresholds(kind: ComparisonKind) -> &'static [Threshold] {
         kill_below: Some(12),
         target_at_least: 15,
     }];
-    // Zaman germe (P6, SONUC.md §6 Test 2): 20'de 15 "yeğleniyor" (p = 0,021); altı "fark gösterilemedi",
-    // germe programda kalır (öldürme yok), varsayılan olmaz.
+    // Zaman germe (P6, SONUC.md §6 Test 2): 20'de ≥ 15 germe yeğleniyor (p ≈ 0,021); 20'de ≤ 5, yani
+    // varispeed 20'de ≥ 15 yeğleniyorsa (aynı p) germe ürüne girmez (P6 öldürme maddesi). Arası
+    // "fark gösterilemedi": germe programda kalır, varsayılan olmaz.
     const STRETCH: [Threshold; 1] = [Threshold {
         pairs: 20,
-        kill_below: None,
+        kill_below: Some(6),
         target_at_least: 15,
     }];
     match kind {
@@ -519,12 +520,19 @@ mod tests {
     }
 
     #[test]
-    fn germenin_esigi_20de_15_oldurmesiz() {
-        // SONUC.md §6 Test 2: altı "fark gösterilemedi", germe programda kalır.
+    fn germenin_esigi_20de_15_varispeed_yeglenirse_oldurur() {
+        // SONUC.md §6 Test 2: 20'de ≥ 15 germe yeğleniyor; ≤ 5 (varispeed 20'de ≥ 15) germe ürüne
+        // girmez. Öldürme eşiği hedefin aynası: iki yönde aynı anlamlılık (p ≈ 0,021).
         let t = thresholds(ComparisonKind::StretchVsVarispeed);
         assert_eq!(
             (t.len(), t[0].pairs, t[0].kill_below, t[0].target_at_least),
-            (1, 20, None, 15)
+            (1, 20, Some(6), 15)
+        );
+        let kill = t[0].kill_below.unwrap();
+        assert_eq!(kill - 1, t[0].pairs - t[0].target_at_least);
+        assert_eq!(
+            binomial_tail(t[0].pairs - (kill - 1), t[0].pairs),
+            binomial_tail(t[0].target_at_least, t[0].pairs)
         );
     }
 

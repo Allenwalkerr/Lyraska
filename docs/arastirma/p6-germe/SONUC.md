@@ -283,9 +283,14 @@ yapılır. İki test de **zorunlu**, ikisi de ön kayıttaki gibi T = 0,96 ve 1,
 2. **Test 2, germe ↔ varispeed** (ön kayıt §7.4; yol haritası P6 öldürme maddesi varispeed'e karşı tanımlı): germe
    programa girince **kör geçiş testi**ne (`crossfade_abx`, "1"/"2", tohumlu, sonuç JSON, binom) yeni bir karşılaştırma
    türü: aynı çiftte aynı yerde germeli hizalı geçiş ↔ varispeed'li hizalı geçiş, tempo farkı ≈ %4 olan 20 çift.
+   **Bugünkü açık (7 Aralık 2026, bağımsız inceleme):** program en çok %2'yi hizalar (`MAX_VARISPEED_DIFF`), bu yüzden
+   tür yalnızca %1–2 farklı çiftleri kabul eder (%1'in altında perde kayması ≤ 17 sent, sorulan fark zor duyulur).
+   ≈ %4'te test, germeyle büyük farkı hizalayan P6 4. parçasından sonra yapılabilir; %1–2'deki sonuç ±%4 için hüküm
+   değildir. Her çiftin hızı kayda yazılır (`PlanRecord.varispeed`), sonuç farka göre ayrılabilir.
 3. Aynı oturumda F1 sahibinin işlemcisinde (çözme iş parçacığında germe süresi).
 
-Karar: 20'de 15 ve üstü "yeğleniyor" (tek yönlü binom, rastlantı olasılığı p = 0,021). **15'in altı "fark
+Karar: 20'de 15 ve üstü "yeğleniyor" (tek yönlü binom, rastlantı olasılığı p = 0,021). Test 2'de aynası da: germe 20'de 5
+ve altıysa (varispeed 20'de ≥ 15, aynı p) varispeed yeğleniyor, germe ürüne girmez. **15'in altı "fark
 gösterilemedi" demektir, "fark yok" değil:** gerçek tercih %70 olsa bile 20 çiftte 15'e ulaşma olasılığı (testin gücü)
 yalnızca 0,42. Bu durumda Test 1'de nesnel öneri (Bungee) kalır; Test 2'de germe kalır ama zayıf kanıtla (sahibine
 böyle söylenir).
