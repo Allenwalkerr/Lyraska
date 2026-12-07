@@ -134,3 +134,24 @@ export function toggleLock(set: DjSet, index: number): DjSet {
     steps: set.steps.map((s, i) => (i === index ? { ...s, locked: !s.locked } : s)),
   };
 }
+
+/** Öneri ya da değiştirme sonucu gelince odağın gideceği yer. */
+export type FocusTarget = { kind: "replace"; index: number } | { kind: "summary" };
+
+/** Bekleyen odak isteği: hedef ve istek anındaki set (sonuç ondan farklı bir set olarak gelir). */
+export interface PendingFocus {
+  target: FocusTarget;
+  from: DjSet | null;
+}
+
+/**
+ * Set değişince odak alınacak mı: yalnızca isteğin sonucu (istek anındakinden farklı set) gelince. Önceki bir
+ * sonucun geç kalan etkisi aynı seti görür ve hedefi harcamaz (yük altında tıklama o etkiden önce gelebiliyordu).
+ */
+export function focusAfterResult(
+  pending: PendingFocus | null,
+  current: DjSet | null,
+): FocusTarget | null {
+  if (!pending || !current || current === pending.from) return null;
+  return pending.target;
+}

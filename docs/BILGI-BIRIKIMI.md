@@ -507,6 +507,10 @@ kısaltılır.
 - **Yeni yol eskinin örtük sözleşmesine uymalı** (aynı gün, bağımsız inceleme): çözme döngüsü dönüştürücüyü bazen iki kez
   boşaltır; eski yeniden örnekleyicide ikincisi boş çıktıydı, germede hataydı ve çalma duruyordu (şarkı pencerede
   bitince). Bir bileşenin yerine geçen kod, eskinin tekrar çağrı ve boş girdi davranışını testle aynen taşır.
+- **`useEffect` yük altında geç çalışır; ref'teki bekleyen hedef isteğe bağlanmalı** (7 Aralık 2026, CI'da Otomatik DJ
+  odak testi): önceki önerinin odak etkisi tıklamadan sonra çalışınca "Buradan değiştir"in hedefini harcıyordu (8
+  paralel koşuda 32'de 2). Bekleyen hedef istek anındaki seti taşır, yalnızca farklı set gelince alınır
+  (`focusAfterResult`; sonra 64'te 0). Yük altında tekrarlamak (paralel koşu) yarışı görünür yapar.
 
 ## 6. Lisans dersleri
 
