@@ -228,6 +228,11 @@ impl Converter {
             return Ok(());
         };
         let channels = self.channels_out;
+        // Boşaltılmış germeye boş dilim: çıktı yok (varispeed'deki gibi; çözme döngüsü pencerede biten
+        // şarkının dönüştürücüsünü ikinci kez boşaltır). Boş olmayan dilim aşağıda hata verir.
+        if stretch.is_finished() && self.output.is_empty() {
+            return Ok(());
+        }
         std::mem::swap(&mut self.output, &mut self.unstretched);
         self.output.clear();
         stretch
@@ -581,6 +586,26 @@ mod tests {
         );
         for chunk in [1usize, 4_096, 50_000] {
             assert_eq!(run(chunk), out, "parça {chunk}");
+        }
+    }
+
+    #[test]
+    fn ikinci_bosaltma_ve_sonraki_bos_islem_hata_vermez() {
+        // Çözme döngüsü pencerede biten şarkının dönüştürücüsünü ikinci kez boşaltır; varispeed'de bu boş
+        // çıktıdır, germede de öyle olmalı (hata çalmayı durdurur).
+        let input: Vec<Sample> = (0..4_000).map(|i| (i as f64 * 0.05).sin() * 0.3).collect();
+        for stretch in [false, true] {
+            let mut c = Converter::with_tempo(44_100, 1, 48_000, 2, 1.02, stretch).unwrap();
+            c.process(&input).unwrap();
+            c.finish().unwrap();
+            assert!(
+                c.finish().unwrap().is_empty(),
+                "germe {stretch}: ikinci boşaltma"
+            );
+            assert!(
+                c.process(&[]).unwrap().is_empty(),
+                "germe {stretch}: boş işlem"
+            );
         }
     }
 

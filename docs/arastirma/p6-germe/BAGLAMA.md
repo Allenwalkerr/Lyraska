@@ -69,6 +69,11 @@ dönüştürücünün çıktısında, aygıt hızında, şarkı sonuna kadar; ç
   perde korunduğu için çalınış hızlandırılmış çözümlüye benzemez. Tık kalıntısı germede −115,8 dBFS (varispeed
   −112,1), bas en kötü pencere +2,17 dB (ikisinde aynı).
 - Sınır: sentetik çift; gerçek şarkıda germe ölçümü sahibinin bilgisayarında (kör test, SONUC §6).
+- Bağımsız Opus incelemesi (7 Aralık 2026): kritik bulgu yok. Önemli bulgu: gelen şarkı pencerede biterse çözme
+  döngüsü dönüştürücüyü ikinci kez boşaltıyor, germede bu hataydı ve çalma duruyordu; düzeltildi, iki test. Küçük
+  bulgu: Bungee konumu `i32` (384 kHz'de 1,55 saat); sınırda bozuk ses yerine hata, test. Doğrulananlar: germe
+  yalnızca çözme iş parçacığında; 10 dakikalık şarkıda bellek sabit, darbeler ±0,023 ms; uzunluk 0 – 100 003 karede
+  varispeed'le aynı; varispeed yolu değişmedi.
 
 ## 5. Bilinen sınırlar
 

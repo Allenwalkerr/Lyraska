@@ -5485,3 +5485,32 @@ fn kor_gecis_hazirligi_surerken_abx_kurulursa_cift_kurulmaz() {
     );
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn germede_gelen_sarki_pencerede_biterse_calma_hatasiz_surer() {
+    use crate::audio::crossfade::TempoMatch;
+    // A 3 sn, B 1 sn (8 kHz); plan B'yi 0,5. saniyeden 2 sn'lik pencereye alır: B pencerede biter ve
+    // çözme döngüsü dönüştürücüyü ikinci kez boşaltır (bağımsız incelemenin bulgusu, 7 Aralık 2026).
+    let a = tone_song("germe-erken-biten-a.wav", 440.0, 24_000);
+    let b = tone_song("germe-erken-biten-b.wav", 660.0, 8_000);
+    let mut lengths = Vec::new();
+    for tempo in [TempoMatch::Varispeed, TempoMatch::Stretch] {
+        let controls = crossfading(1, false);
+        controls.crossfade.set_tempo_match(tempo);
+        let (received, shared) = decode_planned(
+            &[&a, &b],
+            8_000,
+            controls,
+            Some(engine_plan(1.0, 0.5, 2.0, 1.02)),
+            None,
+        );
+        assert!(shared.error().is_none(), "{tempo:?}: {:?}", shared.error());
+        lengths.push(received.len());
+    }
+    assert_eq!(
+        lengths[0], lengths[1],
+        "germeli uzunluk varispeed'le aynı olmalı"
+    );
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
