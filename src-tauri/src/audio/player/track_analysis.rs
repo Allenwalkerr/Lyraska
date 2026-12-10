@@ -34,7 +34,7 @@ pub(super) struct Analysis {
     pub(super) spectrogram: Arc<Spectrogram>,
     pub(super) thread: Option<JoinHandle<()>>,
     /// Vuruşları okunduğunda davul kayıtlarının değişim sayısı ([`drums::generation`]); `None`: henüz okunmadı
-    /// (okuma başarısız oldu).
+    /// (okuma başarısız oldu ya da analiz önbelleği bağlı değil).
     drums_generation: Option<u64>,
 }
 
@@ -54,14 +54,6 @@ impl Analysis {
     /// Şarkıya içe aktarılmış bir harita varsa (dosyası değişmediyse) analizin önüne geçer.
     /// Davul vuruşları da okunur: oynatıcı kilidi **dışında** çağrılır ([`Player::prepare`]).
     pub(super) fn start(
-        path: &Path,
-        context: &AnalysisContext,
-        after: Option<Arc<Spectrogram>>,
-    ) -> Option<Self> {
-        Self::start_with(path, context, after)
-    }
-
-    fn start_with(
         path: &Path,
         context: &AnalysisContext,
         after: Option<Arc<Spectrogram>>,
@@ -382,7 +374,8 @@ impl Player {
     /// Analizi verilen şarkınınkine geçirir (boşluksuz geçiş): önceden başlatılmışsa onu kullanır. Yoksa (yedek yol,
     /// sıradaki bildirilmeden geçildi) analiz oynatıcı kilidi altında **başlatılmaz**: analiz önbelleğinin okunması
     /// (kütüphane taraması veritabanını tutuyorsa 5 sn'ye kadar) ya da dosyanın açılması kilit dışında yapılır
-    /// ([`Self::take_adopt_job`], [`NextAnalysisJob::start`], [`Self::finish_adopt`]); o şarkı için tek iş çıkar.
+    /// ([`Self::take_adopt_job`], [`NextAnalysisJob::start`], [`Self::finish_adopt`]); o şarkı için tek iş çıkar (sıradaki olarak
+    /// hazırlanıyorsa o beklenir).
     pub(super) fn adopt_analysis(&mut self, path: &Path) {
         if self.analysis.as_ref().is_some_and(|a| a.path == path) {
             return;
@@ -393,7 +386,10 @@ impl Player {
             self.adopt_job = None;
         } else {
             self.analysis = None;
-            if self.adopt_pending.as_deref() != Some(path) {
+            // Sıradaki olarak analizi zaten kilit dışında hazırlanıyorsa onu bekler: `finish_next` yerleştirince
+            // sonraki kare devralır (atılırsa `next_pending` temizlenir, sonraki kare kendi işini çıkarır).
+            let preparing = self.next_pending.as_deref() == Some(path);
+            if !preparing && self.adopt_pending.as_deref() != Some(path) {
                 self.adopt_pending = Some(path.to_path_buf());
                 self.adopt_job = Some(NextAnalysisJob::new(path, &self.analysis_context, None));
             }
@@ -414,7 +410,14 @@ impl Player {
         }
         self.adopt_pending = None;
         if self.analysis.is_none() {
-            self.analysis = prepared.analysis;
+            // Aynı şarkının sıradaki olarak hazırlanmış analizi geldiyse o kullanılır: tek kopya kalır.
+            self.analysis = match self.next_analysis.take() {
+                Some(next) if next.path == prepared.path => Some(next),
+                other => {
+                    self.next_analysis = other;
+                    prepared.analysis
+                }
+            };
             self.share_next_analysis();
         }
     }

@@ -101,11 +101,12 @@ impl Player {
         }
         // Analizi gerekir mi? Aynı yol yeniden bildirilse de: başka şarkı açılınca sıradakinin analizi atılır
         // (`begin_transition`), yol ise kalır. Analizi varsa, şarkı zaten çalıyorsa ya da analizi kilit dışında
-        // başlatılıyorsa gerekmez.
+        // başlatılıyorsa (sıradaki ya da devralınan olarak) gerekmez.
         let job = path.as_ref().and_then(|p| {
             let have = self.next_analysis.as_ref().is_some_and(|a| &a.path == p)
                 || self.analysis.as_ref().is_some_and(|a| &a.path == p)
-                || self.next_pending.as_ref() == Some(p);
+                || self.next_pending.as_ref() == Some(p)
+                || self.adopt_pending.as_ref() == Some(p);
             (!have).then(|| {
                 self.next_pending = Some(p.clone());
                 // Sıradaki şarkı, çalanın analizi bitince analiz edilir.

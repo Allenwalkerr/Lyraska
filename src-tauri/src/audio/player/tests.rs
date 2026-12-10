@@ -6063,6 +6063,50 @@ fn devralinan_analiz_gec_gelirse_atilir() {
     }
 }
 
+/// Sıradaki şarkının analizi kilit dışında hazırlanırken şarkı boşluksuz geçişle çalmaya başlarsa (yedek yol) ikinci
+/// iş çıkmaz, sıradakinin sonucu devralınır; devralma sürerken aynı şarkı yeniden sıradaki bildirilirse de ikinci iş
+/// çıkmaz. Aynı şarkı için tek analiz kalır; sıradaki aynı şarkıysa oturum onu görür.
+#[test]
+fn siradakinin_analizi_ile_devralma_cakisinca_tek_kopya_kalir() {
+    let path = ramp_song("cakisma-calan.wav");
+    let b = ramp_song("cakisma-b.wav");
+    let mut player = Player::new();
+    player.load(&path, false).unwrap();
+
+    // A: sıradaki işi uçuşta, şarkı çalmaya başladı.
+    let job = player.begin_next(Some(b.clone()), false).unwrap();
+    player.adopt_analysis(&b);
+    assert!(player.take_adopt_job().is_none(), "sıradakinin işi bekler");
+    player.finish_next(job.start());
+    player.adopt_analysis(&b);
+    assert!(player.take_adopt_job().is_none());
+    assert!(
+        player.analysis_for(&b).is_some(),
+        "sıradakinin sonucu devralınır"
+    );
+    assert!(player.next_analysis.is_none(), "tek kopya");
+
+    // B: devralma uçuşta, aynı şarkı yeniden sıradaki bildirildi.
+    player.load(&path, false).unwrap();
+    player.adopt_analysis(&b);
+    let adopt = player.take_adopt_job().unwrap();
+    assert!(
+        player.begin_next(Some(b.clone()), false).is_none(),
+        "devralma sürerken ikinci iş yok"
+    );
+    player.finish_adopt(adopt.start());
+    assert!(player.analysis_for(&b).is_some());
+    assert!(player.next_analysis.is_none(), "tek kopya");
+    let session = player.session.as_ref().unwrap();
+    assert!(
+        session.shared.next_analysis_for(&b).is_some(),
+        "oturum sıradakinin (devralınanın) analizini görür"
+    );
+    for p in [&path, &b] {
+        std::fs::remove_file(p).ok();
+    }
+}
+
 /// Kilit dışında başlatılan analiz gelene kadar sıradaki değiştiyse ya da şarkı boşluksuz geçişle çalmaya
 /// başladıysa sonuç atılır (iptal edilir); en son bildirilen şarkının analizi yerleşir.
 #[test]
@@ -6101,24 +6145,26 @@ fn siradakinin_analizi_gec_gelirse_yalnizca_guncelse_yerlesir() {
     ));
     assert!(second_spectrogram.is_cancelled());
 
-    // Şarkı analizi gelmeden çalmaya başladı (boşluksuz geçişin yedek yolu kurdu): geç gelen atılır.
+    // Şarkı analizi gelmeden çalmaya başladı (yedek yol sıradakinin işini bekler), arada sıra değişti: sıradakinin
+    // geç sonucu atılır, devralma kendi işini çıkarır.
     let job = player.begin_next(Some(b.clone()), false).unwrap();
     player.adopt_analysis(&b);
-    let adopt = player.take_adopt_job().unwrap();
-    player.finish_adopt(adopt.start());
-    let adopted = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+    assert!(
+        player.take_adopt_job().is_none(),
+        "sıradakinin işi beklenir"
+    );
+    assert!(player.begin_next(None, false).is_none());
     let late = job.start();
     let late_spectrogram = Arc::clone(&late.analysis.as_ref().unwrap().spectrogram);
     player.finish_next(late);
-    assert!(
-        late_spectrogram.is_cancelled(),
-        "geç gelen ikinci kopya atılır"
-    );
+    assert!(late_spectrogram.is_cancelled(), "geç gelen atılır");
+    player.adopt_analysis(&b);
+    let adopt = player
+        .take_adopt_job()
+        .expect("devralma kendi işini çıkarır");
+    player.finish_adopt(adopt.start());
+    assert!(player.analysis_for(&b).is_some());
     assert!(player.next_analysis.is_none());
-    assert!(Arc::ptr_eq(
-        &adopted,
-        &player.analysis.as_ref().unwrap().spectrogram
-    ));
     for p in [&path, &a, &b] {
         std::fs::remove_file(p).ok();
     }
