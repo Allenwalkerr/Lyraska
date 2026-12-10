@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::Player;
 use crate::analysis::background::ForegroundGuard;
@@ -92,15 +92,17 @@ impl Analysis {
         read_drums: bool,
     ) -> Option<Self> {
         let stamp = FileStamp::of(path);
-        let (drums, drums_generation) = if read_drums {
-            // Sayaç okumadan önce: arada yazılan kayıt bir sonraki karede yeniden okunur, kaçmaz.
-            let generation = drums::generation();
-            (
-                cached_drums(context.cache.as_deref(), path, stamp),
-                Some(generation),
-            )
-        } else {
-            (None, None)
+        let (drums, drums_generation) = match (read_drums, context.cache.as_deref()) {
+            (true, Some(cache)) => {
+                // Sayaç okumadan önce: arada yazılan kayıt bir sonraki karede yeniden okunur, kaçmaz.
+                let generation = drums::generation();
+                match cached_drums(cache, path) {
+                    Ok(drums) => (drums, Some(generation)),
+                    // Okunamadı: hiç okunmamış sayılır, analiz bitince ilk karede kilit dışında yeniden okunur.
+                    Err(()) => (None, None),
+                }
+            }
+            _ => (None, None),
         };
         if let (Some(cache), Some(stamp)) = (&context.cache, stamp) {
             let cached = match cache.load(path, stamp) {
@@ -246,22 +248,30 @@ impl Analysis {
     }
 }
 
+/// Okuması başarısız olan vuruşların yeniden denenmesine kadar geçen süre: veritabanı meşgulse her karede sorgu
+/// açılmasın.
+const DRUM_RETRY_DELAY: Duration = Duration::from_secs(2);
+
 /// Şarkının önbellekteki davul vuruşları ("Davul paketi"): yalnızca ağ çalışmışsa
-/// ([`drums::Status::Done`]); kayıt yoksa, eskiyse, şarkı atlandıysa ya da okunamazsa `None`. Paket
+/// ([`drums::Status::Done`]); kayıt yoksa, eskiyse ya da şarkı atlandıysa `Ok(None)`. Okunamazsa (veritabanı
+/// meşgul) hata günlüğe yazılır ve `Err` döner: elde olan vuruşlar silinmez, okuma sonra yeniden denenir. Paket
 /// kaldırılınca kayıtlar silinir ([`drums::clear`]), ayrıca paket denetimi gerekmez.
-fn cached_drums(
-    cache: Option<&AnalysisCache>,
-    path: &Path,
-    stamp: Option<FileStamp>,
-) -> Option<Arc<DrumHits>> {
+fn cached_drums(cache: &AnalysisCache, path: &Path) -> Result<Option<Arc<DrumHits>>, ()> {
     #[cfg(test)]
     DRUM_READS.with(|reads| reads.set(reads.get() + 1));
-    match drums::load(cache?, path, stamp?) {
-        Ok(Some((drums::Status::Done, hits))) => Some(Arc::new(hits)),
-        Ok(_) => None,
+    #[cfg(test)]
+    if FAIL_DRUM_READS.with(|fail| fail.get()) {
+        return Err(());
+    }
+    let Some(stamp) = FileStamp::of(path) else {
+        return Ok(None);
+    };
+    match drums::load(cache, path, stamp) {
+        Ok(Some((drums::Status::Done, hits))) => Ok(Some(Arc::new(hits))),
+        Ok(_) => Ok(None),
         Err(e) => {
             diagnostics::error(&e.to_string());
-            None
+            Err(())
         }
     }
 }
@@ -281,11 +291,11 @@ struct DrumRead {
     generation: u64,
 }
 
-/// Okunmuş, henüz uygulanmamış vuruşlar.
+/// Okunmuş, henüz uygulanmamış vuruşlar (`Err`: okunamadı).
 pub(super) struct LoadedDrums {
     spectrogram: Arc<Spectrogram>,
     generation: u64,
-    drums: Option<Arc<DrumHits>>,
+    drums: Result<Option<Arc<DrumHits>>, ()>,
 }
 
 impl DrumRefresh {
@@ -293,8 +303,13 @@ impl DrumRefresh {
     /// sorgusu ve dosya damgası (kütüphane taraması veritabanını tutuyorsa beklenebilir) görsel kareleri ve komutları
     /// bekletmesin.
     pub fn apply(self) {
+        self.apply_at(Instant::now());
+    }
+
+    /// [`Self::apply`]; `now`: okunamayan vuruşların yeniden denenme süresi bundan sayılır.
+    pub(super) fn apply_at(self, now: Instant) {
         for loaded in self.load() {
-            loaded.apply();
+            loaded.apply_at(now);
         }
     }
 
@@ -305,7 +320,7 @@ impl DrumRefresh {
             .into_iter()
             .filter(|read| !read.spectrogram.is_cancelled())
             .map(|read| LoadedDrums {
-                drums: cached_drums(Some(&cache), &read.path, FileStamp::of(&read.path)),
+                drums: cached_drums(&cache, &read.path),
                 spectrogram: read.spectrogram,
                 generation: read.generation,
             })
@@ -315,8 +330,20 @@ impl DrumRefresh {
 
 impl LoadedDrums {
     /// Vuruşları şarkının analizine verir; daha yeni bir değişimde okunmuş vuruşlar önce geldiyse atılır (`false`).
+    /// Okunamadıysa elde olan vuruşlar kalır ve okuma [`DRUM_RETRY_DELAY`] sonra yeniden denenir (`false`).
+    #[cfg(test)]
     pub(super) fn apply(self) -> bool {
-        self.spectrogram.set_drums_at(self.drums, self.generation)
+        self.apply_at(Instant::now())
+    }
+
+    fn apply_at(self, now: Instant) -> bool {
+        match self.drums {
+            Ok(drums) => self.spectrogram.set_drums_at(drums, self.generation),
+            Err(()) => {
+                self.spectrogram.retry_drums_at(now + DRUM_RETRY_DELAY);
+                false
+            }
+        }
     }
 }
 
@@ -324,6 +351,8 @@ impl LoadedDrums {
 thread_local! {
     /// Bu iş parçacığında yapılan davul sorgusu sayısı (testler: oynatıcı kilidi altında sorgu yok).
     pub(super) static DRUM_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Testler: bu iş parçacığındaki davul sorguları veritabanı hatası verir.
+    pub(super) static FAIL_DRUM_READS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 impl Drop for Analysis {
@@ -379,7 +408,14 @@ impl Player {
     /// ([`DrumRefresh::apply`]). Her görsel karede kilit altında çağrılır; sayaç aynıysa iki sayı karşılaştırmasıdır.
     /// Analizi tamamen bitmemiş (ritim modeli dahil) şarkıya dokunulmaz: `set_drums` analizle yarışırdı; sayaç geride
     /// kaldığı için sonraki karelerde yeniden denenir. Hazırlanan okuma sayacı ilerletir: aynı değişim iki kez okunmaz.
+    /// Okuması başarısız olan şarkı, sayacı ilerlemiş olsa da bir süre sonra yeniden okunur
+    /// ([`Spectrogram::drums_retry_due`]).
     pub fn drum_refresh(&mut self) -> Option<DrumRefresh> {
+        self.drum_refresh_at(Instant::now())
+    }
+
+    /// [`Self::drum_refresh`], `now` anında.
+    pub(super) fn drum_refresh_at(&mut self, now: Instant) -> Option<DrumRefresh> {
         let generation = drums::generation();
         let mut reads = Vec::new();
         for analysis in [&mut self.analysis, &mut self.next_analysis]
@@ -387,10 +423,10 @@ impl Player {
             .flatten()
         {
             let spectrogram = &analysis.spectrogram;
-            if analysis.drums_generation == Some(generation)
-                || spectrogram.is_cancelled()
-                || !spectrogram.is_settled()
-            {
+            if spectrogram.is_cancelled() || !spectrogram.is_settled() {
+                continue;
+            }
+            if analysis.drums_generation == Some(generation) && !spectrogram.drums_retry_due(now) {
                 continue;
             }
             analysis.drums_generation = Some(generation);

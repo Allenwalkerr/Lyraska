@@ -7,6 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::Instant;
 
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
@@ -83,6 +84,8 @@ pub struct Spectrogram {
     /// Sonradan verilen vuruşların davul kayıtlarındaki değişim sayısı ([`Self::set_drums_at`]); kilit,
     /// oynatıcı kilidi dışında yarışan iki yenilemeyi sıraya koyar: eski sayıyla okunan yenisinin üstüne yazılmaz.
     drums_applied: Mutex<Option<u64>>,
+    /// Davul okuması başarısız olduysa yeniden denenme anı ([`Self::retry_drums_at`]).
+    drums_retry: Mutex<Option<Instant>>,
     /// Ölçülen ses yüksekliği ve gerçek tepe (sessiz şarkıda `None`). Hızlı ölçüm
     /// geçişiyle analiz bitmeden de gelebilir ([`Spectrogram::set_measured_loudness`]).
     loudness: RwLock<Option<Loudness>>,
@@ -130,6 +133,7 @@ impl Spectrogram {
             choreography: RwLock::new(None),
             drums: RwLock::new(None),
             drums_applied: Mutex::new(None),
+            drums_retry: Mutex::new(None),
             loudness: RwLock::new(None),
             loudness_ready: AtomicBool::new(false),
             early_loudness: RwLock::new(None),
@@ -403,6 +407,25 @@ impl Spectrogram {
                 i.choreography = self.build_choreography(&i.beats, &i.map).map(Arc::new);
             }
         }
+    }
+
+    /// Davul okuması başarısız oldu: elde olan vuruşlar kalır, okuma `at` anından sonra yeniden denenir.
+    pub(crate) fn retry_drums_at(&self, at: Instant) {
+        if let Ok(mut retry) = self.drums_retry.lock() {
+            *retry = Some(at);
+        }
+    }
+
+    /// Okuması başarısız olan vuruşların yeniden denenme zamanı geldiyse `true` (bekleyen deneme alınır: bir kez).
+    pub(crate) fn drums_retry_due(&self, now: Instant) -> bool {
+        let Ok(mut retry) = self.drums_retry.lock() else {
+            return false;
+        };
+        if retry.is_some_and(|at| now >= at) {
+            *retry = None;
+            return true;
+        }
+        false
     }
 
     /// Analizi tamamen bitmiş şarkıya, davul kayıtlarının değişim sayısı `generation` iken okunan vuruşları verir

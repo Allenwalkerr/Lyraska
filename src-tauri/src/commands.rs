@@ -812,21 +812,19 @@ pub async fn visual_frame(
     display_lead_secs: f64,
 ) -> Result<Option<VisualFrame>, String> {
     // Aygıt değiştiyse şarkı yeni aygıtta kilit dışında yeniden açılır (bkz. `playback_status`). Davul kayıtları
-    // değiştiyse (arka plan davulu bitirdi, paket kaldırıldı) vuruşlar kilit dışında okunur: SQLite sorgusu öbür
-    // komutları bekletmez.
+    // değiştiyse (arka plan davulu bitirdi, paket kaldırıldı) vuruşlar kilit dışında, ayrı iş parçacığında okunur:
+    // SQLite sorgusu ne öbür komutları ne bu kareyi bekletir (vuruşlar bir sonraki karelerde gelir; yarışan okumaları
+    // `Spectrogram::set_drums_at` sıraya koyar). Okuma geçişten önce başlatılır: geçiş başarısız olsa da hazırlanan
+    // okuma kaybolmaz (sayaç kilit altında ilerledi, yeniden hazırlanmazdı).
     let (transition, drums) = {
         let mut player = player.lock()?;
         (player.begin_device_recovery(), player.drum_refresh())
     };
+    if let Some(drums) = drums {
+        drop(tauri::async_runtime::spawn_blocking(move || drums.apply()));
+    }
     if transition.is_some() {
         finish_transition(transition, &player).await?;
-    }
-    if let Some(drums) = drums {
-        blocking(move || {
-            drums.apply();
-            Ok(())
-        })
-        .await?;
     }
     Ok(player
         .lock()?
