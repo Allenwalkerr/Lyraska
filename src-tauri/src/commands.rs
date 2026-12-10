@@ -832,10 +832,20 @@ pub async fn visual_frame(
     if transition.is_some() {
         finish_transition(transition, &player).await?;
     }
-    Ok(player
-        .lock()?
-        .visual_ahead(display_lead_secs)
-        .map(VisualFrame::from))
+    // Boşluksuz geçişle gelen şarkının analizi önceden başlatılmadıysa (yedek yol) kilit dışında başlatılır; o arada
+    // kareler analizsizdir (`None`), sonraki kareler ikinci kopya başlatmaz.
+    let (frame, adopt) = {
+        let mut player = player.lock()?;
+        let frame = player
+            .visual_ahead(display_lead_secs)
+            .map(VisualFrame::from);
+        (frame, player.take_adopt_job())
+    };
+    if let Some(job) = adopt {
+        let prepared = blocking(move || Ok(job.start())).await?;
+        player.lock()?.finish_adopt(prepared);
+    }
+    Ok(frame)
 }
 
 /// Şu an duyulan anın ham dalga biçimi (MilkDrop sahnesi): ham bayt olarak 3 × 1024 bayt —

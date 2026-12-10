@@ -181,6 +181,10 @@ pub struct Player {
     /// Analizi oynatıcı kilidi dışında başlatılan, henüz yerleşmemiş sıradaki şarkı ([`Player::begin_next`]): aynı
     /// şarkıyı yeniden bildirmek ikinci kopya başlatmasın.
     next_pending: Option<PathBuf>,
+    /// Boşluksuz geçişle çalmaya başlayan, analizi kilit dışında başlatılacak (`adopt_job`) ya da başlatılmış ama
+    /// henüz yerleşmemiş şarkı ([`Player::adopt_analysis`]): sonraki kareler ikinci kopya başlatmasın.
+    adopt_pending: Option<PathBuf>,
+    adopt_job: Option<next_track::NextAnalysisJob>,
     /// Biten oturumun izlenmesi: çekirdek sıradakini arayüzsüz açar (`auto_advance`).
     advance_watch: Option<auto_advance::AdvanceWatch>,
     /// Program kapanıyor: çekirdek artık kendiliğinden şarkı açmaz.

@@ -144,6 +144,11 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   sonuç atılır. Testler: `player::tests::siradaki_bildirilirken_kilit_altinda_onbellek_beklenmez`,
   `siradakinin_analizi_gec_gelirse_…`, `siradakinin_analizi_yerlesince_oturuma_verilir`,
   `baska_sarki_acilinca_ayni_siradakinin_analizi_yeniden_baslar`.
+- **Boşluksuz geçişin yedek yolu** (`Player::adopt_analysis`; sıradakinin analizi önceden başlamadıysa): analiz kilit
+  altında başlatılmaz; görsel kare (`visual_frame`) işi `Player::take_adopt_job` ile alır, kilit dışında başlatır,
+  `Player::finish_adopt` yerleştirir; arada başka şarkıya geçildiyse ya da şarkı açılıyorsa sonuç atılır, aynı şarkı
+  için ikinci iş çıkmaz. Testler: `player::tests::analiz_devralinirken_kilit_altinda_onbellek_beklenmez`,
+  `devralinan_analiz_gec_gelirse_atilir`.
 - EQ, kulaklık ve eşitleme ayarları ses iş parçacığına kilitsiz (atomik) iletilir; değişiklik yumuşakça uygulanır.
 - **Süzgeç tasarımı** (`audio/biquad.rs`): sekiz tür (tepe, alçak/yüksek raf, alçak/yüksek/bant geçiren, çentik,
   tüm geçiren), iki yöntem:

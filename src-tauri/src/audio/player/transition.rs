@@ -349,6 +349,7 @@ impl Player {
         if let Some(session) = old {
             self.gate.retire(session);
         }
+        self.forget_adopt();
         let mut stale = Vec::new();
         let analysis = if self.analysis.as_ref().is_some_and(|a| a.path == path) {
             AnalysisPlan::Keep(self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram)))
