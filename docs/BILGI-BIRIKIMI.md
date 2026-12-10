@@ -526,8 +526,8 @@ kısaltılır.
 ## 7. Proje sahibinin kararları (özet; ayrıntı devir notlarında)
 
 - Lyraska **ücretsiz** kalacak, ticarileştirme yok (22 Ekim 2026).
-- **Aynı anda 1 iş** (14 Kasım 2026, sahibi: "Şimdi aynı anda 1 iş yapalım"); bağımsız inceleme de iş sayılır, yazan
-  ve inceleyen sırayla çalışır. Öteki işler "ara kayıt" commit'iyle kendi dalına kaydedilip sıraya alınır. Eski karar:
+- **Aynı anda 2 iş** (10 Aralık 2026, sahibi: "Şimdi artık aynı anda 2 iş yap"); bağımsız inceleme de iş sayılır.
+  Önceki: **aynı anda 1 iş** (14 Kasım 2026, "Şimdi aynı anda 1 iş yapalım"); yazan ve inceleyen sırayla çalışırdı. Öteki işler "ara kayıt" commit'iyle kendi dalına kaydedilip sıraya alınır. Eski karar:
   13 Kasım'da aynı anda en çok 2 iş ("takip etmesi zor; 2 mi yapsak").
 - **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
   değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
