@@ -48,8 +48,19 @@ impl Player {
     /// Şu an duyulan anın görsel verisi. Analiz o ana yetişmediyse `None`.
     /// Spektrum ekolayzerden önce çıkarıldığı için ekolayzerin etkisi burada eklenir:
     /// görseller duyulanı gösterir.
+    ///
+    /// Boşluksuz geçişle gelen şarkının analizini gerekirse hemen, çağıranın kilidi altında başlatır (testler ve
+    /// `ses_denemesi`; program [`Self::visual_ahead`] ve [`Self::take_adopt_job`]'u kullanır).
     pub fn visual_now(&mut self) -> Option<VisualData> {
-        self.visual_ahead(crate::visual_bridge::DISPLAY_LEAD_SECONDS)
+        let lead = crate::visual_bridge::DISPLAY_LEAD_SECONDS;
+        let data = self.visual_ahead(lead);
+        match self.take_adopt_job() {
+            Some(job) => {
+                self.finish_adopt(job.start());
+                self.visual_ahead(lead)
+            }
+            None => data,
+        }
     }
 
     /// [`Self::visual_now`], arayüzün ölçtüğü ekran gecikmesiyle (saniye; karenin ekrana çıkmasına
@@ -62,7 +73,8 @@ impl Player {
         let offset =
             crate::visual_bridge::visual_offset_with_lead(self.audio_delay_ms, display_lead_secs);
         let (track, seconds) = self.session.as_ref()?.playing_at(offset);
-        // Boşluksuz geçişle şarkı değiştiyse analizi de değiştir.
+        // Boşluksuz geçişle şarkı değiştiyse analizi de değiştir (önceden başlatılmamışsa kilit dışında başlar:
+        // `take_adopt_job`).
         self.adopt_analysis(&track.path);
         let rate = track.sample_rate;
         let spectrogram = &self.analysis.as_ref()?.spectrogram;

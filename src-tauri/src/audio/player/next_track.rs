@@ -18,7 +18,8 @@ use crate::audio::output::{OutputMode, OutputSpec};
 use crate::audio::resample::Converter;
 use crate::audio::transition_plan::{plan_transition, PlanConfig, PlanInput};
 
-/// Sıradaki şarkının analizi, oynatıcı kilidi dışında başlatılmak üzere ([`Player::begin_next`]).
+/// Sıradaki (ya da boşluksuz geçişle devralınan) şarkının analizi, oynatıcı kilidi dışında başlatılmak üzere
+/// ([`Player::begin_next`], [`Player::take_adopt_job`]).
 pub struct NextAnalysisJob {
     path: PathBuf,
     context: AnalysisContext,
@@ -26,6 +27,18 @@ pub struct NextAnalysisJob {
 }
 
 impl NextAnalysisJob {
+    pub(super) fn new(
+        path: &Path,
+        context: &AnalysisContext,
+        after: Option<Arc<Spectrogram>>,
+    ) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            context: context.clone(),
+            after,
+        }
+    }
+
     /// Analizi başlatır (önbellekten okur ya da arka planda hesaplar); oynatıcı kilidi **olmadan** çağrılır. Davul
     /// vuruşları da burada okunur.
     pub fn start(self) -> PreparedNext {
@@ -37,9 +50,9 @@ impl NextAnalysisJob {
     }
 }
 
-/// Kilit dışında başlatılmış sıradaki şarkı analizi ([`Player::finish_next`] yerleştirir).
+/// Kilit dışında başlatılmış şarkı analizi ([`Player::finish_next`] ya da [`Player::finish_adopt`] yerleştirir).
 pub struct PreparedNext {
-    path: PathBuf,
+    pub(super) path: PathBuf,
     pub(super) analysis: Option<Analysis>,
 }
 
@@ -88,11 +101,12 @@ impl Player {
         }
         // Analizi gerekir mi? Aynı yol yeniden bildirilse de: başka şarkı açılınca sıradakinin analizi atılır
         // (`begin_transition`), yol ise kalır. Analizi varsa, şarkı zaten çalıyorsa ya da analizi kilit dışında
-        // başlatılıyorsa gerekmez.
+        // başlatılıyorsa (sıradaki ya da devralınan olarak) gerekmez.
         let job = path.as_ref().and_then(|p| {
             let have = self.next_analysis.as_ref().is_some_and(|a| &a.path == p)
                 || self.analysis.as_ref().is_some_and(|a| &a.path == p)
-                || self.next_pending.as_ref() == Some(p);
+                || self.next_pending.as_ref() == Some(p)
+                || self.adopt_pending.as_ref() == Some(p);
             (!have).then(|| {
                 self.next_pending = Some(p.clone());
                 // Sıradaki şarkı, çalanın analizi bitince analiz edilir.

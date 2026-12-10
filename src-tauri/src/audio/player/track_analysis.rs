@@ -6,8 +6,8 @@
 //! okunur: şarkının davul parçası henüz hesaplanmadıysa ya da paket yoksa yok sayılır; oynatıcı
 //! davul analizini hiç beklemez, başlatmaz (arka plan analizi hesaplar). Davul sorgusu (SQLite) **oynatıcı kilidi
 //! altında yapılmaz**: şarkı açılırken hazırlıkta ([`Player::prepare`]) ve sıradaki şarkı bildirilince
-//! ([`Player::begin_next`], `NextAnalysisJob::start`) kilit dışında okunur; kilit altında başlayan tek analizde
-//! (boşluksuz geçişin yedek yolu, [`Player::adopt_analysis`]) hiç okunmaz, analiz bitince görsel karede okunur. Şarkı
+//! ([`Player::begin_next`], `NextAnalysisJob::start`) kilit dışında okunur; boşluksuz geçişin yedek yolu
+//! ([`Player::adopt_analysis`]) da analizi kilit dışında başlatır ([`Player::take_adopt_job`]). Şarkı
 //! çalarken kayıtlar değişirse (arka plan davulu bitirdi, paket kaldırıldı: [`drums::generation`]) de öyle: görsel
 //! kare kilit altında yalnızca neyin okunacağını seçer ([`Player::drum_refresh`]), sorgu ve koreografi kilit
 //! dışında ([`DrumRefresh::apply`]).
@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use super::next_track::{NextAnalysisJob, PreparedNext};
 use super::Player;
 use crate::analysis::background::ForegroundGuard;
 use crate::analysis::cache::{AnalysisCache, CachedAnalysis, FileStamp};
@@ -33,7 +34,7 @@ pub(super) struct Analysis {
     pub(super) spectrogram: Arc<Spectrogram>,
     pub(super) thread: Option<JoinHandle<()>>,
     /// Vuruşları okunduğunda davul kayıtlarının değişim sayısı ([`drums::generation`]); `None`: henüz okunmadı
-    /// (analiz oynatıcı kilidi altında başladı, [`Analysis::start_under_lock`]).
+    /// (okuma başarısız oldu ya da analiz önbelleği bağlı değil).
     drums_generation: Option<u64>,
 }
 
@@ -57,26 +58,7 @@ impl Analysis {
         context: &AnalysisContext,
         after: Option<Arc<Spectrogram>>,
     ) -> Option<Self> {
-        Self::start_with(path, context, after, true)
-    }
-
-    /// [`Self::start`], oynatıcı kilidi altında: davul sorgusu yapılmaz; vuruşlar analiz bitince görsel karede kilit
-    /// dışında okunur ([`Player::drum_refresh`]).
-    pub(super) fn start_under_lock(
-        path: &Path,
-        context: &AnalysisContext,
-        after: Option<Arc<Spectrogram>>,
-    ) -> Option<Self> {
-        Self::start_with(path, context, after, false)
-    }
-
-    fn start_with(
-        path: &Path,
-        context: &AnalysisContext,
-        after: Option<Arc<Spectrogram>>,
-        read_drums: bool,
-    ) -> Option<Self> {
-        let analysis = Self::start_analysis(path, context, after, read_drums)?;
+        let analysis = Self::start_analysis(path, context, after)?;
         if let Some(imported) = context.maps.as_ref().and_then(|maps| maps.load(path)) {
             let (grid, map) = imported.map.rhythm();
             analysis
@@ -90,11 +72,10 @@ impl Analysis {
         path: &Path,
         context: &AnalysisContext,
         after: Option<Arc<Spectrogram>>,
-        read_drums: bool,
     ) -> Option<Self> {
         let stamp = FileStamp::of(path);
-        let (drums, drums_generation) = match (read_drums, context.cache.as_deref()) {
-            (true, Some(cache)) => {
+        let (drums, drums_generation) = match context.cache.as_deref() {
+            Some(cache) => {
                 // Sayaç okumadan önce: arada yazılan kayıt bir sonraki karede yeniden okunur, kaçmaz.
                 let generation = drums::generation();
                 match cached_drums(cache, path) {
@@ -103,7 +84,7 @@ impl Analysis {
                     Err(()) => (None, None),
                 }
             }
-            _ => (None, None),
+            None => (None, None),
         };
         if let (Some(cache), Some(stamp)) = (&context.cache, stamp) {
             let cached = match cache.load(path, stamp) {
@@ -390,18 +371,61 @@ impl Player {
         Arc::clone(&self.analysis_context.foreground)
     }
 
-    /// Analizi verilen şarkınınkine geçirir: önceden başlatılmışsa onu kullanır.
+    /// Analizi verilen şarkınınkine geçirir (boşluksuz geçiş): önceden başlatılmışsa onu kullanır. Yoksa (yedek yol,
+    /// sıradaki bildirilmeden geçildi) analiz oynatıcı kilidi altında **başlatılmaz**: analiz önbelleğinin okunması
+    /// (kütüphane taraması veritabanını tutuyorsa 5 sn'ye kadar) ya da dosyanın açılması kilit dışında yapılır
+    /// ([`Self::take_adopt_job`], [`NextAnalysisJob::start`], [`Self::finish_adopt`]); o şarkı için tek iş çıkar (sıradaki olarak
+    /// hazırlanıyorsa o beklenir).
     pub(super) fn adopt_analysis(&mut self, path: &Path) {
         if self.analysis.as_ref().is_some_and(|a| a.path == path) {
             return;
         }
         if self.next_analysis.as_ref().is_some_and(|a| a.path == path) {
             self.analysis = self.next_analysis.take();
+            self.adopt_pending = None;
+            self.adopt_job = None;
         } else {
             self.analysis = None;
-            // Oynatıcı kilidi altında: davul vuruşları sonra, kilit dışında okunur.
-            self.analysis = Analysis::start_under_lock(path, &self.analysis_context, None);
+            // Sıradaki olarak analizi zaten kilit dışında hazırlanıyorsa onu bekler: `finish_next` yerleştirince
+            // sonraki kare devralır (atılırsa `next_pending` temizlenir, sonraki kare kendi işini çıkarır).
+            let preparing = self.next_pending.as_deref() == Some(path);
+            if !preparing && self.adopt_pending.as_deref() != Some(path) {
+                self.adopt_pending = Some(path.to_path_buf());
+                self.adopt_job = Some(NextAnalysisJob::new(path, &self.analysis_context, None));
+            }
         }
+    }
+
+    /// Boşluksuz geçişle çalmaya başlayan şarkının kilit dışında başlatılacak analizi (yoksa `None`). Görsel karede,
+    /// kilit altında [`Self::visual_ahead`]'den sonra alınır.
+    pub fn take_adopt_job(&mut self) -> Option<NextAnalysisJob> {
+        self.adopt_job.take()
+    }
+
+    /// Kilit dışında başlatılan devralınan şarkı analizini yerleştirir. Arada boşluksuz geçiş başka şarkıya geçtiyse ya
+    /// da başka şarkı açıldıysa sonuç atılır: analiz iptal edilir, iş parçacığı beklenmez.
+    pub fn finish_adopt(&mut self, prepared: PreparedNext) {
+        if self.adopt_pending.as_ref() != Some(&prepared.path) {
+            return;
+        }
+        self.adopt_pending = None;
+        if self.analysis.is_none() {
+            // Aynı şarkının sıradaki olarak hazırlanmış analizi geldiyse o kullanılır: tek kopya kalır.
+            self.analysis = match self.next_analysis.take() {
+                Some(next) if next.path == prepared.path => Some(next),
+                other => {
+                    self.next_analysis = other;
+                    prepared.analysis
+                }
+            };
+            self.share_next_analysis();
+        }
+    }
+
+    /// Devralınmayı bekleyen analizi unutur (başka şarkı açılıyor).
+    pub(super) fn forget_adopt(&mut self) {
+        self.adopt_pending = None;
+        self.adopt_job = None;
     }
 
     /// Davul kayıtları değiştiyse ([`drums::generation`]) ya da vuruşları hiç okunmadıysa çalan ve sıradaki şarkının

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::analysis::annotation::{
     AnnotatedTrack, Annotation, AnnotationStore, EvaluationSaveError, MIN_EVALUATION_BEATS,
@@ -139,7 +139,6 @@ impl PlayerState {
 /// oturumun son konumu yazılır, ses durur, son dinleme yazılır, tarama ve analiz iş parçacıkları
 /// durur (`lib.rs`, `RunEvent::Exit`; yedekten geri yüklemenin yeniden başlatması).
 pub fn prepare_exit(app: &tauri::AppHandle) {
-    use tauri::Manager;
     shutdown_states(
         &ExitStates {
             media: &app.state::<crate::media_keys::MediaKeys>(),
@@ -814,6 +813,7 @@ pub async fn seek_playback(
 /// (karenin ekrana çıkmasına kadar; görseller o kadar ileriden okunur).
 #[tauri::command]
 pub async fn visual_frame(
+    app: tauri::AppHandle,
     player: State<'_, PlayerState>,
     display_lead_secs: f64,
 ) -> Result<Option<VisualFrame>, String> {
@@ -832,10 +832,24 @@ pub async fn visual_frame(
     if transition.is_some() {
         finish_transition(transition, &player).await?;
     }
-    Ok(player
-        .lock()?
-        .visual_ahead(display_lead_secs)
-        .map(VisualFrame::from))
+    // Boşluksuz geçişle gelen şarkının analizi önceden başlatılmadıysa (yedek yol) kilit dışında, ayrı iş parçacığında
+    // başlatılır; kare onu beklemez. O arada kareler analizsizdir (`None`), sonraki kareler ikinci kopya başlatmaz.
+    let (frame, adopt) = {
+        let mut player = player.lock()?;
+        let frame = player
+            .visual_ahead(display_lead_secs)
+            .map(VisualFrame::from);
+        (frame, player.take_adopt_job())
+    };
+    if let Some(job) = adopt {
+        drop(tauri::async_runtime::spawn_blocking(move || {
+            let prepared = job.start();
+            if let Ok(mut player) = app.state::<PlayerState>().lock() {
+                player.finish_adopt(prepared);
+            }
+        }));
+    }
+    Ok(frame)
 }
 
 /// Şu an duyulan anın ham dalga biçimi (MilkDrop sahnesi): ham bayt olarak 3 × 1024 bayt —
@@ -1480,7 +1494,6 @@ pub async fn backup_restore(
 /// bırakmasını bekler (`lib.rs`, en çok 30 sn). Başlatılamazsa kullanıcıya söylenir ve kapanılır:
 /// bekleyen yedek bir sonraki açılışta uygulanır.
 fn restart_without_launch_files(app: &tauri::AppHandle) -> Result<(), String> {
-    use tauri::Manager;
     let env = app.env();
     match spawn_restart(tauri::process::current_binary(&env), &env.args_os) {
         Ok(_) => {
