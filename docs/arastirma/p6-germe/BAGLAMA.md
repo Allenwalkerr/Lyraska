@@ -152,7 +152,9 @@ Test 2'nin istediği ≈ ±%4 karşılanır.
   - Zarf: yalnızca 1/1,05'te bir koşu 1 ms'yi geçti → sınır %4.
   - Gerçek tepe: −1 dBTP'yi en çok 0,021 dB aşan koşular germede 10, varispeed'de 8; hızsız (1,0) ürün yolu da aynı çiftte
     −0,991 dBTP veriyor. Bu germenin değil, sınırlayıcının var olan küçük aşmasıdır; ölçüt yanlış kurulmuştu (germeyi değil
-    sınırlayıcıyı ölçüyor). Ayrı açık konu (ses yolu, Opus).
+    sınırlayıcıyı ölçüyor). Hata değil: sınırlayıcının belgelenmiş toleransı (`limiter.rs` baş yorumu, Denetim 3 DSP-06:
+    8× ızgaranın iki noktası arasında ≤ ~0,14 dB kaçırma; geniş bantlı sinyalde çıkış −0,95 … −0,99 dBTP). 16× ızgara
+    işlemciyi ikiye katlayıp en çok 0,15 dB kazandırır; bilerek yapılmadı. Açık konu kapatıldı (10 Aralık).
   - Tık (+3 dB pay): 8 sapma, hepsi açıklandı. 4'ü m01 → m02'de, sınırlayıcı karışımda iki yolda da çalışıyor (doğrusallık
     artığı −25…−62 dBFS); 3'ü mutlak olarak −108 dBFS'nin altında; 1'i m08 → m09, 1,04'te (−65,5 ↔ −118,8 dBFS): germeli tek
     başına gelenin tepesi (0,8905, kare 157 037) sınırlayıcının tavanına (0,8913) değip sınırlayıcı karışımı değil kaynağı
@@ -171,8 +173,8 @@ korunur), yeni ayar sonraki geçişte geçerli olur. Otomatik DJ planlarını
 birlikte değişir). Kör geçiş testinin "Germeli ↔ varispeed" türü önden denetimde ve hazırlıkta germenin sınırıyla planlar:
 %1–4 çiftler.
 
-**Ön kayıttan sapmalar (§6):** madde 2'nin "çift önerisi türe göre" kısmı yapılmadı (öneri hâlâ türe bakmıyor; denetim
-türe göre olduğu için yakın çift seçilince nedeniyle reddedilir; açık konu). Madde 3: Otomatik DJ'in gerekçe metni sınırı
+**Ön kayıttan sapmalar (§6):** madde 2'nin "çift önerisi türe göre" kısmı #365'te yapılmadı; ardından yapıldı (10 Aralık:
+germe türünde öneri, sıradaki 20 şarkıdan temposu %1,1–3,9 farklı çiftler, büyük farktan; `stretchPairs`). Madde 3: Otomatik DJ'in gerekçe metni sınırı
 puanlamayla aynı yerden, `PlanConfig::default()`'tan okur (kullanıcı ayarı olmadığı için "ayar" o).
 
 **Ek ölçüm: NCS (10 Aralık 2026, sahibinin isteği; karardan sonra, kararı değiştirmez).** Popüler elektronik parçalarla aynı

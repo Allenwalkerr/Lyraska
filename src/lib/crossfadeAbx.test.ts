@@ -5,6 +5,8 @@ import {
   labelAccusative,
   progressText,
   queuePairs,
+  stretchPairs,
+  tempoDiff,
   summaryLines,
   thresholdText,
   trackName,
@@ -35,6 +37,39 @@ describe("kör geçiş testi yardımcıları", () => {
     expect(queuePairs(["a", "b", "c"], 1)).toEqual([{ outgoing: "b", incoming: "c" }]);
     expect(queuePairs(["a"], 0)).toEqual([]);
     expect(queuePairs(["a", "b", "c", "d", "e", "f"], -1, 2)).toHaveLength(2);
+  });
+
+  it("tempo farkı simetrik ve oktavdan bağımsız", () => {
+    expect(tempoDiff(120, 124.8)).toBeCloseTo(0.04, 9);
+    expect(tempoDiff(124.8, 120)).toBeCloseTo(0.04, 9);
+    expect(tempoDiff(60, 124.8)).toBeCloseTo(0.04, 9);
+    expect(tempoDiff(250, 120)).toBeCloseTo(250 / 240 - 1, 9);
+    expect(tempoDiff(120, 120)).toBe(0);
+  });
+
+  it("germe türünde sıradan temposu %1–4 farklı çiftler önerir, büyük farktan başlar", () => {
+    const bpm = new Map<string, number | null>([
+      ["a", 120],
+      ["b", 120.5], // a ile %0,4: duyulmaz, önerilmez
+      ["c", 124.2], // a ile %3,5
+      ["d", 130], // a ile %8,3: hizalanmaz
+      ["e", null], // BPM yok: önerilmez
+      ["f", 61.5], // a ile oktav düzeltmeli %2,5
+    ]);
+    const pairs = stretchPairs(["x", "a", "b", "c", "d", "e", "f"], 1, (p) => bpm.get(p) ?? null);
+    // Her çift %1–4 aralığında (sınırlardan pay: 1,1–3,9).
+    for (const pair of pairs) {
+      const diff = tempoDiff(bpm.get(pair.outgoing)!, bpm.get(pair.incoming)!);
+      expect(diff).toBeGreaterThanOrEqual(0.011);
+      expect(diff).toBeLessThanOrEqual(0.039);
+    }
+    expect(pairs[0]).toEqual({ outgoing: "a", incoming: "c" });
+    expect(pairs).toContainEqual({ outgoing: "a", incoming: "f" });
+    // Çalan şarkıdan önceki şarkı ("x") öneriye girmez; en çok 4 çift, aynı şarkı iki yanda olmaz.
+    expect(pairs.every((p) => p.outgoing !== "x" && p.incoming !== "x")).toBe(true);
+    expect(pairs.every((p) => p.outgoing !== p.incoming)).toBe(true);
+    expect(pairs.length).toBeLessThanOrEqual(4);
+    expect(stretchPairs(["a", "b"], 0, (p) => bpm.get(p) ?? null)).toEqual([]);
   });
 
   it("dinlerken gösterilen adlar ipucu vermez", () => {

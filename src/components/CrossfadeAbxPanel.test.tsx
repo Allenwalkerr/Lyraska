@@ -154,9 +154,9 @@ function summary(kind: ComparisonKind, pairs: number, smart: number): CrossfadeS
 }
 
 const TRACKS = [
-  { path: "/m/a.flac", title: "Ay", artist: "Bir" },
-  { path: "/m/b.flac", title: "Bulut", artist: "İki" },
-  { path: "/m/c.flac", title: "Ceren", artist: "Üç" },
+  { path: "/m/a.flac", title: "Ay", artist: "Bir", bpm: 120 },
+  { path: "/m/b.flac", title: "Bulut", artist: "İki", bpm: 120.4 },
+  { path: "/m/c.flac", title: "Ceren", artist: "Üç", bpm: 124 },
 ];
 
 function Harness({ queue = [] as string[], index = -1 }) {
@@ -251,6 +251,21 @@ describe("Kör test paneli: Geçiş sekmesi", () => {
     expect(
       (screen.getByRole("button", { name: "Çifti hazırla" }) as HTMLButtonElement).disabled,
     ).toBe(true);
+  });
+
+  it("germe türünde temposu %1–4 farklı çiftleri önerir", async () => {
+    render(<Harness queue={["/m/a.flac", "/m/b.flac", "/m/c.flac"]} index={0} />);
+    await openCrossfadeTab();
+    expect(screen.getByRole("button", { name: "Bir — Ay → İki — Bulut" })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/Germeli ↔ varispeed/));
+    expect(screen.getByText(/temposu %1–4 farklı\)/)).toBeTruthy();
+    // a → b %0,3 (duyulmaz): önerilmez; a → c %3,3 ve b → c %3,0: önerilir, büyük fark önce.
+    expect(screen.queryByRole("button", { name: "Bir — Ay → İki — Bulut" })).toBeNull();
+    const chips = within(screen.getByRole("list")).getAllByRole("button");
+    expect(chips.map((c) => c.textContent)).toEqual([
+      "Bir — Ay → Üç — Ceren",
+      "İki — Bulut → Üç — Ceren",
+    ]);
   });
 
   it("tür değişince çift o türün kuralıyla yeniden denetlenir", async () => {

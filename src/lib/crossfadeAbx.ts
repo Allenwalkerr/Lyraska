@@ -109,10 +109,64 @@ export function queuePairs(paths: string[], index: number, limit = 4): Suggested
   return pairs;
 }
 
+/**
+ * İki tempo arasındaki fark, çekirdeğin tanımıyla: oran `büyük / küçük − 1`, oktav (yarısı / iki
+ * katı) düzeltilerek (planlayıcı oktavı sayar).
+ */
+export function tempoDiff(a: number, b: number): number {
+  let ratio = a / b;
+  while (ratio >= Math.SQRT2) ratio /= 2;
+  while (ratio < Math.SQRT1_2) ratio *= 2;
+  return Math.max(ratio, 1 / ratio) - 1;
+}
+
+/**
+ * Germe ↔ varispeed türünde önerilen fark aralığı: çekirdek %1'den azını reddeder (fark duyulmaz),
+ * %4'ten fazlasını hizalamaz. Kütüphanedeki BPM yuvarlı olduğu için sınırlardan 0,1 puan pay.
+ */
+const STRETCH_MIN_DIFF = 0.011;
+const STRETCH_MAX_DIFF = 0.039;
+/** Germe türünde çalan şarkıdan sonra bakılan şarkı sayısı. */
+const STRETCH_WINDOW = 20;
+
+/**
+ * Germe ↔ varispeed türünün önerileri: sırada çalan şarkıdan sonraki şarkılar arasında (sıranın
+ * yönünde, ardışık olmaları gerekmez) temposu %1–4 farklı çiftler, farkı büyük olandan (şartname
+ * ≈ %4). BPM'i bilinmeyen şarkı önerilmez. Son söz yine çekirdeğin denetiminde.
+ */
+export function stretchPairs(
+  paths: string[],
+  index: number,
+  bpmOf: (path: string) => number | null,
+  limit = 4,
+): SuggestedPair[] {
+  const start = Math.max(0, index);
+  const window = paths.slice(start, start + STRETCH_WINDOW);
+  const found: (SuggestedPair & { diff: number })[] = [];
+  window.forEach((outgoing, i) => {
+    const a = bpmOf(outgoing);
+    if (a === null || !(a > 0)) return;
+    for (const incoming of window.slice(i + 1)) {
+      const b = bpmOf(incoming);
+      if (incoming === outgoing || b === null || !(b > 0)) continue;
+      const diff = tempoDiff(a, b);
+      if (diff < STRETCH_MIN_DIFF || diff > STRETCH_MAX_DIFF) continue;
+      if (found.some((p) => p.outgoing === outgoing && p.incoming === incoming)) continue;
+      found.push({ outgoing, incoming, diff });
+    }
+  });
+  return found
+    .sort((x, y) => y.diff - x.diff)
+    .slice(0, limit)
+    .map(({ outgoing, incoming }) => ({ outgoing, incoming }));
+}
+
 export interface TrackName {
   path: string;
   title: string | null;
   artist: string | null;
+  /** Kütüphanedeki BPM (germe türünün önerileri için); bilinmiyorsa yok ya da `null`. */
+  bpm?: number | null;
 }
 
 /** Şarkının gösterilen adı: "Sanatçı — Ad", etiket yoksa dosya adı. */
