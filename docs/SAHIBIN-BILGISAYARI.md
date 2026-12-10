@@ -201,11 +201,15 @@ Genel koşul: kulaklıkla, sessiz bir yerde, sahibinin kendi şarkılarıyla; bi
 - **SB-16, akıllı geçiş ve bas takası:** DOGRULAMA B18 ve H10. Karar kuralı: 20 çiftte 12'den az tercih edilirse bas
   takası varsayılan olmaz.
 - **SB-17, zaman germe:** DOGRULAMA H13. İki zorunlu kör test, ±%4 tempoda:
-  - Bungee ↔ Signalsmith, 20 çift;
-  - germe ↔ varispeed, 20 çift.
+  - Bungee ↔ Signalsmith, 20 çift: araç `src-tauri/examples/kor_germe.rs`. Sahibinin seçtiği 10 şarkı tek bir klasöre
+    kopyalanır (ör. `D:\Lyraska-calisma\germe-sarkilar`), sonra `cd src-tauri` ve
+    `cargo run --release --example kor_germe -- hazirla D:\Lyraska-calisma\germe-sarkilar D:\Lyraska-calisma\test1`.
+    Sahibi `test1`'deki çiftleri dinleyip `cevaplar.txt`'yi doldurur (`anahtar.json` açılmaz), sonra
+    `cargo run --release --example kor_germe -- degerlendir D:\Lyraska-calisma\test1`; çıktı
+    `docs/arastirma/p6-germe/kor-dinleme-sonuc.md`'ye yazılır (şarkı adları ve ses dosyaları depoya girmez);
+  - germe ↔ varispeed, 20 çift: programda (Kör test → Geçiş, "Germeli ↔ varispeed").
 
-  Eşik: 20'de 15. Bunun altındaki sonuç "fark gösterilemedi" demektir, "fark yok" değil. **Ön koşul:** germe önce
-  programa girer (bulutta, MSVC'de derleme sınanınca).
+  Eşik: 20'de 15. Bunun altındaki sonuç "fark gösterilemedi" demektir, "fark yok" değil.
 
 - **SB-18, ABX:** DOGRULAMA B9.
 
