@@ -9,9 +9,9 @@ Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/REA
 
 1. **DENETIM-3 §5.2** (`docs/DENETIM-3.md`; D1-05, D1-02, D1-03, ARY-04, ARY-07/08/18 ve DSP-06/07 düzeldi; kalan
    Düşükler sona: sahibinin kararı 10 Kasım), sonra `docs/arastirma/plan-taramasi/README.md` öncelik listesi (yedek dallar silinmez).
-2. Kaynak ayrıştırma (6 Kasım kararı: bütün modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): ölçü aleti
-   #226; MUSDB18-HQ'da HTDemucs, SCNet XL IHF, BS-RoFormer ve harman karşılaştırması sürüyor (SDR + başlangıç F1 +
-   zarf), sonra kazananın yolu (tract ya da RTX 4050 için GPU: sahibine sorulur). HRPS (#222) klasik yedek.
+2. Kaynak ayrıştırma (6 Kasım kararı: modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): MUSDB18-HQ ikinci tur
+   sahibinin kararıyla 16/50 şarkıda durdu (`musdb/SONUC-2.md`: SCNet ve BS-RoFormer HTDemucs'tan iyi, basta değil; harman
+   üstün değil); kalan 34 şarkı sahibinin GPU'sunda, sonra başlangıç F1 + zarf, kazananın yolu. HRPS (#222) klasik yedek.
    Davul (13 Kasım, sahibi: "ADTOF, sonra Demucs"; LarsNet yok): Davul paketi 1. parça (üretim, paket, önbellek) ve 2. parça (Görsel Yönetmen'e bağlama, `davul-olcum/PAKET-SONUC.md` §6) yapıldı; sahne tepkisi: sahibi "Hiçbiri şimdilik" (örnekler `lyraska.davulTaslak` bayrağında,
    `docs/gorsel/davul-taslak/`). Açık küçükler: 1. parçadan kalan sınırsız açma; boşluksuz geçişin yedek yolu (`adopt_analysis`, seyrek) analizi hâlâ kilit altında başlatır. HTDemucs + ADTOF ölçüldü (`davul-olcum/FUZYON-SONUC.md`); sonra F4 (Demucs→ADTOF + LarsNet kick) yeni ön kayıtla ikinci sette ve HTDemucs'u tract'ta çalıştırma (STFT dışarıda).
 3. **Otomatik DJ** (Faz 6–7; `docs/dj/`: plan `YOL-HARITASI-TASLAK.md`, seçim `SECIM-ARASTIRMASI.md`, geçiş

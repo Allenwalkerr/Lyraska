@@ -58,8 +58,13 @@ burada yalnızca araçlar ve sayılar var.
 - **İndirme daha da hızlanabilir:** tek bağlantı ~1 MB/sn, 4 paralel aralık isteği ~3,5 MB/sn (denetçinin ölçümü).
   Boru hattında indirme zaten başka işin arkasında kaldığı için şimdilik yapılmadı.
 
+## İkinci tur: SCNet XL IHF, BS-RoFormer, harman (10 Aralık 2026)
+
+Ön kayıt [`ON-KAYIT-2.md`](ON-KAYIT-2.md), sonuç [`SONUC-2.md`](SONUC-2.md), şarkı başına satırlar
+[`harman-2026-12-10.jsonl`](harman-2026-12-10.jsonl); akış [`harman_set.sh`](harman_set.sh), ayırma
+[`ayir_model.py`](ayir_model.py), analiz [`harman_analiz.py`](harman_analiz.py). CPU'da hız yüzünden şarkı başına
+ortadan 30 sn'lik kesit ölçüldü (tam şarkı değil).
+
 ## Sırada
 
-1. SCNet XL IHF ve BS-RoFormer (ağırlıkları yeni oturumda yeniden indirilir; ZFTurbo'nun MIT kodunu çalıştırmak
-   sahibinin onayını bekliyor), harman. Boru hattı (`ayir_hat.sh`) model komutu değiştirilerek kullanılır.
-2. Lyraska'nın ölçütleri (başlangıç F1, zarf ilintisi) ve kazananın Lyraska'ya yolu.
+1. Lyraska'nın ölçütleri (başlangıç F1, zarf ilintisi) ve kazananın Lyraska'ya yolu.
