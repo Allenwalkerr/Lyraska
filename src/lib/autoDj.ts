@@ -11,9 +11,12 @@ export interface AutoDjOptions {
   curve: DjCurve;
   /** Keşif oranı, yüzde (0–30). */
   explorationPct: number;
-  /** Çalan şarkıdan başla. */
-  startFromCurrent: boolean;
+  /** Setin ilk şarkısı: seçici seçer, çalan şarkı ya da kütüphaneden seçilen (`startPath`). */
+  start: DjStart;
+  startPath: string | null;
 }
+
+export type DjStart = "auto" | "current" | "chosen";
 
 export const DEFAULT_OPTIONS: AutoDjOptions = {
   lengthMode: "tracks",
@@ -21,7 +24,8 @@ export const DEFAULT_OPTIONS: AutoDjOptions = {
   minutes: 60,
   curve: "singlePeak",
   explorationPct: 15,
-  startFromCurrent: false,
+  start: "auto",
+  startPath: null,
 };
 
 export const TRACKS_RANGE = { min: 3, max: 100 } as const;
@@ -73,16 +77,28 @@ export function curvePoints(curve: DjCurve, width: number, height: number, steps
   return points.join(" ");
 }
 
+/** Seçeneklere göre başlangıç şarkısı (`null`: seçici seçer). */
+export function startPathOf(options: AutoDjOptions, currentPath: string | null): string | null {
+  switch (options.start) {
+    case "current":
+      return currentPath;
+    case "chosen":
+      return options.startPath;
+    case "auto":
+      return null;
+  }
+}
+
 /**
- * Çekirdeğe gidecek istek. Mevcut setin kilitli adımları korunur; ama çalan şarkıdan başlanıyorsa
- * başlangıç şarkısı o olur ve ilk sıradaki eski kilit atılır (iki ayrı şarkı aynı yere konamaz).
+ * Çekirdeğe gidecek istek. Mevcut setin kilitli adımları korunur; ama başlangıç şarkısı verildiyse
+ * (çalan ya da seçilen) ilk sıradaki eski kilit atılır (iki ayrı şarkı aynı yere konamaz).
  */
 export function buildRequest(
   options: AutoDjOptions,
   currentPath: string | null,
   previous: DjSet | null,
 ): DjRequest {
-  const start = options.startFromCurrent && currentPath ? currentPath : null;
+  const start = startPathOf(options, currentPath);
   const locks: DjLock[] = (previous?.steps ?? [])
     .filter((s) => s.locked && !(start !== null && s.position === 0))
     .map((s) => ({ position: s.position, path: s.path }));

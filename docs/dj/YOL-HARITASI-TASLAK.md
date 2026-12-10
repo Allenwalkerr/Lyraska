@@ -368,7 +368,8 @@ D, I-047/48)**.
   değiştir, çift başına geçiş düzeltme. Görsel karar: sahibine önizleme ile (genel yetki geri alındı **(D)**).
   **v1 yapıldı (11 Kasım):** çekmecede "Otomatik DJ" paneli; seçenekler (sayı/süre, beş eğri önizlemeli, keşif %0–30),
   "Set öner", satır başına "Neden?" / kilitle / değiştir, set notları, "Seti çal" (mevcut sıra ve geçiş yolu). Henüz
-  yok: çift başına geçiş düzeltme, ruh hâli, seçili şarkıdan başlama, planlı geçiş önizlemesi (F4/F5 sonrası). Görünüm
+  yok: çift başına geçiş düzeltme, ruh hâli, planlı geçiş önizlemesi (F4/F5 sonrası). Başlangıç seçimi (seçici, çalan
+  şarkı ya da kütüphaneden bir şarkı) 10 Aralık'ta eklendi. Görünüm
   sahibine önizleme ile gösterilecek (K8).
 - **D Sahibinin testi.** M4b: 3 set × 10 seçim "elle seçmiş gibi" evet/hayır; M4a kör çift tercihi 20 çift.
 - **Öldürme (Faz 7):** M4b < %50 ise ağırlık ayarından önce F2 sorgulanır (tını yok mu, yanlış mı); M4a'da düz
