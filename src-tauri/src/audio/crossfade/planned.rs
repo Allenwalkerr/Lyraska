@@ -196,6 +196,27 @@ mod tests {
     }
 
     #[test]
+    fn motorun_hiz_denetimi_simetrik_ve_tam_sinirda_kabul_eder() {
+        // §6 düzeltmesindeki hata: `|hız − 1| ≤ 0,05` kayan noktada 1,05'i reddediyor, 0,95'i
+        // (%5,26) kabul ediyordu. Sınır iki yönde aynı: `hız` ya da `1 / hız`.
+        let edge = 1.0 + MAX_SPEED_DEVIATION;
+        for speed in [1.0, edge, 1.0 / edge, 105.0 / 100.0, 100.0 / 105.0] {
+            assert!(speed_in_range(speed), "{speed} reddedildi");
+        }
+        for speed in [
+            0.95,
+            1.0501,
+            1.0 / 1.0501,
+            0.0,
+            -1.0,
+            f64::NAN,
+            f64::INFINITY,
+        ] {
+            assert!(!speed_in_range(speed), "{speed} kabul edildi");
+        }
+    }
+
+    #[test]
     fn motor_sinirlari_planlayicinin_sinirindan_dar_degil() {
         use crate::audio::transition_plan::{PlanConfig, ENGINE_MAX_OVERLAP_SECS};
         // Planlayıcının varsayılan üst sınırı, motorun planlı örtüşme sınırının içinde.

@@ -133,7 +133,9 @@ Test 2'nin istediği ≈ ±%4 karşılanır.
   alan alan aynı; mevcut testler değişmeden geçer.
 - **K2 geçti.** Germe ayarında %3, %4 ve 120 → 124,8 / 115,4 iki yönde hizalı (16 ölçü), %4 + ε (%4,01) iki yönde `Safe`;
   %1,5'te iki ayarın planı alan alan aynı (`germe_ayarinda_yuzde_dorde_kadar_hizalanir_iki_yonde_de`). Motor sınırdaki planı
-  iki yönde kabul eder (`motor_planlayicinin_hiz_sinirindaki_plani_iki_yonde_kabul_eder`; §6 düzeltmesindeki hata).
+  iki yönde kabul eder (`motor_planlayicinin_hiz_sinirindaki_plani_iki_yonde_kabul_eder`); §6 düzeltmesindeki hatayı
+  motorun denetimini doğrudan sınayan test yakalar (`motorun_hiz_denetimi_simetrik_ve_tam_sinirda_kabul_eder`; eski
+  formülle düştüğü mutasyonla gösterildi).
 - **K3 geçti (%4'te).** Oynatıcı germe ayarında %2,3'lük çifti planlar, ayar varispeed'e dönünce plan düşer, geri gelince
   döner; geçiş planın yapıldığı yolu (germe / varispeed) taşır, o anki ayarı değil. Hız 1,04'te 660 Hz ton germede 660 Hz
   kalır, varispeed'de 686 Hz olur.
@@ -162,7 +164,13 @@ Test 2'nin istediği ≈ ±%4 karşılanır.
   %16,5–17,7.
 - **K7.** Bağımsız Opus incelemesi PR'dan önce (sonucu devir notunda).
 
-**Kapsam:** Otomatik DJ ve oynatıcının varsayılanı varispeed kalır (germe ayarı kapalı); Otomatik DJ planlarını
+**Kapsam:** Otomatik DJ ve oynatıcının varsayılanı varispeed kalır; germe ayarı kullanıcıya henüz açık değil (yalnızca
+çevrimdışı ölçüm ve kör test kullanır). Ayar açılınca: üstlenilmiş geçiş, ayar sonradan değişse de planın yoluyla çalar (perde
+korunur), yeni ayar sonraki geçişte geçerli olur. Otomatik DJ planlarını
 `PlanConfig::default()` ile puanlar, yani germe açıkken %2–4 çiftleri "hizalanmaz" sayar (temkinli yön; germe varsayılan olursa
 birlikte değişir). Kör geçiş testinin "Germeli ↔ varispeed" türü önden denetimde ve hazırlıkta germenin sınırıyla planlar:
 %1–4 çiftler.
+
+**Ön kayıttan sapmalar (§6):** madde 2'nin "çift önerisi türe göre" kısmı yapılmadı (öneri hâlâ türe bakmıyor; denetim
+türe göre olduğu için yakın çift seçilince nedeniyle reddedilir; açık konu). Madde 3: Otomatik DJ'in gerekçe metni sınırı
+puanlamayla aynı yerden, `PlanConfig::default()`'tan okur (kullanıcı ayarı olmadığı için "ayar" o).
