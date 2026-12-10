@@ -16,7 +16,7 @@
 //!
 //! Otomatik DJ bağlamı ([`StartReason::AutoDj`]): şarkının DJ setinden mi geldiğini yalnızca arayüzün
 //! sırası bilir (kullanıcı sete elle şarkı ekleyebilir). Arayüz bunu iki yerde söyler: şarkı açarken
-//! niyetle birlikte ([`Player::note_open_context`]) ve sıradakini bildirirken ([`Player::set_next_from`]).
+//! niyetle birlikte ([`Player::note_open_context`]) ve sıradakini bildirirken ([`Player::begin_next`]).
 //! Boşluksuz ve planlı geçişte ve çekirdeğin kendiliğinden açışında çekirdek, sıradaki olarak
 //! bildirilen yolun bayrağına bakar. Kural: DJ'in koyduğu şarkı sıra ilerleyince ya da "Sonraki"yle
 //! açılırsa `AutoDj`; kullanıcı ona kendisi tıklarsa `Picked`, "Önceki"yle dönerse `Previous`

@@ -6019,12 +6019,71 @@ fn siradakinin_analizi_gec_gelirse_yalnizca_guncelse_yerlesir() {
     let job = player.begin_next(Some(b.clone()), false).unwrap();
     player.adopt_analysis(&b);
     let adopted = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
-    player.finish_next(job.start());
+    let late = job.start();
+    let late_spectrogram = Arc::clone(&late.analysis.as_ref().unwrap().spectrogram);
+    player.finish_next(late);
+    assert!(
+        late_spectrogram.is_cancelled(),
+        "geç gelen ikinci kopya atılır"
+    );
+    assert!(player.next_analysis.is_none());
     assert!(Arc::ptr_eq(
         &adopted,
         &player.analysis.as_ref().unwrap().spectrogram
     ));
     for p in [&path, &a, &b] {
+        std::fs::remove_file(p).ok();
+    }
+}
+
+/// Kilit dışında başlatılan sıradaki şarkı analizi yerleşince oturuma da verilir: akıllı geçiş gelen şarkının ses
+/// yüksekliğini ve bas tepelerini ondan okur (yoksa tahminde kalırdı).
+#[test]
+fn siradakinin_analizi_yerlesince_oturuma_verilir() {
+    let path = ramp_song("oturum-analiz-calan.wav");
+    let next = ramp_song("oturum-analiz-siradaki.wav");
+    let mut player = Player::new();
+    player.load(&path, false).unwrap();
+    let job = player.begin_next(Some(next.clone()), false).unwrap();
+    let session = player.session.as_ref().unwrap();
+    assert!(session.shared.next_analysis_for(&next).is_none());
+    player.finish_next(job.start());
+    let session = player.session.as_ref().unwrap();
+    assert!(
+        session.shared.next_analysis_for(&next).is_some(),
+        "oturum sıradakinin analizini görmeli"
+    );
+    for p in [&path, &next] {
+        std::fs::remove_file(p).ok();
+    }
+}
+
+/// Başka bir şarkı açılınca sıradakinin analizi (çalan şarkıya bağlı olduğu için) atılır; arayüz aynı sıradakini
+/// yeniden bildirince analizi yeniden başlar (eskiden yol aynı diye başlamıyordu: geçiş planı ve ses yüksekliği
+/// tahminde kalıyordu). Analiz sürerken aynı şarkıyı yeniden bildirmek ikinci kopya başlatmaz.
+#[test]
+fn baska_sarki_acilinca_ayni_siradakinin_analizi_yeniden_baslar() {
+    let x = ramp_song("yeniden-siradaki-x.wav");
+    let c = ramp_song("yeniden-siradaki-c.wav");
+    let d = ramp_song("yeniden-siradaki-d.wav");
+    let mut player = Player::new();
+    player.load(&x, false).unwrap();
+    player.set_next(Some(d.clone()));
+    assert!(player.analysis_for(&d).is_some());
+    player.load(&c, false).unwrap();
+    let job = player.begin_next(Some(d.clone()), false);
+    assert!(job.is_some(), "analiz yeniden başlamalı");
+    assert!(
+        player.begin_next(Some(d.clone()), false).is_none(),
+        "analiz sürerken ikinci kopya yok"
+    );
+    player.finish_next(job.unwrap().start());
+    assert!(player.analysis_for(&d).is_some());
+    assert!(
+        player.begin_next(Some(d.clone()), false).is_none(),
+        "analizi varken yeniden başlamaz"
+    );
+    for p in [&x, &c, &d] {
         std::fs::remove_file(p).ok();
     }
 }

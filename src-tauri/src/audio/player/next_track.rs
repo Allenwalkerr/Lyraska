@@ -80,25 +80,29 @@ impl Player {
             let in_stream = path.as_deref().is_some_and(|p| shared.taken_unheard(p));
             shared.set_next(if in_stream { None } else { path.clone() });
         }
-        let mut job = None;
         if self.next_path != path {
             self.next_path = path.clone();
-            self.next_analysis = match &path {
-                Some(p) if self.next_analysis.as_ref().is_some_and(|a| &a.path == p) => {
-                    self.next_analysis.take()
-                }
-                Some(p) if self.analysis.as_ref().is_none_or(|a| &a.path != p) => {
-                    // Sıradaki şarkı, çalanın analizi bitince analiz edilir.
-                    job = Some(NextAnalysisJob {
-                        path: p.clone(),
-                        context: self.analysis_context.clone(),
-                        after: self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram)),
-                    });
-                    None
-                }
-                _ => None,
-            };
+            if self.next_analysis.as_ref().map(|a| &a.path) != path.as_ref() {
+                self.next_analysis = None;
+            }
         }
+        // Analizi gerekir mi? Aynı yol yeniden bildirilse de: başka şarkı açılınca sıradakinin analizi atılır
+        // (`begin_transition`), yol ise kalır. Analizi varsa, şarkı zaten çalıyorsa ya da analizi kilit dışında
+        // başlatılıyorsa gerekmez.
+        let job = path.as_ref().and_then(|p| {
+            let have = self.next_analysis.as_ref().is_some_and(|a| &a.path == p)
+                || self.analysis.as_ref().is_some_and(|a| &a.path == p)
+                || self.next_pending.as_ref() == Some(p);
+            (!have).then(|| {
+                self.next_pending = Some(p.clone());
+                // Sıradaki şarkı, çalanın analizi bitince analiz edilir.
+                NextAnalysisJob {
+                    path: p.clone(),
+                    context: self.analysis_context.clone(),
+                    after: self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram)),
+                }
+            })
+        });
         self.share_next_analysis();
         job
     }
@@ -108,6 +112,9 @@ impl Player {
     /// [`Self::adopt_analysis`] kurdu) sonuç atılır: analiz iptal edilir, iş parçacığı beklenmez.
     pub fn finish_next(&mut self, prepared: PreparedNext) {
         let PreparedNext { path, analysis } = prepared;
+        if self.next_pending.as_ref() == Some(&path) {
+            self.next_pending = None;
+        }
         let wanted = self.next_path.as_ref() == Some(&path)
             && self.next_analysis.is_none()
             && self.analysis.as_ref().is_none_or(|a| a.path != path);
