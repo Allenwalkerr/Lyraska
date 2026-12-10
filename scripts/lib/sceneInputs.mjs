@@ -13,6 +13,11 @@
 // - MilkDrop deneme presetleri: src-tauri/tests/data/milkdrop/ (Rust'ın çevirisi değişirse
 //   `milkdrop::tests::ornek_gorsel_beklenen_jsona_cevrilir` bu dosyaların yenilenmesini zorunlu kılar)
 // - iş akışının kendisi: .github/workflows/ci.yml
+//
+// Test dosyaları (`*.test.ts`, `*.test.tsx`, `*.test.mjs` …) listede olsa da sayılmaz: Vite yalnızca programın
+// içe aktardığı dosyaları derler, denetim de test dosyası çalıştırmaz. Yalnızca test değişen PR'da üç parça atlanır.
+
+const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 
 const SCENE_INPUTS = [
   /^src\//,
@@ -41,7 +46,7 @@ export function scenesNeeded({ event, files }) {
   if (!Array.isArray(files) || files.length === 0) {
     return { needed: true, reason: "değişen dosyalar bilinmiyor: çalışır" };
   }
-  const hit = files.find((f) => SCENE_INPUTS.some((re) => re.test(f)));
+  const hit = files.find((f) => !TEST_FILE.test(f) && SCENE_INPUTS.some((re) => re.test(f)));
   if (hit) return { needed: true, reason: `${hit} değişti` };
   return { needed: false, reason: `${files.length} dosyanın hiçbiri sahneleri etkilemiyor` };
 }

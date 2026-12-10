@@ -229,7 +229,7 @@ kısaltılır.
   tuval bozmayla yine yakalandı).
 - **Sahne denetimi yalnızca gerekince** (5 Aralık 2026, sahibinin kararı): PR sahneleri etkileyen bir dosyaya
   dokunmuyorsa (`scripts/lib/sceneInputs.mjs`; son 60 PR'ın 34'ü) üç Windows parçası atlanır; main'e push her zaman tam.
-  Sahne denetiminin okuduğu yeni bir dosya eklenirse o listeye de eklenir.
+  Sahne denetiminin okuduğu yeni bir dosya eklenirse o listeye de eklenir. Test dosyaları (`*.test.*`) sayılmaz (10 Aralık).
 - **Sinema görünümü ölçümü boyunca sayfayı uyanık tut** (12 Kasım 2026): `useIdle` 4 sn gerçek saatle çalışır; "denetimler
   görünürken" ölçen denetim fare hareketi + 1,2 sn bekleme + ölçüm yapar. Yavaş koşucuda ana iş parçacığı tıkanınca bu
   4 sn doluyor ("sinema görünümüne geçti (ölçülemedi)"). Çözüm `scripts/lib/keepAwake.mjs`: ölçüm boyunca her 0,5 sn
