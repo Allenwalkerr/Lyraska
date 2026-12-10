@@ -1,8 +1,10 @@
 #!/bin/bash
 # MUSDB18-HQ ikinci tur (ön kayıt: ON-KAYIT-2.md): şarkı başına çıkar → ortadan 30 sn kesit → HTDemucs (A), SCNet XL IHF
 # (B), BS-RoFormer (C) → harmanlar D (A+B+C) ve D2 (B+C) → museval (sarki_olc.py) + global SDR → JSON → sesleri sil.
-# Sonraki şarkı arka planda indirilir. Kaldığı yerden sürer. Ana çalıştırmanın başlangıç saati $S/baslangic dosyasında;
-# 10 saat dolunca yeni şarkı başlatılmaz (ön kayıt §3). Disk 5 GB'ın altındaysa durur.
+# Boru hattı: sonraki şarkı arka planda indirilir; şarkı N'nin ölçümü (beş museval, tek çekirdek) şarkı N+1'in
+# ayırmasıyla üst üste biner (ilk iki şarkı sıralı akışla ölçüldü; değerler aynı, yalnızca süre değişir).
+# Kaldığı yerden sürer. Ana çalıştırmanın başlangıç saati $S/baslangic dosyasında; 10 saat dolunca yeni şarkı
+# başlatılmaz (ön kayıt §3). Disk 5 GB'ın altındaysa durur.
 # Kullanım: CALISMA=<klasör> MSST=<msst klasörü> AGIRLIK=<ağırlık klasörü> harman_set.sh [en çok şarkı sayısı]
 # Çalışma klasöründe: sarkilar.txt (bayt sırasıyla), venv-sep/; betikler bu dosyanın yanında.
 set -u
@@ -31,11 +33,30 @@ sep() {  # sep <ad> <çıktı> ...: ayırma süresini yazar
   echo "$r" > "$out.sure"
 }
 
+score() {  # score <şarkı> <kesit json> <başlangıç saati>
+  local T=$1 k=$2 t_song=$3
+  local E=$M/est/$1 parts="{}" c bss g sure
+  "$PY" -I "$D/harman_yardim.py" ortalama "$E/D" "$E/A" "$E/B" "$E/C"
+  "$PY" -I "$D/harman_yardim.py" ortalama "$E/D2" "$E/B" "$E/C"
+  for c in A B C D D2; do
+    bss=$(nice -n 19 "$PY" -I "$D/sarki_olc.py" "$M/kesit/$T" "$E/$c" 2>/dev/null | tail -1)
+    g=$("$PY" -I "$D/harman_yardim.py" gsdr "$M/kesit/$T" "$E/$c")
+    sure=$(cat "$E/$c.sure" 2>/dev/null || echo '{}')
+    parts=$(python3 -I -c 'import json,sys; p=json.loads(sys.argv[1]); p[sys.argv[2]]={"bss":json.loads(sys.argv[3]) if sys.argv[3] else None,"global_sdr":json.loads(sys.argv[4]),**json.loads(sys.argv[5])}; print(json.dumps(p))' \
+      "$parts" "$c" "$bss" "$g" "$sure")
+  done
+  python3 -I -c 'import json,sys; print(json.dumps({"sarki": sys.argv[1], "kesit": json.loads(sys.argv[2]), "toplam_sn": int(sys.argv[3]), "es_zamanli": sys.argv[5] == "1", "adaylar": json.loads(sys.argv[4])}, ensure_ascii=False))' \
+    "$T" "$k" "$(( $(date +%s) - t_song ))" "$parts" "${PIPE:-1}" > "$M/sonuc/$T.json"
+  echo "bitti: $T ($(( $(date +%s) - t_song )) sn)"
+  rm -rf "$E" "$M/kesit/$T"
+}
+
 todo=()
 for T in "${SONGS[@]}"; do [ -s "$M/sonuc/$T.json" ] || todo+=("$T"); done
 done_n=$(( ${#SONGS[@]} - ${#todo[@]} ))
 [ ${#todo[@]} -eq 0 ] && exit 0
 fetch "${todo[0]}"
+scoring=""
 for i in "${!todo[@]}"; do
   T=${todo[$i]}
   [ "$done_n" -ge "$LIMIT" ] && { echo "sınır: $LIMIT şarkı"; break; }
@@ -59,21 +80,12 @@ for i in "${!todo[@]}"; do
   sep C "$E/C" msst bs_roformer "$AGIRLIK/config_bs_roformer_384_8_2_485100.yaml" \
     "$AGIRLIK/model_bs_roformer_ep_17_sdr_9.6568.ckpt" "$MSST" || ok=0
   if [ $ok = 1 ]; then
-    "$PY" -I "$D/harman_yardim.py" ortalama "$E/D" "$E/A" "$E/B" "$E/C"
-    "$PY" -I "$D/harman_yardim.py" ortalama "$E/D2" "$E/B" "$E/C"
-    parts="{}"
-    for c in A B C D D2; do
-      bss=$(nice -n 19 "$PY" -I "$D/sarki_olc.py" "$M/kesit/$T" "$E/$c" 2>/dev/null | tail -1)
-      g=$("$PY" -I "$D/harman_yardim.py" gsdr "$M/kesit/$T" "$E/$c")
-      sure=$(cat "$E/$c.sure" 2>/dev/null || echo '{}')
-      parts=$(python3 -I -c 'import json,sys; p=json.loads(sys.argv[1]); p[sys.argv[2]]={"bss":json.loads(sys.argv[3]) if sys.argv[3] else None,"global_sdr":json.loads(sys.argv[4]),**json.loads(sys.argv[5])}; print(json.dumps(p))' \
-        "$parts" "$c" "$bss" "$g" "$sure")
-    done
-    python3 -I -c 'import json,sys; print(json.dumps({"sarki": sys.argv[1], "kesit": json.loads(sys.argv[2]), "toplam_sn": int(sys.argv[3]), "adaylar": json.loads(sys.argv[4])}, ensure_ascii=False))' \
-      "$T" "$k" "$(( $(date +%s) - t_song ))" "$parts" > "$M/sonuc/$T.json"
+    [ -n "$scoring" ] && wait "$scoring"
+    score "$T" "$k" "$t_song" & scoring=$!
     done_n=$((done_n + 1))
-    echo "bitti: $T ($(( $(date +%s) - t_song )) sn; $done_n şarkı)"
+  else
+    rm -rf "$E" "$M/kesit/$T"
   fi
-  rm -rf "$E" "$M/kesit/$T"
   [ -n "$fetching" ] && wait "$fetching"
 done
+[ -n "$scoring" ] && wait "$scoring"
