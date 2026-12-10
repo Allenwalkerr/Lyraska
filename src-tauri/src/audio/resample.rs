@@ -28,6 +28,8 @@ use rubato::{
     WindowFunction,
 };
 
+use std::time::{Duration, Instant};
+
 use super::stretch::StreamStretch;
 use super::{AudioError, Sample};
 
@@ -66,6 +68,35 @@ pub struct Converter {
     stretched_out: u64,
     /// Hız uygulanıyor mu (1'den farklı)?
     sped: bool,
+    /// Germeye harcanan toplam süre (F1: gerçek zaman katsayısı; [`Self::stretch_load`]).
+    stretch_busy: Duration,
+    /// Çıkış örnekleme hızı (germenin verdiği karenin süresi için).
+    rate_out: u32,
+}
+
+/// Germenin yükü (P6 ön kaydı F1): germeye harcanan işlemci süresi ve gerilen sesin süresi. Ölçüm
+/// çözme iş parçacığında, dilim başına iki saat okumasıyla (ses çıkış geri çağrısında değil).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StretchLoad {
+    pub busy_secs: f64,
+    pub audio_secs: f64,
+}
+
+impl StretchLoad {
+    /// Günlük satırı: sahibinin işlemcisinde katsayı buradan okunur (kabul: Ryzen'de ≤ 0,2).
+    pub fn log_line(&self) -> String {
+        let decimal = |value: f64, digits: usize| format!("{value:.digits$}").replace('.', ",");
+        let factor = if self.audio_secs > 0.0 {
+            decimal(self.busy_secs / self.audio_secs, 4)
+        } else {
+            "—".to_owned()
+        };
+        format!(
+            "Zaman germe: {} sn ses, {} sn işlem, gerçek zaman katsayısı {factor}",
+            decimal(self.audio_secs, 1),
+            decimal(self.busy_secs, 3)
+        )
+    }
 }
 
 impl Converter {
@@ -166,6 +197,8 @@ impl Converter {
             unstretched: Vec::new(),
             stretched_out: 0,
             sped: speed != 1.0,
+            stretch_busy: Duration::ZERO,
+            rate_out,
         })
     }
 
@@ -224,6 +257,25 @@ impl Converter {
     /// Germe açıksa `output`'taki (yeniden örneklenmiş) dilimi gerer ve yerine koyar. Sonda toplam uzunluk
     /// varispeed'inkine (`round(frames_in · ratio)`) eşitlenir: eksik kalan sessizlikle tamamlanır, fazlası atılır.
     fn run_stretch(&mut self, flush: bool) -> Result<(), AudioError> {
+        if self.stretch.is_none() {
+            return Ok(());
+        }
+        let started = Instant::now();
+        let result = self.stretch_chunk(flush);
+        self.stretch_busy += started.elapsed();
+        result
+    }
+
+    /// Germenin yükü; germe yoksa `None`.
+    pub fn stretch_load(&self) -> Option<StretchLoad> {
+        self.stretch.as_ref()?;
+        Some(StretchLoad {
+            busy_secs: self.stretch_busy.as_secs_f64(),
+            audio_secs: self.stretched_out as f64 / f64::from(self.rate_out.max(1)),
+        })
+    }
+
+    fn stretch_chunk(&mut self, flush: bool) -> Result<(), AudioError> {
         let Some(stretch) = self.stretch.as_mut() else {
             return Ok(());
         };
@@ -329,6 +381,17 @@ fn map_channels(input: &[Sample], from: usize, to: usize, out: &mut Vec<Sample>)
     for frame in input.chunks_exact(from) {
         for channel in 0..to {
             out.push(frame[channel.min(from - 1)]);
+        }
+    }
+}
+
+/// Gerilen dönüştürücü bırakılınca (şarkı bitti, sonrakine geçildi, oturum kapandı) yükü günlüğe tek satır
+/// yazılır (F1). Dönüştürücü yalnızca çözme ve çevrimdışı iş parçacıklarında yaşar; ses çıkış geri çağrısına
+/// girmez. Günlük açık değilse (testler) yazma yok sayılır.
+impl Drop for Converter {
+    fn drop(&mut self) {
+        if let Some(load) = self.stretch_load().filter(|l| l.audio_secs > 0.0) {
+            crate::diagnostics::info(&load.log_line());
         }
     }
 }
@@ -635,5 +698,56 @@ mod tests {
             999,
         );
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn germenin_yuku_olculur_varispeedde_olcu_yok() {
+        // F1 (P6 ön kaydı): germenin gerçek zaman katsayısı = germeye harcanan süre / gerilen sesin süresi.
+        let input = sine(1000.0, 48_000, 48_000 * 2);
+        let mut stretched = Converter::with_tempo(48_000, 1, 48_000, 1, 1.03, true).unwrap();
+        let out = convert_all(&mut stretched, &input, 1024);
+        let load = stretched.stretch_load().unwrap();
+        // Ses süresi: germenin verdiği kare (sondaki eşitlemeyle) = çıktının tamamı.
+        assert!(
+            (load.audio_secs - out.len() as f64 / 48_000.0).abs() < 1e-9,
+            "{load:?}"
+        );
+        assert!(
+            load.busy_secs > 0.0 && load.busy_secs.is_finite(),
+            "{load:?}"
+        );
+        let line = load.log_line();
+        assert!(line.starts_with("Zaman germe: "), "{line}");
+        assert!(line.contains("sn ses"), "{line}");
+        assert!(line.contains("gerçek zaman katsayısı"), "{line}");
+        // Varispeed ve hızsız dönüştürücüde germe yok: ölçü de yok.
+        let mut varispeed = Converter::with_speed(48_000, 1, 48_000, 1, 1.03).unwrap();
+        convert_all(&mut varispeed, &input, 1024);
+        assert_eq!(varispeed.stretch_load(), None);
+        let mut plain = Converter::with_tempo(48_000, 1, 48_000, 1, 1.0, true).unwrap();
+        convert_all(&mut plain, &input, 1024);
+        assert_eq!(plain.stretch_load(), None);
+    }
+
+    #[test]
+    fn germe_yuku_satiri_katsayiyi_ve_sureleri_yazar() {
+        let line = StretchLoad {
+            busy_secs: 2.5,
+            audio_secs: 250.0,
+        }
+        .log_line();
+        assert_eq!(
+            line,
+            "Zaman germe: 250,0 sn ses, 2,500 sn işlem, gerçek zaman katsayısı 0,0100"
+        );
+        let empty = StretchLoad {
+            busy_secs: 0.0,
+            audio_secs: 0.0,
+        };
+        assert!(
+            empty.log_line().contains("katsayısı —"),
+            "{}",
+            empty.log_line()
+        );
     }
 }
