@@ -48,6 +48,11 @@ function djSet(steps: DjStep[], patch: Partial<DjSet> = {}): DjSet {
   };
 }
 
+const TRACKS = [
+  { path: "/z.flac", title: "Zeytin", artist: "Bir" },
+  { path: "/s.flac", title: "Sabah", artist: "İki" },
+];
+
 function Harness({
   onPlay = () => {},
   currentPath = null,
@@ -63,6 +68,7 @@ function Harness({
       autoDj={autoDj}
       available={available}
       hasCurrent={currentPath !== null}
+      tracks={TRACKS}
       onPlay={onPlay}
     />
   );
@@ -115,7 +121,7 @@ describe("Otomatik DJ paneli", () => {
     });
     fireEvent.click(screen.getByRole("radio", { name: /Dalga/ }));
     fireEvent.change(screen.getByLabelText("Keşif"), { target: { value: "30" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /Çalan şarkıdan başla/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Çalan şarkı/ }));
     await suggest();
     expect(backend.suggest.mock.calls[0]![0]).toMatchObject({
       start: "/c.flac",
@@ -126,9 +132,30 @@ describe("Otomatik DJ paneli", () => {
     });
   });
 
-  it("şarkı çalmıyorsa 'çalan şarkıdan başla' kapalıdır", () => {
+  it("şarkı çalmıyorsa 'çalan şarkı' kapalıdır; seçici seçer", () => {
     render(<Harness />);
-    expect(screen.getByRole("checkbox", { name: /Çalan şarkıdan başla/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Çalan şarkı/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Seçici seçsin" })).toBeChecked();
+  });
+
+  it("kütüphaneden seçilen şarkıdan başlar; liste adlara göre sıralı", async () => {
+    render(<Harness currentPath="/c.flac" />);
+    expect(screen.queryByLabelText("İlk şarkı")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Kütüphaneden bir şarkı" }));
+    const select = screen.getByLabelText("İlk şarkı") as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      "Şarkı seçin (seçmezseniz seçici seçer)",
+      "Bir — Zeytin",
+      "İki — Sabah",
+    ]);
+    fireEvent.change(select, { target: { value: "/s.flac" } });
+    await suggest();
+    expect(backend.suggest.mock.calls[0]![0].start).toBe("/s.flac");
+    // Seçici kipine dönülünce başlangıç gönderilmez.
+    fireEvent.click(screen.getByRole("radio", { name: "Seçici seçsin" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yeniden öner" }));
+    await waitFor(() => expect(backend.suggest).toHaveBeenCalledTimes(2));
+    expect(backend.suggest.mock.calls[1]![0].start).toBeNull();
   });
 
   it("'Neden?' açıklamayı açar ve kapatır", async () => {
@@ -321,7 +348,7 @@ describe("Otomatik DJ paneli", () => {
   it("çalan şarkı sonradan değişse de 'Değiştir' başlangıç göndermez (set ilk adımı zaten taşır)", async () => {
     backend.replace.mockResolvedValue(djSet([step(0), step(1), step(2)]));
     const { rerender } = render(<Harness currentPath="/a.flac" />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Çalan şarkıdan başla/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Çalan şarkı/ }));
     await suggest();
     expect(backend.suggest.mock.calls[0]![0].start).toBe("/a.flac");
     // "Seti çal" sonrası çalan şarkı setin başka bir şarkısına geçti.

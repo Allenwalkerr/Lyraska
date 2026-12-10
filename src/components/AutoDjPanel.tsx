@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AutoDjControls } from "../hooks/useAutoDj";
 import {
   CURVES,
@@ -11,6 +11,7 @@ import {
   setSummary,
   stepKeyText,
 } from "../lib/autoDj";
+import { type TrackName, trackName } from "../lib/crossfadeAbx";
 import { formatBpm, formatTime } from "../lib/format";
 
 export interface AutoDjPanelProps {
@@ -19,6 +20,8 @@ export interface AutoDjPanelProps {
   available: boolean;
   /** Şu an bir şarkı açık mı ("çalan şarkıdan başla" için). */
   hasCurrent: boolean;
+  /** Kütüphanedeki şarkılar (başlangıç şarkısını seçmek için). */
+  tracks: TrackName[];
   /** Seti çalma sırasına koyup ilk şarkıyı çalar. */
   onPlay: (paths: string[]) => void;
 }
@@ -60,8 +63,15 @@ function CurveChoice({
  * Otomatik DJ (F6 v1): kütüphaneden açıklamalı bir set önerir; sıra, kilit, değiştirme ve "Çal".
  * Öneri sessiz seçicidendir ve her adımın gerekçesi görünür.
  */
-export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPanelProps) {
+export function AutoDjPanel({ autoDj, available, hasCurrent, tracks, onPlay }: AutoDjPanelProps) {
   const { options, setOptions, set, busy, replacing, error } = autoDj;
+  const sorted = useMemo(
+    () =>
+      tracks
+        .map((t) => ({ path: t.path, name: trackName(t) }))
+        .sort((a, b) => a.name.localeCompare(b.name, "tr")),
+    [tracks],
+  );
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const working = busy || replacing !== null;
   // Öneri ya da değiştirme sonucu gelince odağın gideceği yer: değiştirilen satırın "Buradan değiştir"i
@@ -202,16 +212,59 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, onPlay }: AutoDjPan
           <p className="sync__caption" id="autodj-explore-help">
             Hiç ya da az dinlediğiniz şarkılara ne kadar yer verileceği. 0: yalnızca bildikleriniz.
           </p>
-          <label className="autodj__option">
-            <input
-              type="checkbox"
-              checked={options.startFromCurrent && hasCurrent}
-              disabled={!hasCurrent}
-              onChange={(e) => setOptions({ startFromCurrent: e.currentTarget.checked })}
-            />
-            Çalan şarkıdan başla{hasCurrent ? "" : " (şu an şarkı çalmıyor)"}
-          </label>
         </div>
+
+        <fieldset className="autodj__group">
+          <legend>Başlangıç</legend>
+          <div className="autodj__row">
+            <label className="autodj__option">
+              <input
+                type="radio"
+                name="autodj-start"
+                checked={options.start === "auto" || (options.start === "current" && !hasCurrent)}
+                onChange={() => setOptions({ start: "auto" })}
+              />
+              Seçici seçsin
+            </label>
+            <label className="autodj__option">
+              <input
+                type="radio"
+                name="autodj-start"
+                checked={options.start === "current" && hasCurrent}
+                disabled={!hasCurrent}
+                onChange={() => setOptions({ start: "current" })}
+              />
+              Çalan şarkı{hasCurrent ? "" : " (şu an şarkı çalmıyor)"}
+            </label>
+            <label className="autodj__option">
+              <input
+                type="radio"
+                name="autodj-start"
+                checked={options.start === "chosen"}
+                disabled={sorted.length === 0}
+                onChange={() => setOptions({ start: "chosen" })}
+              />
+              Kütüphaneden bir şarkı
+            </label>
+          </div>
+          {options.start === "chosen" && (
+            <div className="sync__setting">
+              <label htmlFor="autodj-start-song">İlk şarkı</label>
+              <select
+                id="autodj-start-song"
+                value={options.startPath ?? ""}
+                onChange={(e) => setOptions({ startPath: e.currentTarget.value || null })}
+              >
+                <option value="">Şarkı seçin (seçmezseniz seçici seçer)</option>
+                {sorted.map((t) => (
+                  <option key={t.path} value={t.path}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </fieldset>
 
         <div className="marker__actions">
           <button

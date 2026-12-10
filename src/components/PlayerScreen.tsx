@@ -657,6 +657,7 @@ export function PlayerScreen() {
               autoDj={autoDj}
               available={player.available}
               hasCurrent={statusPath !== null}
+              tracks={library.allTracks}
               onPlay={playSet}
             />
           </ErrorBoundary>

@@ -90,21 +90,33 @@ describe("Otomatik DJ yardımcıları", () => {
   });
 
   it("istek: çalan şarkıdan başla yalnızca çalan şarkı varken", () => {
-    const o = { ...DEFAULT_OPTIONS, startFromCurrent: true };
+    const o = { ...DEFAULT_OPTIONS, start: "current" as const };
     expect(buildRequest(o, "/c.flac", null).start).toBe("/c.flac");
     expect(buildRequest(o, null, null).start).toBeNull();
+  });
+
+  it("istek: kütüphaneden seçilen şarkıdan başla; seçilmediyse seçici seçer", () => {
+    const chosen = { ...DEFAULT_OPTIONS, start: "chosen" as const, startPath: "/s.flac" };
+    expect(buildRequest(chosen, "/c.flac", null).start).toBe("/s.flac");
+    expect(buildRequest({ ...chosen, startPath: null }, "/c.flac", null).start).toBeNull();
+    // Seçici kipinde ne çalan ne seçilen şarkı gönderilir.
+    const auto = { ...DEFAULT_OPTIONS, startPath: "/s.flac" };
+    expect(auto.start).toBe("auto");
+    expect(buildRequest(auto, "/c.flac", null).start).toBeNull();
   });
 
   it("istek: kilitli adımlar korunur; çalan şarkıdan başlanıyorsa ilk sıradaki eski kilit atılır", () => {
     const previous = set([step(0, true), step(1), step(2, true)]);
     const plain = buildRequest(DEFAULT_OPTIONS, null, previous);
     expect(plain.locks.map((l) => l.position)).toEqual([0, 2]);
-    const fromCurrent = buildRequest(
-      { ...DEFAULT_OPTIONS, startFromCurrent: true },
-      "/c.flac",
+    const fromCurrent = buildRequest({ ...DEFAULT_OPTIONS, start: "current" }, "/c.flac", previous);
+    expect(fromCurrent.locks.map((l) => l.position)).toEqual([2]);
+    const fromChosen = buildRequest(
+      { ...DEFAULT_OPTIONS, start: "chosen", startPath: "/s.flac" },
+      null,
       previous,
     );
-    expect(fromCurrent.locks.map((l) => l.position)).toEqual([2]);
+    expect(fromChosen.locks.map((l) => l.position)).toEqual([2]);
   });
 
   it("kilidi çevirir, adım listesi ve özet", () => {
