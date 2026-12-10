@@ -60,9 +60,15 @@ vi.mock("../lib/backend", async (importOriginal) => {
         ? { ...base, summary: null, summaryHeld: summary !== null }
         : { ...base, summary, summaryHeld: false };
     },
-    crossfadeAbxCheck: async (pair: import("../lib/backend").CrossfadePair) => {
-      core.check(pair);
-      return core.checks.get(pair.incoming) ?? { alignable: true, reason: null };
+    crossfadeAbxCheck: async (
+      pair: import("../lib/backend").CrossfadePair,
+      kind: ComparisonKind,
+    ) => {
+      core.check(pair, kind);
+      return (
+        core.checks.get(`${pair.incoming}|${kind}`) ??
+        core.checks.get(pair.incoming) ?? { alignable: true, reason: null }
+      );
     },
     crossfadeAbxStart: async (
       pair: import("../lib/backend").CrossfadePair,
@@ -219,7 +225,10 @@ describe("Kör test paneli: Geçiş sekmesi", () => {
     fireEvent.click(screen.getByLabelText(/Bas takaslı ↔ takassız/));
     fireEvent.click(screen.getByRole("button", { name: "İki — Bulut → Üç — Ceren" }));
     await screen.findByText(/geçiş vuruşa hizalanabiliyor/);
-    expect(core.check).toHaveBeenCalledWith({ outgoing: "/m/b.flac", incoming: "/m/c.flac" });
+    expect(core.check).toHaveBeenLastCalledWith(
+      { outgoing: "/m/b.flac", incoming: "/m/c.flac" },
+      "bassSwapVsNoSwap",
+    );
     await waitFor(() => expect(prepare.disabled).toBe(false));
     fireEvent.click(prepare);
     await screen.findByRole("button", { name: "1" });
@@ -242,6 +251,32 @@ describe("Kör test paneli: Geçiş sekmesi", () => {
     expect(
       (screen.getByRole("button", { name: "Çifti hazırla" }) as HTMLButtonElement).disabled,
     ).toBe(true);
+  });
+
+  it("tür değişince çift o türün kuralıyla yeniden denetlenir", async () => {
+    // Çekirdek: %3'lük çift yalnızca germe türünde hizalanır (germenin sınırı %4, varispeed'in %2).
+    core.checks.set("/m/c.flac", {
+      alignable: false,
+      reason: "Bu iki şarkı arasında geçiş vuruşa hizalanamıyor (tempo farkı %3).",
+    });
+    core.checks.set("/m/c.flac|stretchVsVarispeed", { alignable: true, reason: null });
+    render(<Harness />);
+    await openCrossfadeTab();
+    fireEvent.change(screen.getByLabelText("Giden"), { target: { value: "/m/a.flac" } });
+    fireEvent.change(screen.getByLabelText("Gelen"), { target: { value: "/m/c.flac" } });
+    await screen.findByText(/tempo farkı %3/);
+    fireEvent.click(screen.getByLabelText(/Germeli ↔ varispeed/));
+    await screen.findByText(/geçiş vuruşa hizalanabiliyor/);
+    expect(core.check).toHaveBeenLastCalledWith(
+      { outgoing: "/m/a.flac", incoming: "/m/c.flac" },
+      "stretchVsVarispeed",
+    );
+    expect(screen.queryByText(/tempo farkı %3/)).toBeNull();
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Çifti hazırla" }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
   });
 
   it("dinlerken hiçbir ipucu yok: 'akıllı' yazmaz, 1 ve 2 aynı görünür", async () => {

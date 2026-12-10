@@ -14,11 +14,12 @@ use serde::Serialize;
 use super::results::{self, REVEAL_PAIRS};
 use super::{
     plan_usable, ComparisonKind, CrossfadeAbx, CrossfadeAbxRequest, CrossfadeSummary, PairSide,
-    PreparedCrossfadeAbx, RESULTS_FILE_NAME,
+    PreparedCrossfadeAbx, RESULTS_FILE_NAME, TOO_CLOSE_FOR_STRETCH,
 };
 use crate::analysis::cache::AnalysisCache;
 use crate::analysis::map_file::MapStore;
-use crate::audio::transition_plan::{plan_transition, PlanConfig};
+use crate::audio::crossfade::planned::EnginePlan;
+use crate::audio::transition_plan::plan_transition;
 use crate::audio::AudioError;
 
 /// Planlayıcının güvenli geçiş gerekçesine koyduğu ön ek (arayüzde tekrar etmesin).
@@ -95,18 +96,20 @@ pub fn sides(
     ))
 }
 
-/// Planlayıcının kararı (çizmeden; sonuç dosyasına yazmaz).
-pub fn check_sides(outgoing: &PairSide, incoming: &PairSide) -> PairCheck {
+/// Planlayıcının kararı (çizmeden; sonuç dosyasına yazmaz). `kind`: hazırlıkla aynı ayarla planlanır
+/// (germe ↔ varispeed türü %4'e kadar hizalar) ve o türün en küçük hız farkı da burada denetlenir.
+pub fn check_sides(outgoing: &PairSide, incoming: &PairSide, kind: ComparisonKind) -> PairCheck {
     let plan = plan_transition(
         &outgoing.plan_input,
         &incoming.plan_input,
-        PlanConfig::default(),
+        kind.plan_config(),
     );
-    // Hazırlığın koşuluyla aynı (`CrossfadeAbx::prepare_with_plan`): ikisi ayrışmasın.
+    // Hazırlığın koşuluyla aynı (`CrossfadeAbx::prepare_with_plan`, `draw`): ikisi ayrışmasın.
     if plan_usable(&plan) {
+        let differs = EnginePlan::from_plan(&plan, 1.0).is_some_and(|e| kind.differs(&e));
         return PairCheck {
-            alignable: true,
-            reason: None,
+            alignable: differs,
+            reason: (!differs).then(|| TOO_CLOSE_FOR_STRETCH.to_owned()),
         };
     }
     let reason = plan
@@ -126,11 +129,12 @@ pub fn check_sides(outgoing: &PairSide, incoming: &PairSide) -> PairCheck {
 pub fn check_pair(
     outgoing: &Path,
     incoming: &Path,
+    kind: ComparisonKind,
     cache: Option<&AnalysisCache>,
     maps: Option<&MapStore>,
 ) -> PairCheck {
     match sides(outgoing, incoming, cache, maps) {
-        Ok((out, inc)) => check_sides(&out, &inc),
+        Ok((out, inc)) => check_sides(&out, &inc, kind),
         Err(error) => PairCheck {
             alignable: false,
             reason: Some(error.to_string()),

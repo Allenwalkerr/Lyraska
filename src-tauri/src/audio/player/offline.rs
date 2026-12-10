@@ -192,6 +192,7 @@ pub fn render_offline_styled(
             from: request.first.clone(),
             to: next.clone(),
             plan,
+            tempo: request.tempo,
         }));
     }
     let analysis = Some(measured(request.first_loudness));

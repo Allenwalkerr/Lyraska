@@ -30,7 +30,7 @@ use super::measure::{
     TRUE_PEAK_TARGET_DBTP,
 };
 use super::planned::{
-    EnginePlan, BEATS_PER_BAR, MAX_OVERLAP_SECS, MAX_SPEED_DEVIATION, MIN_OVERLAP_SECS,
+    speed_in_range, EnginePlan, BEATS_PER_BAR, MAX_OVERLAP_SECS, MIN_OVERLAP_SECS,
 };
 use super::synthetic::write_wav_f32;
 use super::TempoMatch;
@@ -132,7 +132,7 @@ impl TransitionPlan {
                     && out_at_secs >= 0.0
                     && in_at_secs >= 0.0
                     && (MIN_OVERLAP_SECS..=MAX_OVERLAP_SECS).contains(&overlap_secs)
-                    && (speed - 1.0).abs() <= MAX_SPEED_DEVIATION;
+                    && speed_in_range(speed);
                 if sane {
                     Ok(Some(plan))
                 } else {

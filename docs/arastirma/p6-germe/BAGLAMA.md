@@ -83,3 +83,106 @@ dönüştürücünün çıktısında, aygıt hızında, şarkı sonuna kadar; ç
 - Bungee'de tepe +3,2 dB'e kadar artabilir: germe çıktısı taşma korumasından önce kırpılmaz (iç işleme `f64`,
   Bungee `f32`; dönüşüm germenin iki ucunda).
 - Girişteki NaN ≈ 104 ms bozar; çözücü çıktısı sonlu (decode testleri), yine de girişte temizlenir.
+
+## 6. 4. parça: germeyle %5'e kadar hizalama (ön kayıt, 7 Aralık 2026; kod ve ölçümden önce)
+
+**Neden:** SONUC §6 Test 2 ≈ ±%4 tempo farkı ister; program en çok %2 hizalıyor (`MAX_VARISPEED_DIFF`, K1). DJ'lerin hız
+değişimi %93,4'te %5'ten az (Raveform, I-100), Kim 2020'de %86,1 (I-042): %2 profesyonel ölçünün altında.
+
+**Değişiklik:**
+
+1. `PlanConfig` hız eşlemenin üst sınırını taşır, `TempoMatch`'ten türer: varispeed **%2 (değişmez, K1: perde)**, germe
+   **%5**. `PlanConfig::default()` = `TempoMatch::default()`'un ayarı (bugün varispeed): Otomatik DJ ve oynatıcı varsayılanı
+   değiştiğinde birlikte izler. Oynatıcı planı `CrossfadeControl::tempo_match()` ile yapar.
+2. Kör geçiş testinin "Germeli ↔ varispeed" türü germe sınırıyla planlar: %1–5 çiftler hizalanır, karşı çizim aynı hızda
+   varispeed (Test 2'nin sorusu tam budur). Öteki türler varsayılanla. Çift önerisi türe göre (incelemenin küçük bulgusu 3).
+3. Otomatik DJ'in gerekçe metni sınırı sabit %2 yerine ayardan okur.
+
+**%5'in gerekçesi:** Bungee'nin bozması (D1, 11 gerçek parça) ±%4'te 0,97–1,16 dB, ±%6'da 1,01–1,27 dB; sahibinin K1 ile
+kabul ettiği varispeed ±%2'de 2,37–2,50 dB (SONUC §2). Zaman oynaması ±%8'de ≤ 0,37 ms (S3). %8'e (planlayıcının üst
+sınırı) gidilmez: bütün şarkı gerilmiş çalar, %5 DJ'lerin büyük çoğunluğunu kapsar; ötesi yeni ölçümle.
+
+**Kabul (hepsi; biri tutmazsa sınır geçen en büyük değere iner: %4, yoksa %2):**
+
+- K1. Varispeed ayarında planlayıcı bugünküyle aynı plan verir: tempo ızgarasında (60–180 BPM, %0–8, oktavlar) eski ve
+  yeni planlar alan alan eşit; bütün mevcut testler değişmeden geçer.
+- K2. Germe ayarında %4 ve %5 çift hizalanır, %5 + ε `Safe`; sınır iki yönde aynı; kalan kayma yalnızca ölçüm hatası.
+- K3. Oynatıcıda %5 germeli planlı geçiş (0,95 ve 1,05): şarkı saati varispeed'le aynı, perde korunur (±%0,5).
+- K4. M2, sentetik (`gecis_olcum --germe`, 120 → 126 ve 120 → 114,3 BPM): vuruş farkı %95 ≤ 10 ms; zarf kayması |·| ≤ 1 ms,
+  ilinti ≥ 0,9.
+- K5. **Gerçek müzik** (SONUC'un 11 CC BY parçası, `olcum/muzik.py`; ses depoya girmez): ardışık 10 çift (m01 → m02 …),
+  açık planla (giden 20. sn'den, 8 sn örtüşme), hız 1/1,05 · 0,96 · 1,04 · 1,05, germe ve varispeed (40 + 40 koşu). Germede
+  gelen şarkının zarf kayması |·| ≤ 1 ms ve ilinti ≥ 0,9 her koşuda; gerçek tepe ≤ −1 dBTP; tık ölçüsü varispeed'den
+  kötü değil (+3 dB pay). Varispeed kontrol: zarf kayması |·| ≤ 0,1 ms (ölçünün kendisi).
+- K6. Bilgi (karara girmez): GTZAN gerçekçi kütüphanesinde (`gtzan_tests.rs`) hizalanan geçiş oranı %2 ↔ %5; bulutta
+  germenin gerçek zaman katsayısı (sahibinin işlemcisi F1, ayrı iş).
+- K7. Bağımsız Opus incelemesi (planlayıcı ve ses yolu).
+
+**Düzeltme (7 Aralık 2026, K5 hiçbir sonuç vermeden):** ilk K5 koşusu ilk koşuda durdu: motor 0,95 hızını reddetti. 0,95 simetrik
+tanımla %5,26'dır, sınırın dışında; K5'te yerine 1/1,05 (≈ 0,9524) kondu. Aynı koşu bir hatayı da gösterdi: motorun hız
+denetimi (`MAX_SPEED_DEVIATION`, `|hız − 1|`, kayan nokta payı yok) tam %5'lik hızlanmayı (1,05) reddediyordu; planlayıcı
+hizalar, oynatıcı planı bırakırdı. Denetim planlayıcının tanımına getirildi (`speed_in_range`: simetrik, pay 1e-9), önce
+test.
+
+## 7. 4. parça: sonuç (7 Aralık 2026) — sınır %4
+
+Ön kaydın kuralı uygulandı: K5'in zarf ölçütü %5'te bir koşuda tutmadı, %4'te hepsi tuttu → **`MAX_STRETCH_DIFF` = 0,04**.
+Test 2'nin istediği ≈ ±%4 karşılanır.
+
+- **K1 geçti.** Tempo ızgarasında 28 908 plan (3 366'sı hizalı; `allow_varispeed` kapalı olanlar dahil) eski ve yeni kodda
+  alan alan aynı; mevcut testler değişmeden geçer.
+- **K2 geçti.** Germe ayarında %3, %4 ve 120 → 124,8 / 115,4 iki yönde hizalı (16 ölçü), %4 + ε (%4,01) iki yönde `Safe`;
+  %1,5'te iki ayarın planı alan alan aynı (`germe_ayarinda_yuzde_dorde_kadar_hizalanir_iki_yonde_de`). Motor sınırdaki planı
+  iki yönde kabul eder (`motor_planlayicinin_hiz_sinirindaki_plani_iki_yonde_kabul_eder`); §6 düzeltmesindeki hatayı
+  motorun denetimini doğrudan sınayan test yakalar (`motorun_hiz_denetimi_simetrik_ve_tam_sinirda_kabul_eder`; eski
+  formülle düştüğü mutasyonla gösterildi).
+- **K3 geçti (%4'te).** Oynatıcı germe ayarında %2,3'lük çifti planlar, ayar varispeed'e dönünce plan düşer, geri gelince
+  döner; geçiş planın yapıldığı yolu (germe / varispeed) taşır, o anki ayarı değil. Hız 1,04'te 660 Hz ton germede 660 Hz
+  kalır, varispeed'de 686 Hz olur.
+- **K4 geçti (%5 ve %4).** Sentetik M2: vuruş farkı %95 ≤ 0,02 ms, zarf kayması ≤ 0,23 ms, ilinti ≥ 0,975.
+- **K5 (80 koşu, hepsi harmanlandı):**
+
+  | yol / hız            | zarf kayması en çok      | ilinti en az | gerçek tepe en çok |
+  | -------------------- | ------------------------ | ------------ | ------------------ |
+  | germe 1/1,05         | **1,053 ms** (m03 → m04) | 0,918        | −0,996 dBTP        |
+  | germe 0,96           | 0,527 ms                 | 0,940        | −0,994 dBTP        |
+  | germe 1,04           | 0,494 ms                 | 0,945        | −0,979 dBTP        |
+  | germe 1,05           | 0,549 ms                 | 0,939        | −0,996 dBTP        |
+  | varispeed (dört hız) | ≤ 0,005 ms               | ≥ 0,999      | −0,992 dBTP        |
+  - Zarf: yalnızca 1/1,05'te bir koşu 1 ms'yi geçti → sınır %4.
+  - Gerçek tepe: −1 dBTP'yi en çok 0,021 dB aşan koşular germede 10, varispeed'de 8; hızsız (1,0) ürün yolu da aynı çiftte
+    −0,991 dBTP veriyor. Bu germenin değil, sınırlayıcının var olan küçük aşmasıdır; ölçüt yanlış kurulmuştu (germeyi değil
+    sınırlayıcıyı ölçüyor). Ayrı açık konu (ses yolu, Opus).
+  - Tık (+3 dB pay): 8 sapma, hepsi açıklandı. 4'ü m01 → m02'de, sınırlayıcı karışımda iki yolda da çalışıyor (doğrusallık
+    artığı −25…−62 dBFS); 3'ü mutlak olarak −108 dBFS'nin altında; 1'i m08 → m09, 1,04'te (−65,5 ↔ −118,8 dBFS): germeli tek
+    başına gelenin tepesi (0,8905, kare 157 037) sınırlayıcının tavanına (0,8913) değip sınırlayıcı karışımı değil kaynağı
+    bükmüş; gelenin tek başına tepesi 0,78, ikinci farkta sıçrama yok. Kanıt zinciri: WAV ile aynı (MP3 değil), eşit güçle
+    aynı (bas takası değil), `StreamStretch` ile `Converter` gerçek müzikte rastgele parçalamada bit bit aynı, bütün
+    çizimlerde germe girişi ve çıkışı aynı.
+
+- **K6 (bilgi).** Hizaya uygun rastgele çiftlerde hizalanan oran: varispeed %2 → %7,2–7,7; germe %4 → %13,6–14,6; %5 olsaydı
+  %16,5–17,7.
+- **K7.** Bağımsız Opus incelemesi PR'dan önce (sonucu devir notunda).
+
+**Kapsam:** Otomatik DJ ve oynatıcının varsayılanı varispeed kalır; germe ayarı kullanıcıya henüz açık değil (yalnızca
+çevrimdışı ölçüm ve kör test kullanır). Ayar açılınca: üstlenilmiş geçiş, ayar sonradan değişse de planın yoluyla çalar (perde
+korunur), yeni ayar sonraki geçişte geçerli olur. Otomatik DJ planlarını
+`PlanConfig::default()` ile puanlar, yani germe açıkken %2–4 çiftleri "hizalanmaz" sayar (temkinli yön; germe varsayılan olursa
+birlikte değişir). Kör geçiş testinin "Germeli ↔ varispeed" türü önden denetimde ve hazırlıkta germenin sınırıyla planlar:
+%1–4 çiftler.
+
+**Ön kayıttan sapmalar (§6):** madde 2'nin "çift önerisi türe göre" kısmı yapılmadı (öneri hâlâ türe bakmıyor; denetim
+türe göre olduğu için yakın çift seçilince nedeniyle reddedilir; açık konu). Madde 3: Otomatik DJ'in gerekçe metni sınırı
+puanlamayla aynı yerden, `PlanConfig::default()`'tan okur (kullanıcı ayarı olmadığı için "ayar" o).
+
+**Ek ölçüm: NCS (10 Aralık 2026, sahibinin isteği; karardan sonra, kararı değiştirmez).** Popüler elektronik parçalarla aynı
+K5 ölçümü (`gecis_k5.py --dosyalar`): Spektrem – Shine, Elektronomia – Sky High, Janji – Heroes Tonight (NCS sitesinden,
+giriş yapmadan günde 3 indirme sınırı; ses depoya girmez). Çiftler Shine → Sky High → Heroes Tonight → Shine; dört hız, iki
+yol, 24 koşu, hepsi harmanlandı.
+
+- Germe: zarf kayması en çok 0,561 ms (Heroes Tonight → Shine, 1,05), ilinti en az 0,903 (Sky High → Heroes Tonight, 0,96);
+  varispeed ≤ 0,002 ms, ≥ 0,9999. Gerçek tepe en çok −3,06 dBTP (eşitleme yüksek sesli parçaları kısıyor); sınır aşılmadı.
+- Tık: bütün artıklar −110 dBFS'nin altında; germe varispeed'den bir koşuda 3,4 dB kötü (Sky High → Heroes Tonight, 1/1,05:
+  −110,6 ↔ −114,0 dBFS), mutlak düzeyi duyulmaz (K5'teki üç "mutlak −108 dBFS altı" sapmasıyla aynı tür).
+- %4 sınırının içinde (0,96 ve 1,04) bütün ölçütler tuttu. Kalan 8 parça (Blank, Dreams, Firefly, Invincible, Symbolism, My
+  Heart, Feel Good, On & On) sonraki günlerde aynı yolla eklenecek.

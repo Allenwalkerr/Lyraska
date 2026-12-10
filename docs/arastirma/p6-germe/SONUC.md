@@ -287,6 +287,7 @@ yapılır. İki test de **zorunlu**, ikisi de ön kayıttaki gibi T = 0,96 ve 1,
    tür yalnızca %1–2 farklı çiftleri kabul eder (%1'in altında perde kayması ≤ 17 sent, sorulan fark zor duyulur).
    ≈ %4'te test, germeyle büyük farkı hizalayan P6 4. parçasından sonra yapılabilir; %1–2'deki sonuç ±%4 için hüküm
    değildir. Her çiftin hızı kayda yazılır (`PlanRecord.varispeed`), sonuç farka göre ayrılabilir.
+   **Kapandı (P6 4. parça, BAGLAMA §7):** germe ayarında planlayıcı %4'e kadar hizalar; bu tür %1–4 çiftleri kabul eder.
 3. Aynı oturumda F1 sahibinin işlemcisinde (çözme iş parçacığında germe süresi).
 
 Karar: 20'de 15 ve üstü "yeğleniyor" (tek yönlü binom, rastlantı olasılığı p = 0,021). Test 2'de aynası da: germe 20'de 5

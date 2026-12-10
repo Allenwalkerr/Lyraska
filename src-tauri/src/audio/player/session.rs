@@ -15,6 +15,7 @@ use super::decode_thread::decode_loop;
 use super::{PlaybackState, SignalPath};
 use crate::analysis::spectrogram::Spectrogram;
 use crate::audio::crossfade::planned::EnginePlan;
+use crate::audio::crossfade::TempoMatch;
 use crate::audio::decode::{Decoder, TrackInfo};
 use crate::audio::normalize::TrackLevels;
 use crate::audio::output::{self, OutputMode, OutputSpec};
@@ -273,6 +274,9 @@ pub(super) struct NextPlan {
     pub(super) from: PathBuf,
     pub(super) to: PathBuf,
     pub(super) plan: EnginePlan,
+    /// Planın yapıldığı hız yolu: geçiş bununla çalınır, ayarın o anki değeriyle değil (germe
+    /// planı %4'e kadar hız verir; varispeed'le çalınsa perde 68 sent kayardı).
+    pub(super) tempo: TempoMatch,
 }
 
 /// Sıradaki şarkının analizi ve yolu ([`SharedState::next_analysis`]).

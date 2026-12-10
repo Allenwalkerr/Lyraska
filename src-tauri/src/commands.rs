@@ -2476,6 +2476,7 @@ fn crossfade_results(roaming: &RoamingDataDir) -> Result<PathBuf, String> {
 pub async fn crossfade_abx_check(
     outgoing: PathBuf,
     incoming: PathBuf,
+    kind: ComparisonKind,
     player: State<'_, PlayerState>,
 ) -> Result<PairCheck, String> {
     let (cache, maps) = player.lock()?.analysis_sources();
@@ -2483,6 +2484,7 @@ pub async fn crossfade_abx_check(
         Ok(crossfade_pair::check_pair(
             &outgoing,
             &incoming,
+            kind,
             cache.as_deref(),
             maps.as_deref(),
         ))

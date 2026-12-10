@@ -66,7 +66,7 @@ export const KIND_CHOICES: readonly KindChoice[] = [
     kind: "stretchVsVarispeed",
     label: "Germeli ↔ varispeed",
     detail:
-      "Aynı hizalı geçiş iki kez çizilir: gelen şarkının hızı birinde sesi inceltip kalınlaştırmadan (zaman germe), ötekinde plak hızını değiştirir gibi (ses biraz kayar) ayarlanır. Yalnızca temposu %1–2 farklı çiftlerde.",
+      "Aynı hizalı geçiş iki kez çizilir: gelen şarkının hızı birinde sesi inceltip kalınlaştırmadan (zaman germe), ötekinde plak hızını değiştirir gibi (ses biraz kayar) ayarlanır. Yalnızca temposu %1–4 farklı çiftlerde.",
     neutral: "Gelen şarkının sesi",
     winner: "germeli geçiş",
     feature: "zaman germe",

@@ -6,7 +6,7 @@ use super::score::{
     card_energy, key_score, tempo_relation, Hardness, KeyKind, PREF_MIN_OBS, QUIET_EDGE_SECS,
     TEMPO_FULL,
 };
-use crate::audio::transition_plan::{SafeCause, MAX_VARISPEED_DIFF};
+use crate::audio::transition_plan::{PlanConfig, SafeCause};
 use crate::library::feature_card::FeatureCard;
 
 /// Adımın rolü.
@@ -81,10 +81,12 @@ fn tempo_piece(f: &Facts<'_>) -> Option<String> {
     // geçişin vuruşa oturacağını vaat ederdi. "Hizalanabilir" yalnızca planlayıcının kararıyla
     // denir (tempo ≤ %2 ve iki şarkının ızgarası da güvenilir); tempo yakın ama şarkılardan biri
     // hizaya uygun değilse neden ayrıca söylenir ([`transition_piece`]).
+    // Sınır puanlamanınkiyle aynı ayardan (`score.rs`: `PlanConfig::default()`, varispeed %2).
+    let within = rel <= PlanConfig::default().max_speed_diff() + 1e-9;
     let diff = num(rel * 100.0, 1);
-    if rel <= MAX_VARISPEED_DIFF + 1e-9 && f.transition == Transition::Aligned {
+    if within && f.transition == Transition::Aligned {
         text.push_str(&format!(", hizalanabilir tempo (fark %{diff})"));
-    } else if rel <= MAX_VARISPEED_DIFF + 1e-9
+    } else if within
         && matches!(
             f.transition,
             Transition::Safe {
@@ -97,7 +99,7 @@ fn tempo_piece(f: &Facts<'_>) -> Option<String> {
         text.push_str(&format!(
             ", yakın tempo (fark %{diff}; tempo ölçümü yeterince kesin değil, geçiş vuruşa hizalanmaz)"
         ));
-    } else if rel <= MAX_VARISPEED_DIFF + 1e-9 {
+    } else if within {
         text.push_str(&format!(", yakın tempo (fark %{diff})"));
     } else if rel <= TEMPO_FULL {
         text.push_str(&format!(

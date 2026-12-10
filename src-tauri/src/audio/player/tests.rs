@@ -4422,6 +4422,20 @@ fn decode_planned(
     plan: Option<crate::audio::crossfade::planned::EnginePlan>,
     plan_for: Option<(&Path, &Path)>,
 ) -> (Vec<Sample>, Arc<SharedState>) {
+    // Plan, oynatıcıdaki gibi ayarın yoluyla yapılmış sayılır.
+    let tempo = controls.crossfade.tempo_match();
+    decode_planned_with(songs, rate, controls, plan, plan_for, tempo)
+}
+
+/// [`decode_planned`]; planın yapıldığı hız yolu ayrıca verilir.
+fn decode_planned_with(
+    songs: &[&Path],
+    rate: u32,
+    controls: RenderControls,
+    plan: Option<crate::audio::crossfade::planned::EnginePlan>,
+    plan_for: Option<(&Path, &Path)>,
+    tempo: crate::audio::crossfade::TempoMatch,
+) -> (Vec<Sample>, Arc<SharedState>) {
     let decoder = Decoder::open(songs[0]).unwrap();
     let info = decoder.info().clone();
     let converter = Converter::new(info.sample_rate, info.channels, rate, 2).unwrap();
@@ -4439,6 +4453,7 @@ fn decode_planned(
             from: from.to_path_buf(),
             to: to.to_path_buf(),
             plan,
+            tempo,
         }));
     }
     let thread_shared = Arc::clone(&shared);
@@ -5101,6 +5116,107 @@ fn oynatici_akilli_gecis_secenegi_kalici_ve_kapaliyken_plan_yok() {
 }
 
 #[test]
+fn oynatici_germe_ayarinda_genis_farki_planlar_ayar_degisince_yeniden_planlar() {
+    use crate::audio::crossfade::TempoMatch;
+    // 123,75 → 121 BPM (%2,3): varispeed'de (%2) hizalanmaz, germede (%4) hizalanır. Ölçü başları
+    // vurgulu ([`write_accented`]): ikisinin de ölçüsü bulunur, ızgara "DJ'e hazır".
+    output::simulated::set_device_rate(Some(48_000));
+    let (mut sa, mut sb) = crate::audio::crossfade::synthetic::pair(90.0);
+    (sa.bpm, sb.bpm) = (123.75, 121.0);
+    let (a, b) = (temp_path("germe-plan-a.wav"), temp_path("germe-plan-b.wav"));
+    write_accented(&sa, &a);
+    write_accented(&sb, &b);
+    let mut player = Player::new();
+    player.set_playback_options(smart_options()).unwrap();
+    player.load(&a, false).unwrap();
+    player.set_next(Some(b.clone()));
+    let shared = Arc::clone(&player.session.as_ref().unwrap().shared);
+    // Analiz bitene kadar bekle: germede plan var.
+    shared
+        .controls
+        .crossfade
+        .set_tempo_match(TempoMatch::Stretch);
+    assert!(wait_until_state(|| {
+        player.status();
+        shared.next_plan_for(&a, &b).is_some()
+    }));
+    let (plan, tempo) = shared.next_plan_with_tempo(&a, &b).unwrap();
+    assert_eq!(tempo, TempoMatch::Stretch);
+    assert!(
+        (plan.speed - 123.75 / 121.0).abs() < 0.002,
+        "hız {}",
+        plan.speed
+    );
+    // Varispeed'e dönülünce bir sonraki durum sorgusunda plan geri alınır (fark %2'nin üstünde).
+    shared
+        .controls
+        .crossfade
+        .set_tempo_match(TempoMatch::Varispeed);
+    player.status();
+    assert!(
+        shared.next_plan_for(&a, &b).is_none(),
+        "varispeed'de %4'lük plan kalmamalı"
+    );
+    shared
+        .controls
+        .crossfade
+        .set_tempo_match(TempoMatch::Stretch);
+    player.status();
+    assert_eq!(
+        shared.next_plan_with_tempo(&a, &b).map(|(_, t)| t),
+        Some(TempoMatch::Stretch)
+    );
+    player.stop().unwrap();
+    reset_device();
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
+fn planli_gecis_ayarin_o_anki_degerine_degil_planin_yoluna_uyar() {
+    use crate::audio::crossfade::TempoMatch;
+    // Plan germe için yapıldıysa (%4'e kadar hız) ayar sonradan varispeed'e dönse de germeyle
+    // çalınır; tersi de. Yoksa %4'lük plan varispeed'le, perde 68 sent kayarak çalınabilirdi.
+    let a = tone_song("plan-yolu-a.wav", 440.0, 40_000);
+    let b = tone_song("plan-yolu-b.wav", 660.0, 40_000);
+    let speed = 1.04;
+    let run = |setting: TempoMatch, planned: TempoMatch| {
+        let controls = crossfading(1, false);
+        controls.crossfade.set_tempo_match(setting);
+        decode_planned_with(
+            &[&a, &b],
+            8_000,
+            controls,
+            Some(engine_plan(1.0, 0.5, 2.0, speed)),
+            None,
+            planned,
+        )
+        .0
+    };
+    let left = |x: &[Sample]| -> Vec<Sample> {
+        x[(24_000 + 2_000) * 2..(24_000 + 14_000) * 2]
+            .chunks_exact(2)
+            .map(|f| f[0])
+            .collect()
+    };
+    let shifted = |x: &[Sample]| {
+        let (kept, _) = crate::audio::test_util::fit(&left(x), 660.0, 8_000);
+        let (moved, _) = crate::audio::test_util::fit(&left(x), 660.0 * speed, 8_000);
+        moved > kept
+    };
+    assert!(
+        !shifted(&run(TempoMatch::Varispeed, TempoMatch::Stretch)),
+        "germe planı"
+    );
+    assert!(
+        shifted(&run(TempoMatch::Stretch, TempoMatch::Varispeed)),
+        "varispeed planı"
+    );
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
+#[test]
 fn oynatici_akilli_gecis_hizalanabilir_ciftte_planli_gecis_yapar() {
     output::simulated::set_device_rate(Some(48_000));
     let (sa, mut sb) = crate::audio::crossfade::synthetic::pair(90.0);
@@ -5183,6 +5299,7 @@ fn akilli_gecis_kapatilinca_ustlenilmis_plan_da_bosluksuz_surer() {
         from: a.clone(),
         to: b.clone(),
         plan: engine_plan(8.0, 0.5, 1.0, 1.0),
+        tempo: crate::audio::crossfade::TempoMatch::Varispeed,
     }));
     let thread_shared = Arc::clone(&shared);
     let handle = std::thread::spawn(move || {
@@ -5249,6 +5366,7 @@ fn decode_with_end_hook(
             from: songs[0].to_path_buf(),
             to: songs[1].to_path_buf(),
             plan,
+            tempo: crate::audio::crossfade::TempoMatch::Varispeed,
         }));
     }
     let thread_shared = Arc::clone(&shared);
@@ -5313,6 +5431,7 @@ fn decode_planned_watching(
         from: songs[0].to_path_buf(),
         to: songs[1].to_path_buf(),
         plan,
+        tempo: crate::audio::crossfade::TempoMatch::Varispeed,
     }));
     let thread_shared = Arc::clone(&shared);
     let handle = std::thread::spawn(move || {
@@ -5513,4 +5632,39 @@ fn germede_gelen_sarki_pencerede_biterse_calma_hatasiz_surer() {
     );
     std::fs::remove_file(a).ok();
     std::fs::remove_file(b).ok();
+}
+
+/// Sentetik şarkıyı ölçü başı vurgusuyla yazar: her dördüncü vuruşta kısa, parlak bir "zil" (ölçü
+/// başını analiz bulsun; vurgusuz sentetik şarkıda ölçü güveni çoğu tempoda 0'dır).
+fn write_accented(track: &crate::audio::crossfade::synthetic::SyntheticTrack, path: &Path) {
+    let channels = usize::from(track.channels.max(1));
+    let rate = f64::from(track.sample_rate);
+    let mut samples = track.samples();
+    let len = (0.12 * rate) as usize;
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64 ^ track.seed;
+    for beat in track.beat_frames().into_iter().step_by(4) {
+        for i in 0..len {
+            let Some(frame) = samples.get_mut((beat + i) * channels..(beat + i + 1) * channels)
+            else {
+                break;
+            };
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let noise = (state >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0;
+            let t = i as f64 / rate;
+            let value = 0.12 * noise * (-t / 0.03).exp()
+                + 0.15 * (2.0 * std::f64::consts::PI * 880.0 * t).sin() * (-t / 0.06).exp();
+            for sample in frame {
+                *sample += value;
+            }
+        }
+    }
+    crate::audio::crossfade::synthetic::write_wav_f32(
+        path,
+        track.sample_rate,
+        track.channels,
+        &samples,
+    )
+    .unwrap();
 }

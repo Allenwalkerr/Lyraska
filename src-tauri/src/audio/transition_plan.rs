@@ -15,14 +15,14 @@
 //! 2. **Hizalı** → [`TransitionStyle::Aligned`]: giden şarkıda cümle başı (8 ölçünün katı; bölüm
 //!    sınırı, drop sonrası ve çıkış bölümü tercih), gelende ilk ölçü başı; uzunluk 16 ölçü
 //!    (yoksa 8, en az 4).
-//! 3. **Varispeed**: tempo farkı ≤ %2 ise gelen şarkı giden şarkının temposuna çekilir (perde
-//!    ≤ ~35 sent). Daha büyük farkta (ya da varispeed kapalıyken) örtüşme süresi ≤ 10 ms / fark
+//! 3. **Hız eşitleme**: tempo farkı ≤ %2 ise (zaman germe ayarında ≤ %4, perde korunur) gelen
+//!    şarkı giden şarkının temposuna çekilir (varispeed'de perde ≤ ~35 sent). Daha büyük farkta (ya da varispeed kapalıyken) örtüşme süresi ≤ 10 ms / fark
 //!    olmalıdır, yoksa vuruşlar 10 ms'den fazla kayar: uzunluk bu sınıra kısalır ya da `Safe`.
 
 use crate::analysis::beats::BeatGrid;
 use crate::analysis::grid_fit::GridFit;
 use crate::analysis::structure::SongMap;
-use crate::audio::crossfade::MAX_HOLD_SAMPLES;
+use crate::audio::crossfade::{TempoMatch, MAX_HOLD_SAMPLES};
 
 /// Eşik karşılaştırmalarındaki kayan nokta payı: `102/100 − 1` tam %2 sayılmalı.
 const EPS: f64 = 1e-9;
@@ -35,6 +35,10 @@ pub const MAX_TEMPO_DIFF: f64 = 0.08;
 /// `1200 · log2(1,02)` ≈ ±34,3 sent (gelene göre bağıl hesapta oran 0,98'e inebilir, −35,0 sent;
 /// belge payı için sınır ≤ ~35 sent).
 pub const MAX_VARISPEED_DIFF: f64 = 0.02;
+/// Zaman germeyle (P6; perde korunur) kapatılan en büyük fark. Gerekçe, kabul ve sonuç
+/// `docs/arastirma/p6-germe/BAGLAMA.md` §6–7: ön kayıt %5'ti; gerçek müzikte (K5) zarf kayması %5'te
+/// bir koşuda 1 ms'yi aştı, kural gereği sınır ölçütün hepsinde tuttuğu %4'e indi.
+pub const MAX_STRETCH_DIFF: f64 = 0.04;
 /// Bundan küçük fark varispeed gerektirmez (oran tam 1 olur, yeniden örnekleme boşuna olmaz).
 const NEGLIGIBLE_DIFF: f64 = 1e-4;
 /// İki şarkının vuruşları örtüşme boyunca en çok bu kadar (saniye) ayrışabilir.
@@ -222,9 +226,12 @@ impl TransitionPlan {
 /// Planlayıcı ayarı.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanConfig {
-    /// Küçük tempo farkını (≤ %2) hız eşitlemeyle kapat. Kapalıyken yalnızca vuruşların 10 ms'den
-    /// fazla kaymayacağı kadar uzun geçiş yapılır.
+    /// Küçük tempo farkını (≤ [`PlanConfig::max_speed_diff`]) hız eşitlemeyle kapat. Kapalıyken
+    /// yalnızca vuruşların 10 ms'den fazla kaymayacağı kadar uzun geçiş yapılır.
     pub allow_varispeed: bool,
+    /// Hız eşitlemenin yolu: varispeed (perde kayar, en çok [`MAX_VARISPEED_DIFF`]) ya da zaman
+    /// germe (perde korunur, en çok [`MAX_STRETCH_DIFF`]). Oynatıcının ayarıyla aynı olmalı.
+    pub tempo: TempoMatch,
     /// Motorun kaldırabileceği en uzun örtüşme (saniye); plan bunu aşmaz. Çok yavaş şarkıda
     /// 16 ölçü bile bundan uzun olabilir: kısa seçenek denenir, hiçbiri sığmazsa `Safe`.
     pub max_overlap_secs: f64,
@@ -234,7 +241,26 @@ impl Default for PlanConfig {
     fn default() -> Self {
         Self {
             allow_varispeed: true,
+            tempo: TempoMatch::default(),
             max_overlap_secs: ENGINE_MAX_OVERLAP_SECS,
+        }
+    }
+}
+
+impl PlanConfig {
+    /// Oynatıcının hız eşleme yoluna göre ayar (öteki alanlar varsayılan).
+    pub fn for_tempo(tempo: TempoMatch) -> Self {
+        Self {
+            tempo,
+            ..Self::default()
+        }
+    }
+
+    /// Hız eşitlemeyle kapatılan en büyük tempo farkı (simetrik, `max/min − 1`).
+    pub fn max_speed_diff(&self) -> f64 {
+        match self.tempo {
+            TempoMatch::Varispeed => MAX_VARISPEED_DIFF,
+            TempoMatch::Stretch => MAX_STRETCH_DIFF,
         }
     }
 }
@@ -351,7 +377,7 @@ pub enum SafeCause {
     MeterConfidence,
     /// Tempo farkı (oktavdan bağımsız) > [`MAX_TEMPO_DIFF`].
     TempoTooFar,
-    /// Tempo farkı hız eşitlemeyle kapatılamıyor (> [`MAX_VARISPEED_DIFF`] ya da varispeed kapalı):
+    /// Tempo farkı hız eşitlemeyle kapatılamıyor (> [`PlanConfig::max_speed_diff`] ya da kapalı):
     /// vuruşlar en kısa örtüşmede bile [`MAX_DRIFT_SECS`]'ten fazla kayar.
     TempoDrift,
 }
@@ -410,9 +436,10 @@ struct TempoFit {
 fn tempo_fit(out: &AlignTraits, inc: &AlignTraits, config: PlanConfig) -> TempoFit {
     let (ratio, octave) = tempo_ratio(out.bpm, inc.bpm);
     let diff = symmetric_diff(ratio);
-    // Varispeed: fark ≤ %2 ise gelen şarkı giden şarkının temposuna çekilir, kayma kalmaz.
+    // Hız eşitleme: fark sınırın (varispeed %2, germe %4) içindeyse gelen şarkı giden şarkının
+    // temposuna çekilir, kayma kalmaz.
     let use_varispeed =
-        config.allow_varispeed && (NEGLIGIBLE_DIFF..=MAX_VARISPEED_DIFF + EPS).contains(&diff);
+        config.allow_varispeed && (NEGLIGIBLE_DIFF..=config.max_speed_diff() + EPS).contains(&diff);
     let varispeed_ratio = if use_varispeed { ratio } else { 1.0 };
     // Kalan tempo farkı: varispeed'siz fark, her durumda iki şarkının ölçüm hatası (en kötü
     // durum toplamı; varispeed oranı da ölçülmüş tempolardan hesaplandığı için hata ona taşınır).
@@ -620,7 +647,14 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
         let Some(point) = pick_out_point(out, overlap) else {
             continue;
         };
-        let mut reason = if use_varispeed {
+        let mut reason = if use_varispeed && config.tempo == TempoMatch::Stretch {
+            format!(
+                "{} → {} BPM, %{} hız eşitleme (germe, perde korunur), ",
+                fmt_num(out.bpm),
+                fmt_num(inc.bpm),
+                fmt_num(diff * 100.0),
+            )
+        } else if use_varispeed {
             format!(
                 "{} → {} BPM, %{} hız eşitleme ({} sent), ",
                 fmt_num(out.bpm),
@@ -947,6 +981,82 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn germe_ayarinda_yuzde_dorde_kadar_hizalanir_iki_yonde_de() {
+        let stretch = PlanConfig::for_tempo(TempoMatch::Stretch);
+        assert_eq!(stretch.max_speed_diff(), MAX_STRETCH_DIFF);
+        assert_eq!(PlanConfig::default().max_speed_diff(), MAX_VARISPEED_DIFF);
+        // %3 ve tam %4 (104/100 − 1, kayan noktada biraz üstü olsa da), iki yönde.
+        for (a, b) in [
+            (100.0, 103.0),
+            (103.0, 100.0),
+            (100.0, 104.0),
+            (104.0, 100.0),
+            (120.0, 124.8),
+            (120.0, 115.4),
+        ] {
+            let p = plan_transition(&song(a, 128), &song(b, 128), stretch);
+            assert_eq!(p.style, TransitionStyle::Aligned, "{a}→{b}: {}", p.reason);
+            assert!((p.varispeed_ratio - a / b).abs() < 1e-12, "{a}→{b}");
+            // Kayma kalmadığı için en uzun seçenek (16 ölçü) seçilir.
+            assert_eq!(p.bars, 16, "{a}→{b}");
+            assert!(p.reason.contains("germe, perde korunur"), "{}", p.reason);
+            assert!(
+                alignment_block(&song(a, 128).traits(), &song(b, 128).traits(), stretch).is_none()
+            );
+            // Varispeed ayarında (bugünkü varsayılan) aynı çift hizalanmaz.
+            let v = plan(&song(a, 128), &song(b, 128));
+            assert_eq!(
+                (v.style, v.varispeed_ratio),
+                (TransitionStyle::Safe, 1.0),
+                "{a}→{b}"
+            );
+        }
+        // %4'ün hemen üstü: iki yönde de hız eşitleme yok, kayma kuralıyla Safe.
+        for (a, b) in [(100.0, 104.01), (104.01, 100.0)] {
+            let p = plan_transition(&song(a, 128), &song(b, 128), stretch);
+            assert_eq!(
+                (p.style, p.varispeed_ratio),
+                (TransitionStyle::Safe, 1.0),
+                "{a}→{b}"
+            );
+            let block =
+                alignment_block(&song(a, 128).traits(), &song(b, 128).traits(), stretch).unwrap();
+            assert_eq!(block.cause, SafeCause::TempoDrift);
+        }
+        // %2'ye kadar iki ayar aynı oranı seçer; yalnızca gerekçe yolu söyler.
+        let (v, g) = (
+            plan(&song(100.0, 128), &song(101.5, 128)),
+            plan_transition(&song(100.0, 128), &song(101.5, 128), stretch),
+        );
+        assert_eq!(
+            (
+                v.style,
+                v.out_at_secs,
+                v.in_at_secs,
+                v.bars,
+                v.varispeed_ratio
+            ),
+            (
+                g.style,
+                g.out_at_secs,
+                g.in_at_secs,
+                g.bars,
+                g.varispeed_ratio
+            )
+        );
+        assert!(
+            v.reason.contains("sent") && !v.reason.contains("germe"),
+            "{}",
+            v.reason
+        );
+        assert!(
+            g.reason.contains("germe") && !g.reason.contains("sent"),
+            "{}",
+            g.reason
+        );
     }
 
     fn is_tempo_block(p: &TransitionPlan) -> bool {

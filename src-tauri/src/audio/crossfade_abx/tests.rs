@@ -696,7 +696,7 @@ fn plan_uygulanmadiysa_cizim_reddedilir() {
 #[test]
 fn cift_denetimi_hizalanani_ve_nedenini_verir() {
     let (request, dir) = request("kor-gecis-denetim", 60.0);
-    let check = pair::check_sides(&request.outgoing, &request.incoming);
+    let check = pair::check_sides(&request.outgoing, &request.incoming, request.kind);
     assert_eq!(
         check,
         pair::PairCheck {
@@ -707,7 +707,7 @@ fn cift_denetimi_hizalanani_ve_nedenini_verir() {
     // Tempo farkı %10: hizalanamaz, neden anlaşılır ve planlayıcının ön eki tekrar etmez.
     let mut far = request.incoming.clone();
     far.plan_input.bpm = 132.0;
-    let check = pair::check_sides(&request.outgoing, &far);
+    let check = pair::check_sides(&request.outgoing, &far, request.kind);
     assert!(!check.alignable);
     let reason = check.reason.unwrap();
     assert!(reason.contains("hizalanamıyor"), "{reason}");
@@ -715,6 +715,75 @@ fn cift_denetimi_hizalanani_ve_nedenini_verir() {
     assert!(!reason.contains("Kısa güvenli geçiş"), "{reason}");
     // Denetim sonuç dosyasına yazmaz ("atlandı" yalnızca kurulmaya çalışılan çiftte).
     assert!(!request.results_path.exists());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Gelen şarkıyı verilen tempoyla yazar (giden 120 BPM kalır).
+fn with_incoming_bpm(request: &mut CrossfadeAbxRequest, dir: &std::path::Path, bpm: f64) {
+    let (_, mut track) = tracks(request.outgoing.plan_input.duration_secs);
+    track.bpm = bpm;
+    let path = dir.join(format!("gelen-{bpm}.wav"));
+    track.write_wav(&path).unwrap();
+    request.incoming = PairSide {
+        path,
+        plan_input: plan_input(&track),
+        loudness: None,
+    };
+}
+
+#[test]
+fn cift_denetimi_ture_gore_planlar_germe_yuzde_dorde_kadar() {
+    let (mut request, dir) = request("kor-gecis-denetim-tur", 60.0);
+    let germe = ComparisonKind::StretchVsVarispeed;
+    // %3,5 (124,2 / 120): varispeed'in sınırı (%2) dışında, germeninki (%4) içinde. Yalnızca germe
+    // türü hizalar; öbür türler oynatıcının varsayılanıyla planlar.
+    with_incoming_bpm(&mut request, &dir, 124.2);
+    for kind in [
+        ComparisonKind::SmartVsFlat,
+        ComparisonKind::BassSwapVsNoSwap,
+        ComparisonKind::SweepVsPlain,
+        ComparisonKind::EchoVsPlain,
+    ] {
+        let check = pair::check_sides(&request.outgoing, &request.incoming, kind);
+        assert!(!check.alignable, "{kind:?}");
+        assert!(check.reason.unwrap().contains("tempo farkı"));
+    }
+    let check = pair::check_sides(&request.outgoing, &request.incoming, germe);
+    assert_eq!(
+        check,
+        pair::PairCheck {
+            alignable: true,
+            reason: None
+        }
+    );
+    // %4'ü aşan (125 / 120 = %4,17) germe türünde de hizalanmaz.
+    let mut far = request.incoming.clone();
+    far.plan_input.bpm = 125.0;
+    let check = pair::check_sides(&request.outgoing, &far, germe);
+    assert!(!check.alignable && check.reason.unwrap().contains("tempo farkı"));
+    // %0,5: hizalanır ama germe ile varispeed farkı duyulmaz; denetim hazırlıkla aynı nedeni verir.
+    let mut near = request.incoming.clone();
+    near.plan_input.bpm = 120.6;
+    let check = pair::check_sides(&request.outgoing, &near, germe);
+    assert!(!check.alignable);
+    assert_eq!(check.reason.as_deref(), Some(TOO_CLOSE_FOR_STRETCH));
+    assert!(TOO_CLOSE_FOR_STRETCH.contains("%1–4"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn germe_turu_yuzde_uc_bucuk_farkli_cifti_hazirlar_oteki_tur_atlar() {
+    let (mut request, dir) = request("kor-gecis-germe-genis", 60.0);
+    with_incoming_bpm(&mut request, &dir, 124.2);
+    // Varsayılan tür bu çifti planlayamaz: "plan yok" olarak kaydedilir.
+    let error = CrossfadeAbx::prepare(&request).err().unwrap().to_string();
+    assert!(error.contains("planı yapılamadı"), "{error}");
+    // Germe türü aynı çifti %3,5 hızla hazırlar (hazırlık ile önden denetim aynı ayarla planlar).
+    request.kind = ComparisonKind::StretchVsVarispeed;
+    let prepared = CrossfadeAbx::prepare(&request).unwrap();
+    let speed = prepared.record.plan.varispeed;
+    // Gelen gidenin temposuna yavaşlatılır.
+    assert!((speed - 120.0 / 124.2).abs() < 0.002, "{speed}");
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -728,7 +797,7 @@ fn ayni_sarki_ya_da_onbellek_yoksa_cift_kurulmaz() {
         .unwrap_err()
         .to_string();
     assert!(no_cache.contains("Analiz önbelleği"), "{no_cache}");
-    let check = pair::check_pair(path, path, None, None);
+    let check = pair::check_pair(path, path, request.kind, None, None);
     assert!(!check.alignable && check.reason.unwrap().contains("aynı olamaz"));
     std::fs::remove_dir_all(dir).ok();
 }
@@ -740,6 +809,7 @@ fn analiz_edilmemis_sarki_nedeniyle_reddedilir() {
     let check = pair::check_pair(
         &request.outgoing.path,
         &request.incoming.path,
+        request.kind,
         Some(&cache),
         None,
     );
