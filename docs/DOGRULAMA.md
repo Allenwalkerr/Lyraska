@@ -936,8 +936,10 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   Signalsmith yeğlenirse programa o girer; Test 2'de germe 20'de 5 ve altıysa (varispeed yeğleniyor) germe ürüne girmez
   (yol haritası P6 öldürme maddesi; program sonuçta böyle yazar). 15'in altı "fark gösterilemedi" demektir, "fark yok" değil: gerçek tercih %70 olsa bile 20 çiftte 15'e
   ulaşma şansı yalnızca %42'dir. O durumda bulutta ölçülen seçim kalır.
-- Germe süresi (F1): germeli geçişten sonra **Ayarlar → Program → Hata günlüğü** düğmesiyle açılan `lyraska.log` dosyasında "Zaman germe: … gerçek zaman
-  katsayısı …" satırı görünür (germeli geçiş ve kör testin germeli çizimleri yazar). Katsayı ≤ 0,2 olmalı (Ryzen).
+- Germe süresi (F1): germeli geçişle gelen şarkı bitip sonrakine geçtikten (ya da durdurduktan) sonra **Ayarlar →
+  Program → Hata günlüğü** düğmesi dosya gezgininde `lyraska.log`'u gösterir; onu açın. "Zaman germe (hız …): … gerçek
+  zaman katsayısı …" satırı görünür (kör testin germeli çizimleri de yazar; "kısa ölçüm" işaretli satırlar sayılmaz).
+  Katsayı ≤ 0,2 olmalı (Ryzen).
 - Olmadıysa: sonucu ve duyduğunuz bozulmayı (ör. "zil sesleri bulanık", "vokal yankılı", "bas zayıfladı") yazın.
 
 ## I. Günlük kullanım
