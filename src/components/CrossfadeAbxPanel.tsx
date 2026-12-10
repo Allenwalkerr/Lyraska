@@ -9,6 +9,7 @@ import {
   labelText,
   progressText,
   queuePairs,
+  stretchPairs,
   summaryLines,
   trackName,
   type TrackName,
@@ -60,7 +61,11 @@ function Setup({ test, available, tracks, queue, queueIndex }: CrossfadeAbxPanel
     [tracks],
   );
   const nameOf = (path: string) => names.get(path) ?? fileStem(path);
-  const suggestions = queuePairs(queue, queueIndex);
+  const bpms = useMemo(() => new Map(tracks.map((t) => [t.path, t.bpm ?? null])), [tracks]);
+  const stretch = test.kind === "stretchVsVarispeed";
+  const suggestions = stretch
+    ? stretchPairs(queue, queueIndex, (path) => bpms.get(path) ?? null)
+    : queuePairs(queue, queueIndex);
   const { overview, check } = test;
   const progress = overview.kinds.find((k) => k.kind === test.kind)?.pairs ?? 0;
   const ready =
@@ -105,10 +110,16 @@ function Setup({ test, available, tracks, queue, queueIndex }: CrossfadeAbxPanel
       <p className="sync__caption">{progressText(progress, overview.revealPairs)}</p>
 
       <div className="crossfade-abx__pairs">
-        <h3 className="crossfade-abx__heading">Önerilen çiftler (çalma sırasından)</h3>
+        <h3 className="crossfade-abx__heading">
+          {stretch
+            ? "Önerilen çiftler (çalma sırasından, temposu %1–4 farklı)"
+            : "Önerilen çiftler (çalma sırasından)"}
+        </h3>
         {suggestions.length === 0 ? (
           <p className="sync__caption">
-            Çalma sırasında ardışık iki şarkı yok. Aşağıdan kütüphaneden iki şarkı seçin.
+            {stretch
+              ? "Çalma sırasında temposu %1–4 farklı iki şarkı yok. Aşağıdan kütüphaneden iki şarkı seçin."
+              : "Çalma sırasında ardışık iki şarkı yok. Aşağıdan kütüphaneden iki şarkı seçin."}
           </p>
         ) : (
           <ul className="crossfade-abx__suggestions">
