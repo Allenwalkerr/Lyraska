@@ -55,8 +55,6 @@ impl Player {
     /// [`Self::visual_now`], arayüzün ölçtüğü ekran gecikmesiyle (saniye; karenin ekrana çıkmasına
     /// kadar geçen süre, [`crate::visual_bridge::clamp_display_lead`] ile sınırlanır).
     pub fn visual_ahead(&mut self, display_lead_secs: f64) -> Option<VisualData> {
-        // Şarkı çalarken davul kayıtları değiştiyse (arka plan davulu bitirdi, paket kaldırıldı) vuruşlar yenilenir.
-        self.refresh_drums();
         // Boşluksuz geçişle gelen şarkının ölçümü de vaktinde ses yoluna yazılsın.
         self.sync_levels();
         // Gecikme telafisi: ekranda görüneceği an ve ses aygıtının ek gecikmesi. Boşluksuz

@@ -811,10 +811,22 @@ pub async fn visual_frame(
     player: State<'_, PlayerState>,
     display_lead_secs: f64,
 ) -> Result<Option<VisualFrame>, String> {
-    // Aygıt değiştiyse şarkı yeni aygıtta kilit dışında yeniden açılır (bkz. `playback_status`).
-    let transition = player.lock()?.begin_device_recovery();
+    // Aygıt değiştiyse şarkı yeni aygıtta kilit dışında yeniden açılır (bkz. `playback_status`). Davul kayıtları
+    // değiştiyse (arka plan davulu bitirdi, paket kaldırıldı) vuruşlar kilit dışında okunur: SQLite sorgusu öbür
+    // komutları bekletmez.
+    let (transition, drums) = {
+        let mut player = player.lock()?;
+        (player.begin_device_recovery(), player.drum_refresh())
+    };
     if transition.is_some() {
         finish_transition(transition, &player).await?;
+    }
+    if let Some(drums) = drums {
+        blocking(move || {
+            drums.apply();
+            Ok(())
+        })
+        .await?;
     }
     Ok(player
         .lock()?

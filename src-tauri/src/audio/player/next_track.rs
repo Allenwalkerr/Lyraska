@@ -50,7 +50,8 @@ impl Player {
                 Some(p) if self.analysis.as_ref().is_none_or(|a| &a.path != p) => {
                     // Sıradaki şarkı, çalanın analizi bitince analiz edilir.
                     let current = self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram));
-                    Analysis::start(p, &self.analysis_context, current)
+                    // Oynatıcı kilidi altında: davul vuruşları analiz bitince kilit dışında okunur.
+                    Analysis::start_under_lock(p, &self.analysis_context, current)
                 }
                 _ => None,
             };

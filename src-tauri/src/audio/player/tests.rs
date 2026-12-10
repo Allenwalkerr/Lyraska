@@ -1663,7 +1663,7 @@ fn onbellekten_yenilemede_kareler_is_parcacigini_beklemeden_hazir() {
         &context,
         Some(Arc::clone(&never)),
         stamp,
-        (None, crate::analysis::drums::generation()),
+        (None, Some(crate::analysis::drums::generation())),
     )
     .unwrap();
     assert_eq!(
@@ -1703,7 +1703,7 @@ fn davul_yenilemesi_analiz_bitmeden_dokunmaz_bitince_gelir() {
         &player.analysis_context,
         Some(Arc::clone(&never)),
         stamp,
-        (None, drums::generation()),
+        (None, Some(drums::generation())),
     )
     .unwrap();
     let spectrogram = Arc::clone(&analysis.spectrogram);
@@ -1935,7 +1935,7 @@ fn calarken_biten_davul_gelir_paket_kaldirilinca_gider() {
         |player: &Player, p: &Path| Arc::clone(&player.analysis_for(p).unwrap().spectrogram);
     let (now, later) = (spectrogram(&player, &path), spectrogram(&player, &next));
     assert!(wait_until_state(|| now.is_settled() && later.is_settled()));
-    let _ = player.visual_now();
+    player.refresh_drums(); // görsel kare: kilit altında seçim, kilit dışında okuma
     assert!(now.drums().is_none() && later.drums().is_none());
 
     let grid = now.beat_grid().unwrap();
@@ -1962,16 +1962,188 @@ fn calarken_biten_davul_gelir_paket_kaldirilinca_gider() {
     for p in [&path, &next] {
         drums::store(&cache, p, FileStamp::of(p).unwrap(), Status::Done, &hits).unwrap();
     }
-    let _ = player.visual_now();
+    player.refresh_drums();
     assert_eq!(now.drums().as_deref(), Some(&hits), "çalan şarkı");
     assert_eq!(later.drums().as_deref(), Some(&hits), "sıradaki şarkı");
     assert!(kick(&now) && kick(&later));
 
     // Paket kaldırıldı: bir sonraki karede ikisinden de gider.
     drums::clear(&cache).unwrap();
-    let _ = player.visual_now();
+    player.refresh_drums();
     assert!(now.drums().is_none() && later.drums().is_none());
     assert!(!kick(&now) && !kick(&later));
+    for p in [&path, &next] {
+        std::fs::remove_file(p).ok();
+    }
+}
+
+/// Davul sorgusu oynatıcı kilidi altında yapılmaz: veritabanı meşgulken (ör. kütüphane taraması yazıyor) davul
+/// kayıtları değişse de görsel kare veritabanını beklemez; sorgu kilit dışında yapılır.
+#[test]
+fn davul_yenilemesi_kilit_altinda_veritabanini_beklemez() {
+    use crate::analysis::drums::{self, DrumHit, DrumHits, Status};
+    let path = ramp_song("davul-kilit-kare.wav");
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    let stamp = FileStamp::of(&path).unwrap();
+    let mut player = Player::new();
+    player.set_analysis_cache(Arc::clone(&cache));
+    player.load(&path, false).unwrap();
+    let spectrogram = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+    assert!(wait_until_state(|| spectrogram.is_settled()));
+    let hits = DrumHits {
+        kick: vec![DrumHit {
+            frame: 100,
+            strength: 0.9,
+        }],
+        ..DrumHits::default()
+    };
+    drums::store(&cache, &path, stamp, Status::Done, &hits).unwrap();
+
+    let busy = cache.lock_for_test();
+    let (sent, received) = std::sync::mpsc::channel();
+    let refresh = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            // Oynatıcı kilidi altında yapılanlar (`commands::visual_frame`).
+            let refresh = player.drum_refresh();
+            let _ = player.visual_now();
+            sent.send(refresh).ok();
+        });
+        let waited = received.recv_timeout(Duration::from_secs(2));
+        drop(busy);
+        waited.expect("kilit altındaki iş veritabanını bekledi")
+    });
+    assert!(spectrogram.drums().is_none(), "henüz okunmadı");
+    // Kilit dışında: sorgu ve koreografi.
+    refresh.expect("davul kayıtları değişti").apply();
+    assert_eq!(spectrogram.drums().as_deref(), Some(&hits));
+    assert!(
+        player.drum_refresh().is_none(),
+        "aynı değişim iki kez okunmaz"
+    );
+    std::fs::remove_file(path).ok();
+}
+
+/// Kilit dışındaki iki davul okuması yarışırsa (kayıtlar okuma sürerken yeniden değişti) eski değişimde okunan sonuç
+/// sonra gelse de yenisinin üstüne yazılmaz; okuma sürerken kayıtlar değişirse sonraki kare yeniden okur.
+#[test]
+fn davul_okumalari_yarisirsa_eskisi_yenisini_ezmez() {
+    use crate::analysis::drums::{self, DrumHit, DrumHits, Status};
+    let path = ramp_song("davul-yaris.wav");
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    let stamp = FileStamp::of(&path).unwrap();
+    let mut player = Player::new();
+    player.set_analysis_cache(Arc::clone(&cache));
+    player.load(&path, false).unwrap();
+    let spectrogram = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+    assert!(wait_until_state(|| spectrogram.is_settled()));
+    let hits = |frame| DrumHits {
+        kick: vec![DrumHit {
+            frame,
+            strength: 0.9,
+        }],
+        ..DrumHits::default()
+    };
+    let (old, new) = (hits(100), hits(200));
+
+    drums::store(&cache, &path, stamp, Status::Done, &old).unwrap();
+    let first = player.drum_refresh().expect("ilk değişim");
+    let first = first.load(); // eski kayıt okundu, henüz uygulanmadı
+    drums::store(&cache, &path, stamp, Status::Done, &new).unwrap();
+    let second = player
+        .drum_refresh()
+        .expect("okuma sürerken değişen kayıt yeniden okunur");
+    for loaded in second.load() {
+        assert!(loaded.apply());
+    }
+    assert_eq!(spectrogram.drums().as_deref(), Some(&new));
+    for loaded in first {
+        assert!(!loaded.apply(), "eski okuma atılır");
+    }
+    assert_eq!(spectrogram.drums().as_deref(), Some(&new));
+    std::fs::remove_file(path).ok();
+}
+
+/// Okuma kilit dışındayken şarkı değişirse sonuç yalnızca okunduğu şarkının (artık çalınmayan) analizine gider;
+/// yeni şarkının vuruşları kendi kaydından gelir.
+#[test]
+fn davul_okumasi_surerken_sarki_degisirse_yeni_sarkiya_gecmez() {
+    use crate::analysis::drums::{self, DrumHit, DrumHits, Status};
+    let path = ramp_song("davul-degisen-eski.wav");
+    let other = ramp_song("davul-degisen-yeni.wav");
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    let mut player = Player::new();
+    player.set_analysis_cache(Arc::clone(&cache));
+    player.load(&path, false).unwrap();
+    let old = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+    assert!(wait_until_state(|| old.is_settled()));
+    let hits = DrumHits {
+        kick: vec![DrumHit {
+            frame: 100,
+            strength: 0.9,
+        }],
+        ..DrumHits::default()
+    };
+    drums::store(
+        &cache,
+        &path,
+        FileStamp::of(&path).unwrap(),
+        Status::Done,
+        &hits,
+    )
+    .unwrap();
+    let refresh = player.drum_refresh().expect("değişim");
+
+    // Kilit bırakıldı; bu arada başka şarkı açıldı (eski analiz iptal).
+    player.load(&other, false).unwrap();
+    let new = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+    assert!(!Arc::ptr_eq(&old, &new) && old.is_cancelled());
+    assert!(refresh.load().is_empty(), "artık çalınmayan şarkı okunmaz");
+    assert!(wait_until_state(|| new.is_settled()));
+    player.refresh_drums();
+    assert!(new.drums().is_none(), "yeni şarkının davul kaydı yok");
+    for p in [&path, &other] {
+        std::fs::remove_file(p).ok();
+    }
+}
+
+/// Sıradaki şarkı bildirilirken (oynatıcı kilidi altında) davul sorgusu yapılmaz; vuruşlar analiz bitince kilit
+/// dışındaki yenilemeyle gelir.
+#[test]
+fn siradaki_bildirilirken_kilit_altinda_davul_sorgusu_yok() {
+    use super::track_analysis::DRUM_READS;
+    use crate::analysis::drums::{self, DrumHit, DrumHits, Status};
+    let path = ramp_song("davul-kilit-calan.wav");
+    let next = ramp_song("davul-kilit-siradaki.wav");
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    let hits = DrumHits {
+        kick: vec![DrumHit {
+            frame: 50,
+            strength: 0.8,
+        }],
+        ..DrumHits::default()
+    };
+    drums::store(
+        &cache,
+        &next,
+        FileStamp::of(&next).unwrap(),
+        Status::Done,
+        &hits,
+    )
+    .unwrap();
+    let mut player = Player::new();
+    player.set_analysis_cache(Arc::clone(&cache));
+    player.load(&path, false).unwrap();
+    DRUM_READS.with(|reads| reads.set(0));
+    player.set_next(Some(next.clone()));
+    assert_eq!(
+        DRUM_READS.with(|reads| reads.get()),
+        0,
+        "kilit altında sorgu"
+    );
+    let later = Arc::clone(&player.analysis_for(&next).unwrap().spectrogram);
+    assert!(wait_until_state(|| later.is_settled()));
+    player.refresh_drums();
+    assert_eq!(later.drums().as_deref(), Some(&hits), "kilit dışında gelir");
     for p in [&path, &next] {
         std::fs::remove_file(p).ok();
     }
