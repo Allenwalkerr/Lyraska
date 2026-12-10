@@ -56,6 +56,28 @@ describe("sahne denetimi bu PR'da gerekli mi", () => {
     expect(r.needed).toBe(false);
   });
 
+  it("yalnızca test dosyaları değişince atlanır (derlenmiş arayüze girmezler)", () => {
+    const r = pr([
+      "src/lib/autoDj.test.ts",
+      "src/components/AutoDjPanel.test.tsx",
+      "scripts/lib/audio.test.mjs",
+      "docs/ROADMAP.md",
+    ]);
+    expect(r.needed).toBe(false);
+  });
+
+  it("test dosyasının yanında gerçek bir arayüz dosyası değişirse çalışır", () => {
+    const r = pr(["src/lib/autoDj.test.ts", "src/lib/autoDj.ts"]);
+    expect(r.needed).toBe(true);
+    expect(r.reason).toContain("src/lib/autoDj.ts");
+  });
+
+  it("adında yalnızca 'test' geçen gerçek dosya atlatmaz", () => {
+    for (const file of ["src/lib/testHelpers.ts", "src/lib/abTest.ts", "src/test.tsx"]) {
+      expect(pr([file]).needed, file).toBe(true);
+    }
+  });
+
   it("benzer adlar yanıltmaz", () => {
     expect(pr(["docs/src/a.md", "src-tauri/src/lib.rs", "xindex.html"]).needed).toBe(false);
   });
