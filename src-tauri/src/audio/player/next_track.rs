@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use super::session::{NextAnalysis, NextPlan, Segment, SharedState};
+use super::track_analysis::AnalysisContext;
 use super::{Analysis, Player};
 use crate::analysis::spectrogram::{Spectrogram, FRAMES_PER_SECOND};
 use crate::audio::crossfade::planned::{scale_for_speed, EnginePlan};
@@ -17,17 +18,55 @@ use crate::audio::output::{OutputMode, OutputSpec};
 use crate::audio::resample::Converter;
 use crate::audio::transition_plan::{plan_transition, PlanConfig, PlanInput};
 
+/// Sıradaki şarkının analizi, oynatıcı kilidi dışında başlatılmak üzere ([`Player::begin_next`]).
+pub struct NextAnalysisJob {
+    path: PathBuf,
+    context: AnalysisContext,
+    after: Option<Arc<Spectrogram>>,
+}
+
+impl NextAnalysisJob {
+    /// Analizi başlatır (önbellekten okur ya da arka planda hesaplar); oynatıcı kilidi **olmadan** çağrılır. Davul
+    /// vuruşları da burada okunur.
+    pub fn start(self) -> PreparedNext {
+        let analysis = Analysis::start(&self.path, &self.context, self.after);
+        PreparedNext {
+            path: self.path,
+            analysis,
+        }
+    }
+}
+
+/// Kilit dışında başlatılmış sıradaki şarkı analizi ([`Player::finish_next`] yerleştirir).
+pub struct PreparedNext {
+    path: PathBuf,
+    pub(super) analysis: Option<Analysis>,
+}
+
 impl Player {
-    /// Boşluksuz geçiş için sıradaki şarkıyı bildirir (`None`: sıra yok).
-    /// Çalan şarkı bitince ses akışı kesilmeden bu şarkıyla devam eder; analizi de
-    /// şimdiden başlar.
+    /// Boşluksuz geçiş için sıradaki şarkıyı bildirir (`None`: sıra yok); testler. Programda analiz oynatıcı kilidi
+    /// dışında başlatılır ([`Self::begin_next`], `commands::set_next_track`).
+    #[cfg(test)]
     pub fn set_next(&mut self, path: Option<PathBuf>) {
         self.set_next_from(path, false);
     }
 
-    /// [`Self::set_next`]; `auto_dj`: sıradaki şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı.
-    /// Dinleme günlüğü o şarkı duyulunca başlangıcını `AutoDj` yazar (bkz. `listening` modül başı).
+    /// [`Self::set_next`]; `auto_dj`: sıradaki şarkı Otomatik DJ setinin şarkısı. Testler: üç adım art arda.
+    #[cfg(test)]
     pub fn set_next_from(&mut self, path: Option<PathBuf>, auto_dj: bool) {
+        if let Some(job) = self.begin_next(path, auto_dj) {
+            self.finish_next(job.start());
+        }
+    }
+
+    /// Boşluksuz geçiş için sıradaki şarkıyı bildirir (`None`: sıra yok); çalan şarkı bitince ses akışı kesilmeden bu
+    /// şarkıyla devam eder. `auto_dj`: sıradaki şarkı Otomatik DJ setinin (DJ'in koyduğu) şarkısı; dinleme günlüğü o
+    /// şarkı duyulunca başlangıcını `AutoDj` yazar (bkz. `listening` modül başı).
+    ///
+    /// Oynatıcı kilidi altında çağrılır ve analiz başlatmaz: analizi gerekiyorsa döner. Analiz önbelleğinin okunması
+    /// (kareler, davul vuruşları; kütüphane taraması veritabanını tutuyorsa 5 sn'ye kadar) ya da önbellekte yoksa
+    /// dosyanın açılması kilit dışında yapılır ([`NextAnalysisJob::start`]), sonuç [`Self::finish_next`] ile yerleşir.
+    pub fn begin_next(&mut self, path: Option<PathBuf>, auto_dj: bool) -> Option<NextAnalysisJob> {
         // Önceki bildirimle akışa girmiş ve duyulmuş şarkı varsa bayrak değişmeden önce yazılır.
         self.sync_listening();
         self.listen.note_next(path.as_deref(), auto_dj);
@@ -43,20 +82,46 @@ impl Player {
         }
         if self.next_path != path {
             self.next_path = path.clone();
-            self.next_analysis = match &path {
-                Some(p) if self.next_analysis.as_ref().is_some_and(|a| &a.path == p) => {
-                    self.next_analysis.take()
-                }
-                Some(p) if self.analysis.as_ref().is_none_or(|a| &a.path != p) => {
-                    // Sıradaki şarkı, çalanın analizi bitince analiz edilir.
-                    let current = self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram));
-                    // Oynatıcı kilidi altında: davul vuruşları analiz bitince kilit dışında okunur.
-                    Analysis::start_under_lock(p, &self.analysis_context, current)
-                }
-                _ => None,
-            };
+            if self.next_analysis.as_ref().map(|a| &a.path) != path.as_ref() {
+                self.next_analysis = None;
+            }
         }
+        // Analizi gerekir mi? Aynı yol yeniden bildirilse de: başka şarkı açılınca sıradakinin analizi atılır
+        // (`begin_transition`), yol ise kalır. Analizi varsa, şarkı zaten çalıyorsa ya da analizi kilit dışında
+        // başlatılıyorsa gerekmez.
+        let job = path.as_ref().and_then(|p| {
+            let have = self.next_analysis.as_ref().is_some_and(|a| &a.path == p)
+                || self.analysis.as_ref().is_some_and(|a| &a.path == p)
+                || self.next_pending.as_ref() == Some(p);
+            (!have).then(|| {
+                self.next_pending = Some(p.clone());
+                // Sıradaki şarkı, çalanın analizi bitince analiz edilir.
+                NextAnalysisJob {
+                    path: p.clone(),
+                    context: self.analysis_context.clone(),
+                    after: self.analysis.as_ref().map(|a| Arc::clone(&a.spectrogram)),
+                }
+            })
+        });
         self.share_next_analysis();
+        job
+    }
+
+    /// Kilit dışında başlatılan sıradaki şarkı analizini yerleştirir. Arada sıradaki değiştiyse (başka şarkı
+    /// bildirildi), aynı şarkının analizi zaten varsa ya da şarkı boşluksuz geçişle çalmaya başladıysa (analizi
+    /// [`Self::adopt_analysis`] kurdu) sonuç atılır: analiz iptal edilir, iş parçacığı beklenmez.
+    pub fn finish_next(&mut self, prepared: PreparedNext) {
+        let PreparedNext { path, analysis } = prepared;
+        if self.next_pending.as_ref() == Some(&path) {
+            self.next_pending = None;
+        }
+        let wanted = self.next_path.as_ref() == Some(&path)
+            && self.next_analysis.is_none()
+            && self.analysis.as_ref().is_none_or(|a| a.path != path);
+        if wanted {
+            self.next_analysis = analysis;
+            self.share_next_analysis();
+        }
     }
 
     /// Sıradaki şarkının analizini oturuma verir: akıllı geçişte çözme iş parçacığı gelen şarkının

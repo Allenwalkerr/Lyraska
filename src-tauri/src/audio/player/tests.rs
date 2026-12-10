@@ -2134,15 +2134,17 @@ fn siradaki_bildirilirken_kilit_altinda_davul_sorgusu_yok() {
     player.set_analysis_cache(Arc::clone(&cache));
     player.load(&path, false).unwrap();
     DRUM_READS.with(|reads| reads.set(0));
-    player.set_next(Some(next.clone()));
+    let job = player
+        .begin_next(Some(next.clone()), false)
+        .expect("analiz kilit dışında başlar");
     assert_eq!(
         DRUM_READS.with(|reads| reads.get()),
         0,
         "kilit altında sorgu"
     );
+    // Kilit dışında: önbellek ve davul okunur.
+    player.finish_next(job.start());
     let later = Arc::clone(&player.analysis_for(&next).unwrap().spectrogram);
-    assert!(wait_until_state(|| later.is_settled()));
-    player.refresh_drums();
     assert_eq!(later.drums().as_deref(), Some(&hits), "kilit dışında gelir");
     for p in [&path, &next] {
         std::fs::remove_file(p).ok();
@@ -5943,4 +5945,145 @@ fn davul_okumasi_basarisiz_olursa_vuruslar_kalir_ve_yeniden_denenir() {
         "başarılı okumadan sonra yeniden okunmaz"
     );
     std::fs::remove_file(path).ok();
+}
+
+/// Sıradaki şarkı bildirilirken analiz önbelleği oynatıcı kilidi altında okunmaz: veritabanı meşgulken (kütüphane
+/// taraması) kilit altındaki iş beklemez; okuma kilit dışında yapılır ve sonuç yerleşir.
+#[test]
+fn siradaki_bildirilirken_kilit_altinda_onbellek_beklenmez() {
+    let path = ramp_song("onbellek-kilit-calan.wav");
+    let next = ramp_song("onbellek-kilit-siradaki.wav");
+    let cache = Arc::new(AnalysisCache::open_in_memory().unwrap());
+    let mut player = Player::new();
+    player.set_analysis_cache(Arc::clone(&cache));
+    player.load(&path, false).unwrap();
+    let busy = cache.lock_for_test();
+    let (sent, received) = std::sync::mpsc::channel();
+    let job = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            // Oynatıcı kilidi altında yapılanlar (`commands::set_next_track`).
+            sent.send(player.begin_next(Some(next.clone()), false)).ok();
+        });
+        let waited = received.recv_timeout(Duration::from_secs(2));
+        drop(busy);
+        waited.expect("kilit altındaki iş analiz önbelleğini bekledi")
+    });
+    assert!(player.analysis_for(&next).is_none(), "henüz başlamadı");
+    player.finish_next(job.expect("sıradakinin analizi gerekir").start());
+    let later = Arc::clone(&player.analysis_for(&next).unwrap().spectrogram);
+    assert!(wait_until_state(|| later.is_settled()));
+    for p in [&path, &next] {
+        std::fs::remove_file(p).ok();
+    }
+}
+
+/// Kilit dışında başlatılan analiz gelene kadar sıradaki değiştiyse ya da şarkı boşluksuz geçişle çalmaya
+/// başladıysa sonuç atılır (iptal edilir); en son bildirilen şarkının analizi yerleşir.
+#[test]
+fn siradakinin_analizi_gec_gelirse_yalnizca_guncelse_yerlesir() {
+    let path = ramp_song("gec-analiz-calan.wav");
+    let a = ramp_song("gec-analiz-a.wav");
+    let b = ramp_song("gec-analiz-b.wav");
+    let mut player = Player::new();
+    player.load(&path, false).unwrap();
+
+    // A bildirildi, analizi sürerken B bildirildi: A'nınki atılır, B'ninki yerleşir.
+    let job_a = player.begin_next(Some(a.clone()), false).unwrap();
+    let job_b = player.begin_next(Some(b.clone()), false).unwrap();
+    let late_a = job_a.start();
+    let a_spectrogram = Arc::clone(&late_a.analysis.as_ref().unwrap().spectrogram);
+    player.finish_next(late_a);
+    assert!(
+        a_spectrogram.is_cancelled(),
+        "eski sıradakinin analizi iptal edilir"
+    );
+    assert!(player.analysis_for(&a).is_none());
+    player.finish_next(job_b.start());
+    assert!(player.analysis_for(&b).is_some());
+
+    // Aynı şarkı iki kez bildirildi (arada başka biri): ikinci sonuç ilkinin üstüne yazılmaz.
+    let first = player.begin_next(Some(a.clone()), false).unwrap().start();
+    assert!(player.begin_next(Some(b.clone()), false).is_some());
+    let second = player.begin_next(Some(a.clone()), false).unwrap().start();
+    let second_spectrogram = Arc::clone(&second.analysis.as_ref().unwrap().spectrogram);
+    player.finish_next(first);
+    let installed = Arc::clone(&player.analysis_for(&a).unwrap().spectrogram);
+    player.finish_next(second);
+    assert!(Arc::ptr_eq(
+        &installed,
+        &player.analysis_for(&a).unwrap().spectrogram
+    ));
+    assert!(second_spectrogram.is_cancelled());
+
+    // Şarkı analizi gelmeden çalmaya başladı (boşluksuz geçişin yedek yolu kurdu): geç gelen atılır.
+    let job = player.begin_next(Some(b.clone()), false).unwrap();
+    player.adopt_analysis(&b);
+    let adopted = Arc::clone(&player.analysis.as_ref().unwrap().spectrogram);
+    let late = job.start();
+    let late_spectrogram = Arc::clone(&late.analysis.as_ref().unwrap().spectrogram);
+    player.finish_next(late);
+    assert!(
+        late_spectrogram.is_cancelled(),
+        "geç gelen ikinci kopya atılır"
+    );
+    assert!(player.next_analysis.is_none());
+    assert!(Arc::ptr_eq(
+        &adopted,
+        &player.analysis.as_ref().unwrap().spectrogram
+    ));
+    for p in [&path, &a, &b] {
+        std::fs::remove_file(p).ok();
+    }
+}
+
+/// Kilit dışında başlatılan sıradaki şarkı analizi yerleşince oturuma da verilir: akıllı geçiş gelen şarkının ses
+/// yüksekliğini ve bas tepelerini ondan okur (yoksa tahminde kalırdı).
+#[test]
+fn siradakinin_analizi_yerlesince_oturuma_verilir() {
+    let path = ramp_song("oturum-analiz-calan.wav");
+    let next = ramp_song("oturum-analiz-siradaki.wav");
+    let mut player = Player::new();
+    player.load(&path, false).unwrap();
+    let job = player.begin_next(Some(next.clone()), false).unwrap();
+    let session = player.session.as_ref().unwrap();
+    assert!(session.shared.next_analysis_for(&next).is_none());
+    player.finish_next(job.start());
+    let session = player.session.as_ref().unwrap();
+    assert!(
+        session.shared.next_analysis_for(&next).is_some(),
+        "oturum sıradakinin analizini görmeli"
+    );
+    for p in [&path, &next] {
+        std::fs::remove_file(p).ok();
+    }
+}
+
+/// Başka bir şarkı açılınca sıradakinin analizi (çalan şarkıya bağlı olduğu için) atılır; arayüz aynı sıradakini
+/// yeniden bildirince analizi yeniden başlar (eskiden yol aynı diye başlamıyordu: geçiş planı ve ses yüksekliği
+/// tahminde kalıyordu). Analiz sürerken aynı şarkıyı yeniden bildirmek ikinci kopya başlatmaz.
+#[test]
+fn baska_sarki_acilinca_ayni_siradakinin_analizi_yeniden_baslar() {
+    let x = ramp_song("yeniden-siradaki-x.wav");
+    let c = ramp_song("yeniden-siradaki-c.wav");
+    let d = ramp_song("yeniden-siradaki-d.wav");
+    let mut player = Player::new();
+    player.load(&x, false).unwrap();
+    player.set_next(Some(d.clone()));
+    assert!(player.analysis_for(&d).is_some());
+    player.load(&c, false).unwrap();
+    let job = player.begin_next(Some(d.clone()), false);
+    assert!(job.is_some(), "analiz yeniden başlamalı");
+    assert!(
+        player.begin_next(Some(d.clone()), false).is_none(),
+        "analiz sürerken ikinci kopya yok"
+    );
+    player.finish_next(job.unwrap().start());
+    assert!(player.analysis_for(&d).is_some());
+    assert!(
+        player.begin_next(Some(d.clone()), false).is_none(),
+        "analizi varken yeniden başlamaz"
+    );
+    for p in [&x, &c, &d] {
+        std::fs::remove_file(p).ok();
+    }
 }

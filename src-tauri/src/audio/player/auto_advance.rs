@@ -105,7 +105,7 @@ impl Player {
         // Çekirdeğin her açışı tek sıradakini tüketir: aynı yol art arda gelse ("A, A") ya da arayüz
         // donmuşsa aynı şarkı tekrar tekrar açılmaz. Arayüz sayaç artınca sıradakini yeniden bildirir.
         self.next_path = None;
-        // Sıradakinin DJ işareti (arayüz `set_next_from` ile bildirdi): DJ setinin şarkısıysa `AutoDj`.
+        // Sıradakinin DJ işareti (arayüz `begin_next` ile bildirdi): DJ setinin şarkısıysa `AutoDj`.
         let auto_dj = self.listen.take_auto_dj(path);
         self.note_open_context(OpenIntent::Auto, None, auto_dj);
         Some(self.begin_transition(path, true, None))

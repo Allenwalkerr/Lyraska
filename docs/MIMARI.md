@@ -137,6 +137,13 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   `player::tests::davul_yenilemesi_kilit_altinda_veritabanini_beklemez`, `siradaki_bildirilirken_kilit_altinda_…`,
   `analiz_devralinirken_…`, `davul_okumalari_yarisirsa_…`, `davul_okumasi_surerken_sarki_degisirse_…`,
   `davul_okumasi_basarisiz_olursa_…`.
+- **Sıradaki şarkının analizi** (`player/next_track.rs`): şarkı bildirilince (`set_next_track`) analiz önbelleğinin
+  okunması (kareler, davul; kütüphane taraması veritabanını tutuyorsa 5 sn'ye kadar) ya da önbellekte yoksa dosyanın
+  açılması oynatıcı kilidi dışında: `Player::begin_next` kilit altında yalnızca sırayı yazar, `NextAnalysisJob::start`
+  kilit dışında başlatır, `Player::finish_next` yerleştirir; arada sıradaki değiştiyse ya da şarkı çalmaya başladıysa
+  sonuç atılır. Testler: `player::tests::siradaki_bildirilirken_kilit_altinda_onbellek_beklenmez`,
+  `siradakinin_analizi_gec_gelirse_…`, `siradakinin_analizi_yerlesince_oturuma_verilir`,
+  `baska_sarki_acilinca_ayni_siradakinin_analizi_yeniden_baslar`.
 - EQ, kulaklık ve eşitleme ayarları ses iş parçacığına kilitsiz (atomik) iletilir; değişiklik yumuşakça uygulanır.
 - **Süzgeç tasarımı** (`audio/biquad.rs`): sekiz tür (tepe, alçak/yüksek raf, alçak/yüksek/bant geçiren, çentik,
   tüm geçiren), iki yöntem:

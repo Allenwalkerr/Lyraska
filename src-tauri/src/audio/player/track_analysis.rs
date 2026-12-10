@@ -5,8 +5,9 @@
 //! "Davul paketi"nin vuruşları (Görsel Yönetmen nabzın türünü onlardan seçer) yalnızca önbellekten
 //! okunur: şarkının davul parçası henüz hesaplanmadıysa ya da paket yoksa yok sayılır; oynatıcı
 //! davul analizini hiç beklemez, başlatmaz (arka plan analizi hesaplar). Davul sorgusu (SQLite) **oynatıcı kilidi
-//! altında yapılmaz**: şarkı açılırken hazırlıkta ([`Player::prepare`], kilit dışında) okunur; kilit altında başlayan
-//! analizde (sıradaki şarkı, boşluksuz geçişte yedek) hiç okunmaz, analiz bitince görsel karede okunur. Şarkı
+//! altında yapılmaz**: şarkı açılırken hazırlıkta ([`Player::prepare`]) ve sıradaki şarkı bildirilince
+//! ([`Player::begin_next`], `NextAnalysisJob::start`) kilit dışında okunur; kilit altında başlayan tek analizde
+//! (boşluksuz geçişin yedek yolu, [`Player::adopt_analysis`]) hiç okunmaz, analiz bitince görsel karede okunur. Şarkı
 //! çalarken kayıtlar değişirse (arka plan davulu bitirdi, paket kaldırıldı: [`drums::generation`]) de öyle: görsel
 //! kare kilit altında yalnızca neyin okunacağını seçer ([`Player::drum_refresh`]), sorgu ve koreografi kilit
 //! dışında ([`DrumRefresh::apply`]).

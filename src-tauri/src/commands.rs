@@ -740,7 +740,13 @@ pub async fn set_next_track(
     auto_dj: Option<bool>,
     player: State<'_, PlayerState>,
 ) -> Result<(), String> {
-    player.lock()?.set_next_from(path, auto_dj.unwrap_or(false));
+    // Analiz önbelleğinin okunması (ya da şarkının açılması) oynatıcı kilidi dışında: veritabanı meşgulse
+    // görsel kareler ve öbür komutlar beklemesin.
+    let job = player.lock()?.begin_next(path, auto_dj.unwrap_or(false));
+    if let Some(job) = job {
+        let prepared = blocking(move || Ok(job.start())).await?;
+        player.lock()?.finish_next(prepared);
+    }
     Ok(())
 }
 
