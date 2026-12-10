@@ -6,7 +6,8 @@
 //! Bu, "görseller şarkıyı önceden bilir" fikrinin ilk adımıdır.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Instant;
 
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
@@ -80,6 +81,11 @@ pub struct Spectrogram {
     /// Şarkının davul vuruşları ("Davul paketi"; önbellekte yoksa `None`): koreografi nabzın türünü
     /// bunlardan seçer ([`Self::set_drums`]).
     drums: RwLock<Option<Arc<DrumHits>>>,
+    /// Sonradan verilen vuruşların davul kayıtlarındaki değişim sayısı ([`Self::set_drums_at`]); kilit,
+    /// oynatıcı kilidi dışında yarışan iki yenilemeyi sıraya koyar: eski sayıyla okunan yenisinin üstüne yazılmaz.
+    drums_applied: Mutex<Option<u64>>,
+    /// Davul okuması başarısız olduysa yeniden denenme anı ([`Self::retry_drums_at`]).
+    drums_retry: Mutex<Option<Instant>>,
     /// Ölçülen ses yüksekliği ve gerçek tepe (sessiz şarkıda `None`). Hızlı ölçüm
     /// geçişiyle analiz bitmeden de gelebilir ([`Spectrogram::set_measured_loudness`]).
     loudness: RwLock<Option<Loudness>>,
@@ -126,6 +132,8 @@ impl Spectrogram {
             song_map: RwLock::new(None),
             choreography: RwLock::new(None),
             drums: RwLock::new(None),
+            drums_applied: Mutex::new(None),
+            drums_retry: Mutex::new(None),
             loudness: RwLock::new(None),
             loudness_ready: AtomicBool::new(false),
             early_loudness: RwLock::new(None),
@@ -378,7 +386,7 @@ impl Spectrogram {
     /// koreografi analiz bitince bunlarla kurulur. Analiz bitmişse koreografi (içe aktarılan
     /// haritanınki de) hemen yeniden kurulur. Analiz ya da ritim modeli sürerken çağrılırsa yarışır
     /// (davul kaybolabilir ya da eski ızgara geri gelebilir): çağrılar ya iş parçacığından önce ya da analiz
-    /// tamamen bittikten sonradır ([`Self::is_settled`]; oynatıcının `refresh_drums`'ı, oynatıcı kilidi altında).
+    /// tamamen bittikten sonradır ([`Self::is_settled`]; oynatıcının davul yenilemesi, [`Self::set_drums_at`]).
     pub(crate) fn set_drums(&self, drums: Option<Arc<DrumHits>>) {
         if let Ok(mut stored) = self.drums.write() {
             *stored = drums;
@@ -399,6 +407,43 @@ impl Spectrogram {
                 i.choreography = self.build_choreography(&i.beats, &i.map).map(Arc::new);
             }
         }
+    }
+
+    /// Davul okuması başarısız oldu: elde olan vuruşlar kalır, okuma `at` anından sonra yeniden denenir.
+    pub(crate) fn retry_drums_at(&self, at: Instant) {
+        if let Ok(mut retry) = self.drums_retry.lock() {
+            *retry = Some(at);
+        }
+    }
+
+    /// Okuması başarısız olan vuruşların yeniden denenme zamanı geldiyse `true` (bekleyen deneme alınır: bir kez).
+    pub(crate) fn drums_retry_due(&self, now: Instant) -> bool {
+        let Ok(mut retry) = self.drums_retry.lock() else {
+            return false;
+        };
+        if retry.is_some_and(|at| now >= at) {
+            *retry = None;
+            return true;
+        }
+        false
+    }
+
+    /// Analizi tamamen bitmiş şarkıya, davul kayıtlarının değişim sayısı `generation` iken okunan vuruşları verir
+    /// ([`crate::analysis::drums::generation`]). Okuma oynatıcı kilidi dışında yapıldığından iki yenileme yarışabilir:
+    /// daha eski sayıyla okunan sonuç sonra gelirse atılır (`false`); yenilemeler (koreografinin kuruluşu dahil) birbirini
+    /// bekler. Vuruşlar değişmediyse koreografi yeniden kurulmaz.
+    pub(crate) fn set_drums_at(&self, drums: Option<Arc<DrumHits>>, generation: u64) -> bool {
+        let Ok(mut applied) = self.drums_applied.lock() else {
+            return false;
+        };
+        if applied.is_some_and(|newer| newer > generation) {
+            return false;
+        }
+        *applied = Some(generation);
+        if drums.as_deref() != self.drums().as_deref() {
+            self.set_drums(drums);
+        }
+        true
     }
 
     /// Şarkının davul vuruşları (verildiyse).

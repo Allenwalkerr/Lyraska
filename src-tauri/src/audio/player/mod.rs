@@ -71,6 +71,7 @@ pub use blind_test::SetupFailure;
 use session::Session;
 pub use session::SharedState;
 pub(crate) use session::{wait_for_fade_out, wait_for_prefill, FADE_OUT_TIMEOUT};
+pub use track_analysis::DrumRefresh;
 use track_analysis::{Analysis, AnalysisContext};
 use transition::PendingTransition;
 pub use transition::{Prepared, Transition};

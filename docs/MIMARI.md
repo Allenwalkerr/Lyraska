@@ -126,6 +126,17 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
   açmaz, eski oturumlar kısılarak kapanır (Denetim 3, RTS-01; testler sanal aygıtın akış kaydıyla ölçer:
   `player::tests::sarma_ve_acma_ust_uste_gelince_tek_oturum_calar` ve yanındakiler). Kör test başlarken süren
   hazırlığın bitmesini bekler, takılmamış oturumu kısar.
+- **Davul vuruşları** (`player/track_analysis.rs`): SQLite sorgusu oynatıcı kilidi altında yapılmaz. Açılışta
+  hazırlıkta (kilit dışında) okunur; kilit altında başlayan analizde (sıradaki şarkı, boşluksuz geçişte yedek) hiç
+  okunmaz. Görsel kare (`visual_frame`) kilit altında yalnızca okunacakları seçer (`Player::drum_refresh`: analizi
+  bitmiş, vuruşları hiç okunmamış ya da kayıtlar değişmiş şarkılar; sayaç hemen ilerler), sorgu ve koreografi kilit
+  dışında (`DrumRefresh::apply`), ayrı iş parçacığında; kare onu beklemez, okuma aygıt geçişinden önce başlatılır (geçiş
+  başarısız olsa da kaybolmaz). Okuma kendi şarkısının analizini taşır, iptal edilmiş şarkı okunmaz; yarışan iki
+  okumadan eski değişimde okunan sonra gelirse atılır (`Spectrogram::set_drums_at`). Okunamazsa (veritabanı meşgul)
+  elde olan vuruşlar kalır, okuma 2 sn sonra yeniden denenir. Testler:
+  `player::tests::davul_yenilemesi_kilit_altinda_veritabanini_beklemez`, `siradaki_bildirilirken_kilit_altinda_…`,
+  `analiz_devralinirken_…`, `davul_okumalari_yarisirsa_…`, `davul_okumasi_surerken_sarki_degisirse_…`,
+  `davul_okumasi_basarisiz_olursa_…`.
 - EQ, kulaklık ve eşitleme ayarları ses iş parçacığına kilitsiz (atomik) iletilir; değişiklik yumuşakça uygulanır.
 - **Süzgeç tasarımı** (`audio/biquad.rs`): sekiz tür (tepe, alçak/yüksek raf, alçak/yüksek/bant geçiren, çentik,
   tüm geçiren), iki yöntem:
