@@ -174,3 +174,15 @@ birlikte değişir). Kör geçiş testinin "Germeli ↔ varispeed" türü önden
 **Ön kayıttan sapmalar (§6):** madde 2'nin "çift önerisi türe göre" kısmı yapılmadı (öneri hâlâ türe bakmıyor; denetim
 türe göre olduğu için yakın çift seçilince nedeniyle reddedilir; açık konu). Madde 3: Otomatik DJ'in gerekçe metni sınırı
 puanlamayla aynı yerden, `PlanConfig::default()`'tan okur (kullanıcı ayarı olmadığı için "ayar" o).
+
+**Ek ölçüm: NCS (10 Aralık 2026, sahibinin isteği; karardan sonra, kararı değiştirmez).** Popüler elektronik parçalarla aynı
+K5 ölçümü (`gecis_k5.py --dosyalar`): Spektrem – Shine, Elektronomia – Sky High, Janji – Heroes Tonight (NCS sitesinden,
+giriş yapmadan günde 3 indirme sınırı; ses depoya girmez). Çiftler Shine → Sky High → Heroes Tonight → Shine; dört hız, iki
+yol, 24 koşu, hepsi harmanlandı.
+
+- Germe: zarf kayması en çok 0,561 ms (Heroes Tonight → Shine, 1,05), ilinti en az 0,903 (Sky High → Heroes Tonight, 0,96);
+  varispeed ≤ 0,002 ms, ≥ 0,9999. Gerçek tepe en çok −3,06 dBTP (eşitleme yüksek sesli parçaları kısıyor); sınır aşılmadı.
+- Tık: bütün artıklar −110 dBFS'nin altında; germe varispeed'den bir koşuda 3,4 dB kötü (Sky High → Heroes Tonight, 1/1,05:
+  −110,6 ↔ −114,0 dBFS), mutlak düzeyi duyulmaz (K5'teki üç "mutlak −108 dBFS altı" sapmasıyla aynı tür).
+- %4 sınırının içinde (0,96 ve 1,04) bütün ölçütler tuttu. Kalan 8 parça (Blank, Dreams, Firefly, Invincible, Symbolism, My
+  Heart, Feel Good, On & On) sonraki günlerde aynı yolla eklenecek.

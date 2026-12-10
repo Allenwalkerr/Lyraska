@@ -5,6 +5,9 @@ SONUC'un 11 CC BY parçasından ardışık 10 çift (m01 → m02 …), açık pl
 çalınır (`gecis_olcum`). Ses depoya girmez; çıktı yalnızca sayılardır.
 
 Kullanım: python3 -I gecis_k5.py <gecis_olcum ikilisi> <muzik.py çıkış klasörü> <çıkış.jsonl>
+          python3 -I gecis_k5.py <ikili> <klasör> <çıkış.jsonl> --dosyalar a.mp3 b.mp3 …
+İkincisi başka parçalarla aynı ölçüm (ör. sahibinin istediği NCS parçaları, 10 Aralık 2026): klasördeki dosyalar verilen
+sırayla ardışık çift olur.
 """
 
 import json
@@ -23,7 +26,10 @@ OVERLAP = 8.0
 
 def main():
     tool, music, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
-    songs = [music / "kaynak" / f"m{i:02d}.mp3" for i in range(1, 12)]
+    if "--dosyalar" in sys.argv:
+        songs = [music / name for name in sys.argv[sys.argv.index("--dosyalar") + 1 :]]
+    else:
+        songs = [music / "kaynak" / f"m{i:02d}.mp3" for i in range(1, 12)]
     for s in songs:
         if not s.exists():
             raise SystemExit(f"yok: {s} (önce muzik.py)")
