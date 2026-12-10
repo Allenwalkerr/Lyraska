@@ -301,7 +301,8 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       sözler vokalle). Yalnızca türetilen zarf ve başlangıç verisi saklanır, ayrılmış ses asla. 6 Kasım 2026
       kararıyla bütün modeller (ticari olmayan, araştırma lisanslı ya da lisansı belirsiz) yalnızca sahibinin
       bilgisayarında yerel paket olarak kullanılabilir ve harmanlanabilir. Ölçü aleti (#226, BSS Eval v4) hazır;
-      MUSDB18-HQ'da HTDemucs, SCNet, BS-RoFormer karşılaştırması sürüyor. Klasik yedek: HRPS (#222).
+      MUSDB18-HQ'da HTDemucs, SCNet, BS-RoFormer karşılaştırmasının ara sonucu 16/50 şarkıda (`musdb/SONUC-2.md`);
+      kalanı sahibinin bilgisayarında. Klasik yedek: HRPS (#222).
       **Davul karnesi** (13 Kasım 2026, `docs/arastirma/davul-olcum/`): davul öğelerinin vuruş anında `hpss.rs` yetersiz
       (MDB-Drums tam karışım ±50 ms F: kick 0,31, snare 0,51, hi-hat 0,61; eşik 0,70); ADTOF (yerel paket) 0,85 / 0,71 /
       0,85, HTDemucs + LarsNet kick 0,90. Sahibinin kararı (13 Kasım 2026): önce ADTOF yerel "Davul paketi" olarak bağlanır
