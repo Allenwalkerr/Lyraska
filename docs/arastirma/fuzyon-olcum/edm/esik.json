@@ -1,0 +1,11 @@
+{
+ "r_max": Infinity,
+ "c_min": 0.0,
+ "k_min": 1.0,
+ "duyarlilik": 0.7866666666666666,
+ "ozgulluk": 0.4880450070323488,
+ "olumlu": 300,
+ "olumsuz": 711,
+ "olumlu_kume": "gsmtg (300)",
+ "olumsuz_kume": "fmak ayar birincil"
+}

@@ -81,9 +81,9 @@ def kos(a):
     out_dir = Path(a.cikti)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_p = out_dir / f"ozellik.{a.no}.jsonl"
-    done = set()
-    if out_p.exists():
-        done = {(r["set"], r["parca"]) for r in read_jsonl(out_p)}
+    done = set()  # bütün işçi dosyalarından (işçi sayısı koşu ortasında değişebilir)
+    for q in out_dir.glob("ozellik.*.jsonl"):
+        done |= {(r["set"], r["parca"]) for r in read_jsonl(q)}
     out = open(out_p, "a", encoding="utf-8")
     for j in jobs:
         if (j["set"], j["parca"]) in done:
