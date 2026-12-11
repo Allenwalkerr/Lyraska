@@ -94,6 +94,8 @@ tonda kazanç alana bağlı.
 - **Sonuç (11 Aralık 2026,** [`fuzyon-olcum/SONUC-TON-2.md`](fuzyon-olcum/SONUC-TON-2.md)**):** FMAK'ın EDM dışı 3 561
   parçasında uzlaşı (F3) madmom'u **+1,51** geçti (+0,69…+2,34). F1/F3 GiantSteps şartıyla red; **K3 "türe göre kapı"
   kabul**, ama yalnızca EDM dışı yarısı kanıtlandı: EDM'yi tanıma ayrıca ölçülmeli.
+- **EDM'yi tanıma (11 Aralık,** [`fuzyon-olcum/SONUC-EDM-KAPI.md`](fuzyon-olcum/SONUC-EDM-KAPI.md)**):** dosyanın tür
+  etiketiyle kapı kabul; sesten tempo kuralı ayırmıyor. Öneri: etiket yoksa madmom.
 - **Bugün üründe hiçbir şey değişmez.** Ön koşul: Essentia bgate'in (B) Rust aktarımı ürüne bağlanır (ton v2'nin önerisi,
   zaten sırada). Uzlaşı C'yi de (libKeyFinder) istediği için **C'nin de ayrıca saf Rust aktarımı** gerekir (GPL-3.0,
   programa girer; algoritma küçük).
