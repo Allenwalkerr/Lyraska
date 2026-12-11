@@ -103,6 +103,8 @@ souvlaki = { version = "0.9", default-features = false }
 
 [dev-dependencies]
 allocation-counter = "0.8.1"
+# Yalnızca `examples/kor_germe.rs` (P6 Test 1, Bungee ↔ Signalsmith kör tercihi); programa girmez.
+signalsmith-stretch = "=0.1.3"
 ts-rs = "12.0.1"
 
 # Testler gerçek uzunlukta ses işler (ör. EBU 3341'in 80 saniyelik durumları); hafif
@@ -123,4 +125,9 @@ test = true
 # Yapı karnesinin değerlendiricisi (mir_eval / msaf ile birebirlik testi) `cargo test` ile çalışsın.
 [[example]]
 name = "yapi_olcum"
+test = true
+
+# P6 Test 1 dosyalarının saf hesapları (çift planı, cevaplar, binom, karar) `cargo test` ile çalışsın.
+[[example]]
+name = "kor_germe"
 test = true

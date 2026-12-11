@@ -279,7 +279,10 @@ yapılır. İki test de **zorunlu**, ikisi de ön kayıttaki gibi T = 0,96 ve 1,
 
 1. **Test 1, Bungee ↔ Signalsmith** (ön kayıt §6.4, §7.3): sahibinin 10 şarkısından 20 sn'lik parçalar iki yöntemle
    gerilir; gizli adlı dosya çiftleri (`cift-01-1.wav` …), anahtar ayrı dosyada, sıra ve yer tohumlu rastgele; 20 çift,
-   tercih "1"/"2" metin dosyasına. Betik bağlama PR'ıyla gelir (ön kayıt: "sonraki adımda yazılır"). ABX gerekmez.
+   tercih "1"/"2" metin dosyasına. Araç: `src-tauri/examples/kor_germe.rs` (10 Aralık 2026). Ön kayıttan sapma: ön kayıt
+   Python betiği (`olcum/kor-dinleme.py`) diyordu; programın kendi Bungee yolunu (`audio::stretch`) birebir kullansın
+   diye Rust örneği yazıldı. Signalsmith `signalsmith-stretch` 0.1.3 ile (1.4.0 ile aynı çıktı, yukarıda); iki dosyanın
+   ses yüksekliği eşitlenir (yüksek olan kısılır), uçlar 20 ms yumuşatılır. ABX gerekmez.
 2. **Test 2, germe ↔ varispeed** (ön kayıt §7.4; yol haritası P6 öldürme maddesi varispeed'e karşı tanımlı): germe
    programa girince **kör geçiş testi**ne (`crossfade_abx`, "1"/"2", tohumlu, sonuç JSON, binom) yeni bir karşılaştırma
    türü: aynı çiftte aynı yerde germeli hizalı geçiş ↔ varispeed'li hizalı geçiş, tempo farkı ≈ %4 olan 20 çift.

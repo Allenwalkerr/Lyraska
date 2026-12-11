@@ -921,12 +921,13 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 **H13. Zaman germe (P6): iki kör tercih ve işlemci (Test 2 programda, 7 Aralık 2026)**
 
 - Durum: bulutta ölçülüp **Bungee** önerildi, Signalsmith Stretch ikinci aday (`docs/arastirma/p6-germe/SONUC.md`);
-  hiçbiri kulakla dinlenmedi. Germe planlı geçişe bağlandı (varsayılan kapalı) ve Test 2 programda. Test 1'in betiği
-  henüz yok. İki test de **zorunlu**, kendi şarkılarınızla.
+  hiçbiri kulakla dinlenmedi. Germe planlı geçişe bağlandı (varsayılan kapalı) ve Test 2 programda. Test 1'in aracı
+  hazır (`kor_germe`). İki test de **zorunlu**, kendi şarkılarınızla.
 - **Test 1, Bungee ↔ Signalsmith (hangisi programda kalacak):** size gizli adlı dosya çiftleri verilir (`cift-01-1.wav`,
   `cift-01-2.wav` …; hangisinin hangisi olduğu ayrı, kapalı bir dosyada). 10 şarkı × 2 tempo = 20 çift; her çiftte
   hangisini daha temiz bulduğunuzu "1" ya da "2" diye yazarsınız. Lyraska'nın ABX'i bu iş için kullanılamaz: iki germe
-  çıktısını "aynı kayıt değil" diye reddeder (ölçüldü).
+  çıktısını "aynı kayıt değil" diye reddeder (ölçüldü). Dosyaları `src-tauri/examples/kor_germe.rs` hazırlar ve puanlar
+  (komutlar SAHIBIN-BILGISAYARI SB-17'de; iki dosyanın ses yüksekliği eşittir).
 - **Test 2, germe ↔ varispeed (germe ürüne girecek mi):** **Kör test → Geçiş** sekmesinde **"Germeli ↔ varispeed"**
   türüyle, temposu farklı 20 şarkı çiftinde "1" ya da "2" (biri germeli hizalı geçiş, öbürü aynı yerde varispeed'li hizalı
   geçiş). Bu tür germenin sınırıyla en çok %4 tempo farkını hizalar (varispeed %2; ölçüm `arastirma/p6-germe/BAGLAMA.md`
