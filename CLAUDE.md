@@ -80,37 +80,33 @@ lyraska/
 │   │                         # Klasik sahneler SkyScene, HighwayScene, DriveScene, VuScene (VuMeter), SpectrumView
 │   │                         # (DotMatrix, SpectrumDemo karşılama gösterisi); paneller LibraryPanel (AlbumGrid albüm ızgarası, AlbumPage albüm sayfası: kapak, Çal, albüm sırasıyla şarkılar, ArtistGrid sanatçı levhaları, ArtistPage sanatçı sayfası: levha, albümler, şarkılar, TrackTable sayfaların şarkı listesi, SkyView gökyüzü: ton ve tempoya göre yıldızlar, PlaylistGrid ve PlaylistPage çalma listeleri, PlaylistCover kapak ya da kolaj, AddToPlaylist "Listeye ekle" menüsü, RevealButton şarkı satırında "dosya konumunu aç", QueueAdd şarkı satırında ve albüm, sanatçı, liste sayfalarında "Sıradakine ekle" / "Sıranın sonuna ekle" (queueContext: işlemleri; kısayol Q, Shift+Q), SongCoverMenu şarkı satırında kapak seçme, songCoverContext onun işlemleri), EqualizerPanel
 │   │                         # (CrossfeedStrip, ParametricEq, HeadphoneSearch kulaklık paketinde ad araması), MarkerPanel, SyncPanel, LyricsPanel (sözleri yapıştırma, düzenleme ve internette arama), AutoDjPanel (Otomatik DJ v1: seçenekler, eğri önizlemesi, önerilen sıra, "Neden?", kilit, değiştir, "Seti çal"), AbxPanel (sekmeler: ABX ve Geçiş; CrossfadeAbxPanel kör geçiş testi: tür, önerilen çift, "1"/"2", tercih; sonuç 20 çiftte ve yalnızca test bitince), SettingsPanel (ListeningSettings: dinleme geçmişini sayma ve silme; KeyPackageSettings: "Ton paketi"ni kurma ve kaldırma; DrumPackageSettings: "Davul paketi"ni kurma ve kaldırma; BackupSettings: yedekle ve yedekten geri yükle; RestoreNotice: geri yüklemenin sonucu ana ekranda);
-│   │                         # Dock alttaki cam (şerit, süre, çalma düğmeleri), DropOverlay sürükle-bırak, FlashWarning ilk açılışta ışığa duyarlılık uyarısı, Marquee kayan
+│   │                         # Dock alttaki cam (şerit, süre, çalma düğmeleri), DropOverlay sürükle-bırak, Marquee kayan
 │   │                         # yazı, icons simgeler
 │   ├── hooks/                # usePlayer (oynatıcı: aç, çal, sar), usePlayback (oynatıcı + çalma sırası), useLibrary,
 │   │                         # useEqualizer, useHeadphone (kulaklık düzeltmesi ve kulaklık paketi: kurma, arama, uygulama), useMarker (işaretleme), useSync (ses–görüntü senkronu),
 │   │                         # useVisualFeed (görsel verisi), useSongMap (çalan şarkının haritası), useDrawer
 │   │                         # (çekmece), useScene (sahne, 1–9 ve 0, PageDown/PageUp), useDropToLibrary (sürükle-bırak),
 │   │                         # useIdle (sinema görünümü), useKeyboardFocus (klavye odağı sinema görünümünü tutar),
-│   │                         # useVisualSafe (epilepsi güvenli modu), useTrackFeedback (beğen / beğenme düğmeleri; Dock'ta), usePlaybackOptions (ses yüksekliği eşitleme),
+│   │                         # useTrackFeedback (beğen / beğenme düğmeleri; Dock'ta), usePlaybackOptions (ses yüksekliği eşitleme),
 │   │                         # useSkyLook (gece göğünün manzarası: göl, korona, karlı vadi), useStripLook (şarkı haritası şeridinin görünümü ve drop efekti), useCover (kapak),
 │   │                         # useAutoDj (Otomatik DJ paneli: seçenekler, önerilen set, kilit), useAbx (kör test), useCrossfadeAbx (kör geçiş testi), useSongKey (çalan şarkının tonu), useParametric (elle
 │   │                         # parametrik EQ), useCrossfeed (crossfeed), useMapFile (şarkı haritası dosyası),
 │   │                         # useLyrics (şarkı sözleri, şarkı başına söz kaydırma: Alt+←/→), useLyricEffect (sözlerin görünümü), useScenePresets (galeri sahnelerinin görünümü ve
 │   │                         # hazır ayarlar), useMilkdrop (MilkDrop klasörü, görseller, önceki/sonraki), useBackgroundImage ("Kendi resmin" sahnesinin resmi), useBackgroundSource (resim sabit mi hareketli mi; hareketlinin kareleri), usePhotoParticles ("Kendi resmin" parçacıkları: Kıvılcım, Kar, Kapalı), usePhotoLyricLook ("Kendi resmin" sözlerinin görünümü), useLaunchFiles ("Birlikte aç": çalışırken gelen dosyalar; açılıştakileri usePlayback karşılar), useAlbums (albüm listesi), useArtists (sanatçı listesi), usePlaylists (çalma listeleri)
 │   ├── lib/                  # Saf yardımcılar (format, meter, dotFont, vu, sky, highway, queue, sync, songMap,
-│   │                         # analysis: BPM sütunu, drop: bırakma bildirimi, stripDraft: şerit görünümlerinin seçimi ve saf hesapları (enerji eğrisi, ölçüler, drop güven kademesi, bölüm adı tahmini), stripLight: WebGL2 şeritlerinin ışığı (güvenli modda hız sınırlı; drop patlaması, gerilim, vuruş donması, Dock darbesi), stripShaders: onların gölgelendiricileri (neon, 3B dalga, yıldız tozu, aurora; ışık patlaması, şimşek, süpernova), stripRenderer: çizici, eq: ekolayzer bantları,
+│   │                         # analysis: BPM sütunu, drop: bırakma bildirimi, stripDraft: şerit görünümlerinin seçimi ve saf hesapları (enerji eğrisi, ölçüler, drop güven kademesi, bölüm adı tahmini), stripLight: WebGL2 şeritlerinin ışığı (drop patlaması, gerilim, vuruş donması, Dock darbesi), stripShaders: onların gölgelendiricileri (neon, 3B dalga, yıldız tozu, aurora; ışık patlaması, şimşek, süpernova), stripRenderer: çizici, eq: ekolayzer bantları,
 │   │                         # timeline, cover, abx, stageLight, musicalKey, parametric, crossfeed, mapFile, lyrics, lyricMotion: sözlerin hareketi (yay, ışık cephesi, lir teli, meteor, takımyıldız),
 │   │                         # clock: akıcı oynatma saati, crossfadeAbx: kör geçiş testinin metinleri, yansız adlar ve sıradan önerilen çiftler, onlineLyrics: internette arama sonucunun notu, marks: işaret hesapları, autoDj: Otomatik DJ seçenekleri, eğri önizlemesi, çekirdeğe giden istek, scene: sahne listesi,
-│   │                         # sceneClock: sahne iç saatleri, virtual: uzun listede görünen satırlar, menuSide: açılır menünün panele sığdığı yan, librarySort: kütüphane sıralaması ve ton adı, printCover: kapağı olmayan albümün baskı kapağı, albumCovers: kapak sırası ve önbelleği, artistPlate: sanatçı adından yıldız atlası levhası, skyMap: gökyüzünde şarkının yeri, photoScene: "Kendi resmin" sahnesinin çubukları ve parlama sınırı (parlaklık ve kırmızı; hareketli arka planın zarfı ve payları), photoMeasure: onun ölçümü ayrı iş parçacığında (photoMeasure.worker.ts, işi photoMeasureJob.ts), photoLyricLook: "Kendi resmin" sözlerinin görünümü ve yazıyla 7:1 karşıtlık için zemin, photoParticles: çizgiden doğan parçacıklar (Kıvılcım yukarı, Kar aşağı; tohumlu, sabit havuz), animatedImage: hareketli arka planı tanıma, WebView'da çözme, kare zamanı, spectrumBars: ham dalgadan ince spektrum, listeningEvents: dinleme geçmişi silinince gönderilen olay, launchBatch: "Birlikte aç" toplama penceresi (ilk parti sırayı değiştirir, sonrakiler sona eklenir), mediaKeys: medya düğmesinin işi (Çal çalarken iş yapmaz), sessionResume: oturum kaydı ile çalma sırası arasında dönüşüm, headphonePackage: kulaklık paketinin kaynak etiketi ve kurulum bilgisi, drumPreview: davulun sahnelere örnek tepkisi (geliştirme bayrağı `lyraska.davulTaslak`; gece göğü, gece otoyolu; güvenli modda yok)),
+│   │                         # sceneClock: sahne iç saatleri, virtual: uzun listede görünen satırlar, menuSide: açılır menünün panele sığdığı yan, librarySort: kütüphane sıralaması ve ton adı, printCover: kapağı olmayan albümün baskı kapağı, albumCovers: kapak sırası ve önbelleği, artistPlate: sanatçı adından yıldız atlası levhası, skyMap: gökyüzünde şarkının yeri, photoScene: "Kendi resmin" sahnesinin çubukları, renkleri ve yazıları, photoLyricLook: "Kendi resmin" sözlerinin görünümü ve yazıyla 7:1 karşıtlık için zemin, photoParticles: çizgiden doğan parçacıklar (Kıvılcım yukarı, Kar aşağı; tohumlu, sabit havuz), animatedImage: hareketli arka planı tanıma, WebView'da çözme, kare zamanı, spectrumBars: ham dalgadan ince spektrum, listeningEvents: dinleme geçmişi silinince gönderilen olay, launchBatch: "Birlikte aç" toplama penceresi (ilk parti sırayı değiştirir, sonrakiler sona eklenir), mediaKeys: medya düğmesinin işi (Çal çalarken iş yapmaz), sessionResume: oturum kaydı ile çalma sırası arasında dönüşüm, headphonePackage: kulaklık paketinin kaynak etiketi ve kurulum bilgisi, drumPreview: davulun sahnelere örnek tepkisi (geliştirme bayrağı `lyraska.davulTaslak`; gece göğü, gece otoyolu)),
 │   │                         # usePrefersReducedMotion ("animasyonları azalt"), browserGuard (sürümde F5, sağ tık
 │   │                         # menüsü, geri gibi tarayıcı davranışlarını kapatır), Rust köprüsü (backend.ts; veri tipleri
 │   │                         # bindings/ altında Rust'tan üretilir, elle düzenlenmez), arayüz hatalarını günlüğe yazma
-│   │                         # (errorReporting.ts), parlama sayacı (flash.ts), WebGL2 çizimi (gl.ts ortak;
+│   │                         # (errorReporting.ts), WebGL2 çizimi (gl.ts ortak;
 │   │                         # skyRenderer.ts, highwayRenderer.ts; galeri: shaderScene.ts, shaderSources.ts
 │   │                         # gölgelendiriciler, shaderRenderer.ts, sceneLook.ts hız ve palet, scenePreset.ts hazır
 │   │                         # ayarlar; milkdrop.ts MilkDrop geçiş zamanı ve ses verisi; milkdropShaders.ts ekran
 │   │                         # kartında derlenemeyen MilkDrop gölgelendiricisini varsayılanla değiştirir), WebGL2
-│   │                         # açılamazsa gece göğü için 2D yedek çizim (skyFallback.ts), parlaklık freni:
-│   │                         # güvenilmeyen sahnelerin (MilkDrop) son geçişi, yalnızca güvenli modda sınırlar, bölge parlaklığı karede ≤ r·dt, blok
-│   │                         # piksellerinin ortalama mutlak değişimi ≤ r_p·dt (ince desen), durum tam çözünürlükte
-│   │                         # 16 bit (flashGuard.ts; saf hesap ve kanıt flashGuardMath.ts; flashGuardCheck.ts
-│   │                         # yalnızca check:scenes'in parlayan ve tersine dönen deseni, programa girmez)
+│   │                         # açılamazsa gece göğü için 2D yedek çizim (skyFallback.ts)
 │   └── styles/               # CSS; renkler :root değişkenlerinde
 ├── src-tauri/                # Rust çekirdeği
 │   ├── src/
@@ -185,7 +181,7 @@ lyraska/
 │   │   ├── diagnostics.rs    # Yerel hata ve çökme günlüğü (logs/lyraska.log; gerçek zamanlı yoldan çağrılmaz)
 │   │   ├── session_state.rs  # Kaldığı yerden sürdürme: çalma sırası, çalan şarkı ve konum oturum dosyasında (doğrulama, silinmiş dosyayı ayıklama, bölünmez yazma, kapanışta konum tazeleme); sıranın kendisi arayüzde yaşar
 │   │   ├── media_keys.rs     # Klavyedeki medya tuşları ve Windows sistem medya kontrolleri (SMTC, souvlaki kütüphanesi, yalnızca Windows): düğme basışı arayüze olay, çalan şarkı panele; saf kısım (ne zaman yazılır) her yerde sınanır
-│   │   ├── settings.rs       # Kalıcı ayarlar (settings.json; ekolayzer, kulaklık, parametrik EQ, crossfeed, eşitleme, güvenli mod, ses gecikmesi)
+│   │   ├── settings.rs       # Kalıcı ayarlar (settings.json; ekolayzer, kulaklık, parametrik EQ, crossfeed, eşitleme, ses gecikmesi)
 │   │   ├── analysis/         # Şarkı haritası: beat, ölçü, bölüm, drop, enerji, ton
 │   │   │   ├── spectrogram.rs #  şarkı açılınca arka planda spektrum (60 kare/sn, 32 bant), seviyeler, LUFS, bas tepeleri
 │   │   │   ├── levels.rs     #   sol/sağ RMS ve tepe; şarkıya göre 0 VU referansı
@@ -225,7 +221,7 @@ lyraska/
 │   │   │   ├── cache.rs      #   analiz önbelleği (SQLite; yol + boyut + değişme zamanı; parça sürümleri; ton sürümü ton paketine göre)
 │   │   │   └── background.rs #   kütüphanenin arka plan analizi (düşük öncelik; çalan → sıradaki → geri kalan; davul paketi kuruluysa en son davul parçası)
 │   │   ├── director/         # Görsel Yönetmen: şarkı haritasından koreografi (atmosfer, ritim, doku),
-│   │   │                     # drop beklentisi/açılımı; nabız: varsayılan modda her vuruş, güvenli modda ≤ 1/sn;
+│   │   │                     # drop beklentisi/açılımı; nabız: her vuruş;
 │   │   │                     # davul paketi varsa nabzın türü (±30 ms bas davul / trampet; zamanı değişmez), hi-hat yalnızca dokuya (hız sınırlı)
 │   │   └── visual_bridge/    # Çalma zamanı + analiz → görseller (VisualFrame); gecikme telafisi (ekran +
 │   │                         # ses aygıtı), calibration.rs: senkron ölçümü için tıklama kaydı
@@ -246,7 +242,7 @@ lyraska/
 │   │                         # katli_olcum.rs: ses denetiminin vuruşa katlanmış adayları aynı çiftlerde (F5b; spektral akı zarfları)
 │   │                         # kor_germe.rs: P6 Test 1, Bungee ↔ Signalsmith kör tercih dosyalarını hazırlama ve puanlama (sahibinin bilgisayarında)
 │   ├── tests/                # Gerçek kodek testleri (formats.rs) ve sentetik test verisi (data/; data/milkdrop/
-│   │                         # projenin özgün, bilerek parlayan deneme preseti; data/soz-modeli/ söz modeli
+│   │                         # projenin özgün deneme presetleri; data/soz-modeli/ söz modeli
 │   │                         # çalıştırıcısının küçük, özgün deneme modelleri; data/ton-modeli/ ton ağının deneme modeli;
 │   │                         # data/davul-modeli/ davul ağının deneme modeli)
 │   ├── hlsl/                 # MilkDrop gölgelendirici çeviricisi: shim.cpp köprüsü, build.sh (wasi-sdk 30.0;
@@ -311,9 +307,7 @@ Kurallar:
   değiştiren iş **yalnızca o parçanın** sürümünü artırır; kütüphanede yalnızca o parça yeniden
   hesaplanır (ritim karelerden, şarkı çözülmeden). Bütün kütüphaneyi baştan analiz ettiren spektrum sürümü yalnızca
   karelerin kendisi değişince artırılır.
-- Sahneler hareket ve parlaklığı Görsel Yönetmen'in notundan (`VisualFrame.director`) türetir. Epilepsi güvenli
-  modunda parlaklığı yalnızca nabız olaylarına ve hız sınırlı değerlere bağlar ve o mod için kendi parlama
-  testini taşır; varsayılan modda parlaklığa sınır konmaz.
+- Sahneler hareket ve parlaklığı Görsel Yönetmen'in notundan (`VisualFrame.director`) türetir.
 - Oynatıcı akışları (aç, sar, durdur, şarkı sonu) birim testlerinde sanal çıkışla sınanır; gerçek
   aygıt davranışı `examples/ses_denemesi.rs` ile denenir.
 
@@ -377,12 +371,6 @@ TypeScript / React:
 
 Görsel güvenlik (zorunlu):
 
-- **Işığa duyarlılık** (proje sahibinin kararı, 24 Ekim 2026): varsayılan modda parlama sınırı yoktur; görseller
-  müzikle birlikte hızlı yanıp sönebilir. İlk açılışta ışığa duyarlılık uyarısı gösterilir (`FlashWarning`).
-- **Epilepsi güvenli modu** (Ayarlar) açıkken saniyede en fazla 1 nabız/parlama, parlaklık yavaş değişir; ani
-  tam ekran beyaz/kırmızı geçiş yoktur. Sahneler ve karşılama gösterisi buna uyar ve her sahne güvenli modda
-  kendi parlama testini taşır. Güvenli modun davranışı değiştirilmez (tek istisna, sahibinin onayı 6 Kasım 2026:
-  güvenli modda MilkDrop'ta kırmızı parlama freni açılır; güvenli modu yalnızca sıkılaştırır, ITU-R BT.1702-3).
 - İşletim sistemindeki "animasyonları azalt" tercihine (`prefers-reduced-motion`) uyulur.
 
 ## Test kuralları

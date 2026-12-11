@@ -40,7 +40,7 @@ Sahibinin kararı (11 Kasım, `BILGI-BIRIKIMI.md`): bunlar en sonda; o zamana ka
   tekrar eden "Watch the tempo"). Ses dosyası elimde yok.
 - Güvenlik uyarıları (Scorecard): SAST, Branch-Protection ve Pinned-Dependencies (#13, #14) sonraki taramada kapanmalı;
   Code-Review, Binary-Artifacts "Won't fix"; Vulnerabilities (Linux'a özgü GTK), Fuzzing, CII-Best-Practices sonra.
-- Sahne denetimi `ERR_CONNECTION_REFUSED` (3 kez): önlem `127.0.0.1` + ağ hatasında tek yeniden koşu; bir süre düşmezse kapat. Resimli "Kendi resmin"de resmin ölçümü CI'da 6–140 sn'ydi (ortanca 52; 11 Aralık): kök neden bekleme sırasında sahnenin her karede yeniden çizilip ölçümün iş parçacığını aç bırakması; ölçüm sürerken kareler bekletiliyor (`waitPhotoMeasured`), yinelenen ölçüm de giderildi. CI'da günlükteki "resmin ölçümü … sn (… ölçüm)" izlenecek; hâlâ uzunsa yeniden bakılır.
+- Sahne denetimi `ERR_CONNECTION_REFUSED` (3 kez): önlem `127.0.0.1` + ağ hatasında tek yeniden koşu; bir süre düşmezse kapat.
 - Test kalitesi: mutasyon ayıklaması sürüyor (`AYIKLAMA.md`; sırada decode, tempo, beats).
 - Genel tarama (#228): kalan ton, bölüm, sözler (`SENTEZ.md` §5); ritimde parça parça ölçü (`devlog/2026-11-07.md`).
 - Kanal sırası (`iddia-denetimi/LISTE.md` 11): ALAC, FLAC maskesi, PCM CAF düzeldi; kalan sınır: ALAC/AAC CAF tanımı yok sayılır.

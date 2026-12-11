@@ -545,94 +545,19 @@ dosya ─▶ symphonia (çözme) ─▶ f64 ─▶ boşluksuz kırpma ─▶ rub
     `sceneLevel`'dan gelir. Hazır ayarlar ve her sahnenin son görünümü tarayıcı deposunda (`lyraska.scenePresets`,
     `lyraska.sceneLooks`; sürümlü JSON); okunurken doğrulanır (hız sınırlanır, bilinmeyen sahne/palet atlanır,
     en fazla 50 kayıt, ad en fazla 40 karakter).
-  - Parlaklığı değiştiren her değer yumuşatılır; Epilepsi güvenli modunda ayrıca yarı hızla sınırlıdır
-    (`brightnessSlew`). Her sahnenin güvenli mod için kendi parlama testi var.
+  - Parlaklığı değiştiren her değer yumuşatılır; hız sınırı yoktur.
 
-## Epilepsi güvenliği
+## Parlama
 
-Kural (proje sahibinin kararı, 24 Ekim 2026): **varsayılan modda parlama sınırı yoktur**; görseller müzikle birlikte
-hızlı yanıp sönebilir, ilk açılışta ışığa duyarlılık uyarısı gösterilir (`FlashWarning`). **Epilepsi güvenli modunda**
-hiçbir sahne saniyede 1'den fazla parlamaz (WCAG 2.3.1: bağıl parlaklıkta ≥ 0,1'lik iki zıt değişim, görüş alanının
-~%25'i büyüklüğünde bir alanda; `lib/flash.ts` sayar); Görsel Yönetmen saniyede en fazla 1 nabız verir (varsayılan
-modda her vuruş), VU'nun kırmızı ışığı 1 sn yanık kalır (varsayılanda 0,5 sn). Güvenli modun davranışı değişmez.
-Tasarım tavanları (gök, otoyol, sahne ışığı ve galeri parlaklık bantları, palet geçişi) iki modda da kalır.
+Kural (proje sahibinin kararları: 24 Ekim 2026 "parlama sınırı yok"; 11 Aralık 2026 epilepsi güvenli modu, ilk açılıştaki
+ışığa duyarlılık uyarısı ve parlaklık freni bütünüyle kaldırıldı): görsellere parlama sınırı konmaz; görseller müzikle
+birlikte hızlı yanıp sönebilir. Görsel Yönetmen her vuruşta nabız verir, VU'nun kırmızı ışığı 0,5 sn yanık kalır.
+Tasarım tavanları (gök, otoyol, sahne ışığı ve galeri parlaklık bantları, palet geçişi) kalır. MilkDrop görselleri ve
+"Kendi resmin"in hareketli arka planı olduğu gibi çizilir. Eski sürümün `settings.json`'undaki `visualSafe` alanı
+okunmaz, bilinmeyen alan olarak korunur (`settings::tests::kaldirilan_guvenli_mod_alani_…`).
 
-- **Kendi sahnelerimiz**: parlaklık tek çarpandan gelir (yukarıda); güvenli modda hız sınırlıdır. Sessiz → tam ses
-  farkı parlama eşiğinin altında kalır (`check:scenes` her temada güvenli modda ölçer).
-- **Güvenilmeyen sahneler için parlaklık freni** (`lib/flashGuard.ts`, saf hesap ve kanıt `lib/flashGuardMath.ts`):
-  MilkDrop presetleri (butterchurn) gibi parlaklığı müzikten bağımsız sıçrayabilen, CI'da denenemeyen (kullanıcının
-  kendi dosyaları) görüntüler için WebGL2 son geçişi. Sahne kendi görünmez tuvaline/dokusuna çizer; görünür tuvale
-  fren çizer. Fren yalnızca güvenli modda sınırlar (`processSource`); varsayılan modda kare olduğu gibi geçer ve
-  frenin durumu ona getirilir (`primeSource`): güvenli mod açılınca fren o kareden sürer. Görüntü 32×18 hücreye,
-  hücre 8×8 bloğa (256×144; 1080p'de ~7,5 px) bölünür. Durum, bir
-  önceki gösterilen görüntünün kendisidir: **tam çözünürlükte**, doğrusal RGB, kanal başına 16 bit (RGBA16UI,
-  ping-pong; 1080p'de 2 × 16,6 MB). Her karede:
-  - Ölçüm ekran kartında: her blokta girdiyle durumun piksel piksel parlaklık farkının ortalaması `ΔY_b` ve mutlak
-    değerinin ortalaması `D_b` (her karede saklanan durumdan yeniden: yuvarlama birikmez).
-  - Gösterilen piksel `O = P + a(b)·(X − P)`: önceki gösterilen pikselle yeni pikselin karışımı (sahnede olmayan
-    renk üretilmez). Pay `a`, hücre köşelerinde seçilir (köşeye dokunan hücrelerin en küçüğü) ve blok içinde çift
-    doğrusal karışır; fren devrede değilken `a = 1`, görüntü aynı geçer (8 bit renk 16 bit durumdan bit bit aynı
-    döner). Parlaklaşmada da ani kararmada da aynı formül. Hücrenin payı iki payın küçüğüdür:
-  - **Ortalama sınırı (parlama, kesin)**: köşe ağırlıklı `ΔY`'lerden `α_c`; her hücrenin gösterilen ortalama
-    parlaklığı bir karede en çok `r·dt` değişir; hücrelerden oluşan her pencerenin ortalaması hücrelerin ağırlıklı
-    ortalaması olduğundan o da. 0,1'lik bir değişim en az `0,1/r` sn sürer: saniyede ≤ `r/0,2` parlama; ekranın 8 bit
-    yuvarlaması dahil ≤ `r / (2·(0,1 − 2·0,0045))`. Güvenli mod r = 0,18/sn → ≤ 0,99 (normal hız r = 0,3/sn → ≤ 1,65
-    matematikte kalır; program varsayılan modda freni sınırlamak için kullanmaz).
-  - **Desen sınırı (kesin)**: en kötü bloğun `D_b`'sinden `β_c`; her bloğun piksellerinin ortalama mutlak
-    parlaklık değişimi bir karede en çok `r_p·dt`. Ortalaması hiç değişmeyen ince desenler (1 piksellik şerit ya da
-    dama, saniyede 30 kez tersine) yalnızca ortalamayı sınırlayan frenden olduğu gibi geçerdi; dönüştürülen
-    gölgelendiricilerle bu kolayca üretilebilir. Bir pikselin 0,1'lik her dönüşü ("tersine dönme") en az
-    `0,1 − 2·0,0045` yol ister: her blokta piksel başına saniyede ≤ `r_p / (0,1 − 2·0,0045)` tersine dönme. Hız seçimi:
-    ITU-R BT.1702 / Ofcom'a göre zararlı desen belirgin (koyu şeritler 160 cd/m²'nin altında, açıklarla farkı
-    ≥ 20 cd/m², yani ~200 cd/m²'lik ekranda ≥ 0,1 bağıl parlaklık), çok şeritli ve titreyen/tersine dönendir (Harding:
-    ~3 Hz ve üstü). Normal mod r_p = 0,27/sn → ≤ 2,96 tersine dönme/sn (çift olarak ≤ 1,48); güvenli mod
-    r_p = 0,095/sn → ≤ 1,04/sn (kontrast ≥ 0,105 ise ≤ 1). Güvenli hız gece göğünün en hızlı parlaklık eğrisinin
-    (0,0913/sn) altına indirilmedi: kendi sahnelerimizin eğrileri frenden değişmeden geçer. r_p ≤ r olduğundan desen
-    sınırı ortalamanınkini de sağlar (bloğun ortalaması en çok mutlak değişimi kadar değişir); ikisi de ayrı denetlenir.
-  - Sınır yereldir (her blok): BT.1702 ancak ekranın %25'ini aşan deseni yasaklar, fren ekranın küçük bir yerindekini
-    de sınırlar (güvenli taraf). `dt` en çok 0,1 sn sayılır; her kare `10⁻⁵` pay düşülür (16 bit durumun yarım adımı
-    7,6·10⁻⁶ ve ara değerlerin yuvarlaması).
-  - Saklama: ara değerler (`ΔY_b`, `D_b`, paylar) `EXT_color_buffer_float` varsa R32F; yoksa RGBA8'de 24 bit sabit
-    nokta. Durum her iki yolda RGBA16UI (WebGL2'de her zaman çizilebilir; aynı sınır). Boy değişince durum en yakın
-    komşuyla yeni boya taşınır. Kurulum bir öz denetimle biter (beyaz kare siyahtan ancak `min(r, r_p)·dt` açılmalı:
-    desen payı çalışmıyorsa iki katı açılır). Kurulamazsa `createFlashGuard` `{ ok: false }` döndürür: güvenli modda
-    güvenilmeyen sahne hiç gösterilmez; varsayılan modda frensiz gösterilir (MilkDrop: Butterchurn'ün kopyası ayrı bir
-    2D tuvalde, `milkdrop-scene__raw`; "Kendi resmin": hareketli resmin kareleri 2D tuvalde). Mod değişince geçilir.
-  - Güvenli modda ilk karede (ya da `reset`) gösterilen siyahtır: sahne en çok `r_p` hızla belirir (beyaz ekran
-    ~10,6 sn).
-  - Ekran kartı maliyeti: beş geçiş (blok ölçümü girdiyi ve durumu bir kez okur; hücreler; köşeler; yeni durum; gösterim).
-    `check:scenes`'te (SwiftShader, yazılımsal) yükleme + fren + okuma 320×180'de 8–10 ms, 512×288'de ~19 ms; önceki
-    (yalnızca ortalamayı sınırlayan, blok durumlu) frenle aynı ölçümde 11 ms ve 19 ms.
-  - Hizasız pencereler (önceki bilinen boşluk kapandı): her pencerenin ortalaması en çok piksellerinin mutlak
-    değişimi kadar değişir, o da pencereye dokunan blokların toplamıyla sınırlıdır:
-    `|Δμ_W| ≤ r_p·dt·N⁺_W/N_W` (N⁺_W: pencereye dokunan blokların piksel sayısı). WCAG penceresinde 1080p'de
-    `N⁺/N ≤ 1,06`: hücrelere hizasız her pencerede saniyede ≤ 1,57 parlama (güvenli ≤ 0,55).
-  - Kırmızı kanal (isteğe bağlı, `createFlashGuard(gl, { red: true })`; "Kendi resmin" hareketli arka planı):
-    her blokta ortalama `|Δ(R − G − B)|` (doğrusal) da ölçülür, hücrenin payı onunla da sınırlanır (r_r = 0,09/sn,
-    güvenli 0,03/sn). `320 · max(0, R − G − B)` 1-Lipschitz: pencerenin kırmızı değeri bir karede en çok
-    `320 · s_r · N⁺/N` değişir (`flashGuardMath.ts` 9. adım; test: aynı parlaklıkta kırmızı ↔ gri 10 Hz).
-    `primeSource`: durum frensiz o kareye gelir (varsayılan modda her karede; güvenli modda yalnızca "Kendi resmin"
-    ilk gösterilirken, sabit resmin belirmesi gibi tek geçiş).
-  - Bilinen sınırlar: (1) Kırmızı kanal MilkDrop'ta da açık (6 Kasım 2026, sahibinin onayı; ITU-R BT.1702-3):
-    aynı parlaklıkta kırmızı ↔ başka renk titreşimi (WCAG "red flash") güvenli modda sınırlanır; bedeli kırmızı
-    içeriğin daha yavaş değişmesi. Sahne denetiminin kırmızı denemesi (`lyraska-kirmizi.*`: doygun kırmızı ↔ aynı
-    parlaklıkta gri, saniyede dört kez) frenli görüntüde ≤ 1 kırmızı parlama/sn ister. Kapılı PEAT ölçüsü (doygun
-    olmayan renk 0) süreksizdir: doygunluk sınırında görünmez bir renk değişimi değeri sıçratabilir; fren sürekli
-    (WCAG çalışma tanımı) değeri sınırlar. (2) Fren hızlı hareketi de yavaşlatır (iz bırakır): desen sınırı piksel başına çalıştığı için ince
-    ve hızlı ayrıntı (keskin dalga çizgileri, ince doku) da yavaşlar; yavaş ya da yumuşak değişim (piksel başına
-    saniyede `r_p`'den yavaş) değişmeden geçer. Gerçek presetlerdeki etkisi gerçek cihazda değerlendirilmeli.
-  - Butterchurn kendi WebGL2 bağlamında çizer; çıktısı her karede `processSource` ile dokuya yüklenir
-    (`texImage2D`). Bağlamlar arası kopya sürücüye göre işlemciden geçebilir; gerçek cihazda ölçülmeli.
-- **Denetim**: `flashGuardMath` testleri (işlemcideki kaynak uygulamayla kötü niyetli girdiler: 0,5–30 Hz kare
-  dalgalar, gürültü, tek bölge, kırmızı, hücre yarılarının titreşimi; bloktan ince şerit ve damanın 3–60/sn tersine
-  dönmesi, hareket eden keskin doku; yavaş görüntü, yavaş kayan yumuşak doku ve gece göğünün parlaklık eğrisi
-  değişmeden geçer) ve `check:scenes`'teki zamana bağlı ölçüm: `flashGuardCheck.ts` (yalnızca denetim paketinde,
-  programa girmez) bilerek parlayan deseni ve bilerek tersine dönen ince deseni (512×288'de 1 piksellik şerit ve dama;
-  blok 2×2 px, blok ortalaması sabit) gerçek tarayıcıda frenden geçirir, her kare ekranı okur, 4 piksel adımlı bütün
-  WCAG pencerelerinde `countFlashes` ile parlamaları, her pikselde `countChanges` ile tersine dönmeleri sayar. Frensiz
-  denetim saniyede ~10 parlama ve ~56 desen dönüşü görmeli (ölçüm çalışıyor), frenli her durum (güvenli mod) ≤ 1
-  parlama ve ≤ 1,05 desen dönüşü. Yalnızca ortalamayı sınırlayan eski fren bu ölçümde ince şeridi saniyede
-  ~35 kez tersine çevirdi.
+İşletim sistemindeki "animasyonları azalt" tercihine uyulur (`usePrefersReducedMotion`): sahneler yavaşlar ve vuruşa
+kilitlenmez, MilkDrop çalışmaz, parçacıklar ve davul örneği çizilmez, şeritte nabız ve patlama yoktur.
 
 ## MilkDrop sahnesi
 
@@ -649,7 +574,7 @@ görsel seçildi ─────▶ milkdrop_load(path) ─▶ milkdrop::load: b
                                              → Butterchurn JSON
 MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL → WebAssembly)
    her kare: visual_waveform → render({ audioLevels, elapsedTime: dt }) → görünmeyen tuval
-             → flashGuard.processSource(görünmeyen tuval, dt) → görünen tuval
+             → görünen 2D tuval (Butterchurn kopyalar)
 ```
 
 - **Çeviri Rust'ta** (`milkdrop/parse.rs`): satırlar anahtarına göre sınıflanır (ayar, `per_frame_N`,
@@ -710,17 +635,15 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
     arayüz (`milkdropShaders.ts`) Butterchurn'ün programının bağlanma durumuna bakar ve onu varsayılanla değiştirir
     (yoksa görüntü kararırdı; galeride "ekran kartında derlenemedi" yazar).
   - Ölçüm (yerel, preset depoya girmez; `shader::tests::korpus_olcumu`): projectM "Cream of the Crop"
-    (9 603 preset, 15 524 gölgelendirici) bkz. ROADMAP. Gölgelendiricinin ürettiği her kare yine parlaklık
-    freninden geçer; `check:scenes` bilerek çakan özgün bir gölgelendirici denemesiyle (`lyraska-golge.milk`) bunu
-    ölçer.
+    (9 603 preset, 15 524 gölgelendirici) bkz. ROADMAP. `check:scenes` özgün bir gölgelendirici denemesiyle
+    (`lyraska-golge.milk`) çevirinin gerçek tarayıcıda derlendiğini denetler.
 - **Eval yok**: Butterchurn `onlyUseWASM: true` ile kurulur; JavaScript yolu (`loadJSPreset`, 8 `new Function`) hiç
   çağrılmaz. CSP: `script-src 'self' 'wasm-unsafe-eval'` (`'unsafe-eval'` yok). `check:scenes` programı bu CSP ile
   açar, sayfada dizgi değerlendirmesinin engellendiğini ve Butterchurn'ün yine çizdiğini denetler; CSP'den
   `'wasm-unsafe-eval'` çıkarılınca görsel açılmaz (elle denendi).
-- **Görünmeyen tuval**: Butterchurn kendi OffscreenCanvas'ına (DOM'da değil) çizer; her karede bir 2D tuvale kopyalama
-  özelliği kapatılır (`outputGl = null`). Görünen tuvale yalnızca parlaklık freni çizer (varsayılan modda kareyi olduğu gibi geçirir).
-  Fren kurulamazsa varsayılan modda Butterchurn ayrı bir 2D tuvale frensiz çizer; güvenli modda sahne yerine
-  açıklama görünür.
+- **Görünmeyen tuval**: Butterchurn kendi OffscreenCanvas'ına (DOM'da değil) çizer ve her karede görünen 2D tuvale
+  kopyalar. Ekran kartı denetimi (WebGL2 var mı, adı, yazılımsal mı) ayrı, görünmeyen bir tuvalde yapılır; bağlamı
+  hemen bırakılır.
 - **Ne zaman değişir** (`lib/milkdrop.ts`, saf ve test edilir): Görsel Yönetmen'in notunda yeni bölüm başlayınca ya
   da drop açılınca; iki kendiliğinden geçiş arası en az 15 sn (çalarken; bu süre dolmadan gelen bölüm başı
   ertelenir, süre dolunca ilk ölçü başında geçilir), bölüm çok uzunsa 90 sn sonra ilk ölçü başında; analiz yoksa
@@ -736,12 +659,11 @@ MilkDropScene ─ loadPreset(json, harmanlama) ─▶ Butterchurn (eel-wasm: EEL
 - **Ekran kartı donması**: bir gölgelendirici ekran kartını uzun süre meşgul ederse Windows sürücüyü sıfırlar
   (TDR), WebGL bağlamları kaybolur ve sahne yeniden kurulur; yeniden kurulum aynı görseli bir daha açsaydı döngü
   sürerdi (temiz kareler kayıp sayacını sıfırlar). Bu yüzden görsel açılırken ya da açıldıktan sonraki 10 sn içinde
-  (`GPU_HANG_SECONDS`) görünen tuvalin ya da Butterchurn'ün tuvalinin bağlamı kaybolursa görsel suçlanır: kalıcı
+  (`GPU_HANG_SECONDS`) Butterchurn'ün tuvalinin bağlamı kaybolursa görsel suçlanır: kalıcı
   atlananlara girer (donma işaretiyle aynı liste), galeride nedeni yazılır, yeniden kurulum sonrakini açar. 10 sn'den
   sonraki kayıp (ör. sürücü güncellemesi, uyku) görseli suçlamaz.
-- "Animasyonları azalt" açıksa sahne çalışmaz, açıklama görünür. Güvenli modda fren r = 0,18/sn, r_p = 0,095/sn;
-  varsayılan modda fren sınırlamaz (kare olduğu gibi geçer).
-- Bağlam kaybı: görünen ya da görünmeyen tuvalin bağlamı kaybolursa sahne baştan kurulur, görsel yeniden açılır; arada
+- "Animasyonları azalt" açıksa sahne çalışmaz, açıklama görünür.
+- Bağlam kaybı: Butterchurn'ün tuvalinin bağlamı kaybolursa sahne 1 sn sonra baştan kurulur, görsel yeniden açılır; arada
   temiz bir kare çizilmeden art arda 3 kezden fazla kaybolursa sahne bırakılır (temiz kare sayacı sıfırlar).
 
 ## Arayüz yapısı
@@ -895,7 +817,7 @@ altındaki dosyalar değişmez: yedek doğrulanıp `geri-yukle-bekliyor.lyraska-
 yeniden açılır (eski kopya kilidi bırakana kadar yeni kopya 30 sn bekler; bırakmazsa anlaşılır bir mesaj çıkar;
 kapanış 10 sn'de bitmezse arayüz "kapatıp yeniden açın" der) ve `lib.rs`'te, **yalnızca tek örnek kilidi alınmışsa**
 (`data_dirs::restore_allowed`; kilit dosyası açılamadıysa yedek bekler, günlüğe yazılır; yarım kalmış bir iş de
-kurtarılmaz, `backup::recovery_blocked` kullanıcıya söyler ve güvenli modu yalnızca bellekte açar), hiçbir şey açılmadan
+kurtarılmaz, `backup::recovery_blocked` kullanıcıya söyler), hiçbir şey açılmadan
 `backup::apply_pending` çalışır:
 (0) önceki yarım işler kurtarılır (aşağıda; tamamlanamazsa bekleyen yedek uygulanmaz, `.askida` olarak saklanır).
 Sıra kodun adım numaralarıyla aynıdır (`restore_inner`): (1) yedek yeniden doğrulanır, (2) veritabanı açılır: bozuksa
@@ -924,8 +846,7 @@ Günlük yazılmadan kesilmişse veriye dokunulmamıştır. `X` yok ve `X.onceki
 varsa dokunulmaz ve bir kez söylenir; sonraki geri yüklemenin yolunu tutan eski bir `*.onceki` silinmez, yanına
 park edilir; `.sorunlu` dosyalarının üstüne yazılmaz. Sonuç `geri-yukleme-sonucu.json`'a yazılır; ana ekran
 gösterir (`RestoreNotice`): başarılı sonuç bir kez gelir, başarısız ya da yarım kalmış sonuç kullanıcı "Tamam"
-diyene kadar her açılışta gelir. Ekran güvenli modu geri yüklemede yalnızca sıkılaşır (şimdi açıksa açık kalır;
-yedekteki ayar JSON nesnesi değilse yerine yalnızca `{"visualSafe":true}` yazılır).
+diyene kadar her açılışta gelir. `settings.json` yedekteki gibi gelir (şimdiki dosyayla birleştirilmez).
 Yeniden başlatma Tauri'nin `restart`'ı değildir (o ilk açılışın argümanlarını aynen geçirir: "Birlikte aç" ile açılan
 programda aynı dosya yeniden çalar ve sürdürmeyi ezerdi): yeni kopya `launch::without_launch_files` argümanlarıyla
 başlatılır, sonra olay döngüsü kapanır. Oturum kaydı (`oturum.json`) yedeğe girmez ve geri yüklemede değişmez; yeniden
@@ -1044,20 +965,14 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 | Tempo oktavı: drum and bass 170'ler, yarım tempolu trap 140, hip-hop/pop ve balad kendi temposunda                                                                                                                                                                                                                                                                 | `analysis::tempo` testleri; türlere göre ölçüm `examples/tempo_olcum.rs` (elle)                                                                                                                                                                                                                                                                                                                                             |
 | Düzenli ölçüler aksak sayılmaz                                                                                                                                                                                                                                                                                                                                     | `analysis::meter` testi `duzenli_olculer_aksak_sayilmaz`                                                                                                                                                                                                                                                                                                                                                                    |
 | Ölçü belirsizse ölçü başı vurgulanmaz (yönetmen, otoyol, bilgi kartı)                                                                                                                                                                                                                                                                                              | `structure` testi `olcu_basi_tutarsiz_…`, `director`, highway, bileşen testi                                                                                                                                                                                                                                                                                                                                                |
-| Güvenli modda hiçbir sahne saniyede 1'den fazla parlamaz, nabız ≤ 1/sn                                                                                                                                                                                                                                                                                             | Sahne testleri (`sky`, `highway`, `stageLight`, `vu`, `director`) + `npm run check:scenes` (CI)                                                                                                                                                                                                                                                                                                                             |
-| Varsayılan modda sınır yok: her vuruş nabız, parlaklık hız sınırsız, fren kareyi olduğu gibi geçirir                                                                                                                                                                                                                                                               | `director`, `sky`, `highway`, `stageLight` testleri; MilkDrop ve "Kendi resmin" bileşen testleri; `check:scenes`                                                                                                                                                                                                                                                                                                            |
-| Parlama sınırı (güvenli mod) her renk temasında ve her gök manzarasında                                                                                                                                                                                                                                                                                            | `npm run check:scenes` (temaya göre renklenen sahneler, CI)                                                                                                                                                                                                                                                                                                                                                                 |
-| Parlaklık freni (güvenli mod): hücre ortalaması bir karede ≤ r·dt, saniyede ≤ 1                                                                                                                                                                                                                                                                                    | `flashGuardMath` testleri + `check:scenes` zamana bağlı ölçüm (frenli ve frensiz desen, CI)                                                                                                                                                                                                                                                                                                                                 |
-| Parlaklık freni (güvenli mod): ince desen (şerit, dama) blokta saniyede ≤ 1,04 kez tersine döner                                                                                                                                                                                                                                                                   | `flashGuardMath` testleri + `check:scenes` ince desen ölçümü (frenli ve frensiz, CI)                                                                                                                                                                                                                                                                                                                                        |
-| Parlayan denetim deseni programa girmez                                                                                                                                                                                                                                                                                                                            | `sceneCheck` testi "programa girmez"                                                                                                                                                                                                                                                                                                                                                                                        |
-| MilkDrop güvenli modda saniyede ≤ 1 parlar (preset ne olursa olsun); varsayılan modda frensiz geçer                                                                                                                                                                                                                                                                | `check:scenes` gerçek sahnede kare kare (frenli ve frensiz deneme preseti, CI); bileşen testleri                                                                                                                                                                                                                                                                                                                            |
+| Parlama sınırı yok: her vuruş nabız, parlaklık hız sınırsız                                                                                                                                                                                                                                                                                                        | `director`, `sky`, `highway`, `stageLight` testleri; MilkDrop ve "Kendi resmin" bileşen testleri; `check:scenes`                                                                                                                                                                                                                                                                                                            |
 | MilkDrop denklemleri yalnızca WebAssembly'ye derlenir, CSP'de `'unsafe-eval'` yok                                                                                                                                                                                                                                                                                  | Bileşen testi (`onlyUseWASM`), `check:scenes` (programın CSP'siyle, eval engelli)                                                                                                                                                                                                                                                                                                                                           |
 | `.milk` her bölümüyle çevrilir; bozuk dosya panik yaptırmaz; sınırlar                                                                                                                                                                                                                                                                                              | `milkdrop::parse` ve `milkdrop` testleri; sahne denetimindeki JSON ayrıştırıcının çıktısıyla aynı                                                                                                                                                                                                                                                                                                                           |
 | Yalnızca seçilen klasördeki `.milk` dosyaları açılır (bağlantı yok, ≤ 1 alt düzey)                                                                                                                                                                                                                                                                                 | `milkdrop` testleri `yalnizca_secilen_…`, `baglanti_ve_derin_dosyalar_acilmaz`, Windows yolu testi                                                                                                                                                                                                                                                                                                                          |
 | MilkDrop denklemleri programı donduramaz (döngü kırpılır, iç içe/piksel başı yok)                                                                                                                                                                                                                                                                                  | `milkdrop::eel` ve `parse` testleri; `check:scenes` döngü denemesi (gerçek tarayıcı)                                                                                                                                                                                                                                                                                                                                        |
 | Gölgelendirici çevirici programı çökertemez/donduramaz (yakıt, bellek, boyut)                                                                                                                                                                                                                                                                                      | `milkdrop::shader` testleri (sonsuz makro, derin ifade, büyük ve bozuk girdi)                                                                                                                                                                                                                                                                                                                                               |
 | Çevrilen gölgelendirici ekran kartını donduramaz (sabit, kısa döngüler; while yok)                                                                                                                                                                                                                                                                                 | `milkdrop::shader_loops` testleri, `shader` testi `sinirsiz_ya_da_cok_uzun_dongu_reddedilir`                                                                                                                                                                                                                                                                                                                                |
-| Çevrilen gölgelendirici gerçek tarayıcıda derlenir ve güvenli modda frenden geçer                                                                                                                                                                                                                                                                                  | `check:scenes` gölgelendirici denemesi (`data-shaders="ok"`, frenli ve frensiz parlama, CI)                                                                                                                                                                                                                                                                                                                                 |
+| Çevrilen gölgelendirici gerçek tarayıcıda derlenir                                                                                                                                                                                                                                                                                                                 | `check:scenes` gölgelendirici denemesi (`data-shaders="ok"`, CI)                                                                                                                                                                                                                                                                                                                                                            |
 | `hlslparser.wasm` depodaki kaynağın ta kendisi                                                                                                                                                                                                                                                                                                                     | CI "HLSL çevirici": wasi-sdk 30.0 ile yeniden derleyip baytı baytına karşılaştırır                                                                                                                                                                                                                                                                                                                                          |
 | Çalarken program kapanan görsel bir daha kendiliğinden seçilmez                                                                                                                                                                                                                                                                                                    | `src/lib/milkdrop.test.ts`, bileşen testleri (işaret, atlananlar, pagehide)                                                                                                                                                                                                                                                                                                                                                 |
 | Açıldıktan sonraki 10 sn içinde ekran kartını sıfırlatan görsel kalıcı atlanır                                                                                                                                                                                                                                                                                     | `src/lib/milkdrop.test.ts` (`blameContextLoss`), bileşen testleri (bağlam kaybı, iç tuval)                                                                                                                                                                                                                                                                                                                                  |
@@ -1111,12 +1026,10 @@ Her kural ya bir testle ya da CI'daki bir adımla denetlenir. Elle hatırlanmas�
 
 **Yeni bir sahne**
 
-- Hareket ve parlaklığı Görsel Yönetmen'in notundan türetin; Epilepsi güvenli modunda parlaklığı yalnızca nabız
-  olaylarına ve hız sınırlı değerlere bağlayın (varsayılan modda sınır yok); güvenli mod için kendi parlama testini
-  yazın; `scripts/check-scenes.mjs`'e ekleyin.
-  Renkleri bölüm temasından geliyorsa `themed: true` verin (parlama her temada ölçülür).
+- Hareket ve parlaklığı Görsel Yönetmen'in notundan türetin; "animasyonları azalt"a uyun;
+  `scripts/check-scenes.mjs`'e ekleyin.
 - Sahnenin yeni bir biçimi (gece göğündeki manzaralar gibi) varsa `looks` listesine ekleyin; denetim her
-  biçimi derleyip çizer ve parlama sınırını (güvenli modda) ölçer.
+  biçimi derleyip çizer.
 
 **Analizde yeni bir hesap**
 
