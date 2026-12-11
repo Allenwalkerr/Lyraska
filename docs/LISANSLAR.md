@@ -205,7 +205,7 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
   füzyonunun üçüncü ayağı; ürüne bağlı değil.
 - **Kaynak:** LibKeyFinder, Ibrahim Sha'ath (2011–2015), Mixxx bakımı: https://github.com/mixxxdj/libkeyfinder, commit
   `941e517` (`2.2.8-10-g941e517`). Dosyalar: `src/{keyfinder,lowpassfilter,audiodata,spectrumanalyser,chromatransform,
-  chromagram,keyclassifier,toneprofiles,windowfunctions,temporalwindowfactory,constants}.{cpp,h}`; deneme sayıları
+chromagram,keyclassifier,toneprofiles,windowfunctions,temporalwindowfactory,constants}.{cpp,h}`; deneme sayıları
   `tests/{lowpassfiltertest,keyfindertest}.cpp`.
 - **Lisans:** **GPL-3.0-or-later** (LibKeyFinder): projenin GPL-3.0-only lisansıyla uyumlu. C++ kodu programa
   bağlanmadı; mantığı Rust'a aktarıldı. Eşdeğerlik ölçümü için kaynak ve FFTW (GPL-2.0-or-later) yalnızca bulut
