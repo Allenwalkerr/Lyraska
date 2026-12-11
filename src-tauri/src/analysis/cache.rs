@@ -150,7 +150,8 @@ pub fn current_key_version() -> i64 {
 pub const LEGACY_SHOWN_KEY_VERSIONS: [i64; 2] = [1, KEY_NET_BASE + 1];
 
 /// Gösterilebilir tonun SQL koşulu (`<sütun> IN (paketsiz, paketli, eski paketsiz)`): iki yolun da güncel sürümle
-/// bulduğu ton ve yenilenmeyi bekleyen eski paketsiz ton ([`LEGACY_SHOWN_KEY_VERSIONS`]) gösterilir. Paket kurulunca
+/// bulduğu ton ve yenilenmeyi bekleyen eski ton (paketsiz ya da kapıdan önceki paketli; [`LEGACY_SHOWN_KEY_VERSIONS`])
+/// gösterilir. Paket kurulunca
 /// kütüphanenin tonları yeniden hesaplanırken (saatler sürebilir) eski ton görünmeye devam eder, yenisi gelince yerini
 /// alır; güncel iki yolun güveni aynı ölçekte ([`super::key_net::confidence`], [`super::key_bgate::confidence`]).
 pub fn shown_key_condition(column: &str) -> String {

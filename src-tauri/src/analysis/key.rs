@@ -820,6 +820,8 @@ mod tests {
         // çalıştırılarak; ilk dokuzu betiğin kendi `self_test` örnekleri).
         let cases = [
             ("Drum & Bass", true),
+            ("Drum and Bass", true),
+            ("Drum n Bass", true),
             ("Electronic", true),
             ("Tech House", true),
             ("Dancehall", false),
