@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { countFlashes } from "./flash";
 import { DEFAULT_PEAKS, emptyMeter, stepMeter } from "./meter";
-import { ENERGY_SLEW_PER_SECOND } from "./sky";
 import {
   STAGE_LIGHT_AT_REST,
-  STAGE_MAX_LUMINANCE,
   isStageLightAtRest,
   stageLightInput,
   stageLightStyle,
-  stageLuminance,
   stagePeaks,
   stepStageLight,
   type StageLight,
@@ -88,51 +84,10 @@ describe("sahne ışığı", () => {
     expect(busy.motion).toBeGreaterThan(0.95);
   });
 
-  it("güvenli modda parlaklık her karede yarı hız sınırı içinde değişir", () => {
-    for (const safe of [true]) {
-      let light = STAGE_LIGHT_AT_REST;
-      for (let i = 0; i < 600; i++) {
-        const loud = Math.floor(i / 7) % 2 === 0;
-        const next = stepStageLight(
-          light,
-          loud ? note({ mood: 1, release: 1 }) : null,
-          DT,
-          false,
-          safe,
-        );
-        const limit = 0.5 * ENERGY_SLEW_PER_SECOND * DT + 1e-12;
-        expect(Math.abs(next.glow - light.glow)).toBeLessThanOrEqual(limit);
-        expect(Math.abs(next.bloom - light.bloom)).toBeLessThanOrEqual(limit);
-        light = next;
-      }
-    }
-  });
-
-  it("varsayılan modda parlaklığın hız sınırı yoktur (yalnızca yumuşatılır)", () => {
+  it("parlaklığın hız sınırı yoktur (yalnızca yumuşatılır)", () => {
     const next = stepStageLight(STAGE_LIGHT_AT_REST, note({ mood: 1, release: 1 }), DT);
     expect(next.bloom).toBe(1);
-    expect(next.glow).toBeGreaterThan(5 * 0.5 * ENERGY_SLEW_PER_SECOND * DT);
-  });
-
-  it("güvenli modda en kötü durumda bile saniyede 3'ten fazla parlamaz (epilepsi güvenliği)", () => {
-    for (const safe of [true]) {
-      for (const hz of [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 20, 30]) {
-        let light = STAGE_LIGHT_AT_REST;
-        const luminance: number[] = [];
-        for (let i = 0; i < 600; i++) {
-          const on = Math.floor(i * DT * hz * 2) % 2 === 0;
-          const input = on
-            ? note({ mood: 1, release: 1, accent: i % 2 })
-            : note({ mood: 0, anticipation: 1 });
-          light = stepStageLight(light, input, DT, false, safe);
-          luminance.push(stageLuminance(light));
-          expect(stageLuminance(light)).toBeLessThanOrEqual(STAGE_MAX_LUMINANCE);
-        }
-        expect(countFlashes(luminance) / 10, `${hz} Hz, güvenli: ${safe}`).toBeLessThanOrEqual(2);
-      }
-    }
-    // Ölçüm boş değil: tam parlaklığın parlama sayacına göre anlamı var.
-    expect(STAGE_MAX_LUMINANCE).toBeGreaterThan(0.1);
+    expect(next.glow).toBeGreaterThan(0.1);
   });
 
   it("spektrum: droptan önce tepe noktaları asılı kalır, tizler canlıyken çevik düşer", () => {
@@ -154,14 +109,11 @@ describe("sahne ışığı", () => {
   });
 
   it("uzun bir sekme aradan sonra sıçramaz", () => {
-    const after = stepStageLight(
-      STAGE_LIGHT_AT_REST,
-      note({ mood: 1, release: 1 }),
-      30,
-      false,
-      true,
+    // Adım 0,25 sn'ye kırpılır: 30 sn'lik ara 0,25 sn'lik adımla aynı.
+    const input = note({ mood: 1, release: 1 });
+    expect(stepStageLight(STAGE_LIGHT_AT_REST, input, 30)).toEqual(
+      stepStageLight(STAGE_LIGHT_AT_REST, input, 0.25),
     );
-    expect(after.glow).toBeLessThanOrEqual(0.5 * ENERGY_SLEW_PER_SECOND * 0.25 + 1e-12);
   });
 
   it("yönetmen notunun gerekli kısmını alır; not yoksa ışık dinlenir", () => {

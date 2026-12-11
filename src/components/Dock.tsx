@@ -24,8 +24,6 @@ export interface DockProps {
   layout: TimelineLayout | null;
   /** Şeridin görünümü (Ayarlar → Şarkı haritası şeridi); `null` Klasik şerit. */
   draft?: { style: StripStyle; detail: StripDetail; drop?: DropEffect } | null;
-  /** Epilepsi güvenli modu (şerit taslakları). */
-  safe?: boolean;
   /** "Animasyonları azalt" (şerit taslakları durgun). */
   reducedMotion?: boolean;
   canNext: boolean;
@@ -42,7 +40,6 @@ export function Dock({
   position,
   layout,
   draft = null,
-  safe = false,
   reducedMotion = false,
   canNext,
   onPrevious,
@@ -66,8 +63,7 @@ export function Dock({
         layout={layout}
         draft={draft}
         // Duraklatılınca da durgun: tel titreşimi ya da parıltı donup kalmasın.
-        calm={safe || reducedMotion || !playing}
-        safe={safe}
+        calm={reducedMotion || !playing}
         still={reducedMotion || !playing}
         playing={playing}
       />

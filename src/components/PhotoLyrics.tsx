@@ -6,26 +6,24 @@ import { lyricFit, lyricFrame, lyricPan, photoLyricWords } from "../lib/lyrics";
  * "Kendi resmin" sahnesinde şarkı sözleri: başlık bloğunda, sanatçı adının altında tek satır. İnce,
  * okunur yazı (büyük harfe çevrilmez: Türkçe harfler olduğu gibi kalır). Söylenen kelime çubuk
  * renginden hafifçe ışıldar (`--photo-glow`, `PhotoScene` yazar), söylenenler okunur kalır,
- * sıradakiler soluk; satır değişimi yalnızca saydamlıkla. Epilepsi güvenli modunda ışıltı yoktur
- * (kelimeler yalnızca yavaş saydamlıkla ayrılır); "animasyonları azalt" açıkken geçiş yoktur (CSS).
+ * sıradakiler soluk; satır değişimi yalnızca saydamlıkla; "animasyonları azalt" açıkken geçiş
+ * yoktur (CSS).
  *
  * Uzun satır kesilmez: önce küçülür, o da yetmezse söylendikçe kelime kelime sola kayar
  * (`lyricFit`, `lyricPan`): sözün sonu hiçbir zaman kaybolmaz, söylenen kelime hep görünür.
- * `positionSecs` genel söz katmanıyla aynı zamandır (`lyricTime`). Varsayılan modda saydamlık ve
- * ışıltı söylendiği karede değişir (CSS geçişi sözü geride bırakırdı); güvenli modda yavaş geçiş.
+ * `positionSecs` genel söz katmanıyla aynı zamandır (`lyricTime`). Saydamlık ve ışıltı söylendiği
+ * karede değişir (CSS geçişi sözü geride bırakırdı).
  * Otomatik zamanlamada emin olunamayan satır soluk görünür ve sonunda küçük "tahmini" yazar.
  */
 export function PhotoLyrics({
   lyrics,
   positionSecs,
-  safe,
 }: {
   lyrics: Lyrics | null;
   positionSecs: number;
-  safe: boolean;
 }) {
   const frame = lyricFrame(lyrics, positionSecs);
-  const words = photoLyricWords(frame, safe);
+  const words = photoLyricWords(frame);
   const text = frame.line?.text ?? "";
   const boxRef = useRef<HTMLParagraphElement>(null);
   const innerRef = useRef<HTMLSpanElement>(null);
@@ -61,7 +59,7 @@ export function PhotoLyrics({
   const pan = lyricPan(words, fit.overflow);
   return (
     <p
-      className={`photo-lyrics${safe ? " is-safe" : ""}${fit.overflow > 0 ? " is-panning" : ""}`}
+      className={`photo-lyrics${fit.overflow > 0 ? " is-panning" : ""}`}
       ref={boxRef}
       style={{ opacity: frame.line ? frame.opacity : 0 }}
     >

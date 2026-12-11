@@ -2,7 +2,7 @@
  * Şarkı haritası şeridinin DOM ile çizilen üç görünümü (A–C; bkz. `lib/stripDraft.ts`). Hepsi aynı veriyi
  * kullanır; sarma, ipucu ve erişilebilirlik `SeekBar`'da kalır, burada yalnızca çizim var.
  * Çalınan kısım parlak, kalan soluk: içerik iki kez çizilir, parlak kopya çalma konumunda kırpılır.
- * `calm` (epilepsi güvenli modu ya da "animasyonları azalt") açıkken hiçbir şey kendiliğinden
+ * `calm` ("animasyonları azalt" ya da duraklatılmış) açıkken hiçbir şey kendiliğinden
  * hareket etmez, parıldamaz: yalnızca çalma konumu ilerler.
  */
 import { useId, type CSSProperties, type ReactNode } from "react";

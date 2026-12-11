@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MilkdropFolder, MilkdropPreset, VisualFrame } from "../lib/backend";
 
-/** Sahte çekirdek, sahte Butterchurn, sahte fren ve sahte WebGL. */
+/** Sahte çekirdek, sahte Butterchurn ve sahte WebGL. */
 const fake = vi.hoisted(() => ({
   folder: null as MilkdropFolder | null,
   picked: null as string | null,
@@ -11,17 +11,6 @@ const fake = vi.hoisted(() => ({
   setFolder: vi.fn(),
   webgl: true,
   software: false,
-  guardOk: true,
-  guard: null as null | {
-    storage: string;
-    processSource: ReturnType<typeof vi.fn>;
-    primeSource: ReturnType<typeof vi.fn>;
-    setSafe: ReturnType<typeof vi.fn>;
-    dispose: ReturnType<typeof vi.fn>;
-    reset: ReturnType<typeof vi.fn>;
-    process: ReturnType<typeof vi.fn>;
-  },
-  guardOptions: [] as unknown[],
   visualizers: [] as {
     options: Record<string, unknown>;
     canvas: unknown;
@@ -88,29 +77,12 @@ vi.mock("../lib/gl", async (importOriginal) => {
     getWebGl2: (canvas: HTMLCanvasElement) => {
       if (!fake.webgl) return null;
       if (fake.software) canvas.dataset.gpuCaveat = "software";
-      return { isContextLost: () => false } as never;
+      return { isContextLost: () => false, getExtension: () => null } as never;
     },
     gpuName: () => "deneme kartı",
     fitCanvas: () => ({ width: 320, height: 180, pixel: 1 }),
   };
 });
-
-vi.mock("../lib/flashGuard", () => ({
-  createFlashGuard: (_gl: unknown, options: unknown) => {
-    fake.guardOptions.push(options);
-    if (!fake.guardOk) return { ok: false, reason: "öz denetim başarısız" };
-    fake.guard = {
-      storage: "packed",
-      processSource: vi.fn(() => true),
-      primeSource: vi.fn(() => true),
-      setSafe: vi.fn(),
-      dispose: vi.fn(),
-      reset: vi.fn(),
-      process: vi.fn(() => true),
-    };
-    return { ok: true, guard: fake.guard };
-  },
-}));
 
 vi.mock("butterchurn", () => ({
   default: {
@@ -145,7 +117,7 @@ const SKIP_KEY = "lyraska.milkdrop.skipped";
 import type { ScenePresetControls } from "../hooks/useScenePresets";
 
 /** Sahne ve galeri aynı denetimleri paylaşır (programdaki gibi). */
-function Harness({ safe = false, gallery = false }: { safe?: boolean; gallery?: boolean }) {
+function Harness({ gallery = false }: { gallery?: boolean }) {
   const controls = useMilkdrop(true);
   return (
     <>
@@ -157,7 +129,7 @@ function Harness({ safe = false, gallery = false }: { safe?: boolean; gallery?: 
           milkdrop={controls}
         />
       )}
-      <MilkDropScene playing safe={safe} controls={controls} />
+      <MilkDropScene playing controls={controls} />
     </>
   );
 }
@@ -181,9 +153,6 @@ beforeEach(() => {
   fake.setFolder.mockReset();
   fake.webgl = true;
   fake.software = false;
-  fake.guardOk = true;
-  fake.guard = null;
-  fake.guardOptions = [];
   fake.visualizers = [];
   fake.tick = null;
   fake.waveform = null;
@@ -192,8 +161,26 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+/** Yeniden kurulumun 1 sn'lik bekleyişi elle ilerletilir; diğer zaman gerçek akar. */
+function useRebuildTimer() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+}
+
+/** Ekran kartı sıfırlandı: Butterchurn'ün tuvali kaybolur, sahne 1 sn sonra baştan kurulur. */
+function loseContext() {
+  act(() => {
+    fake.visualizers[fake.visualizers.length - 1]!.internalCanvas.dispatchEvent(
+      new Event("webglcontextlost"),
+    );
+  });
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+}
 
 describe("MilkDrop sahnesi", () => {
   it("klasör seçilmemişse açıklama, Klasör seç ve hazır görsel olmadığı notu görünür", async () => {
@@ -206,9 +193,9 @@ describe("MilkDrop sahnesi", () => {
     expect(fake.visualizers).toHaveLength(0);
   });
 
-  it("klasör seçilince görseller listelenir, biri yalnızca WebAssembly yoluyla açılır, güvenli modda frenden geçer", async () => {
+  it("klasör seçilince görseller listelenir, biri yalnızca WebAssembly yoluyla açılır, görünen tuvale çizilir", async () => {
     fake.picked = "C:/Görseller";
-    render(<Harness safe />);
+    render(<Harness />);
     await screen.findByRole("button", { name: "Klasör seç" });
     fake.folder = FOLDER;
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Klasör seç" })));
@@ -216,9 +203,9 @@ describe("MilkDrop sahnesi", () => {
 
     await waitFor(() => expect(fake.visualizers).toHaveLength(1));
     const visualizer = fake.visualizers[0]!;
-    // JS (`new Function`) yolu kapalı; görünmeyen tuvalden görünen tuvale kopya yok.
+    // JS (`new Function`) yolu kapalı; Butterchurn her karede görünen 2D tuvale kopyalar.
     expect(visualizer.options).toMatchObject({ onlyUseWASM: true, pixelRatio: 1 });
-    expect(visualizer.outputGl).toBeNull();
+    expect(visualizer.outputGl).not.toBeNull();
     await waitFor(() => expect(visualizer.loadPreset).toHaveBeenCalledTimes(1));
     expect(fake.loads).toHaveLength(1);
     expect(FOLDER.presets.map((p) => p.path)).toContain(fake.loads[0]);
@@ -226,10 +213,11 @@ describe("MilkDrop sahnesi", () => {
     expect(visualizer.loadPreset.mock.calls[0]![1]).toBe(0);
     const canvas = document.querySelector<HTMLCanvasElement>(".milkdrop-scene__canvas")!;
     await waitFor(() => expect(canvas.dataset.preset).toBeDefined());
+    expect(visualizer.canvas).toBe(canvas);
     expect(canvas.dataset.webgl).toBe("on");
-    expect(canvas.dataset.guard).toBe("packed");
+    expect(canvas.dataset.gpu).toBe("deneme kartı");
 
-    // Bir kare: sessizlik (çalmıyor) ile çizilir, görüntü frenden geçer (gerçek dt ile).
+    // Bir kare: sessizlik (çalmıyor) ile çizilir (gerçek dt ile).
     act(() => fake.tick?.(null, 1 / 60));
     expect(visualizer.render).toHaveBeenCalledTimes(1);
     const { audioLevels, elapsedTime } = visualizer.render.mock.calls[0]![0] as {
@@ -239,37 +227,6 @@ describe("MilkDrop sahnesi", () => {
     expect(audioLevels.timeByteArray).toHaveLength(1024);
     expect(audioLevels.timeByteArray[0]).toBe(128);
     expect(elapsedTime).toBeCloseTo(1 / 60);
-    expect(fake.guard!.processSource).toHaveBeenCalledWith(visualizer.internalCanvas, 1 / 60);
-    expect(fake.guard!.primeSource).not.toHaveBeenCalled();
-  });
-
-  it("varsayılan modda kare frensiz geçer; güvenli mod açılınca fren o kareden sürer", async () => {
-    fake.folder = FOLDER;
-    const { rerender } = render(<Harness />);
-    await waitFor(() => expect(fake.visualizers[0]?.loadPreset).toHaveBeenCalledTimes(1));
-    const visualizer = fake.visualizers[0]!;
-    await waitFor(() =>
-      expect(
-        document.querySelector<HTMLCanvasElement>(".milkdrop-scene__canvas")!.dataset.preset,
-      ).toBeDefined(),
-    );
-    // Varsayılan mod: frenin durumu her karede o kareye getirilir (sınır yok).
-    act(() => fake.tick?.(null, 1 / 60));
-    act(() => fake.tick?.(null, 1 / 60));
-    expect(fake.guard!.primeSource).toHaveBeenCalledTimes(2);
-    expect(fake.guard!.primeSource).toHaveBeenLastCalledWith(visualizer.internalCanvas);
-    expect(fake.guard!.processSource).not.toHaveBeenCalled();
-    // Güvenli mod açılınca fren devreye girer (sahne yeniden kurulmaz).
-    rerender(<Harness safe />);
-    act(() => fake.tick?.(null, 1 / 60));
-    expect(fake.guard!.processSource).toHaveBeenCalledWith(visualizer.internalCanvas, 1 / 60);
-    expect(fake.guard!.primeSource).toHaveBeenCalledTimes(2);
-    // Yeniden kapanınca kare yine olduğu gibi geçer.
-    rerender(<Harness />);
-    act(() => fake.tick?.(null, 1 / 60));
-    expect(fake.guard!.primeSource).toHaveBeenCalledTimes(3);
-    expect(fake.guard!.processSource).toHaveBeenCalledTimes(1);
-    expect(fake.visualizers).toHaveLength(1);
   });
 
   it("sonraki görsel en az 3 sn harmanlanır; galeride ad, Önceki/Sonraki ve not görünür", async () => {
@@ -410,7 +367,7 @@ describe("MilkDrop sahnesi", () => {
     act(() => fake.tick?.(null, 1 / 60));
     await waitFor(() => expect(visualizer.loadPreset).toHaveBeenCalledTimes(2));
     expect(fake.loads[1]).not.toBe(fake.loads[0]);
-    // Hatalı görsel karışmasın: yeni görsel harmanlamadan gelir (fren ani geçişi yine yumuşatır).
+    // Hatalı görsel karışmasın: yeni görsel harmanlamadan gelir.
     expect(visualizer.loadPreset.mock.calls[1]![1]).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: /MilkDrop/ }));
     expect(await screen.findByRole("group", { name: "MilkDrop görselleri" })).toHaveTextContent(
@@ -424,21 +381,14 @@ describe("MilkDrop sahnesi", () => {
     let clock = 1000;
     vi.spyOn(performance, "now").mockImplementation(() => clock);
     vi.spyOn(Math, "random").mockReturnValue(0);
+    useRebuildTimer();
     render(<Harness gallery />);
-    const canvas = await waitFor(() => {
-      const found = document.querySelector<HTMLCanvasElement>(".milkdrop-scene__canvas");
-      expect(found).not.toBeNull();
-      return found!;
-    });
     await waitFor(() => expect(fake.visualizers[0]?.loadPreset).toHaveBeenCalledTimes(1));
     const first = fake.loads[0]!;
     act(() => fake.tick?.(null, 1 / 60));
     // 4 sn sonra ekran kartı sıfırlandı (ör. gölgelendiricideki uzun döngü: Windows TDR).
     clock += 4000;
-    act(() => {
-      canvas.dispatchEvent(new Event("webglcontextlost"));
-      canvas.dispatchEvent(new Event("webglcontextrestored"));
-    });
+    loseContext();
     // Yeniden kurulumda aynı görsel değil, sonraki açılır; suçlanan görsel kalıcı atlanır.
     await waitFor(() => expect(fake.visualizers[1]?.loadPreset).toHaveBeenCalled());
     expect(fake.loads[fake.loads.length - 1]).not.toBe(first);
@@ -447,14 +397,11 @@ describe("MilkDrop sahnesi", () => {
     expect(await screen.findByRole("group", { name: "MilkDrop görselleri" })).toHaveTextContent(
       "ekran kartı",
     );
-    // İç tuvalin (Butterchurn) kaybı da sayılır; 10 sn'den sonraki kayıp görseli suçlamaz.
+    // 10 sn'den sonraki kayıp görseli suçlamaz.
     const second = fake.loads[fake.loads.length - 1]!;
     act(() => fake.tick?.(null, 1 / 60));
     clock += 11_000;
-    act(() => {
-      canvas.dispatchEvent(new Event("webglcontextlost"));
-      canvas.dispatchEvent(new Event("webglcontextrestored"));
-    });
+    loseContext();
     await waitFor(() => expect(fake.visualizers[2]?.loadPreset).toHaveBeenCalled());
     expect(fake.loads[fake.loads.length - 1]).toBe(second);
     expect(JSON.parse(window.localStorage.getItem(SKIP_KEY)!)).toEqual([first]);
@@ -479,6 +426,7 @@ describe("MilkDrop sahnesi", () => {
     // Görsel suçlanmasın: her kayıp açılıştan 10 sn'den sonra.
     let clock = 0;
     vi.spyOn(performance, "now").mockImplementation(() => (clock += 20_000));
+    useRebuildTimer();
     render(<Harness />);
     const canvas = await waitFor(() => {
       const found = document.querySelector<HTMLCanvasElement>(".milkdrop-scene__canvas");
@@ -487,10 +435,7 @@ describe("MilkDrop sahnesi", () => {
     });
     const loseAndRestore = async (clean: boolean) => {
       const count = fake.visualizers.length;
-      act(() => {
-        canvas.dispatchEvent(new Event("webglcontextlost"));
-        canvas.dispatchEvent(new Event("webglcontextrestored"));
-      });
+      loseContext();
       await waitFor(() => expect(fake.visualizers.length).toBe(count + 1));
       if (clean) {
         await waitFor(() => expect(fake.visualizers[count]!.loadPreset).toHaveBeenCalled());
@@ -503,10 +448,7 @@ describe("MilkDrop sahnesi", () => {
     expect(canvas).not.toHaveAttribute("hidden");
     // Art arda dört kayıp (arada kare yok): sahne bırakılır.
     for (let i = 0; i < 3; i++) await loseAndRestore(false);
-    act(() => {
-      canvas.dispatchEvent(new Event("webglcontextlost"));
-      canvas.dispatchEvent(new Event("webglcontextrestored"));
-    });
+    loseContext();
     expect(await screen.findByText(/çizmeyi bıraktı/)).toBeInTheDocument();
     // Hiçbir görsel suçlanmadı.
     expect(window.localStorage.getItem(SKIP_KEY)).toBeNull();
@@ -522,72 +464,15 @@ describe("MilkDrop sahnesi", () => {
     expect(fake.visualizers).toHaveLength(0);
   });
 
-  it("güvenli modda parlaklık freni kurulamazsa sahne hiç gösterilmez", async () => {
+  it("yazılımsal ekran kartında görünen tuval boyut sınırını alır", async () => {
+    // Yazılımsal WebGL'de Butterchurn'ün boyu küçük sınırla ölçülmeli (`fitCanvas` →
+    // `isSoftwareGl`), yoksa tam çözünürlükte işlemcide çizilir.
     fake.folder = FOLDER;
-    fake.guardOk = false;
-    render(<Harness safe />);
-    expect(await screen.findByText(/Parlaklık freni bu ekran kartında kurulamadı/)).toBeVisible();
-    expect(document.querySelector(".milkdrop-scene__canvas")).toHaveAttribute("hidden");
-    expect(fake.visualizers).toHaveLength(0);
-  });
-
-  it("varsayılan modda parlaklık freni kurulamazsa görüntü frensiz gösterilir; güvenli modda gizlenir", async () => {
-    fake.folder = FOLDER;
-    fake.guardOk = false;
-    const { rerender } = render(<Harness />);
-    await waitFor(() => expect(fake.visualizers[0]?.loadPreset).toHaveBeenCalledTimes(1));
-    const raw = document.querySelector<HTMLCanvasElement>(".milkdrop-scene__raw")!;
-    const guarded = document.querySelector<HTMLCanvasElement>(".milkdrop-scene__canvas")!;
-    // Butterchurn her karede görünen 2D tuvale kopyalar: görüntü frensiz.
-    const visualizer = fake.visualizers[0]!;
-    expect(visualizer.canvas).toBe(raw);
-    expect(visualizer.outputGl).not.toBeNull();
-    await waitFor(() => expect(raw).not.toHaveAttribute("hidden"));
-    expect(guarded).toHaveAttribute("hidden");
-    expect(raw.dataset.guard).toBe("off");
-    expect(screen.queryByText(/Parlaklık freni bu ekran kartında kurulamadı/)).toBeNull();
-    act(() => fake.tick?.(null, 1 / 60));
-    expect(visualizer.render).toHaveBeenCalledTimes(1);
-
-    // Güvenli mod açılınca sahne hemen gizlenir, çizim durur ve açıklama görünür.
-    rerender(<Harness safe />);
-    expect(raw).toHaveAttribute("hidden");
-    act(() => fake.tick?.(null, 1 / 60));
-    expect(visualizer.render).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText(/Parlaklık freni bu ekran kartında kurulamadı/)).toBeVisible();
-    expect(fake.visualizers).toHaveLength(1);
-
-    // Kapanınca frensiz görüntü yeniden kurulur.
-    rerender(<Harness />);
-    await waitFor(() => expect(fake.visualizers).toHaveLength(2));
-    await waitFor(() => expect(raw).not.toHaveAttribute("hidden"));
-    expect(screen.queryByText(/Parlaklık freni bu ekran kartında kurulamadı/)).toBeNull();
-  });
-
-  it("fren kurulamazsa frensiz tuval yazılımsal ekran kartının boyut sınırını da alır", async () => {
-    // Fren en çok yazılımsal WebGL'de kurulamaz: frensiz tuval (Butterchurn'ün boyu) o sınırla
-    // ölçülmeli (`fitCanvas` → `isSoftwareGl`), yoksa tam çözünürlükte işlemcide çizilir.
-    fake.folder = FOLDER;
-    fake.guardOk = false;
     fake.software = true;
     render(<Harness />);
     await waitFor(() => expect(fake.visualizers[0]?.loadPreset).toHaveBeenCalledTimes(1));
-    const raw = document.querySelector<HTMLCanvasElement>(".milkdrop-scene__raw")!;
-    expect(raw.dataset.gpuCaveat).toBe("software");
-  });
-
-  it("güvenli modda fren sıkı çalışır", async () => {
-    fake.folder = FOLDER;
-    const { rerender } = render(<Harness safe />);
-    await waitFor(() => expect(fake.visualizers).toHaveLength(1));
-    // Kırmızı kanal da frenlenir (güvenli modda kırmızı parlama; sahibinin onayı, 6 Kasım 2026).
-    expect(fake.guardOptions[0]).toEqual({ safe: true, red: true });
-    // Ayar sahne açıkken değişince fren hemen uyar (sahne yeniden kurulmaz).
-    rerender(<Harness safe={false} />);
-    expect(fake.guard!.setSafe).toHaveBeenLastCalledWith(false);
-    rerender(<Harness safe />);
-    expect(fake.guard!.setSafe).toHaveBeenLastCalledWith(true);
-    expect(fake.visualizers).toHaveLength(1);
+    const canvas = document.querySelector<HTMLCanvasElement>(".milkdrop-scene__canvas")!;
+    expect(canvas.dataset.gpuCaveat).toBe("software");
   });
 
   it("animasyonları azalt açıksa sahne çalışmaz, kısa açıklama görünür", async () => {

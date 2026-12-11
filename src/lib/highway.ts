@@ -15,15 +15,11 @@ import { SCENE_CLOCK_PERIOD, foldTime } from "./sceneClock";
  * - Doku katmanı: vuruş yoğunluğu yolun kıvrılmasını ve şehir pencerelerinin değişimini
  *   hızlandırır (yoğun bölümde şehir daha canlı).
  *
- * Parlaklık hızı: ekranın parlaklığını değiştiren tek değer (parıltı ve açılım) varsayılan
- * modda yalnızca yumuşatılır, hız sınırı yoktur; Epilepsi güvenli modunda saniyede en fazla
- * `ENERGY_SLEW_PER_SECOND`'ın yarısı kadar değişir (`brightnessSlew`) ve lambalar saniyede en
- * fazla bir geçer. Vuruşlar parlaklıktan çok yolun akışına yansır.
+ * Parlaklık hızı: ekranın parlaklığını değiştiren tek değer (parıltı ve açılım) yalnızca
+ * yumuşatılır, hız sınırı yoktur. Vuruşlar parlaklıktan çok yolun akışına yansır.
  */
 
 import {
-  BLOOM_LUMINANCE,
-  brightnessSlew,
   clamp01,
   drumHold,
   slew,
@@ -35,7 +31,7 @@ import {
 } from "./sky";
 
 export interface HighwayState {
-  /** Ufuk parıltısı (parlaklık; güvenli modda hız sınırlı). */
+  /** Ufuk parıltısı (parlaklık). */
   glow: number;
   /** Yolda alınan yol, şerit çizgisi aralığı biriminde (her vuruşta 1). */
   dash: number;
@@ -43,7 +39,7 @@ export interface HighwayState {
   lamp: number;
   /** Droptan önceki gerilim (0..1; yavaş). */
   tension: number;
-  /** Drop açılımı (0..1; parlaklığı etkiler, güvenli modda hız sınırlı). */
+  /** Drop açılımı (0..1; parlaklığı etkiler). */
   bloom: number;
   palette: Palette;
   /** Sahne saati (saniye; yolun kıvrılması ve şehir pencereleri için). */
@@ -52,8 +48,7 @@ export interface HighwayState {
   motion: number;
   /**
    * Davulun örnek tepkisi (geliştirme bayrağı, `drumPreview.ts`): bas davulda lambalar parlar,
-   * trampette orta şerit çizgileri parıldar (0..1). Kapalıyken, güvenli modda ve "animasyonları
-   * azalt"ta 0.
+   * trampette orta şerit çizgileri parıldar (0..1). Kapalıyken ve "animasyonları azalt"ta 0.
    */
   kick: number;
   snare: number;
@@ -103,11 +98,6 @@ const LOCK_SECONDS = 0.2;
 const MIN_ADVANCE = 0.3;
 /** Drop açılımı bu değerin üstündeyken çizgiler (ve lambalar) iki kat hızla geçer. */
 const DOUBLE_TIME_BLOOM = 0.5;
-/**
- * Güvenli modda lambaların geçiş sıklığı için üst sınır (lamba / saniye), yakalarken bile.
- * Varsayılan modda sınır yoktur.
- */
-const SAFE_LAMP_RATE = 1;
 /** "Animasyonları azalt" açıkken hareket bu oranda yavaşlar (ve vuruşa kilitlenmez). */
 const REDUCED_MOTION_SPEED = 0.25;
 /** Gerilimin değişim hızı (tam ölçek / saniye). */
@@ -115,11 +105,6 @@ const TENSION_SLEW_PER_SECOND = 0.8;
 /** Açılımın parıltıya katkısı. */
 const BLOOM_GLOW = 0.35;
 
-/**
- * Parıltının ekrana katabileceği bağıl parlaklık için güvenli üst sınır (parlama
- * testinde kullanılır). Chromium'da ölçülen değişim bunun çok altında kalır.
- */
-export const HIGHWAY_MAX_LUMINANCE = 0.35;
 /** Parıltı sıfırken bile ufuk tamamen kararmaz. */
 export const GLOW_BASE = 0.3;
 
@@ -132,10 +117,8 @@ export function stepHighway(
   input: HighwayInput | null,
   dt: number,
   reducedMotion = false,
-  safe = false,
 ): HighwayState {
   const step = Math.max(0, Math.min(dt, 0.25)); // sekme/uyku sonrası sıçramayı sınırla
-  const slewRate = brightnessSlew(step, safe);
   const director = input?.director ?? null;
 
   // Parıltı: bas ağırlıklı enerji; sakin bölümde sönük, yoğun bölümde canlı.
@@ -148,18 +131,18 @@ export function stepHighway(
           : level,
       )
     : 0;
-  const glow = slew(prev.glow, smooth(prev.glow, goal, step), slewRate);
+  const glow = smooth(prev.glow, goal, step);
   const tension = slew(
     prev.tension,
     clamp01(director?.anticipation ?? 0),
     TENSION_SLEW_PER_SECOND * step,
   );
-  const bloom = slew(prev.bloom, clamp01(director?.release ?? 0), slewRate);
+  const bloom = clamp01(director?.release ?? 0);
 
   // Yol: vuruşa (çizgiler) ve ölçüye (lambalar) kilitli akış.
   const beat = input?.beat && Number.isFinite(input.beat.bpm) ? input.beat : null;
-  // Drop açılımında çizgiler iki kat hızla geçer (güvenli modda geçmez).
-  const multiple = bloom > DOUBLE_TIME_BLOOM && !safe ? 2 : 1;
+  // Drop açılımında çizgiler iki kat hızla geçer.
+  const multiple = bloom > DOUBLE_TIME_BLOOM ? 2 : 1;
   const dashRate = beat ? (clampBpm(beat.bpm) / 60) * multiple : IDLE_DASH_RATE;
   const motion = reducedMotion ? REDUCED_MOTION_SPEED : 1;
   const locked = !reducedMotion;
@@ -174,7 +157,6 @@ export function stepHighway(
     (dashRate / DASHES_PER_LAMP) * motion * step,
     locked && beat && director?.barPhase != null ? director.barPhase * multiple : null,
     step,
-    safe ? SAFE_LAMP_RATE * step : Number.POSITIVE_INFINITY,
   );
 
   const textureMotion = smoothTexture(prev.motion, input ? director?.motion : undefined, step);
@@ -190,9 +172,9 @@ export function stepHighway(
       ? prev.time
       : (prev.time + step * (0.8 + 0.4 * textureMotion)) % SCENE_CLOCK_PERIOD,
     motion: textureMotion,
-    // Davul örneği: güvenli modda ve "animasyonları azalt"ta hiç yok (yeni parlama kaynağı olmasın).
-    kick: safe || reducedMotion || !input ? 0 : drumHold(prev.kick, director?.kick, step),
-    snare: safe || reducedMotion || !input ? 0 : drumHold(prev.snare, director?.snare, step),
+    // Davul örneği: "animasyonları azalt"ta hiç yok.
+    kick: reducedMotion || !input ? 0 : drumHold(prev.kick, director?.kick, step),
+    snare: reducedMotion || !input ? 0 : drumHold(prev.snare, director?.snare, step),
   };
 }
 
@@ -200,31 +182,15 @@ export function stepHighway(
  * Faz kilitli ilerleme: `distance` her adımda `nominal` kadar ilerler; hedef faz
  * varsa (0..1 kesir, birim başına) farkın bir kısmı kapatılır. Hiçbir zaman geri gitmez.
  */
-function advance(
-  distance: number,
-  nominal: number,
-  phase: number | null,
-  dt: number,
-  maxDelta = Number.POSITIVE_INFINITY,
-): number {
+function advance(distance: number, nominal: number, phase: number | null, dt: number): number {
   let delta = nominal;
   if (phase !== null && Number.isFinite(phase)) {
     const error = wrapHalf(fract(phase) - fract(distance + nominal));
     delta = Math.max(nominal * MIN_ADVANCE, nominal + error * (1 - Math.exp(-dt / LOCK_SECONDS)));
   }
-  delta = Math.min(delta, maxDelta);
   // Kayan noktada hassasiyet kaybolmasın: büyük değerler tam sayı adımlarla sarılır.
   const next = distance + delta;
   return next > 10_000 ? next - Math.floor(next / 1000) * 1000 : next;
-}
-
-/** Ufuk parıltısının ekrana kattığı göreli parlaklık (gölgelendiricideki formülün üst sınırı). */
-export function highwayLuminance(glow: number, bloom = 0): number {
-  const strength = GLOW_BASE + (1 - GLOW_BASE) * clamp01(glow);
-  return (
-    (HIGHWAY_MAX_LUMINANCE * strength * (1 + BLOOM_LUMINANCE * clamp01(bloom))) /
-    (1 + BLOOM_LUMINANCE)
-  );
 }
 
 function clampBpm(bpm: number): number {

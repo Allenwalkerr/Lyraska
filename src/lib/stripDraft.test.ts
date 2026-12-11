@@ -170,7 +170,7 @@ describe("stringRing (tel titreşimi)", () => {
     expect(stringRing(9, beats, false)).toBe(0);
   });
 
-  it("güvenli modda ve 'animasyonları azalt'ta tel hiç titremez", () => {
+  it("'animasyonları azalt'ta tel hiç titremez", () => {
     for (let t = 9; t < 15; t += 0.01) expect(stringRing(t, beats, true)).toBe(0);
   });
 

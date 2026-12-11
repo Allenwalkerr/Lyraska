@@ -11,7 +11,6 @@ import {
 import { createPortal } from "react-dom";
 import { Dock } from "./Dock";
 import { DropOverlay } from "./DropOverlay";
-import { FlashWarning } from "./FlashWarning";
 import { RestoreNotice } from "./RestoreNotice";
 import { EqualizerPanel } from "./EqualizerPanel";
 import { InfoStack, type UpNext } from "./InfoStack";
@@ -78,7 +77,6 @@ import { useCover, type CoverAlbum } from "../hooks/useCover";
 import { useSongKey } from "../hooks/useSongKey";
 import { useSongMap } from "../hooks/useSongMap";
 import { useSync } from "../hooks/useSync";
-import { useVisualSafe } from "../hooks/useVisualSafe";
 import { useMarker } from "../hooks/useMarker";
 import { useLibrary } from "../hooks/useLibrary";
 import { useAbx } from "../hooks/useAbx";
@@ -123,7 +121,6 @@ export function PlayerScreen() {
   const equalizer = useEqualizer();
   const headphone = useHeadphone();
   const crossfeed = useCrossfeed();
-  const visualSafe = useVisualSafe();
   const playbackOptions = usePlaybackOptions();
   const [scene, chooseScene] = useScene();
   const scenePresets = useScenePresets();
@@ -386,7 +383,6 @@ export function PlayerScreen() {
           scene={scene}
           playing={playing}
           hasTrack={hasTrack}
-          safe={visualSafe.safe}
           skyLook={skyLook.look}
           looks={scenePresets.looks}
           milkdrop={milkdrop}
@@ -507,7 +503,6 @@ export function PlayerScreen() {
           cinema={cinema}
           audioDelaySecs={sync.delayMs / 1000}
           soundShaped={soundShaped}
-          safe={visualSafe.safe}
           next={upNext}
           layout={layout}
           stripDraft={stripDraft}
@@ -694,7 +689,6 @@ export function PlayerScreen() {
               info={info}
               status={status}
               available={player.available}
-              visualSafe={visualSafe}
               playback={playbackOptions}
               skyLook={skyLook}
               stripLook={stripLook}
@@ -707,11 +701,6 @@ export function PlayerScreen() {
 
       <DropOverlay dragging={drop.dragging} notice={drop.notice} />
       <RestoreNotice />
-      <FlashWarning
-        safe={visualSafe.safe}
-        ready={visualSafe.loaded}
-        onEnableSafe={() => void visualSafe.setSafe(true)}
-      />
     </main>
   );
 }
@@ -748,7 +737,6 @@ interface LiveChromeProps {
   /** Ses aygıtının ek gecikmesi (saniye): sözler görseller gibi bu kadar geriden okunur (`lyricTime`). */
   audioDelaySecs: number;
   soundShaped: boolean;
-  safe: boolean;
   next: UpNext | null;
   layout: TimelineLayout | null;
   /** Şeridin görünümü (Ayarlar → Şarkı haritası şeridi); `null` Klasik şerit. */
@@ -783,7 +771,6 @@ function LiveChrome({
   cinema,
   audioDelaySecs,
   soundShaped,
-  safe,
   next,
   layout,
   stripDraft,
@@ -802,7 +789,6 @@ function LiveChrome({
         <LyricsOverlay
           lyrics={lyrics}
           positionSecs={lyricTime(position, audioDelaySecs, lyricShiftSecs)}
-          safe={safe}
           notice={lyricNotice}
           effect={lyricEffect}
         />
@@ -816,7 +802,6 @@ function LiveChrome({
               <PhotoLyrics
                 lyrics={lyrics}
                 positionSecs={lyricTime(position, audioDelaySecs, lyricShiftSecs)}
-                safe={safe}
               />,
               lyricsSlot,
             )
@@ -828,7 +813,6 @@ function LiveChrome({
               <PhotoLyrics
                 lyrics={lyrics}
                 positionSecs={lyricTime(position, audioDelaySecs, lyricShiftSecs)}
-                safe={safe}
               />
             </div>
           )}
@@ -851,7 +835,6 @@ function LiveChrome({
             songMap={songMap}
             songKey={songKey}
             soundShaped={soundShaped}
-            safe={safe}
             next={next}
           />
         </div>
@@ -861,7 +844,6 @@ function LiveChrome({
           position={position}
           layout={layout}
           draft={stripDraft}
-          safe={safe}
           reducedMotion={reducedMotion}
           canNext={canNext}
           onPrevious={onPrevious}

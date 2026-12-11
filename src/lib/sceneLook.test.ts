@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { countFlashes } from "./flash";
 import { SCENE_CLOCK_PERIOD, SHADER_TIME_LIMIT, foldTime } from "./sceneClock";
 import {
   DEFAULT_SCENE_LOOK,
@@ -22,7 +21,7 @@ import {
   type PaletteFade,
   type ScenePalette,
 } from "./sceneLook";
-import { SHADER_MAX_WINDOW_LUMINANCE, SHADER_SCENES, sceneLevel } from "./shaderScene";
+import { SHADER_SCENES, sceneLevel } from "./shaderScene";
 import { SKY_AT_REST, SKY_THEMES, parseHexColor, stepSky, type DirectorInput } from "./sky";
 
 const DT = 1 / 60;
@@ -50,8 +49,6 @@ const THEMES = Array.from({ length: SKY_THEMES }, (_, i) => pair(`--sky-theme-${
 const PALETTES = Object.fromEntries(
   FIXED_PALETTES.map((id) => [id, pair(`--scene-palette-${id}`)]),
 ) as Record<Exclude<ScenePalette, "theme">, ColorPair>;
-const colorsOf = (palette: ScenePalette): ColorPair =>
-  palette === "theme" ? THEMES[0]! : PALETTES[palette];
 
 const maxChannelStep = (a: ColorPair, b: ColorPair) =>
   Math.max(
@@ -214,7 +211,7 @@ describe("sahnenin kendi saati", () => {
       let first = Number.NaN;
       for (let i = 0; i < 600; i++) {
         const on = Math.floor(i / 20) % 2 === 0;
-        sky = stepSky(sky, on ? [1, 0.8, 0.6] : [0.1, 0.1, 0.1], DT, false, director, false);
+        sky = stepSky(sky, on ? [1, 0.8, 0.6] : [0.1, 0.1, 0.1], DT, false, director);
         look = stepLook(look, sky.flowTime, { speed, palette: "theme" }, THEMES[0]!, DT);
         levels.push(sceneLevel(sky));
         if (i === 0) first = sky.flowTime; // ilk karede saat akıştan başlar
@@ -264,26 +261,6 @@ describe("palet geçişi", () => {
     // Sekme/uyku sonrası uzun aralıkta da en fazla çeyrek saniyelik adım.
     const jumped = stepPaletteFade(fade, "forest", PALETTES.forest, 10);
     expect(jumped.mix).toBeCloseTo(fade.mix + 0.25, 9);
-  });
-
-  it("paletler arasında hızlı gidip gelmek parlama üretmez (tasarım: renkler karışarak geçer)", () => {
-    // Sahnenin en kötü penceredeki parlaklığı renklerin parlaklığıyla orantılı varsayılır; en
-    // parlak tema `SHADER_MAX_WINDOW_LUMINANCE`'a karşılık gelir.
-    const brightest = Math.max(...THEMES.map((t) => luminance(t.low)));
-    const order: ScenePalette[] = ["theme", "rose", "forest", "ember", "ice"];
-    for (const hz of [0.5, 1, 2, 3, 5, 10, 30]) {
-      for (const [a, b] of order.flatMap((x) => order.map((y) => [x, y] as const))) {
-        if (a === b) continue;
-        let fade: PaletteFade | null = null;
-        const series: number[] = [];
-        for (let i = 0; i < 300; i++) {
-          const palette = Math.floor(i * DT * hz * 2) % 2 === 0 ? a : b;
-          fade = stepPaletteFade(fade, palette, colorsOf(palette), DT);
-          series.push((SHADER_MAX_WINDOW_LUMINANCE * luminance(fade.shown.low)) / brightest);
-        }
-        expect(countFlashes(series), `${a} ↔ ${b}, ${hz} Hz`).toBe(0);
-      }
-    }
   });
 
   it("görünüm durumunda palet ve saat birlikte ilerler", () => {

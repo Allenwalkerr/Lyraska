@@ -244,21 +244,21 @@ export function hasTimedLyrics(lyrics: Lyrics | null): boolean {
 export interface PhotoLyricWord {
   text: string;
   state: WordState;
-  /** Söylenen kelime çubuk renginden ışıldar mı (Epilepsi güvenli modunda hiç). */
+  /** Söylenen kelime çubuk renginden ışıldar mı. */
   glow: boolean;
 }
 
 /**
  * "Kendi resmin" başlık bloğundaki satırın kelimeleri. Kelime zamanı olmayan satır tek parça
- * (okunur, ışıltısız) gösterilir. Güvenli modda ışıltı yoktur: kelimeler yalnızca saydamlıkla ayrılır.
+ * (okunur, ışıltısız) gösterilir.
  */
-export function photoLyricWords(frame: LyricFrame, safe: boolean): PhotoLyricWord[] {
+export function photoLyricWords(frame: LyricFrame): PhotoLyricWord[] {
   if (!frame.line) return [];
   if (frame.words.length === 0) return [{ text: frame.line.text, state: "sung", glow: false }];
   return frame.words.map((w) => ({
     text: w.text,
     state: w.state,
-    glow: !safe && w.state === "current",
+    glow: w.state === "current",
   }));
 }
 

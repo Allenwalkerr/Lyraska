@@ -27,7 +27,7 @@ uniform float uBurstX;
 uniform float uBurstStrong;
 // Drop efekti: 0 ışık patlaması, 1 şimşek, 2 süpernova.
 uniform float uBurstKind;
-// Sıradaki drop'a kalan süre (saniye; yoksa ya da güvenli modda büyük) ve güçlü mü.
+// Sıradaki drop'a kalan süre (saniye; yoksa büyük) ve güçlü mü.
 uniform float uDropIn;
 uniform float uDropInStrong;
 uniform float uTension;
@@ -42,7 +42,6 @@ uniform vec3 uDropStrong;
 uniform vec3 uCool;
 uniform vec3 uArc;
 uniform vec3 uSpark;
-uniform float uSafe;
 uniform sampler2D uEnergy;
 uniform sampler2D uPalette;
 uniform vec4 uDrops[24];
@@ -95,8 +94,7 @@ float pastMask(float u) { return clamp((uHead - u) * uTrack.z / (1.5 * uDpr) + 0
 float topFade(float v) { float vMax = (uRes.y - uTrack.y) / uTrack.w; return smoothstep(vMax, vMax - 1.3, v); }
 // Şeridin iki ucunda yumuşak sönüş.
 float edgeFade(float u) { return smoothstep(-0.009, 0.03, u) * smoothstep(1.009, 0.97, u); }
-// Gerilimin ait olduğu drop'un sırası (yoksa -1): varsayılan modda sıradaki drop; güvenli modda geçilen drop'un
-// gerilimi sönene kadar o (işaret ve fitil tek karede başka drop'a atlamaz).
+// Gerilimin ait olduğu drop'un sırası (yoksa -1): sıradaki drop.
 int tensionDrop() {
   if (uTensionX < 0.0) return -1;
   for (int i = 0; i < 24; i++) {
@@ -140,7 +138,7 @@ vec3 sparks(vec2 p, vec2 o, float t, float strong) {
   }
   return acc * life * life * uBurst * 2.4;
 }
-// Drop patlaması (yalnızca varsayılan mod; güvenli modda uBurst 0): göz alan beyaz-sıcak çekirdek,
+// Drop patlaması: göz alan beyaz-sıcak çekirdek,
 // renk kaymalı çift şok halkası, yukarı fışkıran ışık hüzmeleri, şerit boyunca anamorfik çizgi, iki
 // yana koşan ışık dalgası ve kıvılcımlar. o: patlama noktası (piksel), tint: drop'un rengi.
 vec3 lightBurst(vec2 px, vec2 o, vec3 tint) {
@@ -190,19 +188,19 @@ vec3 fuse(vec2 px, vec2 a, vec2 b, vec3 tint) {
   if (uTension < 0.01) return vec3(0.0);
   float k = pow(uTension, 1.3);
   vec3 seg = vec3(0.0);
-  // Çizgi yalnızca drop öndeyken; drop geçildiyse (güvenli modda gerilim sönerken) yalnızca ucu kalır, söner.
+  // Çizgi yalnızca drop öndeyken; drop geçildiyse yalnızca ucu kalır, söner.
   if (b.x > a.x) {
     vec2 ab = b - a;
     float L = max(length(ab), 1.0);
     vec2 n = ab / L;
     float along = clamp(dot(px - a, n), 0.0, L);
     float d = length(px - a - n * along);
-    float crackle = uSafe > 0.5 ? 0.6 : 0.3 + 0.7 * pow(noise(vec2(along / (5.0 * uDpr) - uTime * 26.0, 1.0)), 3.0);
+    float crackle = 0.3 + 0.7 * pow(noise(vec2(along / (5.0 * uDpr) - uTime * 26.0, 1.0)), 3.0);
     float core = exp(-d / (1.0 * uDpr)) * crackle;
     float glow = exp(-d / (8.0 * uDpr)) * 0.4;
     seg = (mix(tint, uHot, 0.5) * core + tint * glow) * k * 1.5;
   }
-  float tip = exp(-length(px - b) / ((3.0 + 7.0 * k) * uDpr)) * k * (uSafe > 0.5 ? 0.5 : 1.4);
+  float tip = exp(-length(px - b) / ((3.0 + 7.0 * k) * uDpr)) * k * 1.4;
   return seg + mix(tint, uHot, 0.6) * tip + novaCollapse(px, b, tint) * heroDim(px);
 }
 
@@ -259,7 +257,7 @@ vec3 lightning(vec2 px, vec2 o, vec3 tint) {
 // bulutsu kalır.
 const float NOVA_COLLAPSE = 0.18;
 vec3 novaCollapse(vec2 px, vec2 b, vec3 tint) {
-  if (uBurstKind < 1.5 || uDropIn > NOVA_COLLAPSE || uSafe > 0.5) return vec3(0.0);
+  if (uBurstKind < 1.5 || uDropIn > NOVA_COLLAPSE) return vec3(0.0);
   float k = 1.0 - uDropIn / NOVA_COLLAPSE;
   float s = uDropInStrong;
   float D = uDpr;
@@ -320,7 +318,7 @@ vec3 burstFx(vec2 px, vec2 o, vec3 tint) {
 // önce çevrenin kararması (çöküş) sonra ağarma.
 float burstLift() {
   // Süpernovanın çöküşü: drop'tan hemen önce şerit kararır (ışık drop'a çekilir).
-  if (uBurstKind > 1.5 && uSafe < 0.5 && uDropIn < NOVA_COLLAPSE) return 1.0 - 0.65 * (1.0 - uDropIn / NOVA_COLLAPSE);
+  if (uBurstKind > 1.5 && uDropIn < NOVA_COLLAPSE) return 1.0 - 0.65 * (1.0 - uDropIn / NOVA_COLLAPSE);
   if (uBurst < 0.003) return 1.0;
   float t = uBurstAge;
   if (uBurstKind > 1.5) return 1.0 + 1.8 * uBurst * exp(-t * 4.0);
@@ -373,8 +371,8 @@ void main() {
   float core = exp(-pow(d / (1.15 * uDpr), 2.0));
   float glow = exp(-d / (5.0 * uDpr)) * 0.6 + exp(-d / (20.0 * uDpr)) * 0.26;
   // Geçmişte çalma noktasına doğru akan ışık paketleri.
-  float flow = pow(0.5 + 0.5 * sin(u * W / uDpr * 0.055 - uTime * (uSafe > 0.5 ? 1.5 : 5.0)), 10.0);
-  float lit = mix(0.2, 1.0, past) * (1.0 + 0.9 * uPulse * nearHead) + flow * past * (uSafe > 0.5 ? 0.12 : 0.55);
+  float flow = pow(0.5 + 0.5 * sin(u * W / uDpr * 0.055 - uTime * 5.0), 10.0);
+  float lit = mix(0.2, 1.0, past) * (1.0 + 0.9 * uPulse * nearHead) + flow * past * 0.55;
   col += (mix(c, uHot, 0.7 * past) * core * 1.5 + c * glow) * lit;
   float under = step(0.16, v) * step(v, y);
   col += c * under * pow(clamp((v - 0.16) / max(y - 0.16, 0.01), 0.0, 1.0), 2.2) * mix(0.03, 0.16, past);
@@ -406,7 +404,7 @@ void main() {
     float played = playedDrop(dr.x);
     float boost = mix(0.75, 1.15, played);
     if (i == next) {
-      float beat = uSafe > 0.5 ? 1.0 : 0.6 + 0.4 * sin(uTime * (6.0 + 16.0 * uTension));
+      float beat = 0.6 + 0.4 * sin(uTime * (6.0 + 16.0 * uTension));
       boost *= 1.0 + 1.6 * uTension * beat;
     }
     vec3 dc = dropColor(strong);
@@ -534,7 +532,7 @@ void main() {
     float spikes = (exp(-abs(dx) / (0.7 * uDpr)) * exp(-abs(dv) / ((8.0 + 10.0 * strong) * uDpr)) +
                     exp(-abs(dv) / (0.7 * uDpr)) * exp(-abs(dx) / ((8.0 + 10.0 * strong) * uDpr))) * (0.5 + 0.5 * strong);
     float boost = mix(0.7, 1.1, played);
-    if (i == next) boost *= 1.0 + 1.5 * uTension * (uSafe > 0.5 ? 1.0 : 0.6 + 0.4 * sin(uTime * (5.0 + 14.0 * uTension)));
+    if (i == next) boost *= 1.0 + 1.5 * uTension * (0.6 + 0.4 * sin(uTime * (5.0 + 14.0 * uTension)));
     vec3 dc = dropColor(strong);
     col += (dc * (column + columnGlow) + mix(dc, uHot, 0.6) * (star + spikes)) * boost;
   }
@@ -598,7 +596,7 @@ vec3 dust(vec2 px, float cell, float speed, float size, float bright, float seed
       if (presence < 0.01) continue;
       float past = pastMask(u);
       float r = length(q - p);
-      float tw = uSafe > 0.5 ? 0.85 : 0.55 + 0.45 * sin(uTime * (2.0 + 4.0 * h.y) + h.x * 30.0);
+      float tw = 0.55 + 0.45 * sin(uTime * (2.0 + 4.0 * h.y) + h.x * 30.0);
       float s = exp(-r / (size * uDpr)) * presence * tw;
       vec3 warm = saturateColor(mix(palLow(u), palHigh(u), h3), 1.25);
       vec3 cool = uCool * 1.12;
@@ -658,7 +656,7 @@ void main() {
     float halo = exp(-r / (18.0 * uDpr)) * (0.2 + 0.3 * strong);
     float played = playedDrop(dr.x);
     float boost = mix(0.7, 1.15, played);
-    if (i == next) boost *= 1.0 + 1.6 * uTension * (uSafe > 0.5 ? 1.0 : 0.65 + 0.35 * sin(uTime * (4.0 + 14.0 * uTension)));
+    if (i == next) boost *= 1.0 + 1.6 * uTension * (0.65 + 0.35 * sin(uTime * (4.0 + 14.0 * uTension)));
     vec3 dc = dropColor(strong);
     col += (mix(dc, uHot, 0.55) * (spikes + diag + core) + dc * halo) * boost;
   }
@@ -693,7 +691,7 @@ void main() {
   float S = uTrack.w;
   float W = uTrack.z;
   float past = pastMask(u);
-  float t = uTime * (uSafe > 0.5 ? 0.6 : 1.0);
+  float t = uTime;
   int next = tensionDrop();
   float nextX = next >= 0 ? uDrops[next].x : -9.0;
 
@@ -714,7 +712,7 @@ void main() {
   c = saturateColor(c, 1.3);
   vec3 ghost = uCool * 0.92;
   float awake = exp(-max(uHead - u, 0.0) * W / (110.0 * uDpr)) * past;
-  float flow = pow(0.5 + 0.5 * sin(u * W / uDpr * 0.03 - t * 3.0), 4.0) * 0.35 * past * (uSafe > 0.5 ? 0.3 : 1.0);
+  float flow = pow(0.5 + 0.5 * sin(u * W / uDpr * 0.03 - t * 3.0), 4.0) * 0.35 * past;
   float lit = mix(0.16, 1.0, past) * (1.0 + 0.9 * awake + 0.6 * uPulse * awake) + flow;
   vec3 curtain = mix(ghost * 0.6, c, past) * vertical * rays * lit;
   // Alt kenar: perdenin en parlak, ince çizgisi.
@@ -738,7 +736,7 @@ void main() {
        exp(-abs(hv - top) * S / (0.7 * uDpr)) * exp(-abs(dx) / ((6.0 + 9.0 * strong) * uDpr))) * 0.6;
     float played = playedDrop(dr.x);
     float boost = mix(0.65, 1.1, played);
-    if (i == next) boost *= 1.0 + 1.5 * uTension * (uSafe > 0.5 ? 1.0 : 0.65 + 0.35 * sin(t * (4.0 + 12.0 * uTension)));
+    if (i == next) boost *= 1.0 + 1.5 * uTension * (0.65 + 0.35 * sin(t * (4.0 + 12.0 * uTension)));
     vec3 dc = mix(palHigh(dr.x), dropColor(strong), 0.55);
     col += (dc * beam + mix(dc, uHot, 0.6) * star) * boost;
   }

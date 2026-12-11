@@ -201,65 +201,41 @@ describe("inceleme: rastgele söz zaman çizelgeleri", () => {
     for (let trial = 0; trial < 12; trial++) {
       const lyrics = randomLyrics(random);
       const times = randomTimes(random, lyrics);
-      for (const safe of [false, true]) {
-        for (const effect of EFFECTS) {
-          const live = render(
-            <LyricsOverlay lyrics={lyrics} positionSecs={times[0]!} safe={safe} effect={effect} />,
-          );
-          for (const t of times) {
-            live.rerender(
-              <LyricsOverlay lyrics={lyrics} positionSecs={t} safe={safe} effect={effect} />,
-            );
-            const frame = lyricFrame(lyrics, t);
-            const lineEl = live.container.querySelector(".lyrics__line");
-            if (!frame.line) {
-              expect(lineEl).toBeNull();
-            } else {
-              expect(lineEl?.textContent).toBe(frame.line.text);
-              const words = [...lineEl!.querySelectorAll<HTMLElement>(".lyrics__word")];
-              expect(words).toHaveLength(frame.line.words.length);
-              frame.line.words.forEach((w, i) => {
-                const state = t >= w.end ? "sung" : t < w.start ? "upcoming" : "current";
-                expect(words[i]!.className).toBe(`lyrics__word is-${state}`);
-                expect(words[i]!.textContent).toBe(w.text);
-                const p = Number(words[i]!.style.getPropertyValue("--p"));
-                if (state === "current")
-                  expect(p).toBeCloseTo((t - w.start) / (w.end - w.start), 9);
-                else expect(p).toBe(state === "sung" ? 1 : 0);
-              });
-            }
-            // Varsayılan modda satır içinde CSS geçişi yok.
-            for (const el of live.container.querySelectorAll<HTMLElement>("[style]"))
-              expect(el.style.transition).toBe("");
-            // Sarma güvenliği: aynı an, sıfırdan çizilenle aynı DOM.
-            const fresh = render(
-              <LyricsOverlay lyrics={lyrics} positionSecs={t} safe={safe} effect={effect} />,
-            );
-            expect(html(live.container)).toBe(html(fresh.container));
-            fresh.unmount();
-            if (safe) {
-              const root = live.container.querySelector(".lyrics");
-              if (root) expect(root.className).toBe("lyrics is-safe");
-              for (const sel of [
-                ".lyrics__shade",
-                ".lyrics__sky",
-                ".lyrics__ghost",
-                ".lyrics__meteor",
-                ".lyrics__glyph",
-                "[data-held]",
-                ".lyrics__halo",
-              ])
-                expect(live.container.querySelector(sel)).toBeNull();
-              expect(
-                live.container.querySelector(".lyrics__stack")?.getAttribute("style") ?? null,
-              ).toBeNull();
-            }
+      for (const effect of EFFECTS) {
+        const live = render(
+          <LyricsOverlay lyrics={lyrics} positionSecs={times[0]!} effect={effect} />,
+        );
+        for (const t of times) {
+          live.rerender(<LyricsOverlay lyrics={lyrics} positionSecs={t} effect={effect} />);
+          const frame = lyricFrame(lyrics, t);
+          const lineEl = live.container.querySelector(".lyrics__line");
+          if (!frame.line) {
+            expect(lineEl).toBeNull();
+          } else {
+            expect(lineEl?.textContent).toBe(frame.line.text);
+            const words = [...lineEl!.querySelectorAll<HTMLElement>(".lyrics__word")];
+            expect(words).toHaveLength(frame.line.words.length);
+            frame.line.words.forEach((w, i) => {
+              const state = t >= w.end ? "sung" : t < w.start ? "upcoming" : "current";
+              expect(words[i]!.className).toBe(`lyrics__word is-${state}`);
+              expect(words[i]!.textContent).toBe(w.text);
+              const p = Number(words[i]!.style.getPropertyValue("--p"));
+              if (state === "current") expect(p).toBeCloseTo((t - w.start) / (w.end - w.start), 9);
+              else expect(p).toBe(state === "sung" ? 1 : 0);
+            });
           }
-          live.unmount();
+          // Satır içinde CSS geçişi yok.
+          for (const el of live.container.querySelectorAll<HTMLElement>("[style]"))
+            expect(el.style.transition).toBe("");
+          // Sarma güvenliği: aynı an, sıfırdan çizilenle aynı DOM.
+          const fresh = render(<LyricsOverlay lyrics={lyrics} positionSecs={t} effect={effect} />);
+          expect(html(live.container)).toBe(html(fresh.container));
+          fresh.unmount();
         }
+        live.unmount();
       }
     }
-  }, 300_000); // 12 deneme × 2 mod × 3 efekt, tam DOM karşılaştırması: boşta 20–45 sn, tek çekirdekte yükte 155 sn
+  }, 300_000); // 12 deneme × 3 efekt, tam DOM karşılaştırması
 
   it('"animasyonları azalt"ta hiçbir dönüşüm, tel, yıldız, meteor, hayalet yok', () => {
     vi.stubGlobal(
@@ -367,8 +343,8 @@ describe("inceleme: tahmini satır ve zamanlama sözleşmesi", () => {
   });
 });
 
-describe("inceleme: CSS'te varsayılan modda söz geçişi yok", () => {
-  it("söz katmanının kurallarında geçiş/animasyon yalnızca güvenli modda (ya da 'none')", () => {
+describe("inceleme: CSS'te söz geçişi yok", () => {
+  it("söz katmanının kurallarında geçiş/animasyon yok (ya da 'none')", () => {
     const css = readFileSync(resolve(__dirname, "../styles/global.css"), "utf8").replace(
       /\/\*[\s\S]*?\*\//g,
       "",
@@ -381,8 +357,7 @@ describe("inceleme: CSS'te varsayılan modda söz geçişi yok", () => {
       if (!/\.lyrics(?![-\w]|edit)/.test(selector) && !/\.lyrics__/.test(selector)) continue;
       if (/photo-lyrics|lyricsedit|lyrics-notice/.test(selector)) continue;
       const motion = /(?:^|;)\s*(transition|animation)[\w-]*\s*:\s*([^;]+)/.exec(body);
-      if (motion && motion[2]!.trim() !== "none" && !selector.includes("is-safe"))
-        offenders.push(selector);
+      if (motion && motion[2]!.trim() !== "none") offenders.push(selector);
     }
     expect(offenders).toEqual([]);
   });

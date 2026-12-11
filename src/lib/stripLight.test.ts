@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { countFlashes } from "./flash";
 import {
   dockKick,
   dropTension,
@@ -8,11 +7,8 @@ import {
   hitStopRate,
   initialStripLight,
   paletteTexels,
-  SAFE_BRIGHTNESS_RATE,
-  SAFE_TENSION_RATE,
   STRIP_TEXELS,
   stepStripLight,
-  stripBrightness,
   type StripLight,
   type StripLightInput,
 } from "./stripLight";
@@ -32,7 +28,6 @@ function input(over: Partial<StripLightInput> = {}): StripLightInput {
     drops,
     energyAtHead: 0.5,
     rhythm: { pulse: 0, anticipation: 0, release: 0 },
-    safe: false,
     still: false,
     ...over,
   };
@@ -103,81 +98,20 @@ describe("stripLight", () => {
     }
   });
 
-  it("güvenli modda en kötü girdiyle de saniyede en çok bir parlama; nabız ve patlama ışığa yansımaz", () => {
-    // Saniyede 8 tam nabız, art arda drop'lar (her 0,5 sn), açılım ve enerji tam açık-kapalı.
-    const many = Array.from({ length: 40 }, (_, i) => ({
-      x: 0.2 + (i * 0.5) / DURATION,
-      tier: "strong" as const,
-    }));
-    const seconds = 20;
-    const frames = run(seconds, (t) => {
-      const on = Math.floor(t * 16) % 2 === 0;
-      return {
-        safe: true,
-        drops: many,
-        head: 0.2 + t / DURATION,
-        energyAtHead: on ? 1 : 0,
-        rhythm: { pulse: on ? 1 : 0, anticipation: on ? 1 : 0, release: on ? 1 : 0 },
-      };
-    });
-    const brightness = frames.map(stripBrightness);
-    expect(countFlashes(brightness)).toBeLessThanOrEqual(seconds);
-    for (let i = 1; i < frames.length; i++) {
-      expect(frames[i]!.pulse).toBe(0);
-      expect(frames[i]!.burst).toBe(0);
-      expect(dockKick(frames[i]!)).toBe(0);
-      expect(Math.abs(brightness[i]! - brightness[i - 1]!)).toBeLessThanOrEqual(
-        SAFE_BRIGHTNESS_RATE / 60 + 1e-9,
-      );
-    }
-  });
-
-  it("güvenli modda drop geçilince gerilim sıradaki drop'a atlamaz: geçileni hız sınırlı söner, sonra sıfırdan", () => {
-    // İnceleme bulgusu Ö1: drop'lar 0,3 ve 0,6, şarkı 240 sn. Geçişten sonra gerilim 0,95'ten 0,2/sn ile
-    // inerken gölgelendirici onu aynı karede 70 sn uzaktaki drop'a uyguluyordu (fitil ve işaret tek karede parladı).
-    const twoDrops = [
-      { x: 0.3, tier: "strong" as const },
-      { x: 0.6, tier: "strong" as const },
-    ];
-    const duration = 240;
-    const start = 0.3 - 11 / duration;
-    let light = initialStripLight(start);
-    let crossed = false;
-    for (let i = 0; i < 20 * 60; i++) {
-      const head = start + i / 60 / duration;
-      const prev = light;
-      light = stepStripLight(
-        prev,
-        input({ safe: true, drops: twoDrops, durationSecs: duration, head }),
-      );
-      expect(Math.abs(light.tension - prev.tension)).toBeLessThanOrEqual(
-        SAFE_TENSION_RATE / 60 + 1e-9,
-      );
-      if (head >= 0.3) crossed = true;
-      // Gerilim, sönene kadar geçilen drop'a aittir; sıradaki drop'a ancak sıfırdan geçer.
-      if (crossed && light.tension > 0.001) expect(light.tensionX).toBe(0.3);
-      if (light.tensionX === 0.6) expect(light.tension).toBeLessThan(0.3);
-    }
-    expect(crossed).toBe(true);
-  });
-
-  it("varsayılan modda gerilim hep sıradaki drop'un", () => {
+  it("gerilim hep sıradaki drop'un", () => {
     const frames = run(3, (t) => ({ head: 0.24 + t / DURATION }));
     expect(frames[0]!.tensionX).toBe(0.25);
     expect(frames.at(-1)!.tensionX).toBe(0.5);
   });
 
-  it("varsayılan modda aynı girdi sınırsız parlar (ölçüm çalışıyor)", () => {
+  it("nabız ritmi hız sınırı olmadan izler", () => {
     const frames = run(5, (t) => {
       const on = Math.floor(t * 8) % 2 === 0;
       return { head: 0.2, rhythm: { pulse: on ? 1 : 0, anticipation: 0, release: 0 } };
     });
-    expect(countFlashes(frames.map(stripBrightness))).toBeGreaterThan(10);
-  });
-
-  it("güvenli modun hız sınırları birlikte saniyede ≤ 1 parlamayı garanti eder", () => {
-    // Bir parlama 0,1'lik iki zıt değişimdir: en az 0,2 yol; hız ≤ 0,2/sn ise ≥ 1 sn.
-    expect(SAFE_BRIGHTNESS_RATE).toBeLessThanOrEqual(0.2);
+    const pulses = frames.map((l) => l.pulse);
+    expect(Math.max(...pulses)).toBeGreaterThan(0.5);
+    expect(Math.min(...pulses.slice(60))).toBeLessThan(0.2);
   });
 
   it("Dock darbesi drop anında başlar ve yarım saniyede söner", () => {

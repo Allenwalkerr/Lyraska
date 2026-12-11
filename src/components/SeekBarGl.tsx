@@ -27,7 +27,6 @@ export interface SeekBarGlProps {
   detail: StripDetail;
   ratio: number;
   playing: boolean;
-  safe: boolean;
   /** "Animasyonları azalt" ya da duraklatılmış: akış durur. */
   still: boolean;
   /** Drop efekti (Ayarlar). */
@@ -39,7 +38,6 @@ export interface SeekBarGlProps {
 interface Live {
   detail: StripDetail;
   ratio: number;
-  safe: boolean;
   still: boolean;
   drop: DropEffect;
 }
@@ -60,7 +58,6 @@ function drawFrame(
     drops: p.detail.drops,
     energyAtHead: energyAt(p.detail.energy, p.ratio),
     rhythm: frame?.director?.rhythm ?? null,
-    safe: p.safe,
     still: p.still,
   });
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -82,7 +79,6 @@ function drawFrame(
       height: (cssH - GL_OVERFLOW.top - GL_OVERFLOW.bottom) * s,
     },
     s,
-    p.safe,
     p.drop,
   );
   return light;
@@ -93,7 +89,6 @@ export function SeekBarGl({
   detail,
   ratio,
   playing,
-  safe,
   still,
   drop,
   fallback,
@@ -101,14 +96,14 @@ export function SeekBarGl({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const renderer = useRef<StripRenderer | null>(null);
   const light = useRef<StripLight>(initialStripLight(ratio));
-  const live = useRef<Live>({ detail, ratio, safe, still, drop });
+  const live = useRef<Live>({ detail, ratio, still, drop });
   const drawMs = useRef(0);
   const [failed, setFailed] = useState(false);
   // Ekran kartı bağlamı düştü (sürücü sıfırlandı, bellek baskısı): geri gelene kadar yedek şerit çizilir.
   const [lost, setLost] = useState(false);
 
   useLayoutEffect(() => {
-    live.current = { detail, ratio, safe, still, drop };
+    live.current = { detail, ratio, still, drop };
   });
 
   useEffect(() => {

@@ -74,8 +74,6 @@ const backend = vi.hoisted(() => ({
   annotation: null as import("../lib/backend").Annotation | null,
   songMap: null as import("../lib/backend").SongMap | null,
   songKey: null as import("../lib/backend").KeyMap | null,
-  safe: false,
-  setSafe: vi.fn(),
   /** Çekirdek ekolayzer durumunu eksik alanlarla döndürür (0.0.29'daki sahne denetimi olayı). */
   brokenEqualizer: false,
   /** Şarkıların içindeki kapaklar (yol → `data:` adresi). */
@@ -279,12 +277,6 @@ vi.mock("../lib/backend", async (importOriginal) => {
       return actual.setEqualizer(settings);
     },
     openLog: async () => backend.openLog(),
-    getVisualSafe: async () => backend.safe,
-    setVisualSafe: async (enabled: boolean) => {
-      backend.setSafe(enabled);
-      backend.safe = enabled;
-      return enabled;
-    },
     getAnnotation: async () => backend.annotation,
     getSongMap: async () => {
       backend.songMapAsked();
@@ -2943,23 +2935,6 @@ describe("sahneler", () => {
     expect(input.energies[0]).toBeCloseTo(1, 5);
   });
 
-  it("epilepsi güvenli modu ayarlarda açılır, kaydedilir ve ekranda belirtilir", async () => {
-    backend.safe = false;
-    backend.desktop = true;
-    backend.status = playing;
-    render(<App />);
-    await act(async () => fireEvent.keyDown(window, { code: "Space", key: " " }));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Ayarlar" })));
-    const toggle = await screen.findByRole("button", { name: /Epilepsi güvenli modu: Kapalı/ });
-    expect(screen.queryByText("Güvenli mod")).not.toBeInTheDocument();
-    await act(async () => fireEvent.click(toggle));
-    expect(backend.setSafe).toHaveBeenCalledWith(true);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(toggle).toHaveTextContent("Açık");
-    expect(screen.getByText("Güvenli mod")).toBeInTheDocument();
-    backend.safe = false;
-  });
-
   it("VU ölçerler sese göre ilerler, susunca dinlenmeye döner", async () => {
     const { stepMeters } = await import("./VuScene");
     const frame = {
@@ -2988,11 +2963,11 @@ describe("sahneler", () => {
     expect(meters.needles[0].position).toBeLessThan(0.01);
   });
 
-  it("VU'nun kırmızı ışığı güvenli modda bir saniye, varsayılanda yarım saniye yanık kalır", async () => {
+  it("VU'nun kırmızı ışığı yarım saniye yanık kalır", async () => {
     const { stepMeters, AT_REST } = await import("./VuScene");
     const { stepDash, DASH_AT_REST } = await import("./DriveScene");
     const { STAGE_LIGHT_AT_REST } = await import("../lib/stageLight");
-    const { LAMP_HOLD_SECONDS, SAFE_LAMP_HOLD_SECONDS } = await import("../lib/vu");
+    const { LAMP_HOLD_SECONDS } = await import("../lib/vu");
     const hot = {
       positionSecs: 1,
       bands: [],
@@ -3005,17 +2980,12 @@ describe("sahneler", () => {
       director: null,
     };
     let normal = AT_REST;
-    let safe = AT_REST;
-    for (let i = 0; i < 60; i++) {
-      normal = stepMeters(normal, hot, 1 / 60);
-      safe = stepMeters(safe, hot, 1 / 60, true);
-    }
+    for (let i = 0; i < 60; i++) normal = stepMeters(normal, hot, 1 / 60);
     expect(normal.lamps).toEqual([LAMP_HOLD_SECONDS, LAMP_HOLD_SECONDS]);
-    expect(safe.lamps).toEqual([SAFE_LAMP_HOLD_SECONDS, SAFE_LAMP_HOLD_SECONDS]);
     // "Gece sürüşü"nün torpidosundaki VU da aynı kurala uyar.
     let dash = DASH_AT_REST;
-    for (let i = 0; i < 60; i++) dash = stepDash(dash, hot, 1 / 60, STAGE_LIGHT_AT_REST, true);
-    expect(dash.meters.lamps).toEqual([SAFE_LAMP_HOLD_SECONDS, SAFE_LAMP_HOLD_SECONDS]);
+    for (let i = 0; i < 60; i++) dash = stepDash(dash, hot, 1 / 60, STAGE_LIGHT_AT_REST);
+    expect(dash.meters.lamps).toEqual([LAMP_HOLD_SECONDS, LAMP_HOLD_SECONDS]);
   });
 });
 
@@ -3791,11 +3761,9 @@ describe("şarkı sözleri", () => {
     auto: null,
   };
 
-  it("yumuşak saydamlık geçişi yalnızca Epilepsi güvenli modunda (varsayılanda söz tam zamanında)", () => {
-    const { container, rerender } = render(<LyricsOverlay lyrics={synced} positionSecs={83.4} />);
-    expect(container.querySelector(".lyrics")).not.toHaveClass("is-safe");
-    rerender(<LyricsOverlay lyrics={synced} positionSecs={83.4} safe />);
-    expect(container.querySelector(".lyrics")).toHaveClass("is-safe");
+  it("söz katmanında yumuşak geçiş yok (söz tam zamanında)", () => {
+    const { container } = render(<LyricsOverlay lyrics={synced} positionSecs={83.4} />);
+    expect(container.querySelector(".lyrics")).toHaveClass("lyrics is-lit");
   });
 
   it("çalan satır sahnede kelime kelime; ayardan kapatılır ve hatırlanır", async () => {
@@ -3833,7 +3801,7 @@ describe("şarkı sözleri", () => {
     expect(again.container.querySelector(".lyrics")).toBeNull();
   });
 
-  it("sözlerin görünümü Ayarlar'dan seçilir ve hatırlanır; güvenli modda hep sade", async () => {
+  it("sözlerin görünümü Ayarlar'dan seçilir ve hatırlanır", async () => {
     backend.desktop = true;
     backend.status = { ...playing, state: "paused" };
     backend.lyrics = synced;
@@ -3855,17 +3823,13 @@ describe("şarkı sözleri", () => {
     expect(container.querySelector(".lyrics__shade")).not.toBeNull();
     expect(window.localStorage.getItem("lyraska.lyricEffect")).toBe("plain");
     unmount();
-    // Güvenli modda eskisi gibi: gölge katmanı, tuval yok.
-    window.localStorage.setItem("lyraska.lyricEffect", "constellation");
-    backend.safe = true;
+    // Seçim hatırlanır.
     const again = render(<App />);
     await act(async () => fireEvent.keyDown(window, { code: "Space", key: " " }));
     await waitFor(() => expect(again.container.querySelector(".lyrics__line")).not.toBeNull());
-    expect(again.container.querySelector(".lyrics")).toHaveClass("is-safe");
     expect(again.container.querySelector(".lyrics__sky")).toBeNull();
-    expect(again.container.querySelector(".lyrics__shade")).toBeNull();
+    expect(again.container.querySelector(".lyrics__shade")).not.toBeNull();
     again.unmount();
-    backend.safe = false;
   });
 
   /** "Kendi resmin" sahnesinde şarkıyı çalar; sözler (varsa) başlık bloğuna gelir. */
@@ -3926,21 +3890,6 @@ describe("şarkı sözleri", () => {
     expect(container.querySelector(".photo-scene__lyrics")).toBeNull();
     // Zemin otomatik: koyuluk yazılır (resim ölçülmeden önce en kötü varsayılır).
     expect(app?.style.getPropertyValue("--photo-lyric-shade")).toMatch(/^rgb\(0 0 0 \/ 0\.\d\d\)$/);
-  });
-
-  it("Kendi resmin: Epilepsi güvenli modunda söylenen kelime ışıldamaz", async () => {
-    backend.lyrics = synced;
-    backend.safe = true;
-    try {
-      const { container } = await playInPhoto();
-      await waitFor(() =>
-        expect(container.querySelector(".photo-lyrics__word.is-current")).not.toBeNull(),
-      );
-      expect(container.querySelector(".photo-lyrics")).toHaveClass("is-safe");
-      expect(container.querySelector(".is-glow")).toBeNull();
-    } finally {
-      backend.safe = false;
-    }
   });
 
   it("Kendi resmin: sözsüz şarkıda ya da sözler kapalıyken düzen değişmez", async () => {

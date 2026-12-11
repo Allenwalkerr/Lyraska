@@ -3,10 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VisualFrame } from "../lib/backend";
 import type { Animation } from "../lib/animatedImage";
 
-/**
- * "Kendi resmin"in hareketli arka planı, parlaklık freni kurulamadığında: varsayılan modda kareler
- * frensiz bir 2D tuvale çizilir, güvenli modda ilk kare sabit kalır.
- */
+/** "Kendi resmin"in hareketli arka planı: kareler olduğu gibi bir 2D tuvale çizilir. */
 const fake = vi.hoisted(() => ({
   source: null as unknown,
   tick: null as ((frame: VisualFrame | null, dt: number) => void) | null,
@@ -27,8 +24,6 @@ vi.mock("../lib/gl", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/gl")>();
   return {
     ...actual,
-    // Ekran kartı freni kuramıyor.
-    getWebGl2: () => null,
     fitCanvas: (canvas: HTMLCanvasElement) => {
       canvas.width = 320;
       canvas.height = 180;
@@ -36,15 +31,6 @@ vi.mock("../lib/gl", async (importOriginal) => {
     },
   };
 });
-
-vi.mock("../lib/photoMeasure", () => ({
-  measureStill: () => new Promise(() => undefined),
-  measureFrames: () => ({
-    add: () => undefined,
-    cancel: () => undefined,
-    finish: () => new Promise(() => undefined),
-  }),
-}));
 
 import { PhotoScene } from "./PhotoScene";
 
@@ -81,12 +67,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("Kendi resmin: fren kurulamazsa", () => {
-  it("varsayılan modda hareketli resim frensiz oynar", () => {
+describe("Kendi resmin: hareketli arka plan", () => {
+  it("hareketli resim kareleriyle oynar", () => {
     const { container } = render(<PhotoScene playing image="data:image/gif;base64,AA==" />);
-    const raw = container.querySelector<HTMLCanvasElement>(".photo-scene__motion--raw");
-    expect(raw).not.toBeNull();
-    expect(raw!.dataset.guard).toBe("off");
+    const motion = container.querySelector<HTMLCanvasElement>(".photo-scene__motion");
+    expect(motion).not.toBeNull();
+    expect(motion!.dataset.frames).toBe("2");
     expect(container.querySelector("img.photo-scene__image")).toBeNull();
     act(() => fake.tick?.(null, 1 / 60));
     expect(fake.drawn).toEqual([FRAMES[0]]);
@@ -95,24 +81,10 @@ describe("Kendi resmin: fren kurulamazsa", () => {
     expect(fake.drawn).toEqual([FRAMES[0], FRAMES[1]]);
   });
 
-  it("güvenli modda ilk kare sabit; mod değişince geçiş yapılır", () => {
-    const { container, rerender } = render(
-      <PhotoScene playing safe image="data:image/gif;base64,AA==" />,
-    );
-    expect(container.querySelector(".photo-scene__motion")).toBeNull();
-    expect(container.querySelector("img.photo-scene__image")).toHaveAttribute(
-      "src",
-      "blob:ilk-kare",
-    );
-    act(() => fake.tick?.(null, 0.12));
-    expect(fake.drawn).toEqual([]);
-    // Güvenli mod kapanınca frensiz oynar, açılınca yine ilk kare sabit.
-    rerender(<PhotoScene playing image="data:image/gif;base64,AA==" />);
-    expect(container.querySelector(".photo-scene__motion--raw")).not.toBeNull();
+  it("çalmıyorken kare ilerlemez", () => {
+    render(<PhotoScene playing={false} image="data:image/gif;base64,AA==" />);
     act(() => fake.tick?.(null, 1 / 60));
-    expect(fake.drawn).toHaveLength(1);
-    rerender(<PhotoScene playing safe image="data:image/gif;base64,AA==" />);
-    expect(container.querySelector(".photo-scene__motion")).toBeNull();
-    expect(container.querySelector("img.photo-scene__image")).toBeInTheDocument();
+    act(() => fake.tick?.(null, 0.5));
+    expect(fake.drawn).toEqual([FRAMES[0]]);
   });
 });

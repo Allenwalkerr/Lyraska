@@ -7,8 +7,6 @@ export interface SpectrumDemoProps {
   rows?: number;
   /** false ise hareket durur ve son görüntü donar (ör. duraklatılmışken). */
   active?: boolean;
-  /** Epilepsi güvenli modu: saniyede 1'den az vuruş. */
-  safe?: boolean;
   className?: string;
 }
 
@@ -80,16 +78,14 @@ export function createDemo(bands: number, seed = 2026): DemoState {
 }
 
 /**
- * Gösteriyi bir kare (40 ms) ilerletir. Normalde ~120 BPM'lik bir vuruş hissi (12 karede bir);
- * epilepsi güvenli modunda vuruş 30 karede bir (1,2 sn: saniyede 1'den az nabız), bas daha az
- * zıplar ve bantlar daha seyrek yeni hedef alır.
+ * Gösteriyi bir kare (40 ms) ilerletir: ~120 BPM'lik bir vuruş hissi (12 karede bir).
  */
-export function stepDemo(s: DemoState, safe: boolean): void {
+export function stepDemo(s: DemoState): void {
   const bands = s.levels.length;
   s.frame++;
-  const beat = s.frame % (safe ? 30 : 12) === 0;
-  const retarget = safe ? 0.06 : 0.18;
-  const kickSize = safe ? 0.15 : 0.35;
+  const beat = s.frame % 12 === 0;
+  const retarget = 0.18;
+  const kickSize = 0.35;
   for (let i = 0; i < bands; i++) {
     const tilt = 1 - (i / bands) * 0.55; // basslar daha güçlü
     if (beat || s.random() < retarget) {
@@ -98,8 +94,8 @@ export function stepDemo(s: DemoState, safe: boolean): void {
     }
     const current = s.levels[i]!;
     const target = s.targets[i]!;
-    // Hızlı yükselme, yavaş düşme (gerçek ölçerlerdeki gibi); güvenli modda yükselme de yumuşak.
-    const rise = safe ? 0.25 : 0.55;
+    // Hızlı yükselme, yavaş düşme (gerçek ölçerlerdeki gibi).
+    const rise = 0.55;
     s.levels[i] = current + (target - current) * (target > current ? rise : 0.12);
     s.targets[i] = target * 0.94;
 
@@ -116,14 +112,13 @@ export function stepDemo(s: DemoState, safe: boolean): void {
 
 /**
  * Karşılama ekranındaki "gösteri modu" spektrumu. Gerçek ses verisi değildir;
- * müziğe benzeyen yumuşak bir hareket üretir. Ani parlama içermez; epilepsi güvenli modunda
- * saniyede 1'den az vuruş. Ekranda "gösteri" olduğu yazılır (sahne katmanında).
+ * müziğe benzeyen yumuşak bir hareket üretir. Ani parlama içermez. Ekranda "gösteri" olduğu
+ * yazılır (sahne katmanında).
  */
 export function SpectrumDemo({
   bands = 16,
   rows = 10,
   active = true,
-  safe = false,
   className,
 }: SpectrumDemoProps) {
   const reducedMotion = usePrefersReducedMotion();
@@ -132,10 +127,6 @@ export function SpectrumDemo({
     peaks: staticLevels(bands),
   }));
   const sim = useRef(createDemo(bands));
-  const safeRef = useRef(safe);
-  useEffect(() => {
-    safeRef.current = safe;
-  }, [safe]);
 
   useEffect(() => {
     if (!active || reducedMotion || typeof window.requestAnimationFrame !== "function") return;
@@ -147,7 +138,7 @@ export function SpectrumDemo({
       if (now - last < FRAME_MS) return;
       last = now;
       const s = sim.current;
-      stepDemo(s, safeRef.current);
+      stepDemo(s);
       setState({ levels: [...s.levels], peaks: [...s.peaks] });
     };
 

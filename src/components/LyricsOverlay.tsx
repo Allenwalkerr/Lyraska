@@ -23,26 +23,22 @@ const METEOR_ANGLE = 8;
  * Söylenen kelimenin içinden ışık cephesi geçer (Vega'nın mavimsi beyazı; söylenen yer tam yanar),
  * kelime hafifçe yükselip yerine oturur, uzun hecede harfler sırayla dalgalanır. Satır yayla yerine
  * oturur, önceki satır yukarı kayıp söner; satırın altındaki lir teli her kelimede çekilir
- * (`LyricSky`, `lib/lyricMotion`). Hepsi söz zamanının saf işlevidir; varsayılan modda CSS geçişi yoktur
+ * (`LyricSky`, `lib/lyricMotion`). Hepsi söz zamanının saf işlevidir; CSS geçişi yoktur
  * (geçiş her karede yeniden başlayıp sözü ~0,1 sn geride bırakırdı). `positionSecs`: karenin ekrana
  * çıkacağı anda duyulan söz zamanı (`lyricTime`: ses aygıtı gecikmesi telafi edilmiş).
  *
- * Epilepsi güvenli modunda (`safe`) görünüm eskisi gibidir: saydamlık yumuşak geçişle değişir, ışık
- * cephesi, tel, yıldız ve meteor yoktur (güvenli modun davranışı değişmez). "Animasyonları azalt"
- * açıksa hareket yoktur (yay, tel, yıldız, meteor, yükselme); kelimeler yine ışıkla dolar.
+ * "Animasyonları azalt" açıksa hareket yoktur (yay, tel, yıldız, meteor, yükselme); kelimeler yine ışıkla dolar.
  * `notice`: söz kaydırma kısayolunun kısa notu (sözlerin üstünde küçük; ekran okuyucu da duyurur).
  * Otomatik zamanlamada emin olunamayan satır soluk görünür ve yanında küçük "tahmini" yazar.
  */
 export function LyricsOverlay({
   lyrics,
   positionSecs,
-  safe = false,
   notice = null,
   effect = "constellation",
 }: {
   lyrics: Lyrics | null;
   positionSecs: number;
-  safe?: boolean;
   notice?: string | null;
   effect?: LyricEffect;
 }) {
@@ -56,8 +52,7 @@ export function LyricsOverlay({
     </p>
   );
   if (!frame.line && !frame.next) return note || null;
-  const lit = !safe;
-  const motion = lit && !reduced;
+  const motion = !reduced;
   const lines = lyrics?.lines ?? [];
   const move = motion && frame.line ? lineMotion(lines, frame.line, positionSecs) : null;
   const index = frame.line ? lines.indexOf(frame.line) : -1;
@@ -69,17 +64,15 @@ export function LyricsOverlay({
   return (
     <>
       {note}
-      <div className={`lyrics${safe ? " is-safe" : " is-lit"}`} aria-hidden>
+      <div className="lyrics is-lit" aria-hidden>
         {frame.line && (
           <div
             className="lyrics__stack"
             style={move ? { transform: `translateY(${move.y}em) scale(${move.scale})` } : undefined}
           >
-            {lit && (
-              <p className="lyrics__shade" style={{ opacity: frame.opacity }}>
-                <Words line={frame.line} words={frame.words} motion={motion} shade />
-              </p>
-            )}
+            <p className="lyrics__shade" style={{ opacity: frame.opacity }}>
+              <Words line={frame.line} words={frame.words} motion={motion} shade />
+            </p>
             <p
               ref={lineRef}
               className={uncertain ? "lyrics__line is-uncertain" : "lyrics__line"}

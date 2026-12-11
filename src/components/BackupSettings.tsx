@@ -112,8 +112,7 @@ export function BackupSettings() {
           <p className="settings__warn">
             Geri yüklerseniz şimdiki çalma listeleriniz, dinleme geçmişiniz, sözleriniz,
             kapaklarınız, işaretleriniz ve ayarlarınız yedektekilerle değiştirilir. Önce şimdiki
-            verinizin otomatik bir yedeği alınır. Ekran güvenli modu (epilepsi) şimdi açıksa açık
-            kalır. Lyraska yeniden başlar.
+            verinizin otomatik bir yedeği alınır. Lyraska yeniden başlar.
           </p>
           <div className="settings__row">
             <button type="button" className="glass-button" disabled={busy} onClick={restore}>

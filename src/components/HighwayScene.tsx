@@ -9,8 +9,6 @@ import { useVisualFeed } from "../hooks/useVisualFeed";
 
 export interface HighwaySceneProps {
   playing: boolean;
-  /** Epilepsi güvenli modu: parlaklık yarı hızla değişir, yol iki kat hızlanmaz. */
-  safe?: boolean;
 }
 
 /**
@@ -20,7 +18,7 @@ export interface HighwaySceneProps {
  * önce parıltı ufka çekilir, drop'ta yükselir ve yol hızlanır. Ekran kartında
  * (WebGL2) çizilir; WebGL2 yoksa durgun bir görüntü kalır.
  */
-export function HighwayScene({ playing, safe = false }: HighwaySceneProps) {
+export function HighwayScene({ playing }: HighwaySceneProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<HighwayRenderer | null>(null);
   const road = useRef<HighwayState>(HIGHWAY_AT_REST);
@@ -48,16 +46,15 @@ export function HighwayScene({ playing, safe = false }: HighwaySceneProps) {
         frame
           ? highwayInput(
               frame,
-              drumReaction(frame.director, { enabled: drumPreview, safe, reducedMotion }),
+              drumReaction(frame.director, { enabled: drumPreview, reducedMotion }),
             )
           : null,
         dt,
         reducedMotion,
-        safe,
       );
       renderer.current?.draw(road.current);
     },
-    [reducedMotion, safe, drumPreview],
+    [reducedMotion, drumPreview],
   );
   useVisualFeed(playing, onTick);
 

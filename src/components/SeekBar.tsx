@@ -24,10 +24,9 @@ export interface SeekBarProps {
    * Klasik şerit çizilir.
    */
   draft?: { style: StripStyle; detail: StripDetail; drop?: DropEffect } | null;
-  /** Epilepsi güvenli modu ya da "animasyonları azalt": taslaklar kendiliğinden hareket etmez. */
+  /** "Animasyonları azalt" ya da duraklatılmış: taslaklar kendiliğinden hareket etmez. */
   calm?: boolean;
-  /** WebGL2 taslakları için: Epilepsi güvenli modu, durgunluk ("animasyonları azalt" ya da duraklatılmış). */
-  safe?: boolean;
+  /** WebGL2 taslakları için durgunluk ("animasyonları azalt" ya da duraklatılmış). */
   still?: boolean;
   playing?: boolean;
 }
@@ -56,7 +55,6 @@ export function SeekBar({
   layout = null,
   draft = null,
   calm = false,
-  safe = false,
   still = false,
   playing = false,
 }: SeekBarProps) {
@@ -125,7 +123,6 @@ export function SeekBar({
             detail={drafted.detail}
             ratio={ratio}
             playing={playing}
-            safe={safe}
             still={still}
             drop={drafted.drop ?? "isik"}
             fallback={<SongMapTrack layout={layout} ratio={ratio} />}

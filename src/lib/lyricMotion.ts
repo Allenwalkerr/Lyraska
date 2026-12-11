@@ -9,13 +9,13 @@ import { LYRIC_LEAD, LYRIC_TAIL } from "./lyrics";
  * yönünden bir Lyrid meteoru geçer. Satırlar yayla yerine oturur.
  *
  * Hepsi yalnızca söz zamanının (`t`, saniye) saf işlevidir: kare hızından bağımsız, sarınca da sürekli,
- * durum tutmaz ve test edilir. Epilepsi güvenli modunda ve "animasyonları azalt"ta hiçbiri çizilmez.
+ * durum tutmaz ve test edilir. "Animasyonları azalt"ta hiçbiri çizilmez.
  */
 
 // ---------- Görünüm seçimi ----------
 
 /**
- * Sözlerin görünümü (Epilepsi güvenli modunda hep sade, eskisi gibi):
+ * Sözlerin görünümü:
  * - `constellation`: lir teli + kelimeler yıldız olup takımyıldız çizgileriyle bağlanır + meteor.
  * - `lyre`: lir teli + meteor.
  * - `plain`: yalnızca ışıkla dolan kelimeler ve yayla oturan satır.

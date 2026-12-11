@@ -857,12 +857,6 @@ kbd {
   opacity: 1;
 }
 
-/* Epilepsi güvenli modu: saydamlık yumuşak geçişle değişir (zamanlamadan önce güvenli mod). */
-.lyrics.is-safe .lyrics__line,
-.lyrics.is-safe .lyrics__word {
-  transition: opacity 0.12s linear;
-}
-
 /* Söylenen kelime: belirir ve alttan yerine oturur (yalnızca konum ve boyut; parlaklık sabit). */
 .lyrics__word.is-current {
   --p: 0;
@@ -921,7 +915,7 @@ kbd {
   color: var(--ink-3);
 }
 
-/* ---------- Sözlerin ışığı (Epilepsi güvenli modu dışında; lib/lyricMotion) ---------- */
+/* ---------- Sözlerin ışığı (lib/lyricMotion) ---------- */
 
 /* Okunaklılık: satırın arkasında kenarı görünmeyen yumuşak karartma (sahne ne kadar hareketli olsa da). */
 .lyrics.is-lit::before {
@@ -1104,11 +1098,6 @@ kbd {
   .lyrics__word.is-current,
   .lyrics__halo.is-current {
     transform: none;
-  }
-
-  .lyrics.is-safe .lyrics__line,
-  .lyrics.is-safe .lyrics__word {
-    transition: none;
   }
 }
 
@@ -2805,16 +2794,14 @@ kbd {
   background: var(--milkdrop-backdrop);
 }
 
-.milkdrop-scene__canvas,
-.milkdrop-scene__raw {
+.milkdrop-scene__canvas {
   display: block;
   width: 100%;
   height: 100%;
   background: var(--milkdrop-backdrop);
 }
 
-.milkdrop-scene__canvas[hidden],
-.milkdrop-scene__raw[hidden] {
+.milkdrop-scene__canvas[hidden] {
   display: none;
 }
 
@@ -6808,15 +6795,12 @@ kbd {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* Resim sabittir (kaymaz): parlama hesabı resmi ekrandaki yerinde ölçer. Yavaş kayma her resim
-     parçasının çubukların altına gelebileceğini varsaydırıyor, çubukları kısaltıyordu; örnek
-     görselleştirme videolarında da resim duruyor (src/lib/photoScene.ts `measureLine`). */
+  /* Resim sabittir (kaymaz): örnek görselleştirme videolarında da resim duruyor. */
   user-select: none;
 }
 
 /* Çubukların ışığı resme eklenir (örnek videolardaki gibi: kırmızı ışıltı koyu kırmızıyı
-   parlatır, beyaz tüyü değiştirmez). Koyu bant ya da karartma yok. Parlama hesabı bu toplamayı
-   bilir (src/lib/photoScene.ts `measureLine`); değişirse orası da değişir. */
+   parlatır, beyaz tüyü değiştirmez). Koyu bant ya da karartma yok. */
 .photo-scene__bars {
   position: absolute;
   inset: 0;
@@ -7038,15 +7022,6 @@ kbd {
   transition: none;
 }
 
-/* Epilepsi güvenli modu: ışıltı yok, kelimeler yalnızca yavaş saydamlıkla ayrılır. */
-.photo-lyrics.is-safe {
-  transition: opacity 0.5s linear;
-}
-
-.photo-lyrics.is-safe .photo-lyrics__word {
-  transition: opacity 0.6s linear;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .photo-lyrics,
   .photo-lyrics__line,
@@ -7125,43 +7100,6 @@ kbd {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 8px;
-}
-
-/* İlk açılıştaki ışığa duyarlılık uyarısı: ortada cam kart. */
-.flash-warning {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  z-index: 60;
-  width: min(520px, calc(100vw - 32px));
-  padding: 22px 24px 18px;
-  border: 1px solid var(--glass-edge);
-  border-radius: 16px;
-  background: var(--glass-strong);
-  backdrop-filter: blur(var(--glass-blur));
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-  transform: translate(-50%, -50%);
-}
-
-.flash-warning__title {
-  margin: 0 0 8px;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.flash-warning__text {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--ink-2);
-}
-
-.flash-warning__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 6px;
 }
 
 .autodj .hw-button[aria-disabled="true"] {

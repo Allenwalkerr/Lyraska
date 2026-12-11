@@ -1,6 +1,6 @@
 import { PEAK_FALL_PER_SECOND, PEAK_HOLD_SECONDS, type PeakBallistics } from "./meter";
 import { SCENE_CLOCK_PERIOD } from "./sceneClock";
-import { brightnessSlew, clamp01, slew, smooth, smoothTexture } from "./sky";
+import { clamp01, slew, smooth, smoothTexture } from "./sky";
 
 /**
  * "Sahne ışığı": VU ibreleri ve spektrum sahnelerinin Görsel Yönetmen'e bağlanan arka ışığı
@@ -15,10 +15,9 @@ import { brightnessSlew, clamp01, slew, smooth, smoothTexture } from "./sky";
  * - **Doku:** halenin süzülme hızı vuruş yoğunluğundan (hareket), spektrumda tepe noktalarının
  *   düşüş hızı tizlerin canlılığından (ayrıntı) gelir.
  *
- * Parlaklık hızı: ekranın parlaklığını değiştiren tek değer (`glow`) varsayılan modda yalnızca
- * yumuşatılır, hız sınırı yoktur; Epilepsi güvenli modunda saniyede en fazla
- * `ENERGY_SLEW_PER_SECOND`'ın yarısı kadar değişir (`brightnessSlew`). Kabarma ve süzülme
- * parlaklığa dokunmaz; "animasyonları azalt" açıkken ikisi de durur.
+ * Parlaklık hızı: ekranın parlaklığını değiştiren tek değer (`glow`) yalnızca yumuşatılır, hız
+ * sınırı yoktur. Kabarma ve süzülme parlaklığa dokunmaz; "animasyonları azalt" açıkken ikisi de
+ * durur.
  */
 
 /** Sahne ışığının Görsel Yönetmen'den kullandığı değerler (`DirectorFrame`'in alt kümesi). */
@@ -32,11 +31,11 @@ export interface StageLightInput {
 }
 
 export interface StageLight {
-  /** Işığın gücü (0..1; parlaklık, güvenli modda hız sınırlı). */
+  /** Işığın gücü (0..1; parlaklık). */
   glow: number;
   /** Droptan önceki gerilim (0..1; yavaş). */
   tension: number;
-  /** Drop açılımı (0..1; güvenli modda hız sınırlı). */
+  /** Drop açılımı (0..1). */
   bloom: number;
   /** Ölçü başı kabarması (0..1; yalnızca halenin boyutu). */
   swell: number;
@@ -75,13 +74,6 @@ const DRIFT_MIN = 0.4;
 const DRIFT_MAX = 1.4;
 
 /**
- * Işığın ekrana katabileceği bağıl parlaklık için güvenli üst sınır (parlama testinde
- * kullanılır): VU'da ölçer yüzünün ve arkasındaki halenin, spektrumda noktaların ışıması.
- * CSS'teki formüller bu sınırın altında kalır.
- */
-export const STAGE_MAX_LUMINANCE = 0.2;
-
-/**
  * Işığı `dt` saniye ilerletir. `input` o an duyulan anın yönetmen notudur; çalmıyorken ya da
  * analiz bitmediyse `null` (ışık dinlenmeye iner).
  */
@@ -90,23 +82,21 @@ export function stepStageLight(
   input: StageLightInput | null,
   dt: number,
   reducedMotion = false,
-  safe = false,
 ): StageLight {
   const step = Math.max(0, Math.min(dt, 0.25)); // sekme/uyku sonrası sıçramayı sınırla
-  const slewRate = brightnessSlew(step, safe);
 
   const tension = slew(
     prev.tension,
     clamp01(input?.anticipation ?? 0),
     TENSION_SLEW_PER_SECOND * step,
   );
-  const bloom = slew(prev.bloom, clamp01(input?.release ?? 0), slewRate);
+  const bloom = clamp01(input?.release ?? 0);
   const goal = input
     ? clamp01((MOOD_GLOW * clamp01(input.mood) + BLOOM_GLOW * bloom) * (1 - TENSION_DIM * tension))
     : 0;
-  const glow = slew(prev.glow, smooth(prev.glow, goal, step), slewRate);
+  const glow = smooth(prev.glow, goal, step);
 
-  // Ölçü başı: yeni vurgu gelince hale kabarır ve söner (güvenli modda vurgu gelmez).
+  // Ölçü başı: yeni vurgu gelince hale kabarır ve söner.
   const accent = input?.accent ?? 0;
   const fresh = !reducedMotion && accent > prev.lastAccent + FRESH_ACCENT;
   const swell = fresh ? 1 : prev.swell * Math.exp(-step / SWELL_SECONDS);
@@ -136,11 +126,6 @@ export function stagePeaks(light: StageLight): PeakBallistics {
     holdSeconds: PEAK_HOLD_SECONDS * (1 + 1.5 * clamp01(light.tension)),
     fallPerSecond: PEAK_FALL_PER_SECOND * (0.7 + 0.6 * clamp01(light.detail)),
   };
-}
-
-/** Işığın ekrana kattığı bağıl parlaklık (CSS'teki formüllerin üst sınırı). */
-export function stageLuminance(light: StageLight): number {
-  return STAGE_MAX_LUMINANCE * clamp01(light.glow);
 }
 
 /** Işık durgun mu (yeniden çizmeye gerek yok)? */

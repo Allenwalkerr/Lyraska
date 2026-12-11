@@ -41,7 +41,6 @@ const UNIFORMS = [
   "uCool",
   "uArc",
   "uSpark",
-  "uSafe",
   "uEnergy",
   "uPalette",
   "uDrops",
@@ -62,7 +61,7 @@ export interface TrackRect {
 
 export interface StripRenderer {
   setData(detail: StripDetail, colors: StripColors): void;
-  draw(light: StripLight, track: TrackRect, dpr: number, safe: boolean, burst: DropEffect): void;
+  draw(light: StripLight, track: TrackRect, dpr: number, burst: DropEffect): void;
   dispose(): void;
 }
 
@@ -173,7 +172,7 @@ export function createStripRenderer(
       cutCount = Math.min(STRIP_MAX_CUTS, starts.length);
       starts.slice(0, cutCount).forEach((x, i) => (cuts[i] = x));
     },
-    draw(light, track, dpr, safe, burst) {
+    draw(light, track, dpr, burst) {
       const { width, height } = gl.canvas as HTMLCanvasElement;
       gl.viewport(0, 0, width, height);
       gl.clearColor(0, 0, 0, 0);
@@ -215,7 +214,6 @@ export function createStripRenderer(
         gl.uniform3f(loc.uArc, ...palette.arc);
         gl.uniform3f(loc.uSpark, ...palette.spark);
       }
-      gl.uniform1f(loc.uSafe, safe ? 1 : 0);
       gl.uniform4fv(loc.uDrops, drops.data);
       gl.uniform1i(loc.uDropCount, drops.count);
       gl.uniform1fv(loc.uCuts, cuts);
