@@ -30,9 +30,14 @@
 //!   aynı örneklerde bugünkü `key.rs` kromasının süresi.
 //! - `bgate-ham <klasör>`: tanı. Klasördeki her `<ad>.f32` (küçük sonlu f32, 44,1 kHz tek kanal; Essentia
 //!   `MonoLoader` çıktısı) aynı aktarımla çalıştırılır, satır başına bir JSON yazılır.
+//! - `keyfinder-ham <ses.f32> <hız> <kanal> <ad>`: libKeyFinder'ın Rust aktarımı (`analysis::key_keyfinder`; ön kayıt
+//!   `docs/arastirma/fuzyon-olcum/ON-KAYIT-KEYFINDER-RUST.md`) ham örneklerde: küçük sonlu f32, kanallar iç içe (ör.
+//!   `ffmpeg -f f32le` çıktısı). Tek JSON satırı: ton, `key_t` indeksi, 24 benzerlik, 72 bant kroma, çerçeve, süre.
+//! - `keyfinder <ses dosyası> <ad>`: aynısı programın çözücüsüyle (`Decoder`; dosyanın kendi hızı ve kanalları).
 
 use lyraska_lib::analysis::key::{key_relation, ChromaAnalyzer, MarkedKey, KEY_CONFIDENCE_MIN};
 use lyraska_lib::analysis::key_bgate::{self, BgateKey};
+use lyraska_lib::analysis::key_keyfinder::{KeyFinderAnalyzer, KeyFinderKey};
 use lyraska_lib::analysis::spectrogram::{analyze, Spectrogram};
 use lyraska_lib::audio::decode::Decoder;
 use lyraska_lib::audio::resample::Converter;
@@ -337,6 +342,10 @@ fn main() {
         Some("paket") if args.len() == 5 => with_package(&args[1], &args[2], &args[3], &args[4]),
         Some("bgate") if args.len() == 5 => extract_bgate(&args[1], &args[2], &args[3], &args[4]),
         Some("bgate-ham") if args.len() == 2 => run_bgate_raw(&args[1]),
+        Some("keyfinder-ham") if args.len() == 5 => {
+            run_keyfinder_raw(&args[1], &args[2], &args[3], &args[4])
+        }
+        Some("keyfinder") if args.len() == 3 => run_keyfinder_decoded(&args[1], &args[2]),
         Some("degerlendir") if args.len() == 2 => evaluate(&args[1], None),
         Some("degerlendir") if args.len() == 4 && args[2] == "--esik" => args[3]
             .parse::<f64>()
@@ -346,7 +355,8 @@ fn main() {
             "kullanım: ton_olcum cikar|bgate giantsteps|gtzan <ses> <etiket> <sonuç.jsonl> | \
                   degerlendir <sonuç.jsonl> [--esik t] | ag <model.onnx> <girdi klasörü> | \
                   ozellik <girdi> <çıktı> | paket <referans.jsonl> <ses kökü> <paket> <sonuç.jsonl> | \
-                  bgate-ham <klasör>"
+                  bgate-ham <klasör> | keyfinder-ham <ses.f32> <hız> <kanal> <ad> | \
+                  keyfinder <ses dosyası> <ad>"
                 .into(),
         ),
     };
@@ -839,6 +849,77 @@ fn run_bgate_raw(dir: &str) -> Result<(), String> {
         }
         println!("{record}");
     }
+    Ok(())
+}
+
+/// libKeyFinder aktarımının sonucunu JSON satırına yazar.
+fn keyfinder_json(
+    name: &str,
+    key: &KeyFinderKey,
+    rate: u32,
+    channels: usize,
+    seconds: f64,
+) -> Value {
+    json!({
+        "parca": name,
+        "tahmin": key.key.map_or(Value::Null, |(tonic, minor)| key_json(Key { tonic, minor })),
+        "key_t": key.key_index,
+        "guven": key.margin(),
+        "kosinus": key.scores.to_vec(),
+        "kroma": key.chroma.to_vec(),
+        "cerceve": key.hops,
+        "hiz": rate,
+        "kanal": channels,
+        "keyfinder_sn": seconds,
+    })
+}
+
+/// `keyfinder-ham`: ham f32 örneklerde (kanallar iç içe) libKeyFinder aktarımı.
+fn run_keyfinder_raw(path: &str, rate: &str, channels: &str, name: &str) -> Result<(), String> {
+    let rate: u32 = rate.parse().map_err(|e| format!("hız: {e}"))?;
+    let channels: usize = channels.parse().map_err(|e| format!("kanal: {e}"))?;
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let samples: Vec<Sample> = bytes
+        .chunks_exact(4)
+        .map(|c| Sample::from(f32::from_le_bytes([c[0], c[1], c[2], c[3]])))
+        .collect();
+    let started = Instant::now();
+    let mut analyzer = KeyFinderAnalyzer::new(rate, channels).map_err(|e| e.to_string())?;
+    analyzer.push(&samples);
+    let key = analyzer.finish().map_err(|e| e.to_string())?;
+    let seconds = started.elapsed().as_secs_f64();
+    println!("{}", keyfinder_json(name, &key, rate, channels, seconds));
+    Ok(())
+}
+
+/// `keyfinder`: programın çözücüsüyle açılan dosyada libKeyFinder aktarımı (çözme süresi ayrı yazılır).
+fn run_keyfinder_decoded(path: &str, name: &str) -> Result<(), String> {
+    let started = Instant::now();
+    let mut decoder = Decoder::open(Path::new(path)).map_err(|e| format!("açılamadı: {e}"))?;
+    let rate = decoder.info().sample_rate;
+    let channels = decoder.info().channels.max(1);
+    let mut samples = Vec::new();
+    while let Some(chunk) = decoder
+        .next_chunk()
+        .map_err(|e| format!("çözülemedi: {e}"))?
+    {
+        samples.extend_from_slice(chunk);
+    }
+    let decoded = started.elapsed().as_secs_f64();
+    let analysing = Instant::now();
+    let mut analyzer = KeyFinderAnalyzer::new(rate, channels).map_err(|e| e.to_string())?;
+    analyzer.push(&samples);
+    let key = analyzer.finish().map_err(|e| e.to_string())?;
+    let mut record = keyfinder_json(
+        name,
+        &key,
+        rate,
+        channels,
+        analysing.elapsed().as_secs_f64(),
+    );
+    record["cozme_sn"] = json!(decoded);
+    record["ornek"] = json!(samples.len() / channels);
+    println!("{record}");
     Ok(())
 }
 
