@@ -80,7 +80,7 @@ def _capitalize_words(text):
             out.append("İ" if (c == "i" and turkish) else ("I" if c == "ı" else c.upper()))
         else:
             out.append(c)
-        start = not c.isalnum()
+        start = c in " -"
     return "".join(out)
 
 
@@ -153,6 +153,29 @@ def read_genres(path):
         g = _by_number(v1)
         cleaned = clean_genres([g]) if g else None
     return {"ham": raw, "v1": v1, "tur": cleaned}
+
+
+def self_test():
+    """Ön kayıt §6.3: `tag_meta.rs`'in birim testlerindeki örnekler."""
+    def one(x):
+        g = clean_genres([x])
+        return None if g is None else "; ".join(g)
+
+    cases = {"13": "Pop", "(13)": "Pop", "(17)Rock": "Rock", "(13)(17)": "Pop; Rock", "(7)Özel Ad": "Hip-Hop; Özel Ad",
+             "(79)": "Hard Rock", "Pop;Rock": "Pop; Rock", "Pop / Rock": "Pop; Rock", "Pop\0Rock\0Jazz": "Pop; Rock; Jazz",
+             "  Hip   Hop ": "Hip Hop", "hip-hop": "Hip-Hop", "türk halk müziği": "Türk Halk Müziği", "R&B": "R&B",
+             "DnB": "DnB", "a" * 49: None}
+    for raw in ("255", "(255)", "80", "(RX)", "(CR)", "", "  ", "-", "Unknown", "<unknown>"):
+        cases[raw] = None
+    bad = [(k, one(k), v) for k, v in cases.items() if one(k) != v]
+    multi = [("; ".join(clean_genres(["Electronic", "House", "electronic"])), "Electronic; House"),
+             ("; ".join(clean_genres(["POP", "pop", "Pop"])), "POP"), ("; ".join(clean_genres(["KLASİK", "klasik"])), "KLASİK"),
+             (len(clean_genres([";".join(f"Tür{i}" for i in range(20))])), MAX_GENRES)]
+    bad += [m for m in multi if m[0] != m[1]]
+    edm = {"Drum & Bass": True, "Electronic": True, "Tech House": True, "Dancehall": False, "Electroacoustic": False,
+           "Rock": False, "Ambient": False, "Indie-Dance / Nu-Disco": True, "hip-hop": False}
+    bad += [(k, is_edm_genre(k), v) for k, v in edm.items() if is_edm_genre(k) != v]
+    return bad
 
 
 # ---------------------------------------------------------------- EDM tür listesi (ön kayıt §2)
