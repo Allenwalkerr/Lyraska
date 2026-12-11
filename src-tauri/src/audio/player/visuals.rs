@@ -1,6 +1,6 @@
 //! Görsellerin oynatıcıdan okuduğu veri: duyulan anın analiz karesi (ekolayzerin etkisi
 //! eklenmiş), ham dalga biçimi ve ince spektrum (dalga dokunuşundan, şarkının eşitleme
-//! kazancıyla), gecikme telafisi ve epilepsi güvenli modu.
+//! kazancıyla), ve gecikme telafisi.
 
 use std::sync::atomic::Ordering;
 
@@ -84,9 +84,7 @@ impl Player {
         let beat = spectrogram
             .beat_grid()
             .and_then(|grid| Some((grid.bpm, grid.position_at(seconds)?)));
-        let director = spectrogram
-            .choreography()
-            .map(|c| c.frame_at(seconds, self.visual_safe));
+        let director = spectrogram.choreography().map(|c| c.frame_at(seconds));
         let structure = spectrogram.song_map().map(|map| StructureNow {
             bar_beat: beat.map(|(_, position)| map.bar_beat(position.index)),
             meter: map.meter,
@@ -167,15 +165,6 @@ impl Player {
     pub fn set_audio_delay_ms(&mut self, ms: i32) -> i32 {
         self.audio_delay_ms = crate::visual_bridge::clamp_audio_delay_ms(ms);
         self.audio_delay_ms
-    }
-
-    /// Epilepsi güvenli modu açık mı?
-    pub fn visual_safe(&self) -> bool {
-        self.visual_safe
-    }
-
-    pub fn set_visual_safe(&mut self, safe: bool) {
-        self.visual_safe = safe;
     }
 
     /// Ekolayzerin ve bas düğmesinin spektrum bantlarındaki toplam kazancı (dB): filtrelerin

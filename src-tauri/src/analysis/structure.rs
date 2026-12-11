@@ -1153,20 +1153,14 @@ mod tests {
 
         // Görsel Yönetmen aynı analizden kurulur: droptan önce gerilim, drop'ta açılım.
         let director = spectrogram.choreography().expect("koreografi kurulmalı");
-        let before = director.frame_at(drop_time - 0.5, false).rhythm;
-        let after = director.frame_at(drop_time + 0.1, false).rhythm;
+        let before = director.frame_at(drop_time - 0.5).rhythm;
+        let after = director.frame_at(drop_time + 0.1).rhythm;
         assert!(
             before.anticipation > 0.8 && before.release == 0.0,
             "{before:?}"
         );
         assert!(after.release > 0.9, "{after:?}");
-        assert_eq!(
-            director
-                .frame_at(drop_time - 20.0, false)
-                .rhythm
-                .anticipation,
-            0.0
-        );
+        assert_eq!(director.frame_at(drop_time - 20.0).rhythm.anticipation, 0.0);
     }
 
     #[test]

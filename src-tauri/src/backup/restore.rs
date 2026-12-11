@@ -148,17 +148,16 @@ fn recovery_pending(big: &Path) -> bool {
 /// Tek örnek kilidi alınamadığı (G/Ç hatası) açılışta: başka bir kopya verileri kullanıyor
 /// olabileceği için yarım kalmış iş **kurtarılmaz** (klasörlerin adını değiştirmek o kopyanın
 /// altından veri çeker). Ama yarım iş varsa veriler eksik görünebilir (ör. `settings.json` yerinde
-/// değilse ekran güvenli modu kapalı açılır): kullanıcıya söylenir, günlüğe yazılır ve çağıran bu
-/// açılış için güvenli modu **bellekte** açar (`Some`). Diske ayar yazılmaz: yarım işin yolları
-/// değişmesin, sonraki açılışın kurtarması günlükteki durumu bulsun. Güvenli mod yalnızca
-/// sıkılaşır (CLAUDE.md).
+/// değilse ayarlar varsayılanla açılır): kullanıcıya söylenir ve günlüğe yazılır (`Some`). Diske
+/// ayar yazılmaz: yarım işin yolları değişmesin, sonraki açılışın kurtarması günlükteki durumu
+/// bulsun.
 pub fn recovery_blocked(big: &Path) -> Option<RestoreReport> {
     if !recovery_pending(big) {
         return None;
     }
     let report = report(
         false,
-        "Önceki geri yükleme yarıda kalmış, ama Lyraska'nın tek örnek kilidi alınamadığı için bu açılışta toparlanmadı; verilerinize dokunulmadı. Bazı ayarlar, sözler ya da kapaklar eksik görünebilir; bu yüzden ekran güvenli modu bu açılış için açıldı. Lyraska'yı kapatıp yeniden açın: kilit alınabilen ilk açılışta iş kendiliğinden tamamlanır ya da geri alınır.".to_owned(),
+        "Önceki geri yükleme yarıda kalmış, ama Lyraska'nın tek örnek kilidi alınamadığı için bu açılışta toparlanmadı; verilerinize dokunulmadı. Bazı ayarlar, sözler ya da kapaklar eksik görünebilir. Lyraska'yı kapatıp yeniden açın: kilit alınabilen ilk açılışta iş kendiliğinden tamamlanır ya da geri alınır.".to_owned(),
         None,
     );
     crate::diagnostics::error(&report.message);
@@ -443,30 +442,6 @@ fn remove_any(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Ekran güvenli modu yalnızca sıkılaştırılır (CLAUDE.md): şimdi açıksa yedek kapalı olsa da açık
-/// kalır; yedekte açıksa açılır.
-fn merge_settings(backup: &[u8], current: &Path) -> Vec<u8> {
-    let now_safe = std::fs::read(current)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| v.get("visualSafe").and_then(serde_json::Value::as_bool))
-        .unwrap_or(false);
-    if !now_safe {
-        return backup.to_vec();
-    }
-    // Yedekteki ayar bir JSON nesnesi değilse (bozuk, dizi, çok derin iç içe) program açılışta onu
-    // varsayılanlara döndürür ve güvenli mod kapanırdı: yerine yalnızca güvenli mod yazılır
-    // (öteki ayarlar zaten varsayılana dönecekti).
-    let safe_only = || br#"{"visualSafe":true}"#.to_vec();
-    match serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(backup) {
-        Ok(mut map) => {
-            map.insert("visualSafe".to_owned(), serde_json::Value::Bool(true));
-            serde_json::to_vec(&map).unwrap_or_else(|_| safe_only())
-        }
-        Err(_) => safe_only(),
-    }
-}
-
 /// Yedekteki klasörleri ve ayarı yan kopyalara yazar ve diske işler.
 fn stage_all(dirs: &DataDirs, reader: &mut Reader) -> Result<Vec<Pair>, BackupError> {
     let io = |e: std::io::Error| BackupError::Io(format!("Geri yükleme hazırlanamadı: {e}"));
@@ -505,11 +480,6 @@ fn stage_all(dirs: &DataDirs, reader: &mut Reader) -> Result<Vec<Pair>, BackupEr
         let new = with_suffix(&target, SIDE_SUFFIX);
         remove_any(&new).map_err(io)?;
         std::fs::create_dir_all(&dirs.roaming).map_err(io)?;
-        let bytes = if entry == SETTINGS_ENTRY {
-            merge_settings(&bytes, &target)
-        } else {
-            bytes
-        };
         write_synced(&new, &bytes).map_err(io)?;
         pairs.push(Pair {
             old: with_suffix(&target, OLD_SUFFIX),

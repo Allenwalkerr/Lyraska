@@ -261,39 +261,32 @@ fn bos_calistirma_isareti_sahte_yarida_kesildi_uyarisi_vermez() {
 }
 
 #[test]
-fn guvenli_mod_geri_yuklemede_yalnizca_sikilasir() {
-    let make = |name: &str, backup_safe: bool, now_safe: Option<bool>| -> String {
+fn ayar_dosyasi_yedekteki_gibi_geri_yuklenir() {
+    // Epilepsi güvenli modu kaldırıldı (11 Aralık 2026): ayar artık şimdiki dosyayla birleştirilmez,
+    // yedekteki bayt bayt gelir (eski sürümün yedeğindeki `visualSafe` dahil; zararsız).
+    for (name, now) in [
+        ("ay-a", Some(&br#"{"visualSafe":true}"#[..])),
+        ("ay-b", Some(&br#"{"audioDelayMs":5}"#[..])),
+        ("ay-c", None),
+    ] {
+        let saved = br#"{"visualSafe":false,"audioDelayMs":40}"#;
         let src = dirs(&format!("{name}-src"));
-        write(
-            &src.roaming.join("settings.json"),
-            format!(r#"{{"visualSafe":{backup_safe},"audioDelayMs":40}}"#).as_bytes(),
-        );
+        write(&src.roaming.join("settings.json"), saved);
         let file = temp_path(&format!("{name}.lyraska-yedek"));
         backup_of(&src, &file);
         let dst = dirs(&format!("{name}-dst"));
-        if let Some(safe) = now_safe {
-            write(
-                &dst.roaming.join("settings.json"),
-                format!(r#"{{"visualSafe":{safe}}}"#).as_bytes(),
-            );
+        if let Some(now) = now {
+            write(&dst.roaming.join("settings.json"), now);
         }
-        assert!(restore_into(&dst, &file).ok);
-        fs::read_to_string(dst.roaming.join("settings.json")).unwrap()
-    };
-    let value = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
-    // Şimdi açık, yedekte kapalı: açık kalır; öteki ayar yedekten gelir.
-    let a = value(&make("gm-a", false, Some(true)));
-    assert_eq!(a["visualSafe"], true);
-    assert_eq!(a["audioDelayMs"], 40);
-    // Yedekte açık, şimdi kapalı: açılır.
-    assert_eq!(value(&make("gm-b", true, Some(false)))["visualSafe"], true);
-    // İkisi de kapalı: yedekteki gibi.
-    assert_eq!(
-        value(&make("gm-c", false, Some(false)))["visualSafe"],
-        false
-    );
-    // Şimdi ayar dosyası yok: yedek aynen.
-    assert_eq!(value(&make("gm-d", false, None))["visualSafe"], false);
+        assert!(restore_into(&dst, &file).ok, "{name}");
+        assert_eq!(
+            fs::read(dst.roaming.join("settings.json")).unwrap(),
+            saved,
+            "{name}"
+        );
+        let store = crate::settings::SettingsStore::open(&dst.roaming.join("settings.json"));
+        assert_eq!(store.get().audio_delay_ms, 40, "{name}");
+    }
 }
 
 #[test]
@@ -830,32 +823,6 @@ fn budama_az_once_alinan_otomatik_yedegi_silmez() {
 }
 
 #[test]
-fn guvenli_mod_bozuk_yedek_ayariyla_kapanmaz() {
-    let deep = format!("{}1{}", "[".repeat(200), "]".repeat(200));
-    let cases: Vec<Vec<u8>> = vec![
-        b"[1,2]".to_vec(),
-        b"cop { degil json".to_vec(),
-        b"\"metin\"".to_vec(),
-        deep.clone().into_bytes(),
-        format!(r#"{{"visualSafe":false,"derin":{deep}}}"#).into_bytes(),
-    ];
-    for (i, backup_settings) in cases.into_iter().enumerate() {
-        let src = dirs(&format!("gm-bozuk-src-{i}"));
-        write(&src.roaming.join("settings.json"), &backup_settings);
-        let file = temp_path(&format!("gm-bozuk-{i}.lyraska-yedek"));
-        backup_of(&src, &file);
-        let dst = dirs(&format!("gm-bozuk-dst-{i}"));
-        write(
-            &dst.roaming.join("settings.json"),
-            br#"{"visualSafe":true}"#,
-        );
-        assert!(restore_into(&dst, &file).ok, "{i}");
-        let store = crate::settings::SettingsStore::open(&dst.roaming.join("settings.json"));
-        assert!(store.get().visual_safe, "{i}: güvenli mod kapanmamalı");
-    }
-}
-
-#[test]
 fn veritabani_islenip_klasor_degisimi_diske_yazilmadiysa_ileri_tamamlanir() {
     let d = old_state("ileri-eski-yerinde");
     let new = staged_backup(&d, "ileri-eski-yerinde-kaynak");
@@ -1178,10 +1145,9 @@ fn bekleyen_yedegin_calisma_isaretine_gecisi_de_yeniden_denenir() {
 }
 
 #[test]
-fn kilit_yokken_yarim_is_bildirilir_ve_guvenli_mod_sikilasir() {
+fn kilit_yokken_yarim_is_bildirilir() {
     // K2: tek örnek kilidi alınamadıysa yarım kalmış geri yükleme kurtarılmaz (başka kopya
-    // verileri kullanıyor olabilir), ama kullanıcıya söylenir ve ekran güvenli modu bu açılışta
-    // açılır (yarım ayar dosyası güvenli modu kapatmış olabilir). Veriye dokunulmaz.
+    // verileri kullanıyor olabilir), ama kullanıcıya söylenir. Veriye dokunulmaz.
     let d = old_state("kilitsiz");
     staged_backup(&d, "kilitsiz-kaynak");
     set_faults(&[("crash-after-swaps", true)]);
@@ -1190,7 +1156,11 @@ fn kilit_yokken_yarim_is_bildirilir_ve_guvenli_mod_sikilasir() {
     let before: Vec<String> = file_names(&d.big);
     let report = recovery_blocked(&d.big).expect("yarım iş bildirilmeli");
     assert!(!report.ok);
-    assert!(report.message.contains("güvenli mod"), "{}", report.message);
+    assert!(
+        report.message.contains("yarıda kalmış"),
+        "{}",
+        report.message
+    );
     let mut after = file_names(&d.big);
     after.retain(|n| n != REPORT_FILE);
     assert_eq!(
@@ -1309,10 +1279,9 @@ fn acilis_geri_yukleme_oturum_kaydina_dokunmaz_birlikte_ac_dosyasi_once_gelir() 
         std::time::Duration::from_millis(5),
     );
 
-    // Geri yükleme uygulandı; kilit alındığı için güvenli mod zorlanmaz.
+    // Geri yükleme uygulandı.
     assert_eq!(snapshot(&d), expected);
     assert!(!d.big.join(PENDING_RESTORE).exists());
-    assert!(!start.force_visual_safe);
     // Oturum kaydı yedeğin kapsamında değil: bayt bayt aynı kalır ve sürdürme onu kullanır
     // (yedekte oturum kaydı yoktur; eski kopyanın kapanırken yazdığı konumdan sürer).
     assert_eq!(session_bytes(&d), session_before);
@@ -1345,7 +1314,7 @@ fn acilis_geri_yukleme_oturum_kaydina_dokunmaz_birlikte_ac_dosyasi_once_gelir() 
 #[test]
 fn acilis_kilitsizse_veriye_ve_kutuya_dokunulmaz_acilis_dosyasi_yine_gelir() {
     // Kilit dosyası açılamadı (G/Ç): başka bir kopya açık olabilir. Bekleyen yedek uygulanmaz,
-    // yarım iş kurtarılmaz (güvenli mod bu açılış için açılır), kutu dinlenmez (kilidin sahibinin);
+    // yarım iş kurtarılmaz (kullanıcıya söylenir), kutu dinlenmez (kilidin sahibinin);
     // bu açılışın kendi dosyası yine çalar, oturum kaydı aynen kalır.
     let d = old_state("acilis-kilitsiz");
     saved_session(&d);
@@ -1367,7 +1336,10 @@ fn acilis_kilitsizse_veriye_ve_kutuya_dokunulmaz_acilis_dosyasi_yine_gelir() {
         std::time::Duration::from_millis(5),
     );
 
-    assert!(start.force_visual_safe);
+    assert!(
+        crate::backup::take_report(&d.big).is_some_and(|r| !r.ok),
+        "yarım iş bildirilmeli"
+    );
     assert!(start.receiver.is_none());
     assert_eq!(snapshot(&d), before);
     assert!(d.big.join(PENDING_RESTORE).is_file(), "yedek beklemeli");

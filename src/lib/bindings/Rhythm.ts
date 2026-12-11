@@ -33,7 +33,6 @@ barsConfident: boolean,
  */
 drum: DrumKind, 
 /**
- * O türün sönümü (0..1; tür "yok"sa 0). Varsayılan modda `pulse` × vuruşun gücü; güvenli modda
- * `pulse`'un aynısı (davul yeni parlama kaynağı eklemez).
+ * O türün sönümü (0..1; tür "yok"sa 0): `pulse` × vuruşun gücü.
  */
 drumPulse: number, };

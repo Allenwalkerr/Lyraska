@@ -271,19 +271,9 @@ pub fn restore_settings(player: &PlayerState, store: &SettingsStore) {
         player.set_headphone(settings.headphone);
         player.set_parametric(settings.parametric);
         player.set_crossfeed(settings.crossfeed);
-        player.set_visual_safe(settings.visual_safe);
         player.set_audio_delay_ms(settings.audio_delay_ms);
         // Açılışta çalan şarkı yok: aygıt açılmaz, hata olamaz.
         let _ = player.set_playback_options(settings.playback);
-    }
-}
-
-/// Ekran güvenli modunu yalnızca bu açılış için açar; kayıtlı ayara yazılmaz (yarım kalmış geri
-/// yükleme kilitsiz açılışta toparlanamadı: `backup::recovery_blocked`). Kullanıcı Ayarlar'dan
-/// değiştirebilir.
-pub fn force_visual_safe(player: &PlayerState) {
-    if let Ok(mut player) = player.lock() {
-        player.set_visual_safe(true);
     }
 }
 
@@ -1831,26 +1821,6 @@ pub async fn milkdrop_load(
     Ok(preset)
 }
 
-/// Epilepsi güvenli modu açık mı.
-#[tauri::command]
-pub async fn visual_safe_get(player: State<'_, PlayerState>) -> Result<bool, String> {
-    Ok(player.lock()?.visual_safe())
-}
-
-/// Epilepsi güvenli modunu açar ya da kapatır (görsellere hemen yansır) ve kaydeder.
-#[tauri::command]
-pub async fn visual_safe_set(
-    enabled: bool,
-    player: State<'_, PlayerState>,
-    store: State<'_, SettingsStore>,
-) -> Result<bool, String> {
-    player.lock()?.set_visual_safe(enabled);
-    store
-        .update(|s| s.visual_safe = enabled)
-        .map_err(|e| reported(format!("Güvenli mod ayarı kaydedilemedi: {e}")))?;
-    Ok(enabled)
-}
-
 /// Çalma seçenekleri (ses yüksekliği eşitlemesi vb.).
 #[tauri::command]
 pub async fn playback_options_get(
@@ -3032,17 +3002,6 @@ mod tests {
     }
 
     #[test]
-    fn guvenli_mod_bellekte_acilir_kayitli_ayar_degismez() {
-        let store = SettingsStore::in_memory();
-        let player = PlayerState::default();
-        restore_settings(&player, &store);
-        assert!(!player.lock().unwrap().visual_safe());
-        force_visual_safe(&player);
-        assert!(player.lock().unwrap().visual_safe());
-        assert!(!store.get().visual_safe, "diske yazılmaz");
-    }
-
-    #[test]
     fn kayitli_ayarlar_oynaticiya_uygulanir() {
         let store = SettingsStore::in_memory();
         let profile = HeadphoneProfile::parse(
@@ -3053,7 +3012,6 @@ mod tests {
         store
             .update(|s| {
                 s.equalizer.gains_db[4] = 7.0;
-                s.visual_safe = true;
                 s.audio_delay_ms = 180;
                 s.headphone = HeadphoneSettings {
                     enabled: true,
@@ -3066,7 +3024,6 @@ mod tests {
         let restored = player.lock().unwrap();
         assert_eq!(restored.equalizer().gains_db[4], 7.0);
         assert!(restored.headphone().enabled);
-        assert!(restored.visual_safe());
         assert_eq!(restored.audio_delay_ms(), 180);
         assert_eq!(restored.headphone().profile.unwrap().name, "Deneme");
     }
@@ -3078,7 +3035,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(settings.headphone, HeadphoneSettings::default());
-        assert!(!settings.visual_safe);
         assert_eq!(settings.audio_delay_ms, 0);
     }
 

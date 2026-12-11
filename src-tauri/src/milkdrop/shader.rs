@@ -28,8 +28,7 @@
 //! arayüze yalnızca metin olarak gider: Butterchurn onu ekran kartına derletir (WebGL kum havuzu).
 //! JavaScript olarak hiçbir yerde çalışmaz. Döngüler sabit ve kısa olmalı (`while` yok, en çok 256
 //! tur, iç içe en çok iki; `shader_loops.rs`): her pikselde çalışan sınırsız bir döngü ekran
-//! kartını dondururdu. Gölgelendiricinin ürettiği görüntü yine parlaklık freninden geçer
-//! (`flashGuard.ts`).
+//! kartını dondururdu.
 //!
 //! Sonuçlar bellekte saklanır (aynı metin bir daha çevrilmez); en çok [`CACHE_ENTRIES`] kayıt ve
 //! [`CACHE_BYTES`] bayt.
