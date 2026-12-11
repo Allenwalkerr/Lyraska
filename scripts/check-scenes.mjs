@@ -411,6 +411,64 @@ async function holdSceneFrames(page) {
   });
 }
 
+/**
+ * Sayfa açılmadan: iş parçacıklarına giden ve onlardan gelen ileti sayılır (`window.__workerMessages`;
+ * "Kendi resmin"de yalnızca resmin ölçümü iş parçacığında). Yalnızca denetimde; program bunu yapmaz.
+ */
+const COUNT_WORKER_MESSAGES = `
+  (() => {
+    const count = { sent: 0, received: 0 };
+    window.__workerMessages = count;
+    const Original = window.Worker;
+    if (typeof Original !== "function") return;
+    window.Worker = class extends Original {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener("message", () => (count.received += 1));
+      }
+      postMessage(...args) {
+        count.sent += 1;
+        return super.postMessage(...args);
+      }
+    };
+  })();
+`;
+
+/**
+ * "Kendi resmin"in resim ölçümünün bitmesini bekler (çubuk tuvalinde `data-measured="on"`). Ölçüm ayrı
+ * iş parçacığında sürerken sahnenin kareleri bekletilir: sanal saat ilerlemiyor, ama sahne her karede
+ * aynı görüntüyü yeniden çiziyordu. Ekran kartsız CI'da (Windows, yazılımla çizim) bu çizim işlemciyi
+ * doldurup ölçümün iş parçacığını aç bırakıyordu: ölçüm 6–140 sn (ortanca 52), yerelde 2–5 sn
+ * (11 Aralık 2026; tek çekirdekte yerelde bekletmeden 12–15 sn, bekleterek 3–4 sn). Ölçümün kendisi
+ * değişmez; ölçüm başlamak ve sonucu tuvale yazmak için kareler gerektiğinden aralarda bırakılır.
+ * Sayfaya önceden `COUNT_WORKER_MESSAGES` eklenmiş olmalı.
+ */
+async function waitPhotoMeasured(page) {
+  for (;;) {
+    // Ölçüm başlasın (iş parçacığına ileti gitti) ya da bitsin.
+    const busy = await page.waitForFunction(
+      () => {
+        const count = window.__workerMessages;
+        if (count.sent > count.received) return "busy";
+        return document.querySelector(".photo-scene__bars")?.dataset.measured === "on" && "done";
+      },
+      null,
+      { polling: 20 },
+    );
+    if ((await busy.jsonValue()) === "done") return;
+    await holdSceneFrames(page);
+    try {
+      await page.waitForFunction(
+        () => window.__workerMessages.received >= window.__workerMessages.sent,
+        null,
+        { polling: 50 },
+      );
+    } finally {
+      await page.evaluate(() => window.__releaseSceneFrames());
+    }
+  }
+}
+
 /** Sahneyi `ms` kadar (sanal) ilerletir ve sahnenin o kareleri işlemesini bekler. */
 async function advance(page, ms, stepMs = STEP_MS) {
   await page.evaluate(
@@ -578,12 +636,14 @@ async function checkFlashBound(browser, scene, variant, theme) {
   const name = theme === null ? variant.label : `${variant.label} (tema ${theme})`;
   const shots = [];
   const errors = [];
-  // Resmin ölçümünün süresi (sn, sayfa başına): CI'da (Windows, yazılım çizici) dakikalara çıkıp 180 sn'lik
-  // beklemeyi aşabiliyor (14 Kasım 2026, #340); yerelde 1–2 sn. Günlükte görünsün.
+  // Resmin ölçümünün süresi (sn, sayfa başına): CI'da (Windows, yazılım çizici) 6–140 sn sürüp 180 sn'lik
+  // beklemeyi aşabiliyordu (14 Kasım 2026, #340; nedeni `waitPhotoMeasured`). Günlükte görünsün.
   const measureSecs = [];
+  const measureJobs = [];
   for (const level of [0, 1]) {
     const page = await openPage(browser);
     watchErrors(page, (e) => errors.push(e));
+    if (variant.image) await page.addInitScript(COUNT_WORKER_MESSAGES);
     await page.addInitScript(
       initScript(scene.id, {
         look: variant.look,
@@ -607,10 +667,10 @@ async function checkFlashBound(browser, scene, variant, theme) {
       });
       // Ölçüm ayrı iş parçacığında (gerçek zamanda) biter.
       const measureStart = Date.now();
-      await page.waitForFunction(
-        () => document.querySelector(".photo-scene__bars")?.dataset.measured === "on",
-      );
+      await waitPhotoMeasured(page);
       measureSecs.push((Date.now() - measureStart) / 1000);
+      // Resim kaç kez ölçüldü (iş parçacığı sırayla ölçer; yinelenen ölçüm süreyi katlar).
+      measureJobs.push(await page.evaluate(() => window.__workerMessages.sent));
       await advance(page, 1000);
     }
     await hideChrome(page);
@@ -639,7 +699,8 @@ async function checkFlashBound(browser, scene, variant, theme) {
       (redWorst === null ? "" : ` · kırmızı ${redWorst.toFixed(2)}`) +
       (budget === undefined ? "" : ` (pay ${budget} / ${redBudget})`) +
       (measureSecs.length
-        ? ` · resmin ölçümü ${measureSecs.map((t) => t.toFixed(1)).join(" / ")} sn`
+        ? ` · resmin ölçümü ${measureSecs.map((t) => t.toFixed(1)).join(" / ")} sn` +
+          ` (${measureJobs.join(" / ")} ölçüm)`
         : ""),
   );
   // Sahnenin kendi payı varsa (ör. "Kendi resmin": güvenli modda 0,04) o da aşılmamalı.

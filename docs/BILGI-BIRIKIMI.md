@@ -113,6 +113,9 @@ kısaltılır.
 - `check:scenes` yerelde: `SCENE_BROWSER_PATH=/opt/pw-browsers/chromium SCENE_BROWSER_ARGS="--use-gl=angle
 --use-angle=swiftshader --enable-unsafe-swiftshader"`; `SCENE_ONLY=sahne1,sahne2` ile tek sahne. Port 4179'u
   aynı anda yalnızca bir denetim kullanabilir.
+- **Sahne denetiminde beklerken kareleri beklet** (11 Aralık 2026): sanal saat durunca sahne her karede aynı görüntüyü
+  yeniden çizer; yazılımla çizen CI'da bu iş parçacıklarını (resmin ölçümü: 6–140 sn) aç bırakır. Yerelde CI'yı
+  `taskset -c 0` taklit eder (12–15 sn → bekletince 3 sn); `holdSceneFrames` / `waitPhotoMeasured`.
 
 - **Buluttan Remote Control Windows'ta çalışmıyor** (30 Ekim 2026): sahibinin bilgisayarı ve klasörü listede görünür
   ama "kullanılamaz"; yalnızca Mac ve Linux. Sahibinin bilgisayarında çalışmak için Claude masaüstü uygulamasında
