@@ -3,7 +3,7 @@ import { isNetworkFailure, runWithNetworkRetry } from "./netRetry.mjs";
 
 const refused =
   "Gece göğü · Korona (tema 0): konsol: Failed to load resource: net::ERR_CONNECTION_REFUSED (http://localhost:4179/assets/a.css)";
-const flash = "Gece göğü · Korona (tema 0): parlaklık farkı 0.4 ≥ 0.1 (parlama riski)";
+const flash = "Gece göğü · Korona: görüntü düz/boş (sapma 0.0010)";
 
 describe("sahne denetimi ağ yeniden denemesi", () => {
   it("yalnızca yerel sunucuya bağlanamamayı ağ hatası sayar", () => {

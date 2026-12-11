@@ -294,7 +294,7 @@ jobs:
     # açılır: gölgelendiriciler Windows'ta (ANGLE → Direct3D 11) derlenir mi, görüntü
     # çiziliyor mu, Lyra yıldızları görünüyor mu? Ayrıntı: scripts/check-scenes.mjs
     runs-on: windows-2025
-    # Kare kare parlama ölçümleri tek işte 30–45 dk sürüyordu: denetimler üç paralel işe
+    # Kare kare ölçümler tek işte 30–45 dk sürüyordu: denetimler üç paralel işe
     # bölünür (`SCENE_SHARD`; birleşimleri tam olarak bütün denetimlerdir, scripts/lib/shard.mjs).
     strategy:
       fail-fast: false
