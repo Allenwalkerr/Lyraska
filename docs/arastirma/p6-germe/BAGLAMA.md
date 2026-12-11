@@ -186,5 +186,9 @@ yol, 24 koşu, hepsi harmanlandı.
   varispeed ≤ 0,002 ms, ≥ 0,9999. Gerçek tepe en çok −3,06 dBTP (eşitleme yüksek sesli parçaları kısıyor); sınır aşılmadı.
 - Tık: bütün artıklar −110 dBFS'nin altında; germe varispeed'den bir koşuda 3,4 dB kötü (Sky High → Heroes Tonight, 1/1,05:
   −110,6 ↔ −114,0 dBFS), mutlak düzeyi duyulmaz (K5'teki üç "mutlak −108 dBFS altı" sapmasıyla aynı tür).
-- %4 sınırının içinde (0,96 ve 1,04) bütün ölçütler tuttu. Kalan 8 parça (Blank, Dreams, Firefly, Invincible, Symbolism, My
-  Heart, Feel Good, On & On) sonraki günlerde aynı yolla eklenecek.
+- %4 sınırının içinde (0,96 ve 1,04) bütün ölçütler tuttu.
+- 11 Aralık: Lost Sky – Dreams eklendi, zincir Heroes Tonight → Dreams → Shine (16 koşu, hepsi harmanlandı). Germe: zarf
+  kayması en çok 0,561 ms (Dreams → Shine, 1,05), ilinti en az 0,975 (Dreams → Shine, 1/1,05); varispeed ≤ 0,002 ms, ≥ 0,9999.
+  Gerçek tepe en çok −5,22 dBTP, tık artıkları en çok −108,2 dBFS; germe varispeed'den en çok 2,6 dB kötü (Heroes Tonight →
+  Dreams, 0,96), duyulmaz düzeyde. Bütün ölçütler tuttu. Blank ve Firefly sitenin güvenlik denetimine takıldı (dolanılmadı).
+- Kalan 7 parça (Blank, Firefly, Invincible, Symbolism, My Heart, Feel Good, On & On) sonraki günlerde aynı yolla eklenecek.
