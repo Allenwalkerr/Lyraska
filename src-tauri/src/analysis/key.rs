@@ -19,6 +19,10 @@
 //!
 //! Kroma, saklanan 32 bant kareden çıkmaz (perde çözünürlüğü yetmez): ayrı bir analiz
 //! parçasıdır ve kendi sürümü vardır ([`super::cache::VERSIONS`]).
+//!
+//! Şarkının tonunu bulan yolu ton kapısı seçer ([`key_route`]): paket yoksa bgate ([`super::key_bgate`]); "Ton paketi"
+//! kuruluyken tür etiketi EDM ya da yoksa ağ ([`super::key_net`]), EDM dışıysa ağ, bgate ve libKeyFinder'ın
+//! ([`super::key_keyfinder`]) uzlaşısı ([`consensus`]). Bu modülün kroma yolu yalnızca yedektir.
 
 use std::sync::Arc;
 
@@ -185,6 +189,149 @@ pub enum KeySource {
     /// Paket kuruluydu ama ağ bu şarkıya cevap veremedi (çok kısa, çok uzun ya da hata): ton kroma yolundan.
     /// Önbellekte paketli sürümle saklanır (her taramada yeniden denenmesin).
     NetSkipped,
+    /// Ton paketi kurulu, tür etiketi EDM dışı: şarkının tonu ağ, bgate ve libKeyFinder'ın uzlaşısı ([`consensus`],
+    /// ton kapısı [`key_route`]). Önbellekte paketli sürümle saklanır.
+    Consensus,
+}
+
+/// Şarkının tonunu bulan yol, ton kapısının kararı ([`key_route`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyRoute {
+    /// Ton paketi yok: bgate (bugünkü paketsiz yol; paketsiz bir kapı ölçülmedi).
+    Bgate,
+    /// Ton paketi var; tür etiketi EDM ya da tür etiketi yok: yalnızca ağ (madmom, A).
+    Net,
+    /// Ton paketi var; tür etiketi var ve EDM değil: ağ, bgate ve libKeyFinder'ın uzlaşısı (F3).
+    Consensus,
+}
+
+/// Ton kapısı (Kb; `docs/arastirma/fuzyon-olcum/SONUC-EDM-KAPI.md`): ton paketi kuruluysa dosyanın tür etiketi EDM
+/// ise ya da tür etiketi yoksa ağ, etiket var ve EDM değilse uzlaşı. Paket yoksa bgate (ölçülmüş bir paketsiz kapı
+/// yok). `genre`: dosyanın temizlenmiş tür metni ([`crate::audio::decode::TrackInfo::genre`], "Pop; Rock").
+pub fn key_route(package: bool, genre: Option<&str>) -> KeyRoute {
+    if !package {
+        return KeyRoute::Bgate;
+    }
+    match genre_tag_is_edm(genre) {
+        Some(false) => KeyRoute::Consensus,
+        Some(true) | None => KeyRoute::Net,
+    }
+}
+
+/// Tür etiketi EDM mi: türlerden biri EDM ise `Some(true)`, hiçbiri değilse `Some(false)`, tür etiketi yoksa `None`.
+/// Ölçümdeki `tag_decision`'ın aynısı (`docs/arastirma/fuzyon-olcum/edm/ozellik.py`).
+pub fn genre_tag_is_edm(genre: Option<&str>) -> Option<bool> {
+    let genres = crate::audio::tag_meta::split_genres(genre?);
+    if genres.is_empty() {
+        return None;
+    }
+    Some(genres.iter().any(|g| is_edm_genre(g)))
+}
+
+/// EDM sayılan tür adlarının parçaları (ön kayıt `ON-KAYIT-EDM-KAPI.md` §2; `edm/ozellik.py` `EDM_SUBSTRINGS`,
+/// sırası ve yazımı aynen).
+const EDM_SUBSTRINGS: [&str; 23] = [
+    "house",
+    "techno",
+    "trance",
+    "electro",
+    "edm",
+    "dnb",
+    "drumandbass",
+    "drumnbass",
+    "drumbass",
+    "jungle",
+    "dubstep",
+    "breakbeat",
+    "breaks",
+    "hardstyle",
+    "harddance",
+    "dance",
+    "rave",
+    "idm",
+    "glitch",
+    "ukgarage",
+    "2step",
+    "bigroom",
+    "futurebass",
+];
+/// Parçası EDM listesinde olsa da EDM sayılmayanlar (`EDM_EXCLUDE`).
+const EDM_EXCLUDE: [&str; 2] = ["dancehall", "electroacoustic"];
+
+/// Tek bir tür adı EDM mi (`is_edm_genre`): Türkçe noktalı i farkı olmadan küçük harfe çevrilir
+/// ([`crate::audio::tag_meta::genre_key`], ölçümdeki `_fold`), ASCII harf ve rakam dışındakiler atılır; dışlananlardan
+/// biri geçiyorsa hayır, listeden biri geçiyorsa evet ("Drum & Bass" → "drumbass", "Tech House" → "techhouse").
+pub fn is_edm_genre(name: &str) -> bool {
+    let key: String = crate::audio::tag_meta::genre_key(name)
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
+    if EDM_EXCLUDE.iter().any(|x| key.contains(x)) {
+        return false;
+    }
+    EDM_SUBSTRINGS.iter().any(|x| key.contains(x))
+}
+
+/// (tonik, minör) çiftinin ölçümdeki sırası: 0..11 majör (Do'dan), 12..23 minör (`fuzyon_olc.py` `kidx`).
+fn key_index(key: (u8, bool)) -> usize {
+    usize::from(key.0) % PITCH_CLASSES + if key.1 { PITCH_CLASSES } else { 0 }
+}
+
+fn index_key(index: usize) -> (u8, bool) {
+    ((index % PITCH_CLASSES) as u8, index >= PITCH_CLASSES)
+}
+
+/// MIREX ton puanı (mir_eval 0.8.2 `key.weighted_score`, onda bir birimle: 1 → 10): aynı ton 10; aynı kip ve bulunan
+/// işaretlenenin 7 yarım ton üstü (yalnızca yukarı beşli) 5; işaretlenen majör, bulunan minör, 9 yarım ton üstü ya da
+/// işaretlenen minör, bulunan majör, 3 yarım ton üstü (paralel ton) 3; aynı tonik, öteki kip 2; gerisi 0. Tamsayı:
+/// uzlaşının eşitlik denetimi (`np.isclose`) kesin olsun.
+fn mirex_tenths(reference: (u8, bool), estimate: (u8, bool)) -> u32 {
+    let d = (usize::from(estimate.0) + PITCH_CLASSES - usize::from(reference.0) % PITCH_CLASSES)
+        % PITCH_CLASSES;
+    match (reference.1, estimate.1) {
+        _ if d == 0 && reference.1 == estimate.1 => 10,
+        (r, e) if r == e && d == 7 => 5,
+        (false, true) if d == 9 => 3,
+        (true, false) if d == 3 => 3,
+        (r, e) if r != e && d == 0 => 2,
+        _ => 0,
+    }
+}
+
+/// Üç yöntemin uzlaşısı (F3; `docs/arastirma/fuzyon-olcum/fuzyon_olc.py` `consensus(D, ["A", "B", "C"])` birebir):
+/// her aday ton için üç tahminin onu "işaretlenen" sayınca aldığı MIREX puanlarının toplamı; en büyüğü kazanır.
+/// Eşitlikte sırayla A, B, C'nin tahmini (eşitlerin içindeyse); hiçbiri değilse eşitlerin en küçük sırası (0..11
+/// majör, 12..23 minör). `a` ağ (madmom), `b` bgate, `c` libKeyFinder; (tonik, minör).
+pub fn consensus(a: (u8, bool), b: (u8, bool), c: (u8, bool)) -> (u8, bool) {
+    let votes = [a, b, c];
+    let totals: [u32; 2 * PITCH_CLASSES] =
+        std::array::from_fn(|e| votes.iter().map(|&y| mirex_tenths(y, index_key(e))).sum());
+    let best = totals.iter().copied().max().unwrap_or(0);
+    let tied = |index: usize| totals.get(index) == Some(&best);
+    votes
+        .iter()
+        .map(|&y| key_index(y))
+        .find(|&i| tied(i))
+        .or_else(|| (0..totals.len()).find(|&i| tied(i)))
+        .map_or(a, index_key)
+}
+
+/// Uzlaşı yolunun şarkı tonu: tonu [`consensus`] seçer. Güven ölçümde tanımlı değildi (uzlaşı yalnızca tonu verir):
+/// ağın kendi tonuna verdiği güven ([`super::key_net::confidence`]) aynen kalır; böylece hangi şarkıda ton
+/// gösterileceği (0,35 eşiği) paketli yolla aynıdır, yalnızca tonun kendisi değişir. bgate ya da libKeyFinder ton
+/// veremediyse (sessiz ses, hata) `None`: ağın tonu kalır.
+pub fn consensus_key(
+    net: MusicalKey,
+    bgate: Option<MusicalKey>,
+    keyfinder: Option<(u8, bool)>,
+) -> Option<MusicalKey> {
+    let (b, c) = (bgate?, keyfinder?);
+    let (tonic, minor) = consensus((net.tonic, net.minor), (b.tonic, b.minor), c);
+    Some(MusicalKey::new(
+        usize::from(tonic),
+        minor,
+        f64::from(net.confidence),
+    ))
 }
 
 /// Bir şarkının ton analizi: saniye başına kroma ve bütün şarkının tonu.
@@ -230,12 +377,15 @@ pub struct KeyMap {
 }
 
 impl KeyAnalysis {
-    /// Şarkının ve bölümlerinin tonu. Şarkının tonunu ton paketinin ağı ya da bgate bulduysa bölüm tonu verilmez:
+    /// Şarkının ve bölümlerinin tonu. Şarkının tonunu ton paketinin ağı, bgate ya da uzlaşı bulduysa bölüm tonu verilmez:
     /// ikisi de şarkının bütününe tek ton verir, kroma yolunun bölüm tonları onunla karşılaştırılınca (iki ayrı
     /// yöntem) ton değişimi olmayan şarkıda da "değişim" gösterirdi. Bölüm bölüm ton bu yöntemlerle ölçülmedi.
     pub fn key_map(&self, sections: &[Section]) -> KeyMap {
         let key = self.key.filter(MusicalKey::is_confident);
-        let whole_song_only = matches!(self.source, KeySource::Net | KeySource::Bgate);
+        let whole_song_only = matches!(
+            self.source,
+            KeySource::Net | KeySource::Bgate | KeySource::Consensus
+        );
         let sections = sections
             .iter()
             .map(|s| {
@@ -633,6 +783,169 @@ mod tests {
     fn detect(chords: &[Vec<f64>], cents: f64, noise: f64) -> MusicalKey {
         let refs: Vec<&[f64]> = chords.iter().map(Vec::as_slice).collect();
         analyze(&music(&refs, 1.0, 2, cents, noise)).key.unwrap()
+    }
+
+    /// (tonik, minör) ↔ ölçümdeki sıra (0..11 majör, 12..23 minör).
+    fn k(index: usize) -> (u8, bool) {
+        index_key(index)
+    }
+
+    #[test]
+    fn ton_kapisi_her_dalda_olcumdeki_kurali_secer() {
+        // Paket yok: tür ne olursa olsun bugünkü paketsiz yol (bgate).
+        for genre in [None, Some("Techno"), Some("Rock"), Some("Pop; House")] {
+            assert_eq!(key_route(false, genre), KeyRoute::Bgate, "{genre:?}");
+        }
+        // Paket var (Kb): tür etiketi yoksa ağ, EDM ise ağ, EDM dışıysa uzlaşı.
+        assert_eq!(key_route(true, None), KeyRoute::Net);
+        assert_eq!(key_route(true, Some("")), KeyRoute::Net);
+        assert_eq!(key_route(true, Some(" ; ")), KeyRoute::Net);
+        assert_eq!(key_route(true, Some("Techno")), KeyRoute::Net);
+        assert_eq!(key_route(true, Some("Drum & Bass")), KeyRoute::Net);
+        assert_eq!(key_route(true, Some("Pop; Rock")), KeyRoute::Consensus);
+        assert_eq!(
+            key_route(true, Some("Türk Halk Müziği")),
+            KeyRoute::Consensus
+        );
+        // Türlerden biri EDM ise EDM (`any`).
+        assert_eq!(key_route(true, Some("Rock; House")), KeyRoute::Net);
+        assert_eq!(genre_tag_is_edm(None), None);
+        assert_eq!(genre_tag_is_edm(Some("Ambient")), Some(false));
+        assert_eq!(genre_tag_is_edm(Some("Ambient; Tech House")), Some(true));
+    }
+
+    #[test]
+    fn edm_tur_listesi_olcum_betigiyle_ayni() {
+        // Beklenenler `docs/arastirma/fuzyon-olcum/edm/ozellik.py` `is_edm_genre`'in bu adlardaki çıktısı (betik
+        // çalıştırılarak; ilk dokuzu betiğin kendi `self_test` örnekleri).
+        let cases = [
+            ("Drum & Bass", true),
+            ("Drum and Bass", true),
+            ("Drum n Bass", true),
+            ("Electronic", true),
+            ("Tech House", true),
+            ("Dancehall", false),
+            ("Electroacoustic", false),
+            ("Rock", false),
+            ("Ambient", false),
+            ("Indie-Dance / Nu-Disco", true),
+            ("hip-hop", false),
+            ("Hardstyle", true),
+            ("UK Garage", true),
+            ("2-Step", true),
+            ("IDM", true),
+            ("İDM", true),
+            ("Breaks", true),
+            ("Big Room", true),
+            ("Future Bass", true),
+            ("Elektronik", false),
+            ("Türk Halk Müziği", false),
+            ("Eurodance", true),
+            ("Trip-Hop", false),
+            ("Jungle", true),
+            ("Dance", true),
+            ("EDM", true),
+            ("Glitch", true),
+            ("Rave", true),
+            ("Hard Dance", true),
+            ("Synthpop", false),
+            ("Electro", true),
+            ("Dubstep", true),
+            ("Breakbeat", true),
+            ("DnB", true),
+            ("Drum'n'Bass", true),
+            ("Techno-Industrial", true),
+            ("Pop", false),
+            ("Disco", false),
+            ("Ska", false),
+            ("Trance", true),
+            ("Acid House", true),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(is_edm_genre(name), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn mirex_puani_mir_eval_tablosuyla_ayni() {
+        // `fuzyon_olc.py` `W` (mir_eval 0.8.2 `weighted_score` × 10): Do majör ve do minör satırları.
+        let row = |reference: usize| -> Vec<u32> {
+            (0..24).map(|e| mirex_tenths(k(reference), k(e))).collect()
+        };
+        let c_major = [
+            10, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0,
+        ];
+        let c_minor = [
+            2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0,
+        ];
+        assert_eq!(row(0), c_major);
+        assert_eq!(row(12), c_minor);
+        // Her satır aynı kalıbın kaydırılmışı: 1 aynı, 1 beşli, 1 paralel ton, 1 aynı tonik.
+        for reference in 0..24 {
+            let mut sorted = row(reference);
+            sorted.sort_unstable();
+            assert_eq!(&sorted[20..], &[2, 3, 5, 10], "{reference}");
+        }
+    }
+
+    #[test]
+    fn uzlasi_olcum_betigiyle_birebir() {
+        // Beklenenler `fuzyon_olc.py` `consensus(D, ["A", "B", "C"])`'nin çıktısı (betik 24³ üçlünün hepsinde
+        // çalıştırıldı): (A, B, C) → seçilen, ölçümdeki sırayla.
+        let cases = [
+            ((0, 0, 0), 0),
+            ((0, 0, 1), 0),
+            ((0, 0, 2), 0),
+            ((12, 0, 1), 12),
+            ((23, 23, 23), 23),
+            ((0, 1, 1), 1),
+            ((0, 1, 6), 1),
+            ((0, 1, 13), 1),
+            ((12, 0, 0), 0),
+            ((23, 22, 22), 22),
+            ((0, 1, 7), 7),
+            ((0, 1, 8), 8),
+            ((0, 2, 9), 9),
+            ((12, 0, 7), 7),
+            ((23, 22, 18), 18),
+        ];
+        for ((a, b, c), expected) in cases {
+            assert_eq!(consensus(k(a), k(b), k(c)), k(expected), "({a}, {b}, {c})");
+        }
+        // Bütün tablo: 24³ sonucun sırayla FNV-1a özeti ve kazanan yöntemin sayısı betiğinkiyle aynı (A 10 464,
+        // B 2 352, C 1 008; seçilen hep üç tahminden biri).
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut won = [0usize; 4];
+        for a in 0..24 {
+            for b in 0..24 {
+                for c in 0..24 {
+                    let chosen = key_index(consensus(k(a), k(b), k(c)));
+                    hash ^= chosen as u64;
+                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+                    let winner = [a, b, c].iter().position(|&x| x == chosen).unwrap_or(3);
+                    won[winner] += 1;
+                }
+            }
+        }
+        assert_eq!(won, [10_464, 2_352, 1_008, 0]);
+        assert_eq!(hash, 0x2781_19d7_b76f_c899);
+    }
+
+    #[test]
+    fn uzlasi_tonu_agin_guveniyle_eksik_yontemde_yok() {
+        // Ağ do majör (güven 0,42), bgate ve libKeyFinder sol majör: uzlaşı sol majör (2,5 > 1,0), güven ağınki.
+        let net = MusicalKey::new(0, false, 0.42);
+        let g_major = MusicalKey::new(7, false, 0.9);
+        let key = consensus_key(net, Some(g_major), Some((7, false))).unwrap();
+        assert_eq!((key.tonic, key.minor, key.camelot), (7, false, 9));
+        assert_eq!(key.confidence, net.confidence);
+        // Ağın güveni eşiğin altındaysa uzlaşının tonu da gösterilmez (görünürlük paketli yolla aynı).
+        let weak = MusicalKey::new(0, false, 0.2);
+        let key = consensus_key(weak, Some(g_major), Some((7, false))).unwrap();
+        assert!(!key.is_confident());
+        // bgate ya da libKeyFinder ton veremediyse uzlaşı yok (çağıran ağın tonunu bırakır).
+        assert_eq!(consensus_key(net, None, Some((7, false))), None);
+        assert_eq!(consensus_key(net, Some(g_major), None), None);
     }
 
     #[test]

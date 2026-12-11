@@ -2,7 +2,7 @@
 //!
 //! Ton füzyonu 2 (`docs/arastirma/fuzyon-olcum/SONUC-TON-2.md`, `FUZYON-DENETIMI.md` §5) "EDM ise madmom, değilse
 //! üç yöntemin uzlaşısı" kapısını kabul etti; uzlaşının üçüncü ayağı (C) libKeyFinder'dır. Bu modül yalnızca hesaptır;
-//! ürünün ton yoluna bağlı değildir.
+//! ürünün ton yolunda yalnızca uzlaşıda çalışır (ton paketi kurulu ve tür etiketi EDM dışı; [`super::key::key_route`]).
 //!
 //! **Kaynak:** libKeyFinder (GPL-3.0, Ibrahim Sha'ath), `mixxxdj/libkeyfinder` commit `941e517`
 //! (`2.2.8-10-g941e517`); `docs/LISANSLAR.md`. Hesap o kaynağın satır satır aktarımıdır; her adımın yorumunda
