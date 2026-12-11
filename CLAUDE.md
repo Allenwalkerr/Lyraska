@@ -213,6 +213,7 @@ lyraska/
 │   │   │   ├── net_rhythm.rs #   modelin sonucundan vuruş ızgarası (tempo, değişken tempo) ve ölçü (modelin ölçü başlarıyla en çok uyuşan düzenli ölçü, güven)
 │   │   │   ├── key.rs        #   ton tespiti: kroma (hep saklanır: parmak izi, bölüm tonları), akort, Krumhansl–Kessler, Camelot; şarkının tonunu bulan yol (paketsiz = bgate, paket = ton paketi, kroma = yedek)
 │   │   │   ├── key_bgate.rs  #   paketsiz yolun şarkı tonu: Essentia KeyExtractor'ın (HPCP, bgate profili; AGPL-3.0) saf Rust aktarımı: 4096'lık çerçeveler, tayf tepeleri, beyazlatma, 12 kutulu HPCP, profil ilintisi; güven ürün ölçeğine eşlenir (strength 0,85 ↔ 0,35); ölçüm `ton_olcum bgate`
+│   │   │   ├── key_keyfinder.rs # libKeyFinder'ın (`keyOfAudio`, GPL-3.0) saf Rust aktarımı: süzgeç + seyreltme, 16 384'lük Blackman FFT, 72 bant tayf çekirdeği, Sha'ath profilleriyle kosinüs; ton füzyonunun üçüncü ayağı, ürüne bağlı değil; ölçüm `ton_olcum keyfinder-ham`
 │   │   │   ├── key_features.rs # "Ton paketi"nin girişi, madmom 0.16.1'le birebir (saf hesap): 44,1 kHz mono int16, 8192 Hann, 5 kare/sn, 105 bantlık log üçgen süzgeç (24/oktav, 65–2100 Hz), log10(1 + x); akan
 │   │   │   ├── key_net.rs    #   ton paketinin ağı (madmom ton CNN'i, ONNX + tract, SHA-256 denetimli): 24 olasılık → ton, güven ölçeği (p 0,30 ↔ 0,35); paket klasörü, çalışırken yeniden açma
 │   │   │   ├── key_package.rs #  "Ton paketi"nin kurulumu ve kaldırılması (Söz paketi kalıbı; boyut + SHA-256, veri klasöründe `ton-paketi/`; ağırlıklar CC BY-NC-SA, yalnızca kullanıcının bilgisayarında)
@@ -235,7 +236,7 @@ lyraska/
 │   │                         # ritim_olcum.rs: ritim analizinin standart setlerde ölçümü (vuruş, ölçü başı, tempo)
 │   │                         # kulaklik_paketi.rs: AutoEq klasöründen tek JSON kulaklık paketi üretme (geliştirici aracı; paket depoya ve herkese açık yere girmez)
 │   │                         # gecis_olcum.rs: akıllı geçişin ölçümü (M2: vuruş farkı, bas, LUFS, dBTP, tık, zaman tabanı)
-│   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu; ton paketinin girişi ve ürün yolu; bgate aktarımının ölçümü)
+│   │                         # ton_olcum.rs: ton karnesi (GiantSteps Key ve GTZAN; MIREX puanı, güven kalibrasyonu; ton paketinin girişi ve ürün yolu; bgate ve libKeyFinder aktarımlarının ölçümü)
 │   │                         # tini_olcum.rs: tını vektörünün GTZAN karnesi (k-NN tür isabeti, fault-filtered bölme, bootstrap)
 │   │                         # gomme_tract.rs: ses gömme modelinin (ONNX) tract'la çalıştırılması (S3b: Python ile eşitlik, hız)
 │   │                         # davul_olcum.rs: davul karnesi (HPSS ve modellerin kick/snare/hi-hat vuruş anı F-ölçüsü; mir_eval.onset birebir)
