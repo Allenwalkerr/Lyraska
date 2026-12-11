@@ -409,7 +409,7 @@ export function PhotoScene({
   const onImageLoad = useCallback(() => {
     const element = imageRef.current;
     // Önbellekten hemen gelen resim bağlanırken alındıysa (`complete`) `load` olayı sonra gelir:
-    // aynı resim için süren ölçüm baştan başlatılmaz (iş parçacığı sırayla ölçer; süre iki katı olurdu).
+    // aynı resim için ölçüm baştan başlatılmaz (boşa ikinci ölçüm).
     if (element && element.naturalWidth > 0 && loaded.current !== element) {
       loaded.current = element;
       measured.current = null;

@@ -4,9 +4,7 @@ import type { VisualFrame } from "../lib/backend";
 
 /**
  * "Kendi resmin"in resim ölçümü bir kez yapılır: resim önbellekten hemen gelince (`complete`) ölçüm
- * başlar; sonradan gelen `load` olayı aynı resim için ölçümü baştan başlatmamalı. Ölçüm ayrı iş
- * parçacığında sırayla yapılır: ikinci istek birincinin bitmesini bekler, birincinin sonucu da
- * atılır (süre iki katı; CI'da sahne denetiminin 180 sn'lik beklemesine yaklaştıran nedenlerden).
+ * başlar; sonradan gelen `load` olayı aynı resim için ölçümü baştan başlatmamalı (boşa ikinci ölçüm).
  */
 const fake = vi.hoisted(() => ({
   tick: null as ((frame: VisualFrame | null, dt: number) => void) | null,
@@ -25,18 +23,6 @@ vi.mock("../hooks/useVisualFeed", () => ({
   },
 }));
 
-vi.mock("../lib/photoMeasure", () => ({
-  measureStill: () => {
-    fake.stills += 1;
-    return new Promise(() => undefined);
-  },
-  measureFrames: () => ({
-    add: () => undefined,
-    cancel: () => undefined,
-    finish: () => new Promise(() => undefined),
-  }),
-}));
-
 import { PhotoScene } from "./PhotoScene";
 
 /** 2D bağlam: piksel okuması boyuna göre dolu, diğer her şey boş. */
@@ -46,9 +32,13 @@ function fakeContext(): CanvasRenderingContext2D {
     {
       get: (_target, key) => {
         if (key === "getImageData") {
-          return (_x: number, _y: number, w: number, h: number) => ({
-            data: new Uint8ClampedArray(w * h * 4).fill(90),
-          });
+          // Resmin ölçümü tek piksel okumasıdır: okuma sayısı = ölçüm sayısı.
+          return (_x: number, _y: number, w: number, h: number) => (
+            (fake.stills += 1),
+            {
+              data: new Uint8ClampedArray(w * h * 4).fill(90),
+            }
+          );
         }
         if (key === "createLinearGradient" || key === "createRadialGradient") {
           return () => ({ addColorStop: () => undefined });
