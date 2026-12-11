@@ -1,0 +1,36 @@
+# EDM kapısı — ön kayıt ../ON-KAYIT-EDM-KAPI.md
+eşikler (ayar bölümünden): {"r_max": Infinity, "c_min": 0.0, "k_min": 1.0, "duyarlilik": 0.7866666666666666, "ozgulluk": 0.4880450070323488, "olumlu": 300, "olumsuz": 711, "olumlu_kume": "gsmtg (300)", "olumsuz_kume": "fmak ayar birincil"}
+tag_meta aktarım denetimi (§6.3), uyuşmazlık: []
+
+## Denetimler
+FMAK ses/özellik düşen: {('birincil', 'hata'): 1}; ton sonucu olup özellik satırı olan: 5483
+Denetim 2: her yerde F3, FMAK birincil kümenin tamamı: +1.51 (+0.69 … +2.34) (SONUC-TON-2: +1,51)
+GS/GSMTG özellik hatası: 0
+Denetim 2: her yerde F3, GS 604: -0.73 (-2.33 … +0.94) (SONUC: −0,73)
+GS ölçülen: 604 / 604
+
+## Birincil ölçü: FMAK test bölümü (4318 parça; Electronic 1468 = %34.0) ve GS (604)
+A MIREX FMAK test 67.29; GS 73.05
+aday | FMAK test fark (%95 GA) | kaz/kay | Wilcoxon p | Holm p | GS fark (%95 GA) | A seçme: FMAK EDM-dışı / FMAK Electronic / GS | hüküm
+Ka | +1.35 (+0.66 … +2.04) | 254/200 | 1.59e-05 | 6.36e-05 | -0.20 (-0.51 … +0.00) | 1.1 / 46.0 / 93.0 | KABUL (GS ✓, FMAK ✓, Holm ✓)
+Kb | +0.94 (+0.35 … +1.51) | 183/141 | 0.000509 | 0.00102 | -0.20 (-0.51 … +0.00) | 21.8 / 68.9 / 93.0 | KABUL (GS ✓, FMAK ✓, Holm ✓)
+Ks | +0.88 (+0.38 … +1.40) | 142/107 | 0.000161 | 0.000484 | -0.18 (-0.83 … +0.46) | 52.4 / 50.1 / 86.3 | KABUL (GS ✓, FMAK ✓, Holm ✓)
+Kc | +1.31 (+0.68 … +1.94) | 220/160 | 9.64e-06 | 4.82e-05 | -0.20 (-0.51 … +0.00) | 12.6 / 57.1 / 93.0 | KABUL (GS ✓, FMAK ✓, Holm ✓)
+Kd | +0.48 (+0.09 … +0.88) | 85/64 | 0.00683 | 0.00683 | +0.00 (+0.00 … +0.00) | 61.9 / 84.5 / 97.4 | KABUL (GS ✓, FMAK ✓, Holm ✓)
+Kabul: ['Ka', 'Kb', 'Ks', 'Kc', 'Kd']; öneri (ön kayıt §5): Ka
+
+## Bilgi (karara girmez)
+K3 (FMA Electronic kökü, kâhin etiket) FMAK test: +1.25 (+0.65 … +1.86); her yerde F3: +1.42 (+0.66 … +2.20)
+FMAK test etiket kararı: {'EDM değil': 2686, 'yok': 927, 'EDM': 705}
+  Electronic: {'EDM': 675, 'EDM değil': 456, 'yok': 337}
+  EDM dışı: {'EDM değil': 2230, 'yok': 590, 'EDM': 30}
+Ses kuralı EDM der: FMAK test Electronic %50.1, EDM dışı %52.4; GS %86.3
+GSMTG ayar örneğinde ses kuralı (ayar içi): %78.7
+GS Beatport türü kararı: {'EDM': 562, 'EDM değil': 42}
+
+Kümelere göre (FMAK test): aday − A
+  birincil (2850): Ka +1.92 (+0.97 … +2.86); Kb +1.45 (+0.65 … +2.25); Ks +1.31 (+0.68 … +1.93); Kc +1.79 (+0.92 … +2.65); Kd +0.97 (+0.43 … +1.52)
+  elektronik (1468): Ka +0.25 (-0.74 … +1.22); Kb -0.07 (-0.80 … +0.67); Ks +0.03 (-0.89 … +0.96); Kc +0.38 (-0.46 … +1.24); Kd -0.48 (-0.97 … -0.01)
+FMAK tamamı (ayar dahil, 5399): Ka +1.16 (+0.54 … +1.78); Kb +0.86 (+0.34 … +1.39)
+turu-yok (84): Ka +0.83 (-2.98 … +5.12); Kb +1.43 (-2.14 … +5.48); Ks -1.55 (-4.05 … +0.00); Kc +0.83 (-2.98 … +5.12); Kd -0.95 (-2.86 … +0.00)
+GS etiketsiz senaryo (önizlemeler gerçekte etiketsiz): Ka -0.73 (-2.33 … +0.94); Kb +0.00 (+0.00 … +0.00); Ks -0.18 (-0.83 … +0.46); Kc -0.18 (-0.83 … +0.46); Kd +0.00 (+0.00 … +0.00)
