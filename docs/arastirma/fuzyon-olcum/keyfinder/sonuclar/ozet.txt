@@ -1,0 +1,20 @@
+parça: 200 ölçüldü (ilk 200); düşen 0: 
+son ölçülen sıra: 323; SHA-256 füzyon 2 kaydıyla tutan: 200/200
+hız ve kanal: {(44100, 2): 197, (48000, 2): 3}
+
+[KABUL] aynı seste aynı ton: 200/200 = 100.00 % (ölçüt ≥ %99)
+çerçeve sayısı aynı: 200/200
+kroma en büyük göreli fark: en çok 5.60e-15, ortanca 6.82e-16
+24 benzerliğin en büyük mutlak farkı: en çok 6.66e-16, ortanca 3.33e-16
+C++'ta ilk iki ton arasındaki pay: en küçük 1.91e-05, ortanca 7.94e-03
+sessizlik (C++): 0
+
+[BİLGİ] programın çözücüsü (symphonia) + Rust ↔ ffmpeg + C++: 200/200 = 100.00 %
+  örnek sayısı farkı (symphonia − ffmpeg), en sık: [(0, 146), (-1152, 54)]
+
+[BİLGİ] füzyon 2'nin kayıtlı C tonu ile aynı: C++ 200/200, Rust 200/200
+
+[HIZ] ses süresi ortanca 208.6 sn (toplam 711 dk)
+  C++ (g++ -O2, FFTW): ortanca 0.401 sn, toplam 88.7 sn
+  Rust aktarımı: ortanca 0.484 sn, toplam 109.0 sn
+  programın çözmesi (symphonia): ortanca 0.611 sn

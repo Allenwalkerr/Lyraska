@@ -197,6 +197,20 @@ kuralları). Kod bağımlılıklarının lisanslarını CI denetler (`npm run ch
 - Ölçümde kullanılan Python tekeri (`essentia 2.1b6.dev1389`) yalnızca bulut makinesinde kuruldu; depoya ve programa
   girmez.
 
+## libKeyFinder ton tespiti
+
+- **Ne için:** `src-tauri/src/analysis/key_keyfinder.rs`: libKeyFinder'ın `keyOfAudio` zincirinin (tek kanal, alçak
+  geçiren FIR + seyreltme, Blackman pencereli FFT, 72 bantlık doğrudan tayf çekirdeği, kosinüs benzerliği) saf Rust
+  aktarımı; bant frekansları, Sha'ath'ın majör/minör profilleri ve oktav ağırlıkları kaynaktan aynen alındı. Ton
+  füzyonunun üçüncü ayağı; ürüne bağlı değil.
+- **Kaynak:** LibKeyFinder, Ibrahim Sha'ath (2011–2015), Mixxx bakımı: https://github.com/mixxxdj/libkeyfinder, commit
+  `941e517` (`2.2.8-10-g941e517`). Dosyalar: `src/{keyfinder,lowpassfilter,audiodata,spectrumanalyser,chromatransform,
+chromagram,keyclassifier,toneprofiles,windowfunctions,temporalwindowfactory,constants}.{cpp,h}`; deneme sayıları
+  `tests/{lowpassfiltertest,keyfindertest}.cpp`.
+- **Lisans:** **GPL-3.0-or-later** (LibKeyFinder): projenin GPL-3.0-only lisansıyla uyumlu. C++ kodu programa
+  bağlanmadı; mantığı Rust'a aktarıldı. Eşdeğerlik ölçümü için kaynak ve FFTW (GPL-2.0-or-later) yalnızca bulut
+  makinesinde geçici klasörde derlendi; ölçüm sürücüsü `docs/arastirma/fuzyon-olcum/keyfinder/surucu.cpp` (GPL-3.0).
+
 ## Söz modeli çalıştırıcısı ve deneme modeli
 
 - **tract** (`tract-onnx` 0.23.9 ve bağımlılıkları, Sonos): MIT OR Apache-2.0 (crate üst verisi; `cargo deny`
