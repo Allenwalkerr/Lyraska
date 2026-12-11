@@ -182,6 +182,9 @@ const OCTAVE_WEIGHTS: [f64; OCTAVES] = [
     0.49072435317960994006,
 ];
 
+/// En çok kanal sayısı (C++'ta sınır yok; burada bozuk başlığın dev bellek istemesini önler).
+pub const MAX_CHANNELS: usize = 64;
+
 /// C++'ın istisna attığı durumlar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyFinderError {
@@ -195,6 +198,8 @@ pub enum KeyFinderError {
     NonFiniteChroma,
     /// Ses tam kare (bütün kanallar) ile bitmedi.
     PartialFrame,
+    /// Kanal sayısı `MAX_CHANNELS`'ı aşıyor (bozuk başlık; bellek ayırma kapanışa yol açmasın).
+    TooManyChannels(usize),
 }
 
 impl std::fmt::Display for KeyFinderError {
@@ -205,6 +210,7 @@ impl std::fmt::Display for KeyFinderError {
             Self::NonFiniteSample => write!(f, "seste sonlu olmayan örnek var"),
             Self::NonFiniteChroma => write!(f, "kroma hesabı sonlu olmayan değer verdi"),
             Self::PartialFrame => write!(f, "ses yarım kareyle bitiyor"),
+            Self::TooManyChannels(channels) => write!(f, "{channels} kanal desteklenmiyor"),
         }
     }
 }
@@ -413,6 +419,9 @@ impl KeyFinderAnalyzer {
     pub fn new(rate: u32, channels: usize) -> Result<Self, KeyFinderError> {
         if channels == 0 {
             return Err(KeyFinderError::NoChannels);
+        }
+        if channels > MAX_CHANNELS {
+            return Err(KeyFinderError::TooManyChannels(channels));
         }
         let last = FREQUENCIES[BANDS - 1];
         let lpf_cutoff = last * 1.012;
@@ -964,6 +973,33 @@ mod tests {
             }
             assert_eq!(analyzer.finish().expect("ton"), whole, "parça {size}");
         }
+    }
+
+    #[test]
+    fn uzun_seste_parca_parca_vermek_sonucu_degistirmez() {
+        // Seyreltilmiş bellek 65 536 örnekten sonra boşaltılır (44,1 kHz'te ≈ 15 sn); ≥ 25 sn bu dalı çalıştırır.
+        let samples = chord_signal(C_MAJOR, 44_100, 6.5);
+        let whole = estimate(&samples, 44_100, 1).expect("ton");
+        for size in [4096, 44_100, 100_003] {
+            let mut analyzer = KeyFinderAnalyzer::new(44_100, 1).expect("çözümleyici");
+            for chunk in samples.chunks(size) {
+                analyzer.push(chunk);
+            }
+            assert_eq!(analyzer.finish().expect("ton"), whole, "parça {size}");
+        }
+    }
+
+    #[test]
+    fn asiri_kanal_sayisi_hata_verir() {
+        assert_eq!(
+            KeyFinderAnalyzer::new(44_100, MAX_CHANNELS + 1).err(),
+            Some(KeyFinderError::TooManyChannels(MAX_CHANNELS + 1))
+        );
+        assert_eq!(
+            KeyFinderAnalyzer::new(44_100, 4_000_000_000_000).err(),
+            Some(KeyFinderError::TooManyChannels(4_000_000_000_000))
+        );
+        assert!(KeyFinderAnalyzer::new(44_100, MAX_CHANNELS).is_ok());
     }
 
     #[test]
