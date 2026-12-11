@@ -53,7 +53,10 @@ const PI: f64 = std::f64::consts::PI;
 
 /// `constants.cpp` `FREQUENCIES`: bantların frekansı (kaynaktaki yazımıyla; 2^(1/12) ile hesaplanan değerden son
 /// basamaklarda ayrılabilir).
-#[allow(clippy::excessive_precision)]
+#[allow(
+    clippy::excessive_precision,
+    reason = "libKeyFinder'in kaynağındaki ya da çıktısındaki yazım aynen korunur"
+)]
 const FREQUENCIES: [f64; BANDS] = [
     32.7031956625748,
     34.647828872109,
@@ -130,7 +133,10 @@ const FREQUENCIES: [f64; BANDS] = [
 ];
 
 /// `constants.cpp`: Sha'ath'ın majör ve minör profilleri (tonikten başlayarak) ve oktav ağırlıkları.
-#[allow(clippy::excessive_precision)]
+#[allow(
+    clippy::excessive_precision,
+    reason = "libKeyFinder'in kaynağındaki ya da çıktısındaki yazım aynen korunur"
+)]
 const MAJOR_PROFILE: [f64; SEMITONES] = [
     7.23900502618145225142,
     3.50351166725158691406,
@@ -145,7 +151,10 @@ const MAJOR_PROFILE: [f64; SEMITONES] = [
     4.07392666663523606019,
     4.45932757378886890365,
 ];
-#[allow(clippy::excessive_precision)]
+#[allow(
+    clippy::excessive_precision,
+    reason = "libKeyFinder'in kaynağındaki ya da çıktısındaki yazım aynen korunur"
+)]
 const MINOR_PROFILE: [f64; SEMITONES] = [
     7.00255045060284420089,
     3.14360279015996679775,
@@ -160,7 +169,10 @@ const MINOR_PROFILE: [f64; SEMITONES] = [
     5.35467999794542670600,
     3.83242038595048351013,
 ];
-#[allow(clippy::excessive_precision)]
+#[allow(
+    clippy::excessive_precision,
+    reason = "libKeyFinder'in kaynağındaki ya da çıktısındaki yazım aynen korunur"
+)]
 const OCTAVE_WEIGHTS: [f64; OCTAVES] = [
     0.39997267549999998559,
     0.55634425248300645173,
@@ -331,12 +343,12 @@ fn cosine_similarity(input: &[f64; BANDS], profile: &[f64; SEMITONES], offset: u
     let mut input_norm = 0.0;
     for (o, weight) in OCTAVE_WEIGHTS.iter().enumerate() {
         let mut p = (3 + SEMITONES - offset % SEMITONES) % SEMITONES;
-        for i in o * SEMITONES..(o + 1) * SEMITONES {
+        for &x in &input[o * SEMITONES..(o + 1) * SEMITONES] {
             // `toneProfileMajor()`: OCTAVE_WEIGHTS[o] * PROFILE[s].
             let data = weight * profile[p];
-            intersection += input[i] * data;
+            intersection += x * data;
             profile_norm += data * data;
-            input_norm += input[i] * input[i];
+            input_norm += x * x;
             p = (p + 1) % SEMITONES;
         }
     }
@@ -677,7 +689,10 @@ mod tests {
     fn varsayilan_suzgec_fisher_katsayilarina_uyar() {
         // `lowpassfiltertest.cpp` DefaultFilterMatchesFisherCoefficients (`ASSERT_FLOAT_EQ`: float'a yuvarlanmış
         // değerler 4 ULP içinde; burada göreli 10⁻⁶).
-        #[allow(clippy::excessive_precision)]
+        #[allow(
+            clippy::excessive_precision,
+            reason = "libKeyFinder'in kaynağındaki ya da çıktısındaki yazım aynen korunur"
+        )]
         let fisher: [f64; 81] = [
             -0.0022979864,
             -0.0014851155,
@@ -823,6 +838,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::excessive_precision,
+        reason = "C++ sürücüsünün %.17g çıktısı aynen"
+    )]
     fn libkeyfinder_ile_ayni_kroma_ve_benzerlik() {
         // C++ başvurusu: libKeyFinder 941e517 + FFTW 3.3.10, aynı örneklerle (libKeyFinder'ın `sine_wave`'iyle
         // üretilmiş float ses), `progressiveChromagram` + `finalChromagram` + `collapseToOneHop` ve
@@ -841,7 +860,10 @@ mod tests {
             assert_close(triad.chroma[i], *expected, &format!("üçlü bant {i}"));
         }
 
-        #[allow(clippy::excessive_precision)]
+        #[allow(
+            clippy::excessive_precision,
+            reason = "libKeyFinder'in kaynağındaki ya da çıktısındaki yazım aynen korunur"
+        )]
         const CHROMA: [(usize, f64); 8] = [
             (0, 26.138939632209876),
             (9, 45.476585139201944),
@@ -852,7 +874,10 @@ mod tests {
             (64, 344.31923315846819),
             (71, 438.02036791260093),
         ];
-        #[allow(clippy::excessive_precision)]
+        #[allow(
+            clippy::excessive_precision,
+            reason = "libKeyFinder'in kaynağındaki ya da çıktısındaki yazım aynen korunur"
+        )]
         const SCORES: [f64; KEYS] = [
             0.3998446023896704,
             0.37648127857736258,
