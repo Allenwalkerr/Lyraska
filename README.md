@@ -115,7 +115,7 @@ eski hesap adını korur):
 | Görseller | WebGL2                                                  |
 | Veri      | SQLite                                                  |
 
-Önce Windows; macOS ve Linux 1.0'dan sonra planlanıyor.
+Yalnızca Windows; macOS ve Linux sürümü olmayacak.
 
 ## Kaynaktan derleme
 

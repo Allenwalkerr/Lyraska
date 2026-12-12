@@ -65,7 +65,7 @@ neyin denetlediği: [docs/MIMARI.md](docs/MIMARI.md).
 | Arayüz          | React + TypeScript + Vite                                    |
 | Görseller       | WebGL2                                                       |
 | Veri            | SQLite                                                       |
-| Platform        | Önce Windows; macOS/Linux v1.0'dan sonra                     |
+| Platform        | Yalnızca Windows (macOS/Linux sürümü olmayacak)              |
 | Lisans          | GPL-3.0-only                                                 |
 
 ## Mimari

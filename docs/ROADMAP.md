@@ -420,7 +420,7 @@ Kaynak taramasını proje sahibi yapıyor; iş, tarama ve Faz 7 bitince başlar.
       bilgisayar) geçmesi gereken sayı
 - [ ] Son bağımsız denetim (ses, analiz, görseller, kurulum), proje sahibinin gerçek cihaz denemeleri
       (`docs/DOGRULAMA.md`) ve v1.0 yayımı
-- Çıkıştan sonra: macOS ve Linux sürümleri (teknik karar: önce Windows)
+- macOS ve Linux sürümü olmayacak: program yalnızca Windows için (proje sahibinin kararı, 12 Aralık 2026)
 
 ## Bekleyen kararlar (proje sahibinde)
 
