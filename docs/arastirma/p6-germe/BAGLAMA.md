@@ -191,4 +191,6 @@ yol, 24 koşu, hepsi harmanlandı.
   kayması en çok 0,561 ms (Dreams → Shine, 1,05), ilinti en az 0,975 (Dreams → Shine, 1/1,05); varispeed ≤ 0,002 ms, ≥ 0,9999.
   Gerçek tepe en çok −5,22 dBTP, tık artıkları en çok −108,2 dBFS; germe varispeed'den en çok 2,6 dB kötü (Heroes Tonight →
   Dreams, 0,96), duyulmaz düzeyde. Bütün ölçütler tuttu. Blank ve Firefly sitenin güvenlik denetimine takıldı (dolanılmadı).
-- Kalan 7 parça (Blank, Firefly, Invincible, Symbolism, My Heart, Feel Good, On & On) sonraki günlerde aynı yolla eklenecek.
+- Kalan 7 parça (Blank, Firefly, Invincible, Symbolism, My Heart, Feel Good, On & On): 12 Aralık'ta yedisi de sitenin
+  güvenlik denetimine takıldı (dolanılmadı); bu bulut makinesinden NCS indirmesi şimdilik kapalı. Ek ölçüm dört parçayla
+  (40 koşu) kalır; sonucu değişmez.
