@@ -223,8 +223,11 @@ pub(super) fn solve_with(
         return Err(SelectError::ConflictingLocks);
     }
     let mut banned_map = HashMap::new();
+    // Aday olmayan şarkının yasağı anlamsızdır (ör. havuz değişti, eski şarkı havuz dışında): atlanır.
     for b in banned {
-        banned_map.insert(b.position, lookup(&b.path)?);
+        if let Some(&card) = index.get(b.path.as_str()) {
+            banned_map.insert(b.position, card);
+        }
     }
 
     let solver = Solver::new(
@@ -720,9 +723,11 @@ impl<'a> Solver<'a> {
                     hours_minutes(self.duration(path))
                 ));
             }
-            // Süre isteğinde uygun şarkı bitti: set istenenden kısa kaldı (eskiden sessizdi).
+            // Süre isteğinde uygun şarkı bitti: set istenenden kısa kaldı (eskiden sessizdi). Yalnızca
+            // adaylar gerçekten tükenince: arama istenenden kısa döndü ya da bütün uygun şarkılar sette.
+            // Süre düzeltmesinin daha az şarkıda kalması "yetmedi" değildir (bağımsız inceleme).
             SetLength::Seconds(target)
-                if path.len() < raw
+                if (path.len() < n || path.len() >= self.capacity())
                     && self.duration(path) < target - self.average_duration() / 2.0 =>
             {
                 notes.push(format!(

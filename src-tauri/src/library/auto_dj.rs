@@ -127,18 +127,8 @@ impl DjPool {
 /// Yol klasörün içinde mi (alt klasörler dahil)? Windows yolları: `\` ile `/` aynı, büyük-küçük harf
 /// farksız; "Müzik\Rock" "Müzik\Rock 2"yi kapsamaz.
 fn in_folder(path: &str, folder: &str) -> bool {
-    let norm = |s: &str| -> String {
-        let mut out = String::with_capacity(s.len());
-        for c in s.chars() {
-            match c {
-                '\\' => out.push('/'),
-                // "İ".to_lowercase() "i̇" (iki karakter) verir; Türkçe I/İ/ı tek "i"ye katlanır.
-                'İ' | 'I' | 'ı' => out.push('i'),
-                c => out.extend(c.to_lowercase()),
-            }
-        }
-        out
-    };
+    // Basit küçük harf: NTFS'in büyük-küçük harf tablosu Türkçe değildir ("İ" ile "i" ayrı harftir).
+    let norm = |s: &str| -> String { s.replace('\\', "/").to_lowercase() };
     let folder = norm(folder);
     let folder = folder.trim_end_matches('/');
     if folder.is_empty() {
@@ -490,8 +480,15 @@ pub fn replace(
         safe_transitions: 0,
         notes: Vec::new(),
     };
-    // Setin şarkıları havuz dışında kalsa da (havuz sonradan değişmiş olabilir) seçici onları tanır.
-    let keep: Vec<&str> = current.iter().map(|s| s.path.as_str()).collect();
+    // Değişen adımdan öncekiler ve kilitliler yerinde kalır: havuz dışında olsalar da (havuz sonradan
+    // değişmiş olabilir) seçici onları tanımalı. Sonraki kilitsiz adımlar yeniden seçilir, o yüzden eski
+    // setin havuz dışı şarkıları aday olmaz.
+    let keep: Vec<&str> = current
+        .iter()
+        .enumerate()
+        .filter(|(i, s)| *i < index || s.locked)
+        .map(|(_, s)| s.path.as_str())
+        .collect();
     let cards = pool_cards(cards, &request.pool, playlist, &keep)?;
     let set = replace_step(&cards, &selection, &previous, index)?;
     Ok(present(&cards, set, fresh_seed))

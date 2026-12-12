@@ -776,7 +776,9 @@ fn sanatci_tur_yil_ve_klasor_havuzlari() {
 #[test]
 fn klasor_eslesmesi_bilesen_sinirinda() {
     assert!(in_folder("D:\\Müzik\\Rock\\a.flac", "D:\\Müzik\\Rock"));
-    assert!(in_folder("D:\\Müzik\\Rock\\Eski\\a.flac", "d:/MÜZİK/rock"));
+    assert!(in_folder("D:\\Müzik\\Rock\\Eski\\a.flac", "d:/MÜZIK/rock"));
+    // NTFS'te "İ" ile "i" ayrı harftir: "Kİtap" klasörü "kitap"ı kapsamaz (bağımsız inceleme).
+    assert!(!in_folder("D:\\kitap\\a.flac", "D:\\Kİtap"));
     assert!(!in_folder("D:\\Müzik\\Rock 2\\a.flac", "D:\\Müzik\\Rock"));
     assert!(!in_folder("D:\\Müzik\\Rock", "D:\\Müzik\\Rock"));
     assert!(!in_folder("D:\\a.flac", ""));
@@ -860,7 +862,7 @@ fn bos_ya_da_analizsiz_havuz_anlasilir_hata_verir() {
         suggest(&cards, &pooled(album, 5), &[], NOW, 1).unwrap_err(),
         DjError::EmptyPool
     );
-    // Silinmiş liste: komut boş yol listesi verir.
+    // Silinmiş liste: komut boş yol listesi verir (`commands::dj_playlist`).
     assert_eq!(
         suggest(&cards, &pooled(DjPool::Playlist { id: 99 }, 5), &[], NOW, 1).unwrap_err(),
         DjError::EmptyPool
@@ -881,4 +883,56 @@ fn havuzsuz_eski_istek_butun_kutuphaneyi_kullanir() {
             artist: None
         }
     );
+}
+
+#[test]
+fn havuz_degisince_degistirme_sonraki_adimlari_yeni_havuzdan_secer() {
+    // Bağımsız inceleme: eski setin havuz dışı şarkıları sonraki adımlara geri seçiliyordu.
+    let cards = pooled_library();
+    for seed in 0..10 {
+        let set = suggest(&cards, &tracks(10), &[], NOW, seed).unwrap();
+        let album = DjRequest {
+            pool: DjPool::Album {
+                album: "Gece".into(),
+                artist: Some("Ay Işığı".into()),
+            },
+            ..tracks(10)
+        };
+        let replaced = replace(&cards, &album, &[], &refs(&set), 1, NOW, seed + 100).unwrap();
+        assert_eq!(
+            replaced.steps[0].path, set.steps[0].path,
+            "önceki adım yerinde"
+        );
+        for s in &replaced.steps[1..] {
+            let i: usize = s.path[3..6].parse().unwrap_or(99);
+            assert!(i < 10, "tohum {seed}: havuz dışı {}", s.path);
+        }
+    }
+}
+
+#[test]
+fn sureleri_farkli_buyuk_kutuphanede_sure_isteginde_yanlis_yetmedi_notu_yok() {
+    // Bağımsız inceleme: süre düzeltmesi daha kısa sayıda kalınca "Kütüphane yetmedi" çıkıyordu.
+    let cards: Vec<FeatureCard> = (0..400)
+        .map(|i| {
+            let mut c = card(i);
+            c.artist = Some(format!("Sanatçı {}", i % 97));
+            c.duration_secs = Some(60.0 + ((i * 37) % 85) as f64 * 10.0);
+            c
+        })
+        .collect();
+    for minutes in [15, 30, 45, 60, 90, 120, 180] {
+        for seed in 0..12 {
+            let request = DjRequest {
+                minutes: Some(minutes),
+                ..DjRequest::default()
+            };
+            let set = suggest(&cards, &request, &[], NOW, seed).unwrap();
+            assert!(
+                !set.notes.iter().any(|n| n.contains("yetmedi")),
+                "{minutes} dk, tohum {seed}: {:?}",
+                set.notes
+            );
+        }
+    }
 }

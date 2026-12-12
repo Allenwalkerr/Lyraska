@@ -1155,7 +1155,12 @@ fn dj_playlist(
     pool: &auto_dj::DjPool,
 ) -> Result<Vec<String>, String> {
     match pool {
-        auto_dj::DjPool::Playlist { id } => service.playlist_tracks(*id).map_err(reported),
+        // Silinmiş liste olağan bir durumdur: boş havuz ("kaynakta şarkı yok") olarak söylenir,
+        // program hatası diye günlüğe yazılmaz.
+        auto_dj::DjPool::Playlist { id } => match service.playlist_tracks(*id) {
+            Err(crate::library::LibraryError::PlaylistMissing) => Ok(Vec::new()),
+            other => other.map_err(reported),
+        },
         _ => Ok(Vec::new()),
     }
 }
