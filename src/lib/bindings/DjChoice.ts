@@ -7,4 +7,8 @@ export type DjChoice = { name: string,
 /**
  * Albümün sanatçısı (albüm sanatçısı, yoksa sanatçı); albüm dışında `None`.
  */
-artist: string | null, tracks: number, ready: number, };
+artist: string | null, tracks: number, 
+/**
+ * Sete girebilecek olanlar: analizi bitmiş, temposu bulunmuş, "bir daha çalma" denmemiş.
+ */
+ready: number, };

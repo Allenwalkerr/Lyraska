@@ -148,10 +148,6 @@ fn shares(a: &[u32], b: &[u32]) -> bool {
 }
 
 /// Aday bir aday sayılacak kadar geçerli tempoya sahip mi.
-fn has_tempo(card: &FeatureCard) -> bool {
-    card.bpm.is_some_and(|b| b.is_finite() && b > 0.0)
-}
-
 pub(super) fn solve(
     cards: &[FeatureCard],
     request: &SelectionRequest,
@@ -308,9 +304,7 @@ impl<'a> Solver<'a> {
             .filter(|&i| !reserved.contains(&preps[i].group))
             .filter(|&i| {
                 let c = &cards[i];
-                c.analyzed
-                    && has_tempo(c)
-                    && c.feedback != Some(-1)
+                super::can_be_chosen(c)
                     && c.last_played
                         .is_none_or(|t| request.now - t >= request.recent_exclusion_secs)
             })

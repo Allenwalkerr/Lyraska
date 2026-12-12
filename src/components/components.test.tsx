@@ -405,6 +405,13 @@ vi.mock("../lib/backend", async (importOriginal) => {
       backend.headphone = null;
       return actual.NO_HEADPHONE;
     },
+    djPoolChoices: async () => ({
+      albums: [],
+      artists: [],
+      genres: [],
+      firstYear: null,
+      lastYear: null,
+    }),
     djSuggest: async () => {
       if (!backend.djSet) throw new Error("Set kurmak için şarkıların analizi bitmeli.");
       return backend.djSet;

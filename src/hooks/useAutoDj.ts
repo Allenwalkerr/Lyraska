@@ -91,24 +91,31 @@ export function useAutoDj(currentPath: string | null): AutoDjControls {
   return { options, setOptions, set, busy, replacing, error, suggest, replace, toggleLock: toggle };
 }
 
+/** Havuz seçenekleri ve okunamadıysa nedeni. */
+export interface DjPoolChoicesState {
+  choices: DjPoolChoices | null;
+  error: string | null;
+}
+
 /**
  * Panelin havuz seçenekleri: panel açıkken ve kütüphane değişince (`refreshKey`) yeniden okunur.
- * Okunamazsa `null` kalır (seçimler boş görünür, set bütün kütüphaneden kurulabilir).
+ * Okunamazsa neden gösterilir (seçimler boş kalır; set bütün kütüphaneden kurulabilir).
  */
-export function useDjPoolChoices(active: boolean, refreshKey: unknown): DjPoolChoices | null {
-  const [choices, setChoices] = useState<DjPoolChoices | null>(null);
+export function useDjPoolChoices(active: boolean, refreshKey: unknown): DjPoolChoicesState {
+  const [state, setState] = useState<DjPoolChoicesState>({ choices: null, error: null });
   useEffect(() => {
     if (!active || !isDesktop()) return;
     let live = true;
     djPoolChoices()
-      .then((result) => {
-        if (live) setChoices(result);
+      .then((choices) => {
+        if (live) setState({ choices, error: null });
       })
-      // Çekirdek hatayı zaten günlüğe yazar; panel seçenekleri boş gösterir.
-      .catch(() => {});
+      .catch((e: unknown) => {
+        if (live) setState((previous) => ({ ...previous, error: errorMessage(e) }));
+      });
     return () => {
       live = false;
     };
   }, [active, refreshKey]);
-  return choices;
+  return state;
 }

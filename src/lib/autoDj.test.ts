@@ -13,6 +13,7 @@ import {
   defaultPool,
   focusAfterResult,
   poolProblem,
+  repairPool,
   setSummary,
   sortedAlbums,
   sortedChoices,
@@ -215,5 +216,48 @@ describe("Otomatik DJ havuzu", () => {
     }
     expect(poolProblem({ kind: "folder", path: "D:\\Müzik" })).toBeNull();
     expect(poolProblem(defaultPool("album", choices, []))).toBeNull();
+  });
+});
+
+describe("Otomatik DJ havuzu: kaybolan seçim ve yıllar (bağımsız inceleme)", () => {
+  const c = (name: string, artist: string | null = null) => ({ name, artist, tracks: 3, ready: 3 });
+  const choices = {
+    albums: [c("Cam", "A")],
+    artists: [c("Ali")],
+    genres: [c("Rock")],
+    firstYear: 1980,
+    lastYear: 2020,
+  };
+  const lists = [{ id: 2, name: "Akşam", trackCount: 7 }] as never[];
+
+  it("kütüphaneden kalkan seçim sorun sayılır ve ilk uygun seçenekle onarılır", () => {
+    const gone = { kind: "album", album: "Gece", artist: "B" } as const;
+    expect(poolProblem(gone, choices, lists)).toMatch(/artık yok/);
+    expect(poolProblem(gone)).toBeNull();
+    expect(repairPool(gone, choices, lists)).toEqual({ kind: "album", album: "Cam", artist: "A" });
+    const deleted = { kind: "playlist", id: 9 } as const;
+    expect(poolProblem(deleted, choices, lists)).toMatch(/silinmiş/);
+    expect(repairPool(deleted, choices, lists)).toEqual({ kind: "playlist", id: 2 });
+    expect(poolProblem(deleted, choices, null)).toBeNull();
+    expect(repairPool({ kind: "genre", genre: "Rock" }, choices, lists)).toBeNull();
+  });
+
+  it("yazılan yıl ezilmez; yalnızca hiç yazılmamışsa doldurulur; dört hane", () => {
+    expect(repairPool({ kind: "years", from: 0, to: 2000 }, choices, lists)).toBeNull();
+    expect(poolProblem({ kind: "years", from: 0, to: 2000 }, choices)).toMatch(/dört hane/);
+    expect(repairPool({ kind: "years", from: 0, to: 0 }, choices, lists)).toEqual({
+      kind: "years",
+      from: 1980,
+      to: 2020,
+    });
+    expect(poolProblem({ kind: "years", from: 1990, to: 65536 })).toMatch(/dört hane/);
+    expect(poolProblem({ kind: "years", from: 2000, to: 1990 })).toBeNull();
+    expect(
+      poolProblem(
+        { kind: "years", from: 0, to: 0 },
+        { ...choices, firstYear: null, lastYear: null },
+      ),
+    ).toMatch(/etiketlenmiş/);
+    expect(repairPool({ kind: "folder", path: "" }, choices, lists)).toBeNull();
   });
 });

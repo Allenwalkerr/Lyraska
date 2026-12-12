@@ -76,12 +76,16 @@ function Harness({
   currentPath = null,
   available = true,
   choices = CHOICES,
+  choicesError = null,
+  playlists = PLAYLISTS,
   onPickFolder = () => Promise.resolve(null),
 }: {
   onPlay?: (paths: string[]) => void;
   currentPath?: string | null;
   available?: boolean;
   choices?: DjPoolChoices | null;
+  choicesError?: string | null;
+  playlists?: Playlist[] | null;
   onPickFolder?: () => Promise<string | null>;
 }) {
   const autoDj = useAutoDj(currentPath);
@@ -93,7 +97,8 @@ function Harness({
       tracks={TRACKS}
       onPlay={onPlay}
       choices={choices}
-      playlists={PLAYLISTS}
+      choicesError={choicesError}
+      playlists={playlists}
       onPickFolder={onPickFolder}
     />
   );
@@ -531,5 +536,69 @@ describe("Otomatik DJ paneli", () => {
       "true",
     );
     expect((screen.getByLabelText("Sanatçı") as HTMLSelectElement).value).toBe("Ay Işığı");
+  });
+
+  it("ilk yıl silinince son yıl korunur ve kutu boş kalabilir (bağımsız inceleme)", () => {
+    render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "years" } });
+    fireEvent.change(screen.getByLabelText("Son yıl"), { target: { value: "2000" } });
+    fireEvent.change(screen.getByLabelText("İlk yıl"), { target: { value: "" } });
+    expect((screen.getByLabelText("İlk yıl") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Son yıl") as HTMLInputElement).value).toBe("2000");
+    expect(screen.getByRole("button", { name: "Set öner" })).toHaveAccessibleDescription(
+      "İki yılı da dört haneyle yazın.",
+    );
+  });
+
+  it("seçili albüm kütüphaneden kalkınca görünen ve giden aynıdır (bağımsız inceleme)", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0)]));
+    const { rerender } = render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "album" } });
+    fireEvent.change(screen.getByLabelText("Albüm"), { target: { value: "1" } });
+    rerender(<Harness choices={{ ...CHOICES, albums: [CHOICES.albums[1]!] }} />);
+    const album = screen.getByLabelText("Albüm") as HTMLSelectElement;
+    expect(album.selectedOptions[0]!.textContent).toBe("Çarşı — Bir · 4 şarkı");
+    await suggest();
+    expect(backend.suggest.mock.calls[0]![0].pool).toEqual({
+      kind: "album",
+      album: "Çarşı",
+      artist: "Bir",
+    });
+  });
+
+  it("silinen çalma listesi seçili kalmaz", () => {
+    const { rerender } = render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "playlist" } });
+    rerender(<Harness playlists={[]} />);
+    expect(screen.getByRole("button", { name: "Set öner" })).toHaveAccessibleDescription(
+      "Seçili çalma listesi silinmiş; başka bir liste seçin.",
+    );
+  });
+
+  it("türler arasında gidip gelince seçim hatırlanır", async () => {
+    render(<Harness onPickFolder={() => Promise.resolve("D:\\Müzik")} />);
+    const kind = screen.getByLabelText("Kaynak");
+    fireEvent.change(kind, { target: { value: "folder" } });
+    fireEvent.click(screen.getByRole("button", { name: "Klasör seç…" }));
+    expect(await screen.findByText("D:\\Müzik")).toBeInTheDocument();
+    fireEvent.change(kind, { target: { value: "artist" } });
+    fireEvent.change(screen.getByLabelText("Sanatçı"), { target: { value: "Bir" } });
+    fireEvent.change(kind, { target: { value: "folder" } });
+    expect(screen.getByText("D:\\Müzik")).toBeInTheDocument();
+    fireEvent.change(kind, { target: { value: "artist" } });
+    expect((screen.getByLabelText("Sanatçı") as HTMLSelectElement).value).toBe("Bir");
+  });
+
+  it("seçenekler okunamazsa nedeni söylenir; değiştir düğmesi havuz sorununu anlatır", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0), step(1)]));
+    render(<Harness choicesError="Veritabanı kilitli." />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Seçenekler okunamadı: Veritabanı kilitli.",
+    );
+    await suggest();
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "folder" } });
+    expect(
+      screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }),
+    ).toHaveAccessibleDescription(/Önce bir klasör seçin\./);
   });
 });

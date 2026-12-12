@@ -6,6 +6,7 @@ import {
   MINUTES_RANGE,
   POOL_KINDS,
   TRACKS_RANGE,
+  YEAR_RANGE,
   type DjPoolKind,
   type PendingFocus,
   choiceLabel,
@@ -13,12 +14,13 @@ import {
   defaultPool,
   focusAfterResult,
   poolProblem,
+  repairPool,
   setSummary,
   sortedAlbums,
   sortedChoices,
   stepKeyText,
 } from "../lib/autoDj";
-import type { DjPoolChoices, Playlist } from "../lib/backend";
+import type { DjPool, DjPoolChoices, Playlist } from "../lib/backend";
 import { type TrackName, trackName } from "../lib/crossfadeAbx";
 import { formatBpm, formatTime } from "../lib/format";
 
@@ -34,7 +36,10 @@ export interface AutoDjPanelProps {
   onPlay: (paths: string[]) => void;
   /** Havuz seçenekleri (albüm, sanatçı, tür, yıllar); yüklenmediyse `null`. */
   choices: DjPoolChoices | null;
-  playlists: Playlist[];
+  /** Seçenekler okunamadıysa nedeni. */
+  choicesError?: string | null;
+  /** Çalma listeleri; yüklenmediyse `null`. */
+  playlists: Playlist[] | null;
   /** Klasör seçme penceresi; vazgeçilirse `null`. */
   onPickFolder: () => Promise<string | null>;
 }
@@ -83,28 +88,38 @@ export function AutoDjPanel({
   tracks,
   onPlay,
   choices,
+  choicesError = null,
   playlists,
   onPickFolder,
 }: AutoDjPanelProps) {
   const { options, setOptions, set, busy, replacing, error } = autoDj;
   const pool = options.pool;
-  const problem = poolProblem(pool);
+  const problem = poolProblem(pool, choices, playlists);
   const albums = useMemo(() => sortedAlbums(choices), [choices]);
   const artists = useMemo(() => sortedChoices(choices?.artists), [choices]);
   const genres = useMemo(() => sortedChoices(choices?.genres), [choices]);
   const lists = useMemo(
-    () => [...playlists].sort((a, b) => a.name.localeCompare(b.name, "tr")),
+    () => [...(playlists ?? [])].sort((a, b) => a.name.localeCompare(b.name, "tr")),
     [playlists],
   );
-  const chooseKind = (kind: DjPoolKind) =>
-    setOptions({ pool: defaultPool(kind, choices, playlists) });
-  // Seçenekler tür seçildikten sonra gelirse (ilk açılış) ilk uygun seçenek o an seçilir.
+  // Her türün son seçimi: türler arasında gidip gelince (ör. klasöre dönünce) seçim kaybolmaz.
+  const lastByKind = useRef(new Map<DjPoolKind, DjPool>());
+  const chooseKind = (kind: DjPoolKind) => {
+    lastByKind.current.set(pool.kind, pool);
+    const saved = lastByKind.current.get(kind);
+    setOptions({
+      pool:
+        saved && poolProblem(saved, choices, playlists) === null
+          ? saved
+          : defaultPool(kind, choices, playlists ?? []),
+    });
+  };
+  // Seçenekler sonradan gelirse ya da seçili öğe kütüphaneden kalkarsa ilk uygun seçenek seçilir;
+  // kullanıcının geçerli seçimi ve yazdığı yıl hiç ezilmez (`repairPool`).
   useEffect(() => {
-    if (problem !== null && pool.kind !== "folder") {
-      const next = defaultPool(pool.kind, choices, playlists);
-      if (poolProblem(next) === null) setOptions({ pool: next });
-    }
-  }, [choices, playlists, pool.kind, problem, setOptions]);
+    const next = repairPool(pool, choices, playlists);
+    if (next) setOptions({ pool: next });
+  }, [choices, playlists, pool, setOptions]);
   const sorted = useMemo(
     () =>
       tracks
@@ -355,8 +370,8 @@ export function AutoDjPanel({
                 <input
                   type="number"
                   className="autodj__year"
-                  min={choices?.firstYear ?? undefined}
-                  max={choices?.lastYear ?? undefined}
+                  min={YEAR_RANGE.min}
+                  max={YEAR_RANGE.max}
                   value={pool.from || ""}
                   onChange={(e) =>
                     setOptions({ pool: { ...pool, from: Number(e.currentTarget.value) || 0 } })
@@ -368,8 +383,8 @@ export function AutoDjPanel({
                 <input
                   type="number"
                   className="autodj__year"
-                  min={choices?.firstYear ?? undefined}
-                  max={choices?.lastYear ?? undefined}
+                  min={YEAR_RANGE.min}
+                  max={YEAR_RANGE.max}
                   value={pool.to || ""}
                   onChange={(e) =>
                     setOptions({ pool: { ...pool, to: Number(e.currentTarget.value) || 0 } })
@@ -395,6 +410,11 @@ export function AutoDjPanel({
                 {pool.path || "Klasör seçilmedi"}
               </span>
             </div>
+          )}
+          {choicesError && (
+            <p className="sync__caption" role="alert">
+              {`Seçenekler okunamadı: ${choicesError}`}
+            </p>
           )}
           <p className="sync__caption">
             {pool.kind === "library"
@@ -550,7 +570,11 @@ export function AutoDjPanel({
                           type="button"
                           className="chip chip--button"
                           aria-label={`Buradan değiştir: ${step.title}`}
-                          aria-describedby="autodj-replace-help"
+                          aria-describedby={
+                            problem !== null
+                              ? "autodj-replace-help autodj-pool-problem"
+                              : "autodj-replace-help"
+                          }
                           title={REPLACE_HELP}
                           aria-disabled={step.locked || working || problem !== null}
                           ref={(el) => {

@@ -36,6 +36,12 @@ use thiserror::Error;
 use super::feature_card::FeatureCard;
 pub use score::{is_hard_pair, pair_hardness, Hardness};
 
+/// Şarkı, zamandan bağımsız olarak sete seçilebilir mi: analizi bitmiş, temposu var, "bir daha çalma"
+/// denmemiş. (Seçici bunun üstüne son çalınanları da dışarıda bırakır; o istek saatine bağlıdır.)
+pub fn can_be_chosen(card: &FeatureCard) -> bool {
+    card.analyzed && card.bpm.is_some_and(|b| b.is_finite() && b > 0.0) && card.feedback != Some(-1)
+}
+
 /// Setin hedef enerji eğrisi (S-K2: kullanıcı seçer, varsayılan [`EnergyCurve::SinglePeak`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EnergyCurve {

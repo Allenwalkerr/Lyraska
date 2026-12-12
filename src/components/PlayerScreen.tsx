@@ -208,7 +208,8 @@ export function PlayerScreen() {
   // Otomatik DJ: seti sırayla çalar (karışık çalma kapanır; sıra setin sırasıdır).
   const autoDj = useAutoDj(statusPath);
   const djChoices = useDjPoolChoices(drawer.panel === "autodj", library.refreshKey);
-  const djPlaylists = usePlaylists(library.refreshKey);
+  // Listeler kütüphane panelinde değişince `refreshKey` değişmez: DJ paneli her açılışta yeniden sorar.
+  const djPlaylists = usePlaylists(`${library.refreshKey}:${drawer.panel === "autodj"}`);
   const playSet = (paths: string[]) => {
     playback.playSet(paths);
     closeDrawer();
@@ -658,8 +659,9 @@ export function PlayerScreen() {
               hasCurrent={statusPath !== null}
               tracks={library.allTracks}
               onPlay={playSet}
-              choices={djChoices}
-              playlists={djPlaylists.playlists ?? []}
+              choices={djChoices.choices}
+              choicesError={djChoices.error}
+              playlists={djPlaylists.playlists}
               onPickFolder={pickFolder}
             />
           </ErrorBoundary>

@@ -261,22 +261,66 @@ export function defaultPool(
   }
 }
 
-/** Havuz isteğe hazır mı (seçimi yapılmış mı); değilse kullanıcıya ne yapacağı. */
-export function poolProblem(pool: DjPool): string | null {
+/** Yıl kutusunda kabul edilen yıllar (çekirdek yılı 16 bitle okur; dört hane yeter). */
+export const YEAR_RANGE = { min: 1000, max: 9999 } as const;
+
+const validYear = (y: number) => Number.isInteger(y) && y >= YEAR_RANGE.min && y <= YEAR_RANGE.max;
+
+/**
+ * Havuz isteğe hazır mı; değilse kullanıcıya ne yapacağı. Seçenekler yüklendiyse seçili albüm, sanatçı,
+ * tür ya da liste hâlâ orada mı diye de bakılır (kütüphaneden kalkmış olabilir: ekranda başkası görünür,
+ * istek eskisiyle giderdi). Seçenekler yüklenmediyse (`null`) yalnızca seçim yapılmış mı denetlenir.
+ */
+export function poolProblem(
+  pool: DjPool,
+  choices: DjPoolChoices | null = null,
+  playlists: Playlist[] | null = null,
+): string | null {
   switch (pool.kind) {
     case "library":
       return null;
     case "album":
-      return pool.album ? null : "Önce bir albüm seçin.";
+      if (!pool.album) return "Önce bir albüm seçin.";
+      if (choices && !choices.albums.some((a) => a.name === pool.album && a.artist === pool.artist))
+        return "Seçili albüm kütüphanede artık yok; başka bir albüm seçin.";
+      return null;
     case "artist":
-      return pool.artist ? null : "Önce bir sanatçı seçin.";
+      if (!pool.artist) return "Önce bir sanatçı seçin.";
+      if (choices && !choices.artists.some((a) => a.name === pool.artist))
+        return "Seçili sanatçı kütüphanede artık yok; başka bir sanatçı seçin.";
+      return null;
     case "genre":
-      return pool.genre ? null : "Önce bir tür seçin.";
+      if (!pool.genre) return "Önce bir tür seçin.";
+      if (choices && !choices.genres.some((g) => g.name === pool.genre))
+        return "Seçili tür kütüphanede artık yok; başka bir tür seçin.";
+      return null;
     case "playlist":
-      return pool.id >= 0 ? null : "Önce bir çalma listesi seçin.";
+      if (pool.id < 0) return "Önce bir çalma listesi seçin.";
+      if (playlists && !playlists.some((p) => p.id === pool.id))
+        return "Seçili çalma listesi silinmiş; başka bir liste seçin.";
+      return null;
     case "years":
-      return pool.from > 0 && pool.to > 0 ? null : "Kütüphanede yılı etiketlenmiş şarkı yok.";
+      if (pool.from === 0 && pool.to === 0 && choices && choices.firstYear === null)
+        return "Kütüphanede yılı etiketlenmiş şarkı yok.";
+      return validYear(pool.from) && validYear(pool.to) ? null : "İki yılı da dört haneyle yazın.";
     case "folder":
       return pool.path ? null : "Önce bir klasör seçin.";
   }
+}
+
+/**
+ * Seçim kaybolduysa (seçili öğe kütüphaneden kalktı ya da seçenekler sonradan geldi) yerine konacak
+ * havuz; kullanıcının yazdığı ya da seçtiği geçerli bir değer hiçbir zaman ezilmez. Yıllarda yalnızca
+ * hiç yazılmamışsa (ikisi de 0) doldurulur; klasör hep kullanıcıya seçtirilir.
+ */
+export function repairPool(
+  pool: DjPool,
+  choices: DjPoolChoices | null,
+  playlists: Playlist[] | null,
+): DjPool | null {
+  if (poolProblem(pool, choices, playlists) === null) return null;
+  if (pool.kind === "folder" || pool.kind === "library") return null;
+  if (pool.kind === "years" && !(pool.from === 0 && pool.to === 0)) return null;
+  const next = defaultPool(pool.kind, choices, playlists ?? []);
+  return poolProblem(next, choices, playlists) === null ? next : null;
 }

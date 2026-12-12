@@ -148,6 +148,7 @@ pub struct DjChoice {
     /// Albümün sanatçısı (albüm sanatçısı, yoksa sanatçı); albüm dışında `None`.
     pub artist: Option<String>,
     pub tracks: u32,
+    /// Sete girebilecek olanlar: analizi bitmiş, temposu bulunmuş, "bir daha çalma" denmemiş.
     pub ready: u32,
 }
 
@@ -166,8 +167,9 @@ pub struct DjPoolChoices {
     pub last_year: Option<u16>,
 }
 
+/// Sete girebilir mi (seçicinin kuralı; son çalınanlar istek saatine bağlı olduğundan sayılmaz).
 fn ready(card: &FeatureCard) -> bool {
-    card.analyzed && card.bpm.is_some()
+    super::selector::can_be_chosen(card)
 }
 
 /// Kartlardan havuz seçenekleri. Sıra: ada göre (arayüz Türkçe sıralar); boş ad seçenek olmaz.

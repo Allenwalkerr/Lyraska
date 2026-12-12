@@ -940,7 +940,9 @@ fn sureleri_farkli_buyuk_kutuphanede_sure_isteginde_yanlis_yetmedi_notu_yok() {
 #[test]
 fn havuz_secenekleri_havuz_eslesmesiyle_ayni_sayar() {
     let mut cards = pooled_library();
-    cards[0].analyzed = false; // albümde 10 şarkı, 9'u hazır
+    cards[0].analyzed = false; // albümde 10 şarkı, 7'si hazır
+    cards[1].feedback = Some(-1); // "bir daha çalma": sete girmez (bağımsız inceleme)
+    cards[2].bpm = Some(f64::NAN); // tempo yok sayılır
     cards[11].genres = vec!["ROCK".into(), "rock ".into()]; // aynı tür iki kez sayılmaz
     cards[12].album = Some("  ".into()); // boş ad seçenek olmaz
     cards[12].year = Some(1975);
@@ -949,7 +951,7 @@ fn havuz_secenekleri_havuz_eslesmesiyle_ayni_sayar() {
     let gece = choices.albums.iter().find(|a| a.name == "Gece").unwrap();
     assert_eq!(
         (gece.artist.as_deref(), gece.tracks, gece.ready),
-        (Some("Ay Işığı"), 10, 9)
+        (Some("Ay Işığı"), 10, 7)
     );
     assert!(choices.albums.iter().all(|a| !a.name.trim().is_empty()));
     let ay = choices
@@ -957,7 +959,7 @@ fn havuz_secenekleri_havuz_eslesmesiyle_ayni_sayar() {
         .iter()
         .find(|a| a.name == "Ay Işığı")
         .unwrap();
-    assert_eq!((ay.tracks, ay.ready), (10, 9));
+    assert_eq!((ay.tracks, ay.ready), (10, 7));
 
     assert_eq!(choices.genres.len(), 2);
     let rock = choices.genres.iter().find(|g| g.name == "Rock").unwrap();
