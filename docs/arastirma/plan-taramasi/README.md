@@ -25,8 +25,9 @@ aşağısında. Yeni oturum bu listeden başlar.
 5. **U2:** bit-perfect'te boşluksuz olmayan geçiş arayüzün yoklamasına bağlı; küçültülmüş pencerede sessizlik riski
    (bit-perfect'te geçiş yok kararıyla önemlendi). K2 ve sonsuz analiz yoklaması ile büyük kütüphane yükü.
 6. **Bellek ayırma testi albüm kazancı dalını kapsamıyor** (`render.rs:413-596`); `indexing_slicing` açık değil.
-7. **Söz:** "oturmadı" hükmü fazla temkinli (eşikler `soz-satirlari.csv` ile bulutta yeniden ayarlanabilir); söz modeli
-   "düşük öncelik" kararına uymuyor (≤ 4 iş parçacığı, normal öncelik); satır satır düzeltme yok; Türkçe deneme maddesi yok.
+7. **Söz:** "oturmadı" hükmü fazla temkinli (eşikler `soz-satirlari.csv` ile bulutta yeniden ayarlanabilir); ~~söz modeli
+   "düşük öncelik" kararına uymuyor (≤ 4 iş parçacığı, normal öncelik)~~ (12 Aralık: söz ve arka plan analizi Windows'ta
+   normalin altında, `priority.rs`; "oturmadı" eşiği 11 Kasım'da ölçüldü, değişmedi); satır satır düzeltme yok; Türkçe deneme maddesi yok.
 8. ~~**CI kapıları:** KAP-01 (CI ayar gevşetmeleri denetlenmiyor), KAP-04 (göç adımının değişmezliği).~~ İkisi de kapandı
    (KAP-04: 12 Aralık 2026, `storage` testi `yayimlanmis_goc_adimlari_degismez`).
 9. **Belgeler:** ROADMAP (albüm modu, ritim modeli, söz oturtma, Faz 6–7 kararları, hazır ayar ve sahne sayıları, MilkDrop

@@ -30,6 +30,7 @@ pub mod launch;
 pub mod library;
 pub mod media_keys;
 pub mod milkdrop;
+pub mod priority;
 pub mod session_state;
 pub mod settings;
 pub mod storage;

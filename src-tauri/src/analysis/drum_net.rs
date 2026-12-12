@@ -204,12 +204,16 @@ impl DrumNet {
         frames: &[DrumFrame],
         pace: &mut (dyn FnMut() -> bool + Send),
     ) -> Result<Option<Vec<Activation>>, DrumNetError> {
+        // Ağ açanın önceliğinde (arka plan işinde normalin altı; `priority`).
+        let level = crate::priority::current();
         std::thread::scope(|scope| {
             // İş parçacığı açılamazsa (işletim sistemi kaynağı) hata döner, panik olmaz.
             match std::thread::Builder::new()
                 .name("lyraska-davul-agi".to_owned())
-                .spawn_scoped(scope, || self.run(frames, pace))
-            {
+                .spawn_scoped(scope, || {
+                    level.apply();
+                    self.run(frames, pace)
+                }) {
                 Ok(handle) => handle
                     .join()
                     .unwrap_or_else(|_| Err(DrumNetError::Run("davul ağı çöktü".into()))),

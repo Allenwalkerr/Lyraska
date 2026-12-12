@@ -278,7 +278,11 @@ impl BackgroundAnalysis {
         let thread_cache = Arc::clone(&cache);
         let thread = std::thread::Builder::new()
             .name("lyraska-arka-plan-analiz".to_owned())
-            .spawn(move || run(&thread_cache, &foreground, &worker, &guard, &*drums))
+            .spawn(move || {
+                // Acelesiz iş: Windows'ta normalin altında (`priority`).
+                crate::priority::lower_current();
+                run(&thread_cache, &foreground, &worker, &guard, &*drums)
+            })
             .map_err(|e| diagnostics::error(&format!("Arka plan analizi başlatılamadı: {e}")))
             .ok();
         Self {

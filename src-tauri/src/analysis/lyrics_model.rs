@@ -649,6 +649,8 @@ impl LyricsModel {
             starts.push(audio.len() - WINDOW_SAMPLES);
         }
         let threads = window_threads();
+        // Pencereler açanın önceliğinde (arka plan işinde normalin altı; `priority`).
+        let level = crate::priority::current();
         for (group, batch) in starts.chunks(threads).enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 return Err(ModelError::Cancelled);
@@ -660,7 +662,10 @@ impl LyricsModel {
                     .map(|&start| {
                         let end = (start + WINDOW_SAMPLES).min(audio.len());
                         let window = &audio[start..end];
-                        scope.spawn(move || self.run_window(window))
+                        scope.spawn(move || {
+                            level.apply();
+                            self.run_window(window)
+                        })
                     })
                     .collect();
                 handles
