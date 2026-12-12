@@ -695,8 +695,8 @@ mod tests {
     const LEGACY_HASH: u64 = 12_854_759_933_031_761_785;
 
     /// Davullu tam notun (`DirectorFrame`'in JSON'u) FNV-1a özeti, varsayılan mod; güvenli mod
-    /// kaldırılmadan önceki kodla alındı (11 Aralık 2026).
-    const DRUM_HASH: u64 = 10_238_003_273_970_450_863;
+    /// kaldırılmadan önceki kodla alındı (12 Aralık 2026; örnek veri trigonometrisiz).
+    const DRUM_HASH: u64 = 9_588_036_718_893_729_873;
 
     /// Eski alanların (davuldan önceki `DirectorFrame`) bütün bitlerinin FNV-1a özeti: üç şarkıda,
     /// 60 kare/sn.
@@ -819,7 +819,9 @@ mod tests {
                 .filter(|i| (i / 16) % 2 == 0 || i % 2 == 0)
                 .map(|i| DrumHit {
                     frame: ((first + i as f64 * beat / 2.0) * 100.0).round() as u32,
-                    strength: 0.5 + 0.4 * ((i as f32) * 0.37).sin().abs(),
+                    // Trigonometrisiz desen: `sin` Windows ve Linux'ta son bitte ayrışabilir, özet
+                    // iki sistemde de aynı olmalı.
+                    strength: 0.5 + 0.4 * ((i * 7) % 17) as f32 / 16.0,
                 })
                 .collect(),
         }

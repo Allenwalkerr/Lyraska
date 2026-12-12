@@ -32,7 +32,7 @@ silinir, yeni iş eklenir. İkisinin de satır sınırı vardır (`check:docs`).
   açılır ve devir notuna dokunmaz; büyük özellikler sırayla açılır ve araya giren paralel PR'ları devir notuna toplu yazar.
 - **Riskli iş Opus'a** (aynı gün): kullanıcı verisi, gerçek zamanlı ses yolu ve eşzamanlılık işlerini Opus yazar ve inceler.
 - Proje sahibi "dur" derse çalışan ajanlar durdurulur; "sorma" dediği konu bir daha sorulmaz.
-- **Aynı anda 2 iş** (proje sahibinin kararı, 10 Aralık 2026: "Şimdi artık aynı anda 2 iş yap"; 14 Kasım'daki 1 işin yerine): en çok iki iş paralel yürür (ayrı dal ve çalışma kopyası); bağımsız inceleme de iş sayılır.
+- **Aynı anda 1 iş** (proje sahibinin kararı, 12 Aralık 2026: "aynı anda bir iş yap bundan sonra"; 10 Aralık'taki 2 işin yerine): iş sırayla yürür; bağımsız inceleme de iş sayılır, yazan iş bitince başlar.
 
 ## Ürün
 
