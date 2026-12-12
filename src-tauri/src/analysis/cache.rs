@@ -102,8 +102,10 @@ pub const VERSIONS: PartVersions = PartVersions {
     // 2: ton kapısı (`key::key_route`): tür etiketi EDM dışıysa ton ağ, bgate ve libKeyFinder'ın uzlaşısı
     // (`SONUC-TON-2.md`, `SONUC-EDM-KAPI.md`; FMAK +0,94). Yalnızca paketli ton parçası: paketli kütüphanede şarkı
     // yeniden çözülür (kareler/ritim/ses yüksekliği/bas eskimez); paketsiz kütüphanede hiçbir şey yeniden hesaplanmaz.
+    // 3: Türkçe tür etiketleri ("Elektronik", "Tekno") EDM sayılır (`key::is_edm_genre`): bu şarkılarda uzlaşı yerine
+    // ağın tonu. Aynı biçimde yalnızca paketli ton parçası.
     // Eski paketli ton yenilenene kadar gösterilir (`LEGACY_SHOWN_KEY_VERSIONS`).
-    key_net: 2,
+    key_net: 3,
     // Ritim modelinin (Beat This small0, `rhythm_net::MODEL_SHA256`) vuruş ve ölçü başları. Model ya
     // da çalıştırılışı değişince artırılır. Yalnızca model kurulumdaysa hesaplanır; ritim parçası
     // bunu kullanır (model eskiyse ritim de yeniden hesaplanır).
@@ -142,12 +144,12 @@ pub fn current_key_version() -> i64 {
 }
 
 /// Hâlâ gösterilen eski ton sürümleri: 1 = `key.rs` kroma yolu (bgate'ten önce, paketsiz); `KEY_NET_BASE + 1` = ton
-/// kapısından önceki paketli yol (yalnızca ağ). Kütüphane yeni yolla ton bulurken (binlerce şarkıda saatler sürebilir)
+/// kapısından önceki paketli yol (yalnızca ağ); `KEY_NET_BASE + 2` = Türkçe EDM etiketlerinden önceki ton kapısı. Kütüphane yeni yolla ton bulurken (binlerce şarkıda saatler sürebilir)
 /// eski ton görünmeye devam eder, yenisi gelince yerini alır; Camelot kodları boşalmaz. Bu kayıtlar yine de eski
 /// sayılır ([`AnalysisCache::expected_key_version`]) ve yenilenir. Eski tonun güveni kendi ölçeğinde saklıdır (key.rs'in
 /// 0,35'i; ağınki [`super::key_net::confidence`]): kütüphane ve seçici onu güncellemeden önceki sürümün davrandığı gibi
 /// kullanır (o sürüm de bu tonu bu güvenle gösteriyor ve seçicide kullanıyordu).
-pub const LEGACY_SHOWN_KEY_VERSIONS: [i64; 2] = [1, KEY_NET_BASE + 1];
+pub const LEGACY_SHOWN_KEY_VERSIONS: [i64; 3] = [1, KEY_NET_BASE + 1, KEY_NET_BASE + 2];
 
 /// Gösterilebilir tonun SQL koşulu (`<sütun> IN (paketsiz, paketli, eski paketsiz)`): iki yolun da güncel sürümle
 /// bulduğu ton ve yenilenmeyi bekleyen eski ton (paketsiz ya da kapıdan önceki paketli; [`LEGACY_SHOWN_KEY_VERSIONS`])
@@ -892,22 +894,27 @@ mod tests {
     fn ton_kapisi_yalniz_paketli_ton_surumunu_artirir() {
         // Ton kapısı (uzlaşı) yalnızca paketli yolu değiştirdi: paketli sürüm 1001 → 1002; paketsiz ton, kareler ve
         // öbür parçalar aynı (paketsiz kütüphanede hiçbir şey yeniden hesaplanmaz).
-        assert_eq!(VERSIONS.key_net, 2);
-        assert_eq!(VERSIONS.key, 2);
-        assert_eq!(VERSIONS.spectrum, 2);
-        assert_eq!(VERSIONS.rhythm, 10);
+        // Sürüm sayıları `turkce_edm_etiketi_yalniz_paketli_ton_surumunu_artirir`'de (1002 → 1003).
         // Uzlaşının tonu paketli slotta (EDM'de ağ, EDM dışında uzlaşı aynı kütüphanede: biri saklanıp öbürü
         // beklenince yeniden hesap olmaz).
         assert_eq!(
             key_version(KeySource::Consensus),
             key_version(KeySource::Net)
         );
-        assert_eq!(key_version(KeySource::Consensus), KEY_NET_BASE + 2);
+        assert_eq!(
+            key_version(KeySource::Consensus),
+            KEY_NET_BASE + VERSIONS.key_net
+        );
         // Kapıdan önceki paketli ton yenilenene kadar gösterilir (Camelot boşalmaz) ama eski sayılır.
         assert!(LEGACY_SHOWN_KEY_VERSIONS.contains(&(KEY_NET_BASE + 1)));
         assert_eq!(
             shown_key_condition("v"),
-            format!("v IN (2, {}, 1, {})", KEY_NET_BASE + 2, KEY_NET_BASE + 1)
+            format!(
+                "v IN (2, {}, 1, {}, {})",
+                KEY_NET_BASE + 3,
+                KEY_NET_BASE + 1,
+                KEY_NET_BASE + 2
+            )
         );
         let cache = AnalysisCache::open_in_memory()
             .unwrap()
@@ -925,6 +932,36 @@ mod tests {
         cache
             .lock_for_test()
             .execute("UPDATE analyses SET key_version = ?1", [KEY_NET_BASE + 1])
+            .unwrap();
+        let cached = cache.load(path, STAMP).unwrap().unwrap();
+        assert_eq!(
+            cached.stale,
+            StaleParts {
+                key: true,
+                ..StaleParts::default()
+            }
+        );
+    }
+
+    #[test]
+    fn turkce_edm_etiketi_yalniz_paketli_ton_surumunu_artirir() {
+        // "Elektronik", "Tekno" artık EDM (ağın tonu, uzlaşı değil): paketli sürüm 1002 → 1003; öbür parçalar aynı.
+        assert_eq!(VERSIONS.key_net, 3);
+        assert_eq!(VERSIONS.key, 2);
+        assert_eq!(VERSIONS.spectrum, 2);
+        assert_eq!(VERSIONS.rhythm, 10);
+        assert_eq!(key_version(KeySource::Consensus), KEY_NET_BASE + 3);
+        // Önceki iki paketli ton yenilenene kadar kütüphanede gösterilir (`shown_key_condition`) ama eski sayılır.
+        assert!(LEGACY_SHOWN_KEY_VERSIONS.contains(&(KEY_NET_BASE + 1)));
+        assert!(LEGACY_SHOWN_KEY_VERSIONS.contains(&(KEY_NET_BASE + 2)));
+        let cache = AnalysisCache::open_in_memory()
+            .unwrap()
+            .with_key_net_expected(true);
+        let path = Path::new("/muzik/elektronik.flac");
+        cache.store(path, STAMP, &sample(60)).unwrap();
+        cache
+            .lock_for_test()
+            .execute("UPDATE analyses SET key_version = ?1", [KEY_NET_BASE + 2])
             .unwrap();
         let cached = cache.load(path, STAMP).unwrap().unwrap();
         assert_eq!(
