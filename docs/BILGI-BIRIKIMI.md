@@ -116,6 +116,8 @@ kısaltılır.
 - **Sahne denetiminde beklerken kareleri beklet** (11 Aralık 2026): sanal saat durunca sahne her karede aynı görüntüyü
   yeniden çizer; yazılımla çizen CI'da bu iş parçacıklarını (resmin ölçümü: 6–140 sn) aç bırakır. Yerelde CI'yı
   `taskset -c 0` taklit eder (12–15 sn → bekletince 3 sn); `holdSceneFrames` (ölçümün iş parçacığı güvenli modla kalktı).
+- **Yalnızca Windows** (12 Aralık 2026, sahibi: "macos ve linuxa çıkış olmayacak"): sürüm planından kalktı. Linux
+  yalnızca Claude'un çalışma ortamı ve CI'nın bir kısmıdır; programa girmez, ona göre özellik yazılmaz.
 - **Bit bit özet testlerinde `sin`/`cos` kullanma** (12 Aralık 2026): `f32::sin` Windows'ta Linux'tan son bitte
   ayrışır; örnek veride trigonometri olan özet Linux'ta geçip Windows CI'da kırılır. Desen tamsayı aritmetiğiyle kurulur.
 
@@ -647,7 +649,7 @@ kısaltılır.
   çoğu oturmadıysa uyarı), zamanlama söz kaydedilince kendiliğinden (arka planda, düşük öncelik); ilk sürümde sahibi
   5–10 Türk pop/arabesk/rap şarkısında kayan satırları bildirir (yalnızca doğru/yanlış).
 - ~~**Çıkış (v1.0) Faz 7'den sonra**~~ (30 Ekim 2026; 6 Kasım'da Faz 8'den sonraya alındı, ROADMAP "Çıkış"): eski hedef Faz 4'ün sonu (Mart 2027 başı)
-  değil; Faz 5 (büyüme), 6 (Akıllı Geçiş) ve 7 (Otomatik DJ) çıkıştan önce. macOS/Linux çıkıştan sonra kalır.
+  değil; Faz 5 (büyüme), 6 (Akıllı Geçiş) ve 7 (Otomatik DJ) çıkıştan önce.
 - **Işık Ustası kaldırıldı (30 Ekim 2026, sahibinin kararı: "beğenmedim, sıkıcı"):** programdan tamamen silindi
   (sahne, yoğunluk ayarı, kendi testleri); kodu yedek dalda `claude/eloquent-shannon-0eigyf-yedek-isik-ustasi`.
   Kayıtlı seçim "lightshow" ise program gece göğüyle açılır. Sahneler v2 yeni bir fikirle sahibine sorularak başlar.
