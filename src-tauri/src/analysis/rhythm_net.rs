@@ -192,6 +192,8 @@ impl RhythmNet {
         let starts = rhythm_model::chunk_starts(frames);
         let mut beat_chunks = Vec::with_capacity(starts.len());
         let mut downbeat_chunks = Vec::with_capacity(starts.len());
+        // Parçalar açanın önceliğinde (arka plan işinde normalin altı; `priority`).
+        let level = crate::priority::current();
         for batch in starts.chunks(threads.max(1)) {
             pace();
             if cancel.load(Ordering::Relaxed) {
@@ -201,8 +203,10 @@ impl RhythmNet {
                 let handles: Vec<_> = batch
                     .iter()
                     .map(|&start| {
-                        scope
-                            .spawn(move || self.run_chunk(&rhythm_model::chunk_input(spect, start)))
+                        scope.spawn(move || {
+                            level.apply();
+                            self.run_chunk(&rhythm_model::chunk_input(spect, start))
+                        })
                     })
                     .collect();
                 handles

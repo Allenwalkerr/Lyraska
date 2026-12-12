@@ -179,6 +179,7 @@ lyraska/
 │   │   │                     # eel.rs: döngü kuralı (loop MilkDrop sınırına kırpılır, iç içe/piksel başına döngü yok)
 │   │   ├── storage.rs        # library.sqlite3 şeması ve sıralı göçleri (kütüphane + analiz önbelleği)
 │   │   ├── diagnostics.rs    # Yerel hata ve çökme günlüğü (logs/lyraska.log; gerçek zamanlı yoldan çağrılmaz)
+│   │   ├── priority.rs       # Arka plan işlerinin önceliği: Windows'ta normalin altı (thread-priority), yardımcı iş parçacıklarına kopyalanır
 │   │   ├── session_state.rs  # Kaldığı yerden sürdürme: çalma sırası, çalan şarkı ve konum oturum dosyasında (doğrulama, silinmiş dosyayı ayıklama, bölünmez yazma, kapanışta konum tazeleme); sıranın kendisi arayüzde yaşar
 │   │   ├── media_keys.rs     # Klavyedeki medya tuşları ve Windows sistem medya kontrolleri (SMTC, souvlaki kütüphanesi, yalnızca Windows): düğme basışı arayüze olay, çalan şarkı panele; saf kısım (ne zaman yazılır) her yerde sınanır
 │   │   ├── settings.rs       # Kalıcı ayarlar (settings.json; ekolayzer, kulaklık, parametrik EQ, crossfeed, eşitleme, ses gecikmesi)

@@ -164,6 +164,8 @@ impl LyricsWorker {
         let thread = std::thread::Builder::new()
             .name("lyraska-soz-zamanlama".to_owned())
             .spawn(move || {
+                // Acelesiz iş: Windows'ta normalin altında (`priority`).
+                crate::priority::lower_current();
                 let mut slot = slot;
                 run(
                     &job_cache,

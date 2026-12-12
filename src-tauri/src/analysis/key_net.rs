@@ -166,12 +166,16 @@ impl KeyNet {
         &self,
         frames: &[KeyFrame],
     ) -> Result<Option<[f32; CLASSES]>, KeyNetError> {
+        // Ağ açanın önceliğinde (arka plan işinde normalin altı; `priority`).
+        let level = crate::priority::current();
         std::thread::scope(|scope| {
             // İş parçacığı açılamazsa (işletim sistemi kaynağı) hata döner, panik olmaz.
             match std::thread::Builder::new()
                 .name("lyraska-ton-agi".to_owned())
-                .spawn_scoped(scope, || self.run(frames))
-            {
+                .spawn_scoped(scope, || {
+                    level.apply();
+                    self.run(frames)
+                }) {
                 Ok(handle) => handle
                     .join()
                     .unwrap_or_else(|_| Err(KeyNetError::Run("ton ağı çöktü".into()))),
