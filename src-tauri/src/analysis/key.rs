@@ -258,18 +258,40 @@ const EDM_SUBSTRINGS: [&str; 23] = [
 /// Parçası EDM listesinde olsa da EDM sayılmayanlar (`EDM_EXCLUDE`).
 const EDM_EXCLUDE: [&str; 2] = ["dancehall", "electroacoustic"];
 
-/// Tek bir tür adı EDM mi (`is_edm_genre`): Türkçe noktalı i farkı olmadan küçük harfe çevrilir
-/// ([`crate::audio::tag_meta::genre_key`], ölçümdeki `_fold`), ASCII harf ve rakam dışındakiler atılır; dışlananlardan
-/// biri geçiyorsa hayır, listeden biri geçiyorsa evet ("Drum & Bass" → "drumbass", "Tech House" → "techhouse").
-pub fn is_edm_genre(name: &str) -> bool {
-    let key: String = crate::audio::tag_meta::genre_key(name)
+/// Ölçülen listenin (İngilizce yazımlar) Türkçe karşılıkları: ürüne eklendi, ölçülmedi (ölçüm setlerinde Türkçe
+/// etiket yoktu; FMAK, GiantSteps). "Elektronik" "electro"yu içermez, "Tekno" "techno"yu. "dans" eklenmez: "Halk
+/// Dansları" gibi EDM olmayan etiketleri de tutar.
+const EDM_TURKISH: [&str; 2] = ["elektro", "tekno"];
+/// Türkçe parçası geçse de EDM sayılmayanlar.
+const EDM_TURKISH_EXCLUDE: [&str; 1] = ["elektroakustik"];
+
+/// Tür adının karşılaştırma anahtarı: Türkçe noktalı i farkı olmadan küçük harf
+/// ([`crate::audio::tag_meta::genre_key`], ölçümdeki `_fold`), ASCII harf ve rakam dışındakiler atılmış.
+fn edm_key(name: &str) -> String {
+    crate::audio::tag_meta::genre_key(name)
         .chars()
         .filter(char::is_ascii_alphanumeric)
-        .collect();
+        .collect()
+}
+
+/// Ölçümdeki `is_edm_genre` birebir: dışlananlardan biri geçiyorsa hayır, listeden biri geçiyorsa evet
+/// ("Drum & Bass" → "drumbass", "Tech House" → "techhouse").
+fn measured_edm_genre(name: &str) -> bool {
+    let key = edm_key(name);
     if EDM_EXCLUDE.iter().any(|x| key.contains(x)) {
         return false;
     }
     EDM_SUBSTRINGS.iter().any(|x| key.contains(x))
+}
+
+/// Tek bir tür adı EDM mi: ölçülen liste ya da onun Türkçe yazımları ([`EDM_TURKISH`]; "Elektronik", "Tekno").
+pub fn is_edm_genre(name: &str) -> bool {
+    if measured_edm_genre(name) {
+        return true;
+    }
+    let key = edm_key(name);
+    !EDM_TURKISH_EXCLUDE.iter().any(|x| key.contains(x))
+        && EDM_TURKISH.iter().any(|x| key.contains(x))
 }
 
 /// (tonik, minör) çiftinin ölçümdeki sırası: 0..11 majör (Do'dan), 12..23 minör (`fuzyon_olc.py` `kidx`).
@@ -862,6 +884,28 @@ mod tests {
             ("Acid House", true),
         ];
         for (name, expected) in cases {
+            assert_eq!(measured_edm_genre(name), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn turkce_elektronik_etiketleri_edm_sayilir() {
+        // Ölçüm setlerinde Türkçe etiket yoktu; ölçülen listenin İngilizce yazımlarının Türkçesi ürüne eklendi.
+        for (name, expected) in [
+            ("Elektronik", true),
+            ("Elektronik Dans Müziği", true),
+            ("Elektro", true),
+            ("Tekno", true),
+            ("ELEKTRONİK", true),
+            ("Elektroakustik", false),
+            ("Halk Dansları", false),
+            ("Türk Halk Müziği", false),
+            ("Arabesk", false),
+            // Ölçülen liste aynen geçerli.
+            ("Electronic", true),
+            ("Dancehall", false),
+            ("Rock", false),
+        ] {
             assert_eq!(is_edm_genre(name), expected, "{name}");
         }
     }
