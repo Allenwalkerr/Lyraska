@@ -27,7 +27,8 @@ aşağısında. Yeni oturum bu listeden başlar.
 6. **Bellek ayırma testi albüm kazancı dalını kapsamıyor** (`render.rs:413-596`); `indexing_slicing` açık değil.
 7. **Söz:** "oturmadı" hükmü fazla temkinli (eşikler `soz-satirlari.csv` ile bulutta yeniden ayarlanabilir); söz modeli
    "düşük öncelik" kararına uymuyor (≤ 4 iş parçacığı, normal öncelik); satır satır düzeltme yok; Türkçe deneme maddesi yok.
-8. **CI kapıları:** KAP-01 (CI ayar gevşetmeleri denetlenmiyor), KAP-04 (göç adımının değişmezliği).
+8. ~~**CI kapıları:** KAP-01 (CI ayar gevşetmeleri denetlenmiyor), KAP-04 (göç adımının değişmezliği).~~ İkisi de kapandı
+   (KAP-04: 12 Aralık 2026, `storage` testi `yayimlanmis_goc_adimlari_degismez`).
 9. **Belgeler:** ROADMAP (albüm modu, ritim modeli, söz oturtma, Faz 6–7 kararları, hazır ayar ve sahne sayıları, MilkDrop
    freni), MIMARI (iş parçacıkları, veri, galeri, `net`), DOGRULAMA (eksik maddeler, sonuç tablosu, E10, `:7`), ACIK-KONULAR,
    FINDINGS.json, VERITAS niteleme, sahneler-v2 (reddedilen Işık Ustası), `DEVIR-PROMPTU` "tek ajan".

@@ -396,7 +396,8 @@ bildirimini ve dal korumasını oturumlarından doğrulayamadı (GitHub 403); bu
 - **Kabuk, KAB-01 / Kapılar, KAP-03 (Orta):** İzin kapısı yalnızca `capabilities/*.json`'a bakıyor. `tauri.conf.json`
   içine yazılan izinler, `withGlobalTauri`, `devtools` ve CSP'nin gevşetilmesinin bazı biçimleri yakalanmıyor.
 - **Kapılar, KAP-04 (Orta):** Yayımlanmış bir göç adımını değiştirmek yeşil geçiyor. Göç testi "eski dosyaları"
-  bugünkü adımlardan kuruyor.
+  bugünkü adımlardan kuruyor. _Kapandı (12 Aralık 2026): `storage` testi `yayimlanmis_goc_adimlari_degismez` her adımın
+  SHA-256'sını sabit listeyle karşılaştırır._
 - **Yayın, YAY-01 / YAY-02 (Orta):** Paketlenmiş program CI'da hiç kurulup açılmıyor. Yayın hattına özgü kurallar
   (fork süzgeci, "main'in ucu mu", önbelleksizlik) bozulunca zizmor ve actionlint yeşil kalıyor.
 - **İskelet, ISK-01 (Orta):** Üç yol hâlâ oynatıcı kilidi altında ağır iş yapıyor: çalarken bit-perfect değişimi,
