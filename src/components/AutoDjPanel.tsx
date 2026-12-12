@@ -4,13 +4,23 @@ import {
   CURVES,
   EXPLORATION_MAX_PCT,
   MINUTES_RANGE,
+  POOL_KINDS,
   TRACKS_RANGE,
+  YEAR_RANGE,
+  type DjPoolKind,
   type PendingFocus,
+  choiceLabel,
   curvePoints,
+  defaultPool,
   focusAfterResult,
+  poolProblem,
+  repairPool,
   setSummary,
+  sortedAlbums,
+  sortedChoices,
   stepKeyText,
 } from "../lib/autoDj";
+import type { DjPool, DjPoolChoices, Playlist } from "../lib/backend";
 import { type TrackName, trackName } from "../lib/crossfadeAbx";
 import { formatBpm, formatTime } from "../lib/format";
 
@@ -24,6 +34,14 @@ export interface AutoDjPanelProps {
   tracks: TrackName[];
   /** Seti çalma sırasına koyup ilk şarkıyı çalar. */
   onPlay: (paths: string[]) => void;
+  /** Havuz seçenekleri (albüm, sanatçı, tür, yıllar); yüklenmediyse `null`. */
+  choices: DjPoolChoices | null;
+  /** Seçenekler okunamadıysa nedeni. */
+  choicesError?: string | null;
+  /** Çalma listeleri; yüklenmediyse `null`. */
+  playlists: Playlist[] | null;
+  /** Klasör seçme penceresi; vazgeçilirse `null`. */
+  onPickFolder: () => Promise<string | null>;
 }
 
 /** "Buradan değiştir"in ne yaptığı (görünür ipucu ve düğmenin açıklaması). */
@@ -63,8 +81,45 @@ function CurveChoice({
  * Otomatik DJ (F6 v1): kütüphaneden açıklamalı bir set önerir; sıra, kilit, değiştirme ve "Çal".
  * Öneri sessiz seçicidendir ve her adımın gerekçesi görünür.
  */
-export function AutoDjPanel({ autoDj, available, hasCurrent, tracks, onPlay }: AutoDjPanelProps) {
+export function AutoDjPanel({
+  autoDj,
+  available,
+  hasCurrent,
+  tracks,
+  onPlay,
+  choices,
+  choicesError = null,
+  playlists,
+  onPickFolder,
+}: AutoDjPanelProps) {
   const { options, setOptions, set, busy, replacing, error } = autoDj;
+  const pool = options.pool;
+  const problem = poolProblem(pool, choices, playlists);
+  const albums = useMemo(() => sortedAlbums(choices), [choices]);
+  const artists = useMemo(() => sortedChoices(choices?.artists), [choices]);
+  const genres = useMemo(() => sortedChoices(choices?.genres), [choices]);
+  const lists = useMemo(
+    () => [...(playlists ?? [])].sort((a, b) => a.name.localeCompare(b.name, "tr")),
+    [playlists],
+  );
+  // Her türün son seçimi: türler arasında gidip gelince (ör. klasöre dönünce) seçim kaybolmaz.
+  const lastByKind = useRef(new Map<DjPoolKind, DjPool>());
+  const chooseKind = (kind: DjPoolKind) => {
+    lastByKind.current.set(pool.kind, pool);
+    const saved = lastByKind.current.get(kind);
+    setOptions({
+      pool:
+        saved && poolProblem(saved, choices, playlists) === null
+          ? saved
+          : defaultPool(kind, choices, playlists ?? []),
+    });
+  };
+  // Seçenekler sonradan gelirse ya da seçili öğe kütüphaneden kalkarsa ilk uygun seçenek seçilir;
+  // kullanıcının geçerli seçimi ve yazdığı yıl hiç ezilmez (`repairPool`).
+  useEffect(() => {
+    const next = repairPool(pool, choices, playlists);
+    if (next) setOptions({ pool: next });
+  }, [choices, playlists, pool, setOptions]);
   const sorted = useMemo(
     () =>
       tracks
@@ -96,7 +151,8 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, tracks, onPlay }: A
     void autoDj.suggest();
   };
   const replace = (index: number) => {
-    if (working) return;
+    // Kaynak seçilmemişken (ör. klasöre geçildi) değiştirme de kurulamaz; neden düğmenin yanında yazar.
+    if (working || problem !== null) return;
     pendingFocus.current = { target: { kind: "replace", index }, from: set };
     void autoDj.replace(index);
   };
@@ -215,6 +271,159 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, tracks, onPlay }: A
         </div>
 
         <fieldset className="autodj__group">
+          <legend>Şarkılar nereden?</legend>
+          <div className="sync__setting">
+            <label htmlFor="autodj-pool">Kaynak</label>
+            <select
+              id="autodj-pool"
+              value={pool.kind}
+              onChange={(e) => chooseKind(e.currentTarget.value as DjPoolKind)}
+            >
+              {POOL_KINDS.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {pool.kind === "album" && (
+            <div className="sync__setting">
+              <label htmlFor="autodj-pool-album">Albüm</label>
+              <select
+                id="autodj-pool-album"
+                value={albums.findIndex((a) => a.name === pool.album && a.artist === pool.artist)}
+                onChange={(e) => {
+                  const a = albums[Number(e.currentTarget.value)];
+                  if (a) setOptions({ pool: { kind: "album", album: a.name, artist: a.artist } });
+                }}
+              >
+                {albums.length === 0 && <option value={-1}>Kütüphanede albüm yok</option>}
+                {albums.map((a, i) => (
+                  <option key={`${a.name}\u0000${a.artist ?? ""}`} value={i}>
+                    {choiceLabel(a)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {pool.kind === "artist" && (
+            <div className="sync__setting">
+              <label htmlFor="autodj-pool-artist">Sanatçı</label>
+              <select
+                id="autodj-pool-artist"
+                value={pool.artist}
+                onChange={(e) =>
+                  setOptions({ pool: { kind: "artist", artist: e.currentTarget.value } })
+                }
+              >
+                {artists.length === 0 && <option value="">Kütüphanede sanatçı yok</option>}
+                {artists.map((a) => (
+                  <option key={a.name} value={a.name}>
+                    {choiceLabel(a)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {pool.kind === "playlist" && (
+            <div className="sync__setting">
+              <label htmlFor="autodj-pool-playlist">Liste</label>
+              <select
+                id="autodj-pool-playlist"
+                value={pool.id}
+                onChange={(e) =>
+                  setOptions({ pool: { kind: "playlist", id: Number(e.currentTarget.value) } })
+                }
+              >
+                {lists.length === 0 && <option value={-1}>Çalma listesi yok</option>}
+                {lists.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {`${p.name} · ${p.trackCount} şarkı`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {pool.kind === "genre" && (
+            <div className="sync__setting">
+              <label htmlFor="autodj-pool-genre">Tür</label>
+              <select
+                id="autodj-pool-genre"
+                value={pool.genre}
+                onChange={(e) =>
+                  setOptions({ pool: { kind: "genre", genre: e.currentTarget.value } })
+                }
+              >
+                {genres.length === 0 && <option value="">Etiketlerde tür yok</option>}
+                {genres.map((g) => (
+                  <option key={g.name} value={g.name}>
+                    {choiceLabel(g)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {pool.kind === "years" && (
+            <div className="autodj__row">
+              <label className="autodj__option">
+                İlk yıl
+                <input
+                  type="number"
+                  className="autodj__year"
+                  min={YEAR_RANGE.min}
+                  max={YEAR_RANGE.max}
+                  value={pool.from || ""}
+                  onChange={(e) =>
+                    setOptions({ pool: { ...pool, from: Number(e.currentTarget.value) || 0 } })
+                  }
+                />
+              </label>
+              <label className="autodj__option">
+                Son yıl
+                <input
+                  type="number"
+                  className="autodj__year"
+                  min={YEAR_RANGE.min}
+                  max={YEAR_RANGE.max}
+                  value={pool.to || ""}
+                  onChange={(e) =>
+                    setOptions({ pool: { ...pool, to: Number(e.currentTarget.value) || 0 } })
+                  }
+                />
+              </label>
+            </div>
+          )}
+          {pool.kind === "folder" && (
+            <div className="autodj__row">
+              <button
+                type="button"
+                className="hw-button"
+                onClick={() => {
+                  void onPickFolder().then((path) => {
+                    if (path) setOptions({ pool: { kind: "folder", path } });
+                  });
+                }}
+              >
+                Klasör seç…
+              </button>
+              <span className="sync__caption autodj__folder" title={pool.path || undefined}>
+                {pool.path || "Klasör seçilmedi"}
+              </span>
+            </div>
+          )}
+          {choicesError && (
+            <p className="sync__caption" role="alert">
+              {`Seçenekler okunamadı: ${choicesError}`}
+            </p>
+          )}
+          <p className="sync__caption">
+            {pool.kind === "library"
+              ? "Set bütün kütüphaneden kurulur."
+              : "Set yalnızca buradan kurulur; başlangıç şarkısı başka yerden olabilir. Yetmezse set kısalır ve nedeni yazılır."}
+          </p>
+        </fieldset>
+
+        <fieldset className="autodj__group">
           <legend>Başlangıç</legend>
           <div className="autodj__row">
             <label className="autodj__option">
@@ -270,14 +479,20 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, tracks, onPlay }: A
           <button
             type="button"
             className="hw-button hw-button--primary"
-            aria-disabled={!available || working}
+            aria-disabled={!available || working || problem !== null}
+            aria-describedby={problem !== null ? "autodj-pool-problem" : undefined}
             aria-busy={busy}
             onClick={() => {
-              if (available) suggest();
+              if (available && problem === null) suggest();
             }}
           >
             {busy ? "Hazırlanıyor…" : set ? "Yeniden öner" : "Set öner"}
           </button>
+          {problem !== null && (
+            <span className="sync__caption" id="autodj-pool-problem">
+              {problem}
+            </span>
+          )}
           {!available && (
             <span className="sync__caption">Bu özellik yalnızca masaüstü programında çalışır.</span>
           )}
@@ -355,9 +570,13 @@ export function AutoDjPanel({ autoDj, available, hasCurrent, tracks, onPlay }: A
                           type="button"
                           className="chip chip--button"
                           aria-label={`Buradan değiştir: ${step.title}`}
-                          aria-describedby="autodj-replace-help"
+                          aria-describedby={
+                            problem !== null
+                              ? "autodj-replace-help autodj-pool-problem"
+                              : "autodj-replace-help"
+                          }
                           title={REPLACE_HELP}
-                          aria-disabled={step.locked || working}
+                          aria-disabled={step.locked || working || problem !== null}
                           ref={(el) => {
                             replaceButtons.current[index] = el;
                           }}

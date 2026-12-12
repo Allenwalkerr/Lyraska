@@ -5,7 +5,7 @@
 //! Durumsuzdur: "adımı değiştir" için arayüz mevcut seti (yol + kilit) geri gönderir, çekirdek hiçbir
 //! set saklamaz. Aynı öneriyi yinelemek için çıktıdaki tohum isteğe geri verilir.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -15,6 +15,7 @@ use super::selector::{
     replace_step, select_set, EnergyCurve, Lock, SelectError, SelectedSet, SelectionRequest,
     SetLength, Step, DEFAULT_EXPLORATION,
 };
+use crate::audio::tag_meta::genre_key;
 
 /// Bir isteğin en çok şarkı sayısı ve en uzun süresi (dakika). Şarkı tavanı süreyle istenen sete de
 /// uygulanır (kısa şarkılarla 600 dk 200'ü aşabilir; set 200'de durur ve notta söylenir).
@@ -57,6 +58,201 @@ pub struct DjLock {
     pub path: String,
 }
 
+/// Setin şarkılarının seçileceği yer. Başlangıç şarkısı ve kilitli şarkılar havuz dışında da olabilir
+/// (çalan şarkıdan albüme geçilebilir); geri kalan her adım havuzdan seçilir.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub enum DjPool {
+    /// Bütün kütüphane.
+    #[default]
+    Library,
+    /// Bir albüm: kütüphanedeki albüm sayfasıyla aynı eşleşme (ad ve albüm sanatçısı, yoksa sanatçı).
+    Album {
+        album: String,
+        artist: Option<String>,
+    },
+    /// Bir sanatçının şarkıları (albüm sanatçısı, yoksa sanatçı; sanatçı sayfasıyla aynı).
+    Artist { artist: String },
+    /// Bir çalma listesinin kütüphanedeki şarkıları.
+    Playlist {
+        #[cfg_attr(test, ts(type = "number"))]
+        id: i64,
+    },
+    /// Bir tür (etiketteki türlerden biri; büyük-küçük harf ve Türkçe I/İ farkı yok sayılır).
+    Genre { genre: String },
+    /// Yıl aralığı (iki uç dahil); yılı etiketlenmemiş şarkı girmez.
+    Years { from: u16, to: u16 },
+    /// Bir klasör ve alt klasörleri.
+    Folder { path: String },
+}
+
+impl DjPool {
+    /// "Yetmedi" notundaki adı; kütüphanede `None`.
+    fn label(&self) -> Option<&'static str> {
+        match self {
+            Self::Library => None,
+            Self::Album { .. } => Some("Albüm"),
+            Self::Artist { .. } => Some("Sanatçının şarkıları"),
+            Self::Playlist { .. } => Some("Çalma listesi"),
+            Self::Genre { .. } => Some("Bu türün şarkıları"),
+            Self::Years { .. } => Some("Bu yılların şarkıları"),
+            Self::Folder { .. } => Some("Klasör"),
+        }
+    }
+
+    /// Kart havuzda mı? Çalma listesinin şarkıları (`playlist`) yalnızca o türde kullanılır.
+    fn contains(&self, card: &FeatureCard, playlist: &HashSet<&str>) -> bool {
+        let shown_artist = || card.album_artist.as_deref().or(card.artist.as_deref());
+        match self {
+            Self::Library => true,
+            Self::Album { album, artist } => {
+                card.album.as_deref() == Some(album.as_str()) && shown_artist() == artist.as_deref()
+            }
+            Self::Artist { artist } => shown_artist() == Some(artist.as_str()),
+            Self::Playlist { .. } => playlist.contains(card.path.as_str()),
+            Self::Genre { genre } => {
+                let wanted = genre_key(genre.trim());
+                card.genres.iter().any(|g| genre_key(g.trim()) == wanted)
+            }
+            Self::Years { from, to } => {
+                let (low, high) = if from <= to { (from, to) } else { (to, from) };
+                card.year.is_some_and(|y| (*low..=*high).contains(&y))
+            }
+            Self::Folder { path } => in_folder(&card.path, path),
+        }
+    }
+}
+
+/// Yol klasörün içinde mi (alt klasörler dahil)? Windows yolları: `\` ile `/` aynı, büyük-küçük harf
+/// farksız; "Müzik\Rock" "Müzik\Rock 2"yi kapsamaz.
+fn in_folder(path: &str, folder: &str) -> bool {
+    // Basit küçük harf: NTFS'in büyük-küçük harf tablosu Türkçe değildir ("İ" ile "i" ayrı harftir).
+    let norm = |s: &str| -> String { s.replace('\\', "/").to_lowercase() };
+    let folder = norm(folder);
+    let folder = folder.trim_end_matches('/');
+    if folder.is_empty() {
+        return false;
+    }
+    norm(path)
+        .strip_prefix(folder)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Havuz seçeneklerinden biri: ad, şarkı sayısı ve analizi bitmiş (sete girebilecek) şarkı sayısı.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct DjChoice {
+    pub name: String,
+    /// Albümün sanatçısı (albüm sanatçısı, yoksa sanatçı); albüm dışında `None`.
+    pub artist: Option<String>,
+    pub tracks: u32,
+    /// Sete girebilecek olanlar: analizi bitmiş, temposu bulunmuş, "bir daha çalma" denmemiş.
+    pub ready: u32,
+}
+
+/// Panelin havuz seçenekleri: kütüphanedeki albümler, sanatçılar, türler ve yıl aralığı. Eşleşme
+/// [`DjPool::contains`] ile aynıdır, sayılar o havuzla kurulacak sete girebilecek şarkılardır.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct DjPoolChoices {
+    pub albums: Vec<DjChoice>,
+    pub artists: Vec<DjChoice>,
+    /// Türler: aynı türün yazım farkları (büyük-küçük harf) tek seçenek; ad en sık yazımdır.
+    pub genres: Vec<DjChoice>,
+    /// Etiketli en eski ve en yeni yıl; hiç yıl yoksa `None`.
+    pub first_year: Option<u16>,
+    pub last_year: Option<u16>,
+}
+
+/// Sete girebilir mi (seçicinin kuralı; son çalınanlar istek saatine bağlı olduğundan sayılmaz).
+fn ready(card: &FeatureCard) -> bool {
+    super::selector::can_be_chosen(card)
+}
+
+/// Kartlardan havuz seçenekleri. Sıra: ada göre (arayüz Türkçe sıralar); boş ad seçenek olmaz.
+pub fn pool_choices(cards: &[FeatureCard]) -> DjPoolChoices {
+    type Count = (u32, u32);
+    let bump = |count: &mut Count, card: &FeatureCard| {
+        count.0 += 1;
+        count.1 += u32::from(ready(card));
+    };
+    let mut albums: HashMap<(String, Option<String>), Count> = HashMap::new();
+    let mut artists: HashMap<String, Count> = HashMap::new();
+    // Tür anahtarı → (yazımların sayısı, sayaç).
+    let mut genres: HashMap<String, (HashMap<String, u32>, Count)> = HashMap::new();
+    let (mut first_year, mut last_year) = (None::<u16>, None::<u16>);
+    for card in cards {
+        let shown = card.album_artist.as_deref().or(card.artist.as_deref());
+        if let Some(album) = card.album.as_deref().filter(|a| !a.trim().is_empty()) {
+            bump(
+                albums
+                    .entry((album.to_owned(), shown.map(str::to_owned)))
+                    .or_default(),
+                card,
+            );
+        }
+        if let Some(artist) = shown.filter(|a| !a.trim().is_empty()) {
+            bump(artists.entry(artist.to_owned()).or_default(), card);
+        }
+        let mut seen = HashSet::new();
+        for genre in &card.genres {
+            let name = genre.trim();
+            let key = genre_key(name);
+            if key.is_empty() || !seen.insert(key.clone()) {
+                continue;
+            }
+            let entry = genres.entry(key).or_default();
+            *entry.0.entry(name.to_owned()).or_default() += 1;
+            bump(&mut entry.1, card);
+        }
+        if let Some(year) = card.year {
+            first_year = Some(first_year.map_or(year, |y| y.min(year)));
+            last_year = Some(last_year.map_or(year, |y| y.max(year)));
+        }
+    }
+    let choice = |name: String, artist: Option<String>, (tracks, ready): Count| DjChoice {
+        name,
+        artist,
+        tracks,
+        ready,
+    };
+    let mut albums: Vec<DjChoice> = albums
+        .into_iter()
+        .map(|((album, artist), count)| choice(album, artist, count))
+        .collect();
+    let mut artists: Vec<DjChoice> = artists
+        .into_iter()
+        .map(|(artist, count)| choice(artist, None, count))
+        .collect();
+    let mut genres: Vec<DjChoice> = genres
+        .into_values()
+        .map(|(spellings, count)| {
+            // En sık yazım; eşitlikte sözlük sırası (sonuç her seferinde aynı).
+            let name = spellings
+                .into_iter()
+                .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+                .map(|(name, _)| name)
+                .unwrap_or_default();
+            choice(name, None, count)
+        })
+        .collect();
+    let order =
+        |a: &DjChoice, b: &DjChoice| a.name.cmp(&b.name).then_with(|| a.artist.cmp(&b.artist));
+    albums.sort_by(order);
+    artists.sort_by(order);
+    genres.sort_by(order);
+    DjPoolChoices {
+        albums,
+        artists,
+        genres,
+        first_year,
+        last_year,
+    }
+}
+
 /// "Set öner" isteği.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -75,6 +271,9 @@ pub struct DjRequest {
     pub locks: Vec<DjLock>,
     /// Tohum; `None`: her öneride yeni. Aynı tohum ve girdi aynı seti verir.
     pub seed: Option<u32>,
+    /// Şarkıların seçileceği yer (eski arayüz göndermezse bütün kütüphane).
+    #[serde(default)]
+    pub pool: DjPool,
 }
 
 impl Default for DjRequest {
@@ -87,6 +286,7 @@ impl Default for DjRequest {
             exploration: DEFAULT_EXPLORATION,
             locks: Vec::new(),
             seed: None,
+            pool: DjPool::Library,
         }
     }
 }
@@ -164,6 +364,8 @@ pub enum DjError {
     NoSuchStep,
     #[error("Set en az bir şarkı olmalı.")]
     EmptyRequest,
+    #[error("Seçtiğin kaynakta set kurulacak şarkı yok: şarkılar kütüphanede olmalı ve analizleri bitmiş olmalı.")]
+    EmptyPool,
 }
 
 impl DjError {
@@ -212,7 +414,7 @@ fn check_library(cards: &[FeatureCard]) -> Result<(), DjError> {
     if cards.is_empty() {
         return Err(DjError::EmptyLibrary);
     }
-    if !cards.iter().any(|c| c.analyzed && c.bpm.is_some()) {
+    if !cards.iter().any(ready) {
         return Err(DjError::NotAnalyzed);
     }
     Ok(())
@@ -242,6 +444,7 @@ fn selection(
     // Tavan süre isteğinde de geçerli: yoksa kısa şarkılarla 600 dk 200'ü aşar ve "Buradan
     // değiştir" o sette `TooLong` verirdi.
     selection.max_tracks = MAX_TRACKS as usize;
+    selection.pool_name = request.pool.label().map(str::to_owned);
     Ok(selection)
 }
 
@@ -279,10 +482,39 @@ fn present(cards: &[FeatureCard], set: SelectedSet, seed: u32) -> DjSet {
     }
 }
 
-/// Yeni set önerir. `now`: Unix saniyesi (UTC); `fresh_seed`: istekte tohum yoksa kullanılır.
+/// Havuzdaki kartlar ve havuz dışından kalması gerekenler (`keep`: başlangıç, kilitler, mevcut set).
+/// Bütün kütüphanede kartlar olduğu gibi döner. Havuzda analizi bitmiş şarkı yoksa anlaşılır hata.
+fn pool_cards<'a>(
+    cards: &'a [FeatureCard],
+    pool: &DjPool,
+    playlist: &[String],
+    keep: &[&str],
+) -> Result<std::borrow::Cow<'a, [FeatureCard]>, DjError> {
+    if *pool == DjPool::Library {
+        return Ok(std::borrow::Cow::Borrowed(cards));
+    }
+    let listed: HashSet<&str> = playlist.iter().map(String::as_str).collect();
+    let mut any = false;
+    let chosen: Vec<FeatureCard> = cards
+        .iter()
+        .filter(|c| {
+            let inside = pool.contains(c, &listed);
+            any |= inside && ready(c);
+            inside || keep.contains(&c.path.as_str())
+        })
+        .cloned()
+        .collect();
+    if !any {
+        return Err(DjError::EmptyPool);
+    }
+    Ok(std::borrow::Cow::Owned(chosen))
+}
+
+/// Yeni set önerir. `playlist`: havuz çalma listesiyse onun şarkılarının yolları (yoksa boş). `now`: Unix saniyesi (UTC); `fresh_seed`: istekte tohum yoksa kullanılır.
 pub fn suggest(
     cards: &[FeatureCard],
     request: &DjRequest,
+    playlist: &[String],
     now: i64,
     fresh_seed: u32,
 ) -> Result<DjSet, DjError> {
@@ -302,15 +534,19 @@ pub fn suggest(
             path: l.path.clone(),
         })
         .collect();
-    let set = select_set(cards, &selection(request, locks, seed, now)?)?;
-    Ok(present(cards, set, seed))
+    let mut keep: Vec<&str> = request.locks.iter().map(|l| l.path.as_str()).collect();
+    keep.extend(request.start.as_deref());
+    let cards = pool_cards(cards, &request.pool, playlist, &keep)?;
+    let set = select_set(&cards, &selection(request, locks, seed, now)?)?;
+    Ok(present(&cards, set, seed))
 }
 
-/// `index`. adımı başka bir şarkıyla değiştirir; kilitli adımlar korunur. Her değiştirmede yeni tohum
+/// `index`. adımı havuzdan başka bir şarkıyla değiştirir; kilitli adımlar korunur. Her değiştirmede yeni tohum
 /// kullanılır (aynı tohumla art arda değiştirmek iki şarkı arasında gidip gelirdi).
 pub fn replace(
     cards: &[FeatureCard],
     request: &DjRequest,
+    playlist: &[String],
     current: &[DjStepRef],
     index: usize,
     now: i64,
@@ -358,8 +594,18 @@ pub fn replace(
         safe_transitions: 0,
         notes: Vec::new(),
     };
-    let set = replace_step(cards, &selection, &previous, index)?;
-    Ok(present(cards, set, fresh_seed))
+    // Değişen adımdan öncekiler ve kilitliler yerinde kalır: havuz dışında olsalar da (havuz sonradan
+    // değişmiş olabilir) seçici onları tanımalı. Sonraki kilitsiz adımlar yeniden seçilir, o yüzden eski
+    // setin havuz dışı şarkıları aday olmaz.
+    let keep: Vec<&str> = current
+        .iter()
+        .enumerate()
+        .filter(|(i, s)| *i < index || s.locked)
+        .map(|(_, s)| s.path.as_str())
+        .collect();
+    let cards = pool_cards(cards, &request.pool, playlist, &keep)?;
+    let set = replace_step(&cards, &selection, &previous, index)?;
+    Ok(present(&cards, set, fresh_seed))
 }
 
 #[cfg(test)]

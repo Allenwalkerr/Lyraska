@@ -1,5 +1,13 @@
-import { useCallback, useRef, useState } from "react";
-import { djReplace, djSuggest, errorMessage, type DjSet } from "../lib/backend";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  djPoolChoices,
+  djReplace,
+  djSuggest,
+  errorMessage,
+  isDesktop,
+  type DjPoolChoices,
+  type DjSet,
+} from "../lib/backend";
 import {
   DEFAULT_OPTIONS,
   buildReplaceRequest,
@@ -81,4 +89,33 @@ export function useAutoDj(currentPath: string | null): AutoDjControls {
   }, []);
 
   return { options, setOptions, set, busy, replacing, error, suggest, replace, toggleLock: toggle };
+}
+
+/** Havuz seçenekleri ve okunamadıysa nedeni. */
+export interface DjPoolChoicesState {
+  choices: DjPoolChoices | null;
+  error: string | null;
+}
+
+/**
+ * Panelin havuz seçenekleri: panel açıkken ve kütüphane değişince (`refreshKey`) yeniden okunur.
+ * Okunamazsa neden gösterilir (seçimler boş kalır; set bütün kütüphaneden kurulabilir).
+ */
+export function useDjPoolChoices(active: boolean, refreshKey: unknown): DjPoolChoicesState {
+  const [state, setState] = useState<DjPoolChoicesState>({ choices: null, error: null });
+  useEffect(() => {
+    if (!active || !isDesktop()) return;
+    let live = true;
+    djPoolChoices()
+      .then((choices) => {
+        if (live) setState({ choices, error: null });
+      })
+      .catch((e: unknown) => {
+        if (live) setState((previous) => ({ ...previous, error: errorMessage(e) }));
+      });
+    return () => {
+      live = false;
+    };
+  }, [active, refreshKey]);
+  return state;
 }

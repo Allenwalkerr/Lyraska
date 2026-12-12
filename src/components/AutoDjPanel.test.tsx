@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DjRequest, DjSet, DjStep, DjStepRef } from "../lib/backend";
+import type { DjPoolChoices, DjRequest, DjSet, DjStep, DjStepRef, Playlist } from "../lib/backend";
 
 const backend = vi.hoisted(() => ({
   suggest: vi.fn(),
@@ -53,14 +53,40 @@ const TRACKS = [
   { path: "/s.flac", title: "Sabah", artist: "İki" },
 ];
 
+const CHOICES: DjPoolChoices = {
+  albums: [
+    { name: "Gece", artist: "Ay Işığı", tracks: 10, ready: 9 },
+    { name: "Çarşı", artist: "Bir", tracks: 4, ready: 4 },
+  ],
+  artists: [
+    { name: "Ay Işığı", artist: null, tracks: 10, ready: 9 },
+    { name: "Bir", artist: null, tracks: 4, ready: 4 },
+  ],
+  genres: [{ name: "Rock", artist: null, tracks: 20, ready: 20 }],
+  firstYear: 1975,
+  lastYear: 2024,
+};
+
+const PLAYLISTS = [
+  { id: 3, name: "Yol", trackCount: 12, durationSecs: 2400, collage: [], customCover: false },
+] as unknown as Playlist[];
+
 function Harness({
   onPlay = () => {},
   currentPath = null,
   available = true,
+  choices = CHOICES,
+  choicesError = null,
+  playlists = PLAYLISTS,
+  onPickFolder = () => Promise.resolve(null),
 }: {
   onPlay?: (paths: string[]) => void;
   currentPath?: string | null;
   available?: boolean;
+  choices?: DjPoolChoices | null;
+  choicesError?: string | null;
+  playlists?: Playlist[] | null;
+  onPickFolder?: () => Promise<string | null>;
 }) {
   const autoDj = useAutoDj(currentPath);
   return (
@@ -70,6 +96,10 @@ function Harness({
       hasCurrent={currentPath !== null}
       tracks={TRACKS}
       onPlay={onPlay}
+      choices={choices}
+      choicesError={choicesError}
+      playlists={playlists}
+      onPickFolder={onPickFolder}
     />
   );
 }
@@ -103,6 +133,7 @@ describe("Otomatik DJ paneli", () => {
       exploration: 0.15,
       locks: [],
       seed: null,
+      pool: { kind: "library" },
     });
     const items = screen.getAllByRole("listitem").filter((li) => li.className.includes("step"));
     expect(items).toHaveLength(3);
@@ -431,5 +462,143 @@ describe("Otomatik DJ paneli", () => {
       false,
       false,
     ]);
+  });
+
+  it("kaynak albüm seçilince ilk hazır albüm (Türkçe sıra) istekte havuz olarak gider", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0)]));
+    render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "album" } });
+    const album = screen.getByLabelText("Albüm") as HTMLSelectElement;
+    expect(album.selectedOptions[0]!.textContent).toBe("Çarşı — Bir · 4 şarkı");
+    fireEvent.change(album, { target: { value: "1" } });
+    expect(album.selectedOptions[0]!.textContent).toBe("Gece — Ay Işığı · 10 şarkı (9 hazır)");
+    await suggest();
+    expect(backend.suggest.mock.calls[0]![0].pool).toEqual({
+      kind: "album",
+      album: "Gece",
+      artist: "Ay Işığı",
+    });
+  });
+
+  it("çalma listesi, tür ve yıllar havuz olarak gider", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0)]));
+    render(<Harness />);
+    const kind = screen.getByLabelText("Kaynak");
+    fireEvent.change(kind, { target: { value: "playlist" } });
+    await suggest();
+    expect(backend.suggest.mock.calls.at(-1)![0].pool).toEqual({ kind: "playlist", id: 3 });
+    fireEvent.change(kind, { target: { value: "genre" } });
+    fireEvent.click(screen.getByRole("button", { name: "Yeniden öner" }));
+    await waitFor(() =>
+      expect(backend.suggest.mock.calls.at(-1)![0].pool).toEqual({ kind: "genre", genre: "Rock" }),
+    );
+    fireEvent.change(kind, { target: { value: "years" } });
+    fireEvent.change(screen.getByLabelText("İlk yıl"), { target: { value: "1990" } });
+    fireEvent.click(screen.getByRole("button", { name: "Yeniden öner" }));
+    await waitFor(() =>
+      expect(backend.suggest.mock.calls.at(-1)![0].pool).toEqual({
+        kind: "years",
+        from: 1990,
+        to: 2024,
+      }),
+    );
+  });
+
+  it("klasör seçilmeden öneri istenmez ve nedeni yazılır; seçilince klasör gider", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0)]));
+    const pick = vi.fn(() => Promise.resolve("D:\\Müzik\\Rock"));
+    render(<Harness onPickFolder={pick} />);
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "folder" } });
+    const button = screen.getByRole("button", { name: "Set öner" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription("Önce bir klasör seçin.");
+    fireEvent.click(button);
+    expect(backend.suggest).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Klasör seç…" }));
+    expect(await screen.findByText("D:\\Müzik\\Rock")).toBeInTheDocument();
+    await suggest();
+    expect(backend.suggest.mock.calls[0]![0].pool).toEqual({
+      kind: "folder",
+      path: "D:\\Müzik\\Rock",
+    });
+  });
+
+  it("seçenekler sonradan gelirse ilk uygun seçenek o an seçilir", () => {
+    const { rerender } = render(<Harness choices={null} />);
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "artist" } });
+    expect(screen.getByRole("button", { name: "Set öner" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    rerender(<Harness choices={CHOICES} />);
+    expect(screen.getByRole("button", { name: "Set öner" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect((screen.getByLabelText("Sanatçı") as HTMLSelectElement).value).toBe("Ay Işığı");
+  });
+
+  it("ilk yıl silinince son yıl korunur ve kutu boş kalabilir (bağımsız inceleme)", () => {
+    render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "years" } });
+    fireEvent.change(screen.getByLabelText("Son yıl"), { target: { value: "2000" } });
+    fireEvent.change(screen.getByLabelText("İlk yıl"), { target: { value: "" } });
+    expect((screen.getByLabelText("İlk yıl") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Son yıl") as HTMLInputElement).value).toBe("2000");
+    expect(screen.getByRole("button", { name: "Set öner" })).toHaveAccessibleDescription(
+      "İki yılı da dört haneyle yazın.",
+    );
+  });
+
+  it("seçili albüm kütüphaneden kalkınca görünen ve giden aynıdır (bağımsız inceleme)", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0)]));
+    const { rerender } = render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "album" } });
+    fireEvent.change(screen.getByLabelText("Albüm"), { target: { value: "1" } });
+    rerender(<Harness choices={{ ...CHOICES, albums: [CHOICES.albums[1]!] }} />);
+    const album = screen.getByLabelText("Albüm") as HTMLSelectElement;
+    expect(album.selectedOptions[0]!.textContent).toBe("Çarşı — Bir · 4 şarkı");
+    await suggest();
+    expect(backend.suggest.mock.calls[0]![0].pool).toEqual({
+      kind: "album",
+      album: "Çarşı",
+      artist: "Bir",
+    });
+  });
+
+  it("silinen çalma listesi seçili kalmaz", () => {
+    const { rerender } = render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "playlist" } });
+    rerender(<Harness playlists={[]} />);
+    expect(screen.getByRole("button", { name: "Set öner" })).toHaveAccessibleDescription(
+      "Seçili çalma listesi silinmiş; başka bir liste seçin.",
+    );
+  });
+
+  it("türler arasında gidip gelince seçim hatırlanır", async () => {
+    render(<Harness onPickFolder={() => Promise.resolve("D:\\Müzik")} />);
+    const kind = screen.getByLabelText("Kaynak");
+    fireEvent.change(kind, { target: { value: "folder" } });
+    fireEvent.click(screen.getByRole("button", { name: "Klasör seç…" }));
+    expect(await screen.findByText("D:\\Müzik")).toBeInTheDocument();
+    fireEvent.change(kind, { target: { value: "artist" } });
+    fireEvent.change(screen.getByLabelText("Sanatçı"), { target: { value: "Bir" } });
+    fireEvent.change(kind, { target: { value: "folder" } });
+    expect(screen.getByText("D:\\Müzik")).toBeInTheDocument();
+    fireEvent.change(kind, { target: { value: "artist" } });
+    expect((screen.getByLabelText("Sanatçı") as HTMLSelectElement).value).toBe("Bir");
+  });
+
+  it("seçenekler okunamazsa nedeni söylenir; değiştir düğmesi havuz sorununu anlatır", async () => {
+    backend.suggest.mockResolvedValue(djSet([step(0), step(1)]));
+    render(<Harness choicesError="Veritabanı kilitli." />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Seçenekler okunamadı: Veritabanı kilitli.",
+    );
+    await suggest();
+    fireEvent.change(screen.getByLabelText("Kaynak"), { target: { value: "folder" } });
+    expect(
+      screen.getByRole("button", { name: "Buradan değiştir: Şarkı 2" }),
+    ).toHaveAccessibleDescription(/Önce bir klasör seçin\./);
   });
 });

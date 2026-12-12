@@ -1149,6 +1149,35 @@ fn dj_error(error: auto_dj::DjError) -> String {
     }
 }
 
+/// Otomatik DJ: panelin havuz seçenekleri (albüm, sanatçı, tür, yıl aralığı; şarkı ve hazır şarkı sayılarıyla).
+#[tauri::command]
+pub async fn dj_pool_choices(
+    library: State<'_, LibraryState>,
+) -> Result<auto_dj::DjPoolChoices, String> {
+    library
+        .run(move |service| {
+            let cards = service.feature_cards().map_err(reported)?;
+            Ok(auto_dj::pool_choices(&cards))
+        })
+        .await
+}
+
+/// Havuz çalma listesiyse onun şarkılarının yolları; değilse boş.
+fn dj_playlist(
+    service: &crate::library::service::LibraryService,
+    pool: &auto_dj::DjPool,
+) -> Result<Vec<String>, String> {
+    match pool {
+        // Silinmiş liste olağan bir durumdur: boş havuz ("kaynakta şarkı yok") olarak söylenir,
+        // program hatası diye günlüğe yazılmaz.
+        auto_dj::DjPool::Playlist { id } => match service.playlist_tracks(*id) {
+            Err(crate::library::LibraryError::PlaylistMissing) => Ok(Vec::new()),
+            other => other.map_err(reported),
+        },
+        _ => Ok(Vec::new()),
+    }
+}
+
 /// Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar. Kartlar kilit dışında okunur, seçim
 /// engellenebilir iş parçacığında çalışır (büyük kütüphanede bile komut iş parçacığı tutulmaz).
 #[tauri::command]
@@ -1159,8 +1188,9 @@ pub async fn dj_suggest(
     library
         .run(move |service| {
             let cards = service.feature_cards().map_err(reported)?;
+            let playlist = dj_playlist(service, &request.pool)?;
             let (now, seed) = auto_dj::clock();
-            auto_dj::suggest(&cards, &request, now, seed).map_err(dj_error)
+            auto_dj::suggest(&cards, &request, &playlist, now, seed).map_err(dj_error)
         })
         .await
 }
@@ -1176,9 +1206,18 @@ pub async fn dj_replace(
     library
         .run(move |service| {
             let cards = service.feature_cards().map_err(reported)?;
+            let playlist = dj_playlist(service, &request.pool)?;
             let (now, seed) = auto_dj::clock();
-            auto_dj::replace(&cards, &request, &current, index as usize, now, seed)
-                .map_err(dj_error)
+            auto_dj::replace(
+                &cards,
+                &request,
+                &playlist,
+                &current,
+                index as usize,
+                now,
+                seed,
+            )
+            .map_err(dj_error)
         })
         .await
 }

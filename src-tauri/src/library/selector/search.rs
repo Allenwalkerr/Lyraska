@@ -148,10 +148,6 @@ fn shares(a: &[u32], b: &[u32]) -> bool {
 }
 
 /// Aday bir aday sayılacak kadar geçerli tempoya sahip mi.
-fn has_tempo(card: &FeatureCard) -> bool {
-    card.bpm.is_some_and(|b| b.is_finite() && b > 0.0)
-}
-
 pub(super) fn solve(
     cards: &[FeatureCard],
     request: &SelectionRequest,
@@ -223,8 +219,11 @@ pub(super) fn solve_with(
         return Err(SelectError::ConflictingLocks);
     }
     let mut banned_map = HashMap::new();
+    // Aday olmayan şarkının yasağı anlamsızdır (ör. havuz değişti, eski şarkı havuz dışında): atlanır.
     for b in banned {
-        banned_map.insert(b.position, lookup(&b.path)?);
+        if let Some(&card) = index.get(b.path.as_str()) {
+            banned_map.insert(b.position, card);
+        }
     }
 
     let solver = Solver::new(
@@ -305,9 +304,7 @@ impl<'a> Solver<'a> {
             .filter(|&i| !reserved.contains(&preps[i].group))
             .filter(|&i| {
                 let c = &cards[i];
-                c.analyzed
-                    && has_tempo(c)
-                    && c.feedback != Some(-1)
+                super::can_be_chosen(c)
                     && c.last_played
                         .is_none_or(|t| request.now - t >= request.recent_exclusion_secs)
             })
@@ -703,9 +700,10 @@ impl<'a> Solver<'a> {
                 .to_owned(),
         ];
         let requested = raw.min(self.max_tracks());
+        let pool = self.request.pool_name.as_deref().unwrap_or("Kütüphane");
         match self.request.length {
             SetLength::Tracks(_) if path.len() < requested => notes.push(format!(
-                "Kütüphane yetmedi: {requested} yerine {} şarkılık set kuruldu.",
+                "{pool} yetmedi: {requested} yerine {} şarkılık set kuruldu.",
                 path.len()
             )),
             // Süre, şarkı tavanından fazlasını istedi ve set tavanda durdu: dürüstçe söylenir.
@@ -716,6 +714,19 @@ impl<'a> Solver<'a> {
                     "{} dakika istendi; set en çok {} şarkı olabildiği için {} süren set kuruldu.",
                     (target / 60.0).round(),
                     self.max_tracks(),
+                    hours_minutes(self.duration(path))
+                ));
+            }
+            // Süre isteğinde uygun şarkı bitti: set istenenden kısa kaldı (eskiden sessizdi). Yalnızca
+            // adaylar gerçekten tükenince: arama istenenden kısa döndü ya da bütün uygun şarkılar sette.
+            // Süre düzeltmesinin daha az şarkıda kalması "yetmedi" değildir (bağımsız inceleme).
+            SetLength::Seconds(target)
+                if (path.len() < n || path.len() >= self.capacity())
+                    && self.duration(path) < target - self.average_duration() / 2.0 =>
+            {
+                notes.push(format!(
+                    "{pool} yetmedi: {} dakika yerine {} süren set kuruldu.",
+                    (target / 60.0).round(),
                     hours_minutes(self.duration(path))
                 ));
             }

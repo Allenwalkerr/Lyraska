@@ -53,6 +53,9 @@ import type { ListenSource } from "./bindings/ListenSource";
 import type { OpenIntent } from "./bindings/OpenIntent";
 import type { DjCurve } from "./bindings/DjCurve";
 import type { DjLock } from "./bindings/DjLock";
+import type { DjPool } from "./bindings/DjPool";
+import type { DjChoice } from "./bindings/DjChoice";
+import type { DjPoolChoices } from "./bindings/DjPoolChoices";
 import type { DjRequest } from "./bindings/DjRequest";
 import type { DjSet } from "./bindings/DjSet";
 import type { DjStep } from "./bindings/DjStep";
@@ -145,7 +148,10 @@ export type {
   LibraryFolder,
   LibraryStatus,
   DjCurve,
+  DjChoice,
   DjLock,
+  DjPool,
+  DjPoolChoices,
   DjRequest,
   DjSet,
   DjStep,
@@ -602,6 +608,11 @@ export function djSuggest(request: DjRequest): Promise<DjSet> {
 }
 
 /** Otomatik DJ: setin `index`. adımını başka şarkıyla değiştirir; kilitli adımlar korunur. */
+/** Otomatik DJ'in havuz seçenekleri (albüm, sanatçı, tür, yıl aralığı). */
+export function djPoolChoices(): Promise<DjPoolChoices> {
+  return invoke<DjPoolChoices>("dj_pool_choices");
+}
+
 export function djReplace(request: DjRequest, current: DjStepRef[], index: number): Promise<DjSet> {
   return invoke<DjSet>("dj_replace", { request, current, index });
 }

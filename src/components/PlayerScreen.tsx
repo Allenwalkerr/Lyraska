@@ -30,6 +30,7 @@ import {
   errorMessage,
   getAppInfo,
   logFrontendError,
+  pickFolder,
   setAlbumOrder,
   type AppInfo,
   type LibraryTrack,
@@ -81,7 +82,8 @@ import { useMarker } from "../hooks/useMarker";
 import { useLibrary } from "../hooks/useLibrary";
 import { useAbx } from "../hooks/useAbx";
 import { useCrossfadeAbx } from "../hooks/useCrossfadeAbx";
-import { useAutoDj } from "../hooks/useAutoDj";
+import { useAutoDj, useDjPoolChoices } from "../hooks/useAutoDj";
+import { usePlaylists } from "../hooks/usePlaylists";
 
 const PANELS: [Panel, string][] = [
   ["library", "Kütüphane"],
@@ -205,6 +207,9 @@ export function PlayerScreen() {
     );
   // Otomatik DJ: seti sırayla çalar (karışık çalma kapanır; sıra setin sırasıdır).
   const autoDj = useAutoDj(statusPath);
+  const djChoices = useDjPoolChoices(drawer.panel === "autodj", library.refreshKey);
+  // Listeler kütüphane panelinde değişince `refreshKey` değişmez: DJ paneli her açılışta yeniden sorar.
+  const djPlaylists = usePlaylists(`${library.refreshKey}:${drawer.panel === "autodj"}`);
   const playSet = (paths: string[]) => {
     playback.playSet(paths);
     closeDrawer();
@@ -654,6 +659,10 @@ export function PlayerScreen() {
               hasCurrent={statusPath !== null}
               tracks={library.allTracks}
               onPlay={playSet}
+              choices={djChoices.choices}
+              choicesError={djChoices.error}
+              playlists={djPlaylists.playlists}
+              onPickFolder={pickFolder}
             />
           </ErrorBoundary>
         </div>
