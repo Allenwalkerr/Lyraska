@@ -35,3 +35,22 @@ Fark `model − program` şarkı üzerinden; %95 güven aralığı şarkı üzer
 - **H1 ret:** fark < +0,02 ya da alt uç ≤ 0 → tek düzenli ölçü kalır; madde kapanır, sayılar raporda.
 - Bilgi (karar dışı): vuruş F (program ↔ model), ölçüsü şarkı içinde değişen şarkıların (işarette ölçü uzunluğu
   değişen) sayısı ve o alt kümedeki fark.
+
+## 2. adımın yöntemi (ölçümden önce yazıldı, 12 Aralık 2026)
+
+H1 kabul edildi (`SONUC.md`). 2. adımın yöntemi ve bütün sayıları **BHX, GTZAN ve Ballroom sonucu görülmeden** burada
+sabitlendi; ölçümden sonra değiştirilmez. Değişirse yeni ön kayıt yazılır ve iki sonuç da raporlanır.
+
+- **Model:** vuruş başına gizli durum `(ölçü m ∈ 2..7, ölçüdeki yer p ∈ 0..m)`; Viterbi ile en olası yol. Ölçü içinde
+  `p → p+1` bedelsiz. Ölçü sonunda `(m, m−1) → (m', 0)`: `m' = m` bedelsiz, `m' ≠ m` bedeli `ln ε`. Başlangıç eşit.
+  Ölçü başı = yolun `p = 0` olduğu vuruşlar.
+- **Gözlem:** vuruşun modelce ölçü başı işaretli olup olmadığı. `p = 0`: işaretli `ln(1−α)`, işaretsiz `ln α`;
+  `p ≠ 0`: işaretli `ln β`, işaretsiz `ln(1−β)`.
+- **Sayılar:** `α = 0,5` (modelin kaçırdığı ölçü başları art arda gelir, ör. arada; işaretsiz vuruş zayıf kanıttır),
+  `β = 0,05`, `ε = 10⁻³`. El hesabı: tek ölçülük sapmayı izlemek iki geçiş (13,8 nat), görmezden gelmek ölçü başına
+  ≈ 3,6 nat; yol yalnızca ≈ 4 ölçü art arda başka düzen görünce değişir. Bu sayılar hiçbir veride ayarlanmadı.
+- **Eşitlikte** küçük ölçü ve erken yer (bugünkü kural).
+- **Ölçü (`meter`):** en çok vuruşu kapsayan ölçü uzunluğu; **güven:** bulunan ölçü başlarının modelinkilerle F'si
+  (bugünkü tanım). Aksak yol ve modelsiz yol değişmez.
+- **Kabul:** yukarıdaki kural (BHX 200'de programdan ≥ +0,02, alt uç > 0; GTZAN ve Ballroom'da ≤ 0,005 kayıp).
+  Bilgi: şarkı başına ölçü değişimi sayısı (sabit ölçülü şarkılarda değişim yapılan şarkı oranı).
