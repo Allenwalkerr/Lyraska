@@ -2975,6 +2975,7 @@ mod tests {
             grouping: Vec::new(),
             meter_confidence: 1.0,
             downbeats: (0..9).map(|i| 2.4 * f64::from(i)).collect(),
+            bar_starts: Vec::new(),
             sections: Vec::new(),
             drops: Vec::new(),
             drop_confidence: Vec::new(),

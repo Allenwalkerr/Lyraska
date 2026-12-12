@@ -531,6 +531,7 @@ impl MapFile {
             grouping: self.meter.grouping.clone(),
             meter_confidence: self.meter.confidence,
             downbeats: self.downbeats.clone(),
+            bar_starts: super::structure::bar_starts_of(&self.beats, &self.downbeats),
             sections: self
                 .sections
                 .iter()

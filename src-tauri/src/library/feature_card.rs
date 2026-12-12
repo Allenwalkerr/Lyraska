@@ -26,7 +26,7 @@ use super::LibraryError;
 use crate::analysis::cache::VERSIONS;
 use crate::analysis::grid_fit::GridFit;
 use crate::analysis::key::MusicalKey;
-use crate::analysis::structure::{Section, DROP_CONFIDENCE_MIN};
+use crate::analysis::structure::{uniform_meter, Section, DROP_CONFIDENCE_MIN};
 use crate::audio::tag_meta::split_genres;
 use crate::audio::transition_plan::bpm_rel_error;
 
@@ -76,7 +76,8 @@ pub struct FeatureCard {
     pub dj_ready: bool,
     /// Ölçü başlarının güveni (0..1).
     pub meter_confidence: Option<f32>,
-    /// Ölçüdeki vuruş (`SongMap::meter`; planlayıcı yalnızca 4/4'ü hizalar); harita yoksa `None`.
+    /// Ölçüdeki vuruş (`SongMap::meter`; planlayıcı yalnızca 4/4'ü hizalar); ölçü şarkı içinde
+    /// değişiyorsa 0 (planlayıcının girdisiyle aynı); harita yoksa `None`.
     pub meter: Option<usize>,
     /// Aksak ölçü (`SongMap::grouping` boş değil).
     pub aksak: bool,
@@ -107,6 +108,7 @@ pub struct FeatureCard {
 #[serde(rename_all = "camelCase", default)]
 struct MapLite {
     meter: Option<usize>,
+    bar_starts: Vec<usize>,
     grouping: Vec<u8>,
     meter_confidence: Option<f32>,
     sections: Vec<Section>,
@@ -253,7 +255,15 @@ impl RawRow {
                 .or(self.bpm.filter(|&b| b.is_finite() && b > 0.0)),
             dj_ready: map.as_ref().is_some_and(|m| m.grid_fit.dj_ready),
             meter_confidence: map.as_ref().and_then(|m| m.meter_confidence),
-            meter: map.as_ref().and_then(|m| m.meter),
+            meter: map.as_ref().and_then(|m| {
+                m.meter.map(|meter| {
+                    if uniform_meter(meter, &m.bar_starts) {
+                        meter
+                    } else {
+                        0
+                    }
+                })
+            }),
             aksak: map.as_ref().is_some_and(|m| !m.grouping.is_empty()),
             bpm_rel_error: map
                 .as_ref()
@@ -385,6 +395,7 @@ mod tests {
             grouping: Vec::new(),
             meter_confidence: 0.9,
             downbeats: (0..80).map(|i| f64::from(i) * 2.0).collect(),
+            bar_starts: Vec::new(),
             sections: vec![
                 section(0.0, 30.0, 0.1),
                 section(30.0, 150.0, 0.8),
@@ -602,6 +613,30 @@ mod tests {
         let a = &lib.feature_cards().unwrap()[0];
         assert_eq!(a.bpm, Some(126.4));
         assert!(!a.dj_ready);
+    }
+
+    /// Ölçüsü şarkı içinde değişen şarkının kartında ölçü 0 (planlayıcının girdisiyle aynı: 4/4 değil).
+    #[test]
+    fn olcusu_degisen_sarkinin_kartinda_olcu_sifir() {
+        let lib = library(vec![info("/m/a.flac"), info("/m/b.flac")]);
+        for (path, starts) in [("/m/a.flac", vec![0, 4, 8]), ("/m/b.flac", vec![0, 4, 7])] {
+            let mut map = sample_map();
+            map.bar_starts = starts;
+            let map = serde_json::to_string(&map).unwrap();
+            analyze(
+                &lib,
+                path,
+                &Analysis {
+                    bpm: Some(128.0),
+                    song_map: Some(&map),
+                    ..base()
+                },
+            );
+        }
+        let cards = lib.feature_cards().unwrap();
+        let meter = |path: &str| cards.iter().find(|c| c.path == path).unwrap().meter;
+        assert_eq!(meter("/m/a.flac"), Some(4));
+        assert_eq!(meter("/m/b.flac"), Some(0));
     }
 
     #[test]

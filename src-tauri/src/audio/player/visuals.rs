@@ -87,7 +87,8 @@ impl Player {
         let director = spectrogram.choreography().map(|c| c.frame_at(seconds));
         let structure = spectrogram.song_map().map(|map| StructureNow {
             bar_beat: beat.map(|(_, position)| map.bar_beat(position.index)),
-            meter: map.meter,
+            // Çalan ölçünün uzunluğu: ölçü şarkı içinde değişebilir.
+            meter: beat.map_or(map.meter, |(_, position)| map.meter_at(position.index)),
             energy: map.energy_at(seconds),
             section: map.section_at(seconds),
         });

@@ -86,7 +86,9 @@ pub const VERSIONS: PartVersions = PartVersions {
     // Ritim modelinin gelişi sürümü artırmadı: model yokken hesap aynı; model varken `net` parçası
     // eskiyse ritim de eski sayılır. Artırılsaydı güncellemeden sonra bütün kütüphanenin BPM'i model
     // her şarkıda çalışana kadar (saatler) boş kalırdı (bağımsız inceleme).
-    rhythm: 10,
+    // 11: modelin ölçü başlarından parça parça düzenli ölçü (`net_rhythm::NetRhythm::meter`,
+    // `SongMap::bar_starts`); karelerden ve saklı model vuruşlarından, şarkı çözülmez.
+    rhythm: 11,
     // Çok kanallı seste kanal ağırlıkları kanalın yerine göre (BS.1770-5; 4.0, 5.0, 6.1, 7.1):
     // tek ve iki kanallıda sonuç aynı, sürüm artırılmadı; çok kanallılar göçle (storage V11)
     // yeniden ölçülür.
@@ -736,6 +738,7 @@ mod tests {
                 grouping: Vec::new(),
                 meter_confidence: 1.0,
                 downbeats: vec![0.72],
+                bar_starts: Vec::new(),
                 sections: vec![Section {
                     start: 0.0,
                     end: 3.0,
@@ -949,7 +952,7 @@ mod tests {
         assert_eq!(VERSIONS.key_net, 3);
         assert_eq!(VERSIONS.key, 2);
         assert_eq!(VERSIONS.spectrum, 2);
-        assert_eq!(VERSIONS.rhythm, 10);
+        assert_eq!(VERSIONS.rhythm, 11); // parça parça ölçü (12 Aralık 2026)
         assert_eq!(key_version(KeySource::Consensus), KEY_NET_BASE + 3);
         // Önceki iki paketli ton yenilenene kadar kütüphanede gösterilir (`shown_key_condition`) ama eski sayılır.
         assert!(LEGACY_SHOWN_KEY_VERSIONS.contains(&(KEY_NET_BASE + 1)));

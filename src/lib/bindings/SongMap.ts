@@ -28,7 +28,13 @@ meterConfidence: number,
 /**
  * Ölçü başlarının zamanları (saniye).
  */
-downbeats: Array<number>, sections: Array<Section>, 
+downbeats: Array<number>, 
+/**
+ * Ölçü başlarının vuruş sırası (`downbeats` ile aynı sırada). Ölçü şarkı içinde değişebilir
+ * (ritim modelinin parça parça ölçüsü, [`super::net_rhythm::NetRhythm::meter`]); boşsa (eski
+ * önbellek, içe aktarılan harita eşleşmedi) vuruşun yeri `meter` ve `downbeat_phase`'ten.
+ */
+barStarts: Array<number>, sections: Array<Section>, 
 /**
  * Drop anları (saniye).
  */

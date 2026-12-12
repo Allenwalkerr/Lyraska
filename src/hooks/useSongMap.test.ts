@@ -16,6 +16,7 @@ function map(meter: number): SongMap {
   return {
     meter,
     downbeatPhase: 0,
+    barStarts: [],
     grouping: [],
     meterConfidence: 1,
     downbeats: [],
