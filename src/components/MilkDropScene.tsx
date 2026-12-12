@@ -5,12 +5,10 @@ import { displayLeadSecs, useVisualFeed } from "../hooks/useVisualFeed";
 import {
   getVisualWaveform,
   loadMilkdropPreset,
-  logFrontendError,
   type MilkdropPreset,
   type VisualFrame,
 } from "../lib/backend";
 import { describeError } from "../lib/errorReporting";
-import { createFlashGuard, type FlashGuard } from "../lib/flashGuard";
 import { fitCanvas, getWebGl2, gpuName, reportSceneProblem } from "../lib/gl";
 import {
   SCHEDULE_START,
@@ -29,11 +27,6 @@ const MAX_REBUILDS = 3;
 
 export interface MilkDropSceneProps {
   playing: boolean;
-  /**
-   * Epilepsi güvenli modu: görüntü parlaklık freninden geçer (saniyede ≤ 1 parlama). Kapalıyken
-   * görüntü olduğu gibi gösterilir.
-   */
-  safe?: boolean;
   controls: MilkdropControls;
 }
 
@@ -42,20 +35,14 @@ export interface MilkDropSceneProps {
  * görsel içermez.
  *
  * Güvenlik:
- * - Butterchurn kendi, **görünmeyen** tuvaline çizer (OffscreenCanvas; DOM'da değil). Görünen
- *   tuvale parlaklık freni (`flashGuard.ts`) çizer. Fren yalnızca Epilepsi güvenli modunda
- *   sınırlar (proje sahibinin kararı, 24 Ekim 2026): görüntünün her bölgesinin parlaklığı saniyede
- *   en çok 0,18, her küçük bloğun piksellerinin parlaklığı ortalama 0,095 değişir; preset ne
- *   yaparsa yapsın saniyede 1'den az parlama, ince desenler (şerit, dama) saniyede ~1 tersine
- *   döner. Varsayılan modda kare olduğu gibi geçer (`primeSource`); güvenli mod açılınca fren o
- *   kareden sürer. Fren kurulamazsa varsayılan modda görüntü frensiz, Butterchurn'ün kopyasıyla
- *   ayrı bir tuvalde gösterilir; güvenli modda sahne gösterilmez.
+ * - Butterchurn kendi, **görünmeyen** tuvaline çizer (OffscreenCanvas; DOM'da değil) ve her karede
+ *   görünen 2D tuvale kopyalar: görüntü olduğu gibi gösterilir.
  * - Preset denklemleri yalnızca WebAssembly'ye derlenir (`onlyUseWASM`); JavaScript olarak
  *   çalıştırılmaz (CSP'de `'unsafe-eval'` yok). Gölgelendiricileri çekirdek GLSL'e çevirir;
  *   ekran kartında derlenemeyen olursa varsayılanla değiştirilir (`milkdropShaders.ts`).
  * - "Animasyonları azalt" açıksa sahne çalışmaz, kısa bir açıklama görünür.
  */
-export function MilkDropScene({ playing, safe = false, controls }: MilkDropSceneProps) {
+export function MilkDropScene({ playing, controls }: MilkDropSceneProps) {
   const reducedMotion = usePrefersReducedMotion();
   if (reducedMotion) {
     return (
@@ -71,7 +58,7 @@ export function MilkDropScene({ playing, safe = false, controls }: MilkDropScene
     );
   }
   if (controls.library.presets.length === 0) return <MilkDropEmpty controls={controls} />;
-  return <MilkDropCanvas playing={playing} safe={safe} controls={controls} />;
+  return <MilkDropCanvas playing={playing} controls={controls} />;
 }
 
 /** Klasör seçilmedi ya da klasörde görsel yok. */
@@ -107,9 +94,6 @@ function MilkDropEmpty({ controls }: { controls: MilkdropControls }) {
 }
 
 interface Engine {
-  gl: WebGL2RenderingContext;
-  /** Parlaklık freni; kurulamadıysa `null` (yalnızca varsayılan modda: görüntü frensiz). */
-  guard: FlashGuard | null;
   visualizer: ButterchurnVisualizer;
   width: number;
   height: number;
@@ -128,42 +112,22 @@ interface Engine {
   lost: boolean;
 }
 
-/**
- * Fren kurulamadığında sahnenin durumu: `raw` varsayılan modda frensiz gösteriliyor, `hidden`
- * güvenli modda gösterilmiyor. Güvenli mod değişince sahne yeniden kurulur.
- */
-type GuardMissing = "raw" | "hidden" | null;
-
-/** Butterchurn ve parlaklık freni; çizim her karede `useVisualFeed` ile. */
-function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps>) {
+/** Butterchurn; çizim her karede `useVisualFeed` ile. */
+function MilkDropCanvas({ playing, controls }: Required<MilkDropSceneProps>) {
+  /** Görüntünün gösterildiği tuval (2D; Butterchurn her karede buraya kopyalar). */
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  /** Fren kurulamazsa varsayılan modda görüntünün frensiz gösterildiği tuval (2D). */
-  const rawRef = useRef<HTMLCanvasElement>(null);
-  const [unguarded, setUnguarded] = useState(false);
-  const guardMissing = useRef<GuardMissing>(null);
   const engine = useRef<Engine | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
   const [ready, setReady] = useState(0);
   const rebuilds = useRef(0);
   const schedule = useRef(SCHEDULE_START);
-  const safeRef = useRef(safe);
   const controlsRef = useRef(controls);
   const loadChain = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     controlsRef.current = controls;
   }, [controls]);
-
-  useEffect(() => {
-    safeRef.current = safe;
-    engine.current?.guard?.setSafe(safe);
-    // Fren kurulamadıysa: güvenli mod açılınca sahne kapanır, kapanınca frensiz kurulur.
-    const missing = guardMissing.current;
-    if ((missing === "raw" && safe) || (missing === "hidden" && !safe)) {
-      setGeneration((g) => g + 1);
-    }
-  }, [safe]);
 
   // Program düzgün kapanırken çalan görsel suçlanmasın: donma işareti silinir. (İşaret yalnızca
   // program bir görsel çalarken zorla kapandıysa kalır; bkz. `lib/milkdrop.ts`.)
@@ -177,7 +141,7 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
     };
   }, []);
 
-  // Kurulum: görünen tuvalde fren, görünmeyen tuvalde Butterchurn.
+  // Kurulum: görünmeyen tuvalde Butterchurn, görüntü görünen 2D tuvale kopyalanır.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -188,7 +152,10 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
       reportSceneProblem(canvas, SCENE_NAME, problem);
       setFailure(message);
     };
-    const gl = getWebGl2(canvas);
+    // Ekran kartı denetimi ayrı, görünmeyen bir tuvalde (görünen tuval 2D): WebGL2 var mı, ekran
+    // kartının adı ve yazılımsal mı (`fitCanvas` küçük boy sınırını alır). Bağlam hemen bırakılır.
+    const probe = document.createElement("canvas");
+    const gl = getWebGl2(probe);
     if (!gl) {
       fail(
         "WebGL2 açılamadı",
@@ -197,42 +164,9 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
       return;
     }
     canvas.dataset.gpu = gpuName(gl);
-    // Kırmızı kanal da sınırlanır (güvenli modda; ITU-R BT.1702-3 doygun kırmızıya geçişi parlaklıktan
-    // bağımsız olarak zararlı sayar). Proje sahibinin onayı, 6 Kasım 2026: güvenli modu yalnızca sıkılaştırır.
-    const setup = createFlashGuard(gl, { safe: safeRef.current, red: true });
-    let guard: FlashGuard | null = null;
-    // Fren kurulamazsa varsayılan modda görüntü frensiz gösterilir (ayrı 2D tuvalde).
-    const raw = setup.ok ? null : rawRef.current;
-    if (setup.ok) {
-      guard = setup.guard;
-      canvas.dataset.guard = guard.storage;
-      guardMissing.current = null;
-      setUnguarded(false);
-    } else if (safeRef.current || !raw) {
-      guardMissing.current = "hidden";
-      setUnguarded(false);
-      fail(
-        setup.reason,
-        "Parlaklık freni bu ekran kartında kurulamadı; Epilepsi güvenli modunda MilkDrop sahnesi " +
-          "gösterilmiyor.",
-      );
-      return;
-    } else {
-      guardMissing.current = "raw";
-      canvas.dataset.webgl = "off";
-      raw.dataset.guard = "off";
-      raw.dataset.guardError = setup.reason;
-      // Yazılımsal WebGL'de frensiz tuval (Butterchurn'ün boyu) da küçük boy sınırını alır.
-      if (canvas.dataset.gpuCaveat) raw.dataset.gpuCaveat = canvas.dataset.gpuCaveat;
-      else delete raw.dataset.gpuCaveat;
-      logFrontendError(
-        `${SCENE_NAME}: parlaklık freni kurulamadı (${setup.reason}); varsayılan modda frensiz ` +
-          "gösteriliyor",
-      ).catch(() => {
-        /* Günlüğe yazılamazsa yapılacak bir şey yok. */
-      });
-    }
-
+    if (probe.dataset.gpuCaveat) canvas.dataset.gpuCaveat = probe.dataset.gpuCaveat;
+    else delete canvas.dataset.gpuCaveat;
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
     // Görsel açılırken ya da yeni açılmışken bağlam kaybolduysa (ekran kartı sıfırlandı; ör.
     // gölgelendiricideki uzun döngü) görsel kalıcı atlanır: yeniden kurulum onu bir daha açmaz.
     const blame = () => {
@@ -247,11 +181,6 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
         );
       }
     };
-    const onLost = (event: Event) => {
-      event.preventDefault();
-      blame();
-      if (created) created.lost = true;
-    };
     const onRestored = () => {
       if (disposed) return;
       rebuilds.current += 1;
@@ -261,8 +190,6 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
       }
       setGeneration((g) => g + 1);
     };
-    canvas.addEventListener("webglcontextlost", onLost);
-    canvas.addEventListener("webglcontextrestored", onRestored);
 
     let internal: HTMLCanvasElement | OffscreenCanvas | null = null;
     const onInternalLost = (event: Event) => {
@@ -276,14 +203,9 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
     import("butterchurn")
       .then(({ default: butterchurn }) => {
         if (disposed) return;
-        const { width, height } = fitCanvas(raw ?? canvas);
-        // Butterchurn her karede bu tuvale kopyalamak ister; tuval DOM'a eklenmez ve kopya
-        // kapatılır (`outputGl = null`). Görüntü ekrana frenden geçerek ulaşır; fren yoksa
-        // (yalnızca varsayılan modda) kopya doğrudan görünen 2D tuvale yapılır.
-        const sink = document.createElement("canvas");
-        sink.width = 1;
-        sink.height = 1;
-        const visualizer = butterchurn.createVisualizer(null, raw ?? sink, {
+        const { width, height } = fitCanvas(canvas);
+        // Butterchurn her karede görünen 2D tuvale kopyalar.
+        const visualizer = butterchurn.createVisualizer(null, canvas, {
           width,
           height,
           pixelRatio: 1,
@@ -291,12 +213,9 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
           // Preset denklemleri yalnızca WebAssembly'ye derlenir: JS (`new Function`) yolu kapalı.
           onlyUseWASM: true,
         });
-        if (!raw) visualizer.outputGl = null;
         internal = visualizer.internalCanvas;
         internal.addEventListener("webglcontextlost", onInternalLost);
         created = {
-          gl,
-          guard,
           visualizer,
           width,
           height,
@@ -309,10 +228,8 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
           lost: false,
         };
         engine.current = created;
-        const shown = raw ?? canvas;
-        shown.dataset.webgl = "on";
-        delete shown.dataset.webglError;
-        if (raw) setUnguarded(true);
+        canvas.dataset.webgl = "on";
+        delete canvas.dataset.webglError;
         setFailure(null);
         setReady((r) => r + 1);
       })
@@ -324,8 +241,6 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
 
     return () => {
       disposed = true;
-      canvas.removeEventListener("webglcontextlost", onLost);
-      canvas.removeEventListener("webglcontextrestored", onRestored);
       internal?.removeEventListener("webglcontextlost", onInternalLost);
       if (created) {
         // Sahneden çıkınca çalan görsel yok: donma işareti silinir.
@@ -337,7 +252,6 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
           /* Bağlam zaten kayıp: bırakılacak bir şey yok. */
         }
       }
-      guard?.dispose();
       engine.current = null;
     };
   }, [generation]);
@@ -430,10 +344,7 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
           current.waveInFlight = false;
         });
     }
-    // Fren yoksa görüntü yalnızca varsayılan modda (frensiz) gösterilir; güvenli mod açıldıysa
-    // sahne yeniden kurulana dek hiçbir şey çizilmez.
-    if (!current.guard && safeRef.current) return;
-    const canvas = current.guard ? canvasRef.current : rawRef.current;
+    const canvas = canvasRef.current;
     if (!canvas) return;
     const { width, height } = fitCanvas(canvas);
     if (width !== current.width || height !== current.height) {
@@ -447,8 +358,8 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
       current.visualizer.render({ audioLevels: audioLevels(current.wave), elapsedTime: step });
     } catch (error) {
       // Görselin denklemi çizerken hata verdi (ör. WebAssembly tuzağı): görsel bırakılır, bu
-      // oturumda bir daha seçilmez; sonraki harmanlamadan gelir (hatalı görsel karışmasın, ani
-      // geçişi güvenli modda fren yumuşatır). Görüntü o zamana kadar son karede kalır.
+      // oturumda bir daha seçilmez; sonraki harmanlamadan gelir (hatalı görsel karışmasın).
+      // Görüntü o zamana kadar son karede kalır.
       current.hasPreset = false;
       current.currentPath = null;
       writePending(null);
@@ -458,20 +369,7 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
       );
       return;
     }
-    // Fren yalnızca Epilepsi güvenli modunda sınırlar (proje sahibinin kararı, 24 Ekim 2026);
-    // kapalıyken her kare olduğu gibi çizilir ve frenin durumu o kareye getirilir: güvenli mod
-    // açılınca fren o kareden sürer. Fren yoksa Butterchurn kareyi görünen tuvale zaten kopyaladı.
-    const source = current.visualizer.internalCanvas;
-    const shown = current.guard
-      ? safeRef.current
-        ? current.guard.processSource(source, dt)
-        : current.guard.primeSource(source)
-      : true;
-    if (!shown) {
-      current.lost = true;
-      return;
-    }
-    // Temiz bir kare: bağlam kaybı sayacı baştan.
+    // Butterchurn kareyi görünen tuvale kopyaladı. Temiz bir kare: bağlam kaybı sayacı baştan.
     rebuilds.current = 0;
     const next = stepSchedule(schedule.current, frame, dt, controlsRef.current.auto);
     schedule.current = next.state;
@@ -485,16 +383,7 @@ function MilkDropCanvas({ playing, safe, controls }: Required<MilkDropSceneProps
       <canvas
         ref={canvasRef}
         className="milkdrop-scene__canvas"
-        hidden={failure !== null || unguarded}
-        role="img"
-        aria-label={name ? `MilkDrop görseli: ${name}` : "MilkDrop görseli"}
-      />
-      {/* Fren kurulamadıysa varsayılan modda frensiz görüntü (güvenli modda gösterilmez). */}
-      <canvas
-        ref={rawRef}
-        className="milkdrop-scene__raw"
-        hidden={failure !== null || !unguarded || safe}
-        aria-hidden={!unguarded || safe}
+        hidden={failure !== null}
         role="img"
         aria-label={name ? `MilkDrop görseli: ${name}` : "MilkDrop görseli"}
       />

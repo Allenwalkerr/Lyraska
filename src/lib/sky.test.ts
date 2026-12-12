@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { countFlashes } from "./flash";
 import {
   AURORA_BASE,
   AURORA_MAX_LUMINANCE,
   BLOOM_LUMINANCE,
-  ENERGY_SLEW_PER_SECOND,
   LYRA_LINES,
   LYRA_STARS,
   SKY_AT_REST,
@@ -55,49 +53,10 @@ describe("gece göğü", () => {
     expect(Math.max(...quiet.energies)).toBeLessThan(0.01);
   });
 
-  it("güvenli modda parlaklık saniyede ENERGY_SLEW_PER_SECOND'ın yarısından hızlı değişmez", () => {
-    let s = SKY_AT_REST;
-    for (let i = 0; i < 600; i++) {
-      const target: Energies = i % 2 ? [1, 1, 1] : [0, 0, 0];
-      const next = stepSky(s, target, DT, false, null, true);
-      next.energies.forEach((e, k) => {
-        expect(Math.abs(e - s.energies[k]!)).toBeLessThanOrEqual(
-          0.5 * ENERGY_SLEW_PER_SECOND * DT + 1e-12,
-        );
-      });
-      s = next;
-    }
-  });
-
-  it("güvenli modda en kötü durumda bile saniyede 3'ten fazla parlamaz (epilepsi güvenliği)", () => {
-    // Tüm bantlar aynı anda tam ölçekle sıfır arasında gidip geliyor: çeşitli hızlarda dene.
-    for (const hz of [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 20, 30]) {
-      let s = SKY_AT_REST;
-      const luminance: number[] = [];
-      for (let i = 0; i < 600; i++) {
-        const on = Math.floor(i * DT * hz * 2) % 2 === 0;
-        s = stepSky(s, on ? [1, 1, 1] : [0, 0, 0], DT, false, null, true);
-        luminance.push(auroraLuminance(s.energies));
-      }
-      expect(countFlashes(luminance) / 10, `${hz} Hz`).toBeLessThanOrEqual(2);
-    }
-    // Senaryo gerçekten parlatıp söndürebiliyor: yavaş değişimde (varsayılan modda) parlamalar
-    // sayılır.
-    let s = SKY_AT_REST;
-    const slow: number[] = [];
-    for (let i = 0; i < 600; i++) {
-      s = stepSky(s, Math.floor(i * DT) % 2 === 0 ? [1, 1, 1] : [0, 0, 0], DT);
-      slow.push(auroraLuminance(s.energies));
-    }
-    expect(countFlashes(slow)).toBeGreaterThan(3);
-  });
-
-  it("varsayılan modda parlaklığın hız sınırı yoktur (yalnızca yumuşatılır)", () => {
-    // Tek karede: güvenli modun sınırının çok üstünde değişir; yumuşatmanın kendisi kalır.
+  it("parlaklığın hız sınırı yoktur (yalnızca yumuşatılır)", () => {
     const next = stepSky(SKY_AT_REST, [1, 1, 1], DT);
     const smoothed = 1 - Math.exp(-DT / 0.12);
     expect(next.energies[0]).toBeCloseTo(smoothed, 10);
-    expect(next.energies[0]).toBeGreaterThan(5 * 0.5 * ENERGY_SLEW_PER_SECOND * DT);
     // Açılım da tek karede hedefine varır.
     const bloom = stepSky(SKY_AT_REST, [1, 1, 1], DT, false, { ...CALM, release: 1 });
     expect(bloom.bloom).toBe(1);
@@ -128,9 +87,7 @@ describe("gece göğü", () => {
   });
 
   it("uzun bir sekme aradan sonra sıçramaz", () => {
-    const after = stepSky(SKY_AT_REST, [1, 1, 1], 30, false, null, true);
-    expect(after.energies[0]).toBeLessThanOrEqual(0.5 * ENERGY_SLEW_PER_SECOND * 0.25 + 1e-12);
-    // Varsayılan modda da adım 0,25 sn'ye kırpılır: yumuşatma tek adımda tamamlanmaz.
+    // Adım 0,25 sn'ye kırpılır: yumuşatma tek adımda tamamlanmaz.
     const normal = stepSky(SKY_AT_REST, [1, 1, 1], 30);
     expect(normal.energies[0]).toBeCloseTo(1 - Math.exp(-0.25 / 0.12), 10);
   });
@@ -145,16 +102,10 @@ const CALM: DirectorInput = {
   release: 0,
 };
 
-function runDirected(
-  state: SkyState,
-  director: DirectorInput,
-  seconds: number,
-  reduced = false,
-  safe = false,
-) {
+function runDirected(state: SkyState, director: DirectorInput, seconds: number, reduced = false) {
   let s = state;
   for (let i = 0; i < Math.round(seconds / DT); i++) {
-    s = stepSky(s, [0.5, 0.5, 0.5], DT, reduced, director, safe);
+    s = stepSky(s, [0.5, 0.5, 0.5], DT, reduced, director);
   }
   return s;
 }
@@ -203,40 +154,6 @@ describe("gökyüzünün saatleri", () => {
 });
 
 describe("Görsel Yönetmen ile gök", () => {
-  it("güvenli modda en kötü durumda bile saniyede 3'ten fazla parlamaz", () => {
-    // Yönetmenin bütün değerleri ve bantlar aynı anda tam ölçekle gidip geliyor.
-    // "Animasyonları azalt" tercihi de ölçüme girer (ARA-07).
-    for (const [safe, reduced] of [
-      [true, false],
-      [true, true],
-    ] as const) {
-      for (const hz of [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 20, 30]) {
-        let s = SKY_AT_REST;
-        const luminance: number[] = [];
-        let flips = 0;
-        for (let i = 0; i < 600; i++) {
-          const on = Math.floor(i * DT * hz * 2) % 2 === 0;
-          const director: DirectorInput = on
-            ? { mood: 1, theme: flips++, pulse: 1, accent: 1, anticipation: 0, release: 1 }
-            : { ...CALM, anticipation: 1 };
-          s = stepSky(s, on ? [1, 1, 1] : [0, 0, 0], DT, reduced, director, safe);
-          luminance.push(auroraLuminance(s.energies, s.bloom));
-        }
-        expect(
-          countFlashes(luminance) / 10,
-          `${hz} Hz, güvenli: ${safe}, azaltılmış: ${reduced}`,
-        ).toBeLessThanOrEqual(2);
-      }
-    }
-  });
-
-  it("güvenli modda parlaklık yarı hızla değişir", () => {
-    const loud: DirectorInput = { ...CALM, mood: 1, release: 1 };
-    const safe = stepSky(SKY_AT_REST, [1, 1, 1], 0.1, false, loud, true);
-    expect(safe.bloom).toBeCloseTo(0.5 * ENERGY_SLEW_PER_SECOND * 0.1, 10);
-    expect(safe.energies[0]).toBeLessThanOrEqual(0.5 * ENERGY_SLEW_PER_SECOND * 0.1 + 1e-12);
-  });
-
   it("drop öncesi gerilim akışı yavaşlatır, drop açılımı hızlandırır", () => {
     const calm = runDirected(SKY_AT_REST, CALM, 3);
     const tense = runDirected(SKY_AT_REST, { ...CALM, anticipation: 1 }, 3);

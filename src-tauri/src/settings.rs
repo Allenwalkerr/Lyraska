@@ -26,8 +26,6 @@ pub struct Settings {
     pub parametric: ParametricSettings,
     /// Crossfeed (kulaklıkta hoparlörden dinler gibi).
     pub crossfeed: CrossfeedSettings,
-    /// Epilepsi güvenli modu: görseller daha seyrek nabız atar, parlaklık yarı hızla değişir.
-    pub visual_safe: bool,
     /// Ses aygıtının ek gecikmesi (ms; ör. Bluetooth): görseller bu kadar geriden okunur.
     pub audio_delay_ms: i32,
     /// Çalma seçenekleri (ses yüksekliği eşitlemesi vb.).
@@ -35,18 +33,19 @@ pub struct Settings {
     /// MilkDrop sahnesinin `.milk` klasörü (kullanıcının kendi dosyaları); seçilmediyse yok.
     pub milkdrop_folder: Option<PathBuf>,
     /// Bu sürümün tanımadığı alanlar (daha yeni bir sürümün ayarları): olduğu gibi geri yazılır.
-    /// Kullanıcı eski bir test sürümüne dönse de yeni sürümün ayarları silinmez (ISK-09).
+    /// Kullanıcı eski bir test sürümüne dönse de yeni sürümün ayarları silinmez (ISK-09). Kaldırılan
+    /// epilepsi güvenli modunun eski `visualSafe` alanı da (11 Aralık 2026) burada kalır: okunmaz,
+    /// zararsızdır, eski sürüme dönülürse o sürüm onu yine bulur.
     #[serde(flatten)]
     pub unknown: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Bu sürümün tanıdığı alanlar (dosyadaki adlarıyla).
-const KNOWN_FIELDS: [&str; 8] = [
+const KNOWN_FIELDS: [&str; 7] = [
     "equalizer",
     "headphone",
     "parametric",
     "crossfeed",
-    "visualSafe",
     "audioDelayMs",
     "playback",
     "milkdropFolder",
@@ -86,7 +85,6 @@ impl SettingsStore {
                 headphone: settings.headphone.sanitized(),
                 parametric: settings.parametric.sanitized(),
                 crossfeed: settings.crossfeed.sanitized(),
-                visual_safe: settings.visual_safe,
                 audio_delay_ms: crate::visual_bridge::clamp_audio_delay_ms(settings.audio_delay_ms),
                 playback: settings.playback,
                 milkdrop_folder: crate::milkdrop::sanitize_folder(settings.milkdrop_folder),
@@ -163,7 +161,6 @@ fn parse_lenient(text: &str, path: &Path) -> Settings {
         headphone: field(&value, "headphone"),
         parametric: field(&value, "parametric"),
         crossfeed: field(&value, "crossfeed"),
-        visual_safe: field(&value, "visualSafe"),
         audio_delay_ms: field(&value, "audioDelayMs"),
         playback: field(&value, "playback"),
         milkdrop_folder: field(&value, "milkdropFolder"),
@@ -260,14 +257,13 @@ mod tests {
         std::fs::write(
             &path,
             r#"{"equalizer":{"enabled":false,"gainsDb":[1,2,3,4,5,6,7,8,9,10],"bassDb":6},
-                "visualSafe":true,"audioDelayMs":"x"}"#,
+                "audioDelayMs":"x"}"#,
         )
         .unwrap();
         let settings = SettingsStore::open(&path).get();
         assert!(!settings.equalizer.enabled);
         assert_eq!(settings.equalizer.gains_db[2], 3.0);
         assert_eq!(settings.equalizer.bass_db, 6.0);
-        assert!(settings.visual_safe);
         assert_eq!(
             settings.audio_delay_ms, 0,
             "yalnızca bozuk alan varsayılana döner"
@@ -278,7 +274,7 @@ mod tests {
     fn crossfeed_alani_bozuksa_digerleri_korunur_sinir_disi_kirpilir() {
         // Eski sürümün dosyasında crossfeed yok: kapalı başlar.
         let path = temp_path("crossfeed-ayarlar.json");
-        std::fs::write(&path, r#"{"visualSafe":true}"#).unwrap();
+        std::fs::write(&path, r#"{"audioDelayMs":40}"#).unwrap();
         assert_eq!(
             SettingsStore::open(&path).get().crossfeed,
             CrossfeedSettings::default()
@@ -286,11 +282,11 @@ mod tests {
         // Yanlış türde crossfeed alanı: yalnızca o varsayılana döner.
         std::fs::write(
             &path,
-            r#"{"visualSafe":true,"crossfeed":{"enabled":"evet"}}"#,
+            r#"{"audioDelayMs":40,"crossfeed":{"enabled":"evet"}}"#,
         )
         .unwrap();
         let settings = SettingsStore::open(&path).get();
-        assert!(settings.visual_safe);
+        assert_eq!(settings.audio_delay_ms, 40);
         assert_eq!(settings.crossfeed, CrossfeedSettings::default());
         // Sınır dışı değerler okurken sınıra çekilir.
         std::fs::write(
@@ -361,9 +357,9 @@ mod tests {
         std::fs::create_dir_all(&path).unwrap(); // klasör: okunamaz ama "yok" da değil
         let store = SettingsStore::open(&path);
         assert_eq!(store.get(), Settings::default());
-        store.update(|s| s.visual_safe = true).unwrap();
+        store.update(|s| s.audio_delay_ms = 40).unwrap();
         assert!(path.is_dir(), "dosyaya dokunulmaz");
-        assert!(store.get().visual_safe, "bellekte sürer");
+        assert_eq!(store.get().audio_delay_ms, 40, "bellekte sürer");
     }
 
     #[test]
@@ -384,22 +380,62 @@ mod tests {
         for bad in [r#""goreli/klasor""#, r#""""#] {
             std::fs::write(
                 &path,
-                format!(r#"{{"visualSafe":true,"milkdropFolder":{bad}}}"#),
+                format!(r#"{{"audioDelayMs":40,"milkdropFolder":{bad}}}"#),
             )
             .unwrap();
             let settings = SettingsStore::open(&path).get();
             assert_eq!(settings.milkdrop_folder, None, "{bad}");
-            assert!(settings.visual_safe);
+            assert_eq!(settings.audio_delay_ms, 40);
         }
         let dotted = serde_json::to_string(&folder.join("../baska")).unwrap();
         std::fs::write(&path, format!(r#"{{"milkdropFolder":{dotted}}}"#)).unwrap();
         assert_eq!(SettingsStore::open(&path).get().milkdrop_folder, None);
 
         // Yanlış türde alan: yalnızca o alan varsayılana döner.
-        std::fs::write(&path, r#"{"visualSafe":true,"milkdropFolder":42}"#).unwrap();
+        std::fs::write(&path, r#"{"audioDelayMs":40,"milkdropFolder":42}"#).unwrap();
         let settings = SettingsStore::open(&path).get();
         assert_eq!(settings.milkdrop_folder, None);
-        assert!(settings.visual_safe);
+        assert_eq!(settings.audio_delay_ms, 40);
+    }
+
+    #[test]
+    fn kaldirilan_guvenli_mod_alani_eski_dosyayi_bozmaz_ve_korunur() {
+        // Epilepsi güvenli modu kaldırıldı (sahibinin kararı, 11 Aralık 2026). Eski sürümün yazdığı
+        // dosyada `visualSafe` durur: öteki ayarlar aynen okunur, alan bilinmeyen alan olarak geri
+        // yazılır (eski sürüme dönülürse kaybolmaz), hem katı hem yumuşak okuma yolunda.
+        let path = temp_path("eski-guvenli-mod").join("settings.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for (text, delay) in [
+            (
+                r#"{"equalizer":{"enabled":false,"gainsDb":[1,2,3,4,5,6,7,8,9,10]},
+                    "visualSafe":true,"audioDelayMs":40,"crossfeed":{"enabled":true}}"#,
+                40,
+            ),
+            // Bir alan bozuk: yumuşak okuma yolu.
+            (
+                r#"{"equalizer":{"enabled":false,"gainsDb":[1,2,3,4,5,6,7,8,9,10]},
+                    "visualSafe":true,"audioDelayMs":"bozuk","crossfeed":{"enabled":true}}"#,
+                0,
+            ),
+        ] {
+            std::fs::write(&path, text).unwrap();
+            let store = SettingsStore::open(&path);
+            let settings = store.get();
+            assert!(!settings.equalizer.enabled, "{text}");
+            assert_eq!(settings.equalizer.gains_db[2], 3.0);
+            assert!(settings.crossfeed.enabled);
+            assert_eq!(settings.audio_delay_ms, delay);
+            assert_eq!(settings.unknown["visualSafe"], true);
+            store.update(|s| s.equalizer.gains_db[0] = 2.0).unwrap();
+            let saved: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(saved["visualSafe"], true, "eski alan silinmez");
+            assert_eq!(saved["equalizer"]["gainsDb"][0], 2.0);
+            assert!(
+                !path.with_extension("json.bozuk").exists(),
+                "dosya bozuk sayılmaz"
+            );
+        }
     }
 
     #[test]
@@ -417,11 +453,11 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(
             &path,
-            r#"{"visualSafe":true,"gelecekAyar":{"a":1},"baskaAyar":[1,2]}"#,
+            r#"{"audioDelayMs":40,"gelecekAyar":{"a":1},"baskaAyar":[1,2]}"#,
         )
         .unwrap();
         let store = SettingsStore::open(&path);
-        assert!(store.get().visual_safe);
+        assert_eq!(store.get().audio_delay_ms, 40);
         store.update(|s| s.audio_delay_ms = 120).unwrap();
         let saved: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -432,7 +468,7 @@ mod tests {
         // Bir alan bozukken (yumuşak okuma yolu) de korunur.
         std::fs::write(&path, r#"{"audioDelayMs":"bozuk","gelecekAyar":7}"#).unwrap();
         let store = SettingsStore::open(&path);
-        store.update(|s| s.visual_safe = true).unwrap();
+        store.update(|s| s.crossfeed.enabled = true).unwrap();
         let saved: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved["gelecekAyar"], 7);

@@ -103,14 +103,12 @@ describe("parçacık biçiminin kaydı", () => {
 });
 
 describe("parçacıklar ne zaman çizilir", () => {
-  it("güvenli modda, animasyonları azalt açıkken ve Kapalı'da çizilmez", () => {
-    expect(particlesShown("sparks", false, false)).toBe(true);
-    expect(particlesShown("snow", false, false)).toBe(true);
-    expect(particlesShown("off", false, false)).toBe(false);
+  it("animasyonları azalt açıkken ve Kapalı'da çizilmez", () => {
+    expect(particlesShown("sparks", false)).toBe(true);
+    expect(particlesShown("snow", false)).toBe(true);
+    expect(particlesShown("off", false)).toBe(false);
     for (const style of ["sparks", "snow", "off"] as const) {
-      expect(particlesShown(style, true, false)).toBe(false);
-      expect(particlesShown(style, false, true)).toBe(false);
-      expect(particlesShown(style, true, true)).toBe(false);
+      expect(particlesShown(style, true)).toBe(false);
     }
   });
 });

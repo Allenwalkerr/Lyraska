@@ -27,28 +27,18 @@ export interface Meters {
 
 export const AT_REST: Meters = { needles: [NEEDLE_AT_REST, NEEDLE_AT_REST], lamps: [0, 0] };
 
-/** Ölçerleri `dt` saniye ilerletir (saf; test edilebilir). `safe`: Epilepsi güvenli modu. */
-export function stepMeters(
-  prev: Meters,
-  frame: VisualFrame | null,
-  dt: number,
-  safe = false,
-): Meters {
+/** Ölçerleri `dt` saniye ilerletir (saf; test edilebilir). */
+export function stepMeters(prev: Meters, frame: VisualFrame | null, dt: number): Meters {
   const reference = frame?.vuReferenceDb ?? DEFAULT_REFERENCE_DB;
   const needles = prev.needles.map((needle, i) =>
     stepNeedle(needle, frame ? levelToPosition(frame.rmsDb[i] ?? -Infinity, reference) : 0, dt),
   ) as [Needle, Needle];
-  const lamps = prev.lamps.map((lamp, i) => stepLamp(lamp, needles[i]!, dt, safe)) as [
-    number,
-    number,
-  ];
+  const lamps = prev.lamps.map((lamp, i) => stepLamp(lamp, needles[i]!, dt)) as [number, number];
   return { needles, lamps };
 }
 
 export interface VuSceneProps {
   playing: boolean;
-  /** Epilepsi güvenli modu: arka ışık yarı hızla değişir, kırmızı ışık saniyede en fazla bir yanar. */
-  safe?: boolean;
 }
 
 /**
@@ -59,7 +49,7 @@ export interface VuSceneProps {
  * Arka ışık Görsel Yönetmen'i izler ([`stepStageLight`]): ölçerlerin arkasındaki hale bölüm
  * temasının renginde, ruh hâliyle güçlenir; droptan önce daralır, drop'ta açılır.
  */
-export function VuScene({ playing, safe = false }: VuSceneProps) {
+export function VuScene({ playing }: VuSceneProps) {
   const [meters, setMeters] = useState<Meters>(AT_REST);
   const sceneRef = useRef<HTMLDivElement>(null);
   const light = useRef<StageLight>(STAGE_LIGHT_AT_REST);
@@ -68,7 +58,7 @@ export function VuScene({ playing, safe = false }: VuSceneProps) {
   const onTick = useCallback(
     (frame: VisualFrame | null, dt: number) => {
       setMeters((prev) => {
-        const next = stepMeters(prev, frame, dt, safe);
+        const next = stepMeters(prev, frame, dt);
         // Her şey durgunsa yeniden çizme.
         const still = (m: Meters) => m.needles.every(isAtRest) && m.lamps.every((l) => l === 0);
         return still(prev) && still(next) ? prev : next;
@@ -79,7 +69,6 @@ export function VuScene({ playing, safe = false }: VuSceneProps) {
         stageLightInput(frame?.director ?? null),
         dt,
         reducedMotion,
-        safe,
       );
       const element = sceneRef.current;
       if (element) {
@@ -88,7 +77,7 @@ export function VuScene({ playing, safe = false }: VuSceneProps) {
         }
       }
     },
-    [reducedMotion, safe],
+    [reducedMotion],
   );
   useVisualFeed(playing, onTick);
 

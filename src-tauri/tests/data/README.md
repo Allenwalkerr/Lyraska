@@ -186,8 +186,9 @@ PY
 ```
 
 `milkdrop/lyraska-parlama.milk`: bu proje için yazılmış (GPL-3.0) küçük bir MilkDrop 2 görseli (preset); ses değil.
-Bir dalga, bir beşgen ve denklemler içerir; ölçümün parlamayı gördüğünü kanıtlamak için **bilerek parlar** (saniyede
-dört kez tersine döner). Yalnızca testlerde ve sahne denetiminde kullanılır, programla dağıtılmaz.
+Bir dalga, bir beşgen ve denklemler içerir; saniyede dört kez tersine döner (eskiden güvenli modun parlama
+ölçümü içindi; o mod 11 Aralık 2026'da kaldırıldı). Yalnızca ayrıştırıcı testinde ve sahne denetiminde kullanılır,
+programla dağıtılmaz.
 `milkdrop/lyraska-parlama.json`: Rust ayrıştırıcısının bu dosyadan ürettiği Butterchurn JSON'u
 (`milkdrop::tests::ornek_gorsel_beklenen_jsona_cevrilir` aynı olduğunu denetler; sahne denetiminin sahte çekirdeği
 bunu döndürür).

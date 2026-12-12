@@ -11,8 +11,7 @@ import type { DirectorFrame } from "./backend";
  *   yıldızların bir kısmı çakar.
  * - **Gece otoyolu:** bas davulda sokak lambaları parlar, trampette orta şerit çizgileri parıldar.
  *
- * Epilepsi güvenli modunda örnekler kapalıdır (davul yeni parlama kaynağı eklemez); "animasyonları
- * azalt" açıkken de kapalıdır. Davul bilgisi Görsel Yönetmen'in notundan gelir (`rhythm.drum`,
+ * "Animasyonları azalt" açıkken örnekler kapalıdır. Davul bilgisi Görsel Yönetmen'in notundan gelir (`rhythm.drum`,
  * `rhythm.drumPulse`): "Davul paketi" yoksa ya da şarkının davul parçası henüz hesaplanmadıysa
  * tür hep "none"dır ve örnekler hiçbir şey yapmaz.
  */
@@ -36,14 +35,13 @@ export interface DrumReaction {
 export const NO_DRUM: DrumReaction = { kick: 0, snare: 0 };
 
 /**
- * Yönetmen notundan örnek tepki. Bayrak kapalıysa, güvenli modda, "animasyonları azalt"ta ya da not
- * yoksa sıfır.
+ * Yönetmen notundan örnek tepki. Bayrak kapalıysa, "animasyonları azalt"ta ya da not yoksa sıfır.
  */
 export function drumReaction(
   director: DirectorFrame | null | undefined,
-  options: { enabled: boolean; safe: boolean; reducedMotion: boolean },
+  options: { enabled: boolean; reducedMotion: boolean },
 ): DrumReaction {
-  if (!options.enabled || options.safe || options.reducedMotion || !director) return NO_DRUM;
+  if (!options.enabled || options.reducedMotion || !director) return NO_DRUM;
   const raw = director.rhythm.drumPulse;
   const pulse = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0;
   switch (director.rhythm.drum) {

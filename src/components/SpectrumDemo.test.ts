@@ -1,41 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { countFlashes } from "../lib/flash";
 import { FRAME_MS, createDemo, spectrumColumns, stepDemo } from "./SpectrumDemo";
 
 const BANDS = 16;
 const ROWS = 10;
-const SECONDS = 20;
 
-/** Gösteriyi SECONDS saniye çalıştırır; her karede bütün matrisin ve bas sütunlarının doluluğu. */
-function run(safe: boolean) {
-  const demo = createDemo(BANDS);
-  const whole: number[] = [];
-  const bass: number[] = [];
-  const frames = Math.round((SECONDS * 1000) / FRAME_MS);
-  for (let f = 0; f < frames; f++) {
-    stepDemo(demo, safe);
-    const columns = spectrumColumns(demo.levels, demo.peaks, ROWS);
-    const lit = (cols: boolean[][]) =>
-      cols.reduce((n, c) => n + c.filter(Boolean).length, 0) / (cols.length * ROWS);
-    whole.push(lit(columns));
-    bass.push(lit(columns.slice(0, 2))); // en bas bant (2 sütun)
-  }
-  return { whole, bass };
-}
-
-describe("karşılama gösterisi: parlama ve nabız", () => {
-  it("güvenli modda: bütün ekran ve bas sütunu saniyede en fazla 1 kez değişir", () => {
-    // Doluluk oranı parlaklığın üst sınırıdır (noktalar kısık yanar; gerçek bağıl parlaklık çok
-    // daha düşük): bu ölçüde bile sınırın altında.
-    const { whole, bass } = run(true);
-    expect(countFlashes(whole) / SECONDS).toBeLessThanOrEqual(1);
-    expect(countFlashes(bass) / SECONDS).toBeLessThanOrEqual(1);
+describe("karşılama gösterisi", () => {
+  it("görüntü eskisiyle aynı: 2000 karede seviye ve tepe toplamı değişmedi", () => {
+    // Sayı güvenli mod kaldırılmadan önceki kodla (varsayılan mod) hesaplandı.
+    const demo = createDemo(BANDS);
+    let sum = 0;
+    for (let f = 0; f < 2000; f++) {
+      stepDemo(demo);
+      for (let i = 0; i < BANDS; i++) sum += demo.levels[i]! + demo.peaks[i]!;
+    }
+    expect(sum).toBe(31349.192120946987);
   });
 
-  it("güvenli mod gerçekten daha sakin (senaryo hareket ediyor)", () => {
-    const normal = countFlashes(run(false).bass);
-    const safe = countFlashes(run(true).bass);
-    expect(normal).toBeGreaterThan(safe);
-    expect(safe).toBeGreaterThan(0);
+  it("senaryo hareket eder ve sütunlar matrisin içinde kalır", () => {
+    const demo = createDemo(BANDS);
+    const lit = new Set<number>();
+    for (let f = 0; f < Math.round(20_000 / FRAME_MS); f++) {
+      stepDemo(demo);
+      const columns = spectrumColumns(demo.levels, demo.peaks, ROWS);
+      expect(columns.every((c) => c.length === ROWS)).toBe(true);
+      lit.add(columns.reduce((n, c) => n + c.filter(Boolean).length, 0));
+    }
+    expect(lit.size).toBeGreaterThan(5);
   });
 });

@@ -1,26 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FLASH_DELTA, countFlashes } from "./flash";
 import {
   SHADER_LEVEL_FLOOR,
-  SHADER_MAX_WINDOW_LUMINANCE,
   SHADER_SCENES,
   isShaderScene,
   sceneGain,
   sceneLevel,
-  sceneWindowLuminance,
 } from "./shaderScene";
 import { fragmentSource } from "./shaderSources";
-import { SKY_AT_REST, stepSky, type DirectorInput } from "./sky";
-
-const DT = 1 / 60;
-const CALM: DirectorInput = {
-  mood: 0,
-  theme: 0,
-  pulse: 0,
-  accent: 0,
-  anticipation: 0,
-  release: 0,
-};
 
 describe("gölgelendirici sahneleri", () => {
   it("altı sahne; adları ve kimlikleri tekil", () => {
@@ -52,40 +38,6 @@ describe("gölgelendirici sahneleri", () => {
       const level = sceneLevel({ energies: [e, e, e], bloom: e });
       expect(level).toBeGreaterThanOrEqual(last);
       last = level;
-    }
-  });
-
-  it("sessizden tam sese parlaklık farkı parlama eşiğinin altında (tasarım)", () => {
-    const silent = sceneWindowLuminance({ energies: [0, 0, 0], bloom: 0 });
-    const full = sceneWindowLuminance({ energies: [1, 1, 1], bloom: 1 });
-    expect(full - silent).toBeCloseTo(SHADER_MAX_WINDOW_LUMINANCE * (1 - SHADER_LEVEL_FLOOR), 10);
-    expect(full - silent).toBeLessThan(FLASH_DELTA);
-  });
-
-  it("güvenli modda en kötü durumda bile saniyede 3'ten fazla parlamaz", () => {
-    // Bantlar ve Yönetmen'in bütün değerleri aynı anda tam ölçekle gidip geliyor.
-    for (const safe of [true]) {
-      for (const hz of [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 20, 30]) {
-        let s = SKY_AT_REST;
-        const luminance: number[] = [];
-        const levels: number[] = [];
-        let flips = 0;
-        for (let i = 0; i < 600; i++) {
-          const on = Math.floor(i * DT * hz * 2) % 2 === 0;
-          const director: DirectorInput = on
-            ? { mood: 1, theme: flips++, pulse: 1, accent: 1, anticipation: 0, release: 1 }
-            : { ...CALM, anticipation: 1 };
-          s = stepSky(s, on ? [1, 1, 1] : [0, 0, 0], DT, false, director, safe);
-          luminance.push(sceneWindowLuminance(s));
-          levels.push(sceneLevel(s));
-        }
-        expect(countFlashes(luminance), `${hz} Hz, güvenli: ${safe}`).toBe(0);
-        // Senaryo gerçekten uçlara gidiyor: yavaş değişimde çarpan aralığının çoğunu gezer.
-        if (hz <= 0.5) {
-          const after = levels.slice(120);
-          expect(Math.max(...after) - Math.min(...after), `${hz} Hz`).toBeGreaterThan(0.6);
-        }
-      }
     }
   });
 

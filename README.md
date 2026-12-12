@@ -63,9 +63,7 @@ birlikte hareket eder.</sub>
   ±20 ms hedefli gecikme telafisi; kendi `.lrc` dosyanızdan ya da şarkıya gömülü sözlerden zamanlı şarkı sözleri.
 - 📻 **Nostalji modları:** eski araba teyplerinden ve VU göstergelerinden esinlenen **özgün** tasarımlar. Hiçbir
   markanın adı ya da varlığı kullanılmaz.
-- 🛡️ **Işığa duyarlılık için önlem:** varsayılan modda parlama sınırı yoktur, görseller müzikle birlikte hızlı
-  yanıp sönebilir; ilk açılışta uyarı gösterilir. **Epilepsi güvenli modu** (Ayarlar) açıkken saniyede en fazla bir
-  parlama olur ve parlaklık yavaş değişir; Windows'taki "animasyonları azalt" tercihine uyulur.
+- 🌙 **Animasyonları azalt:** Windows'taki "animasyonları azalt" tercihine uyulur.
 - 💾 **Yedek:** çalma listeleriniz, dinleme geçmişiniz, sözleriniz, kapaklarınız, işaretleriniz ve ayarlarınız
   Ayarlar'dan tek dosyaya yedeklenir ve geri yüklenir (yerel; geri yüklemeden önce mevcut verinin otomatik yedeği
   alınır; başka bilgisayarda şarkılar etiketle eşlenir).

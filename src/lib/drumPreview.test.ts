@@ -24,7 +24,7 @@ function director(drum: DrumKind, drumPulse: number): DirectorFrame {
   };
 }
 
-const ON = { enabled: true, safe: false, reducedMotion: false };
+const ON = { enabled: true, reducedMotion: false };
 
 describe("davulun örnek tepkisi (geliştirme bayrağı)", () => {
   afterEach(() => window.localStorage.removeItem(DRUM_PREVIEW_KEY));
@@ -37,7 +37,7 @@ describe("davulun örnek tepkisi (geliştirme bayrağı)", () => {
     expect(drumPreviewEnabled()).toBe(false);
   });
 
-  it("türü ayırır; bayrak kapalıyken, güvenli modda ve animasyonları azalt'ta sıfır", () => {
+  it("türü ayırır; bayrak kapalıyken ve animasyonları azalt'ta sıfır", () => {
     expect(drumReaction(director("kick", 0.8), ON)).toEqual({ kick: 0.8, snare: 0 });
     expect(drumReaction(director("snare", 0.6), ON)).toEqual({ kick: 0, snare: 0.6 });
     expect(drumReaction(director("none", 0), ON)).toEqual(NO_DRUM);
@@ -45,11 +45,10 @@ describe("davulun örnek tepkisi (geliştirme bayrağı)", () => {
     expect(drumReaction(director("kick", 3), ON)).toEqual({ kick: 1, snare: 0 });
     expect(drumReaction(null, ON)).toEqual(NO_DRUM);
     expect(drumReaction(director("kick", 1), { ...ON, enabled: false })).toEqual(NO_DRUM);
-    expect(drumReaction(director("kick", 1), { ...ON, safe: true })).toEqual(NO_DRUM);
     expect(drumReaction(director("snare", 1), { ...ON, reducedMotion: true })).toEqual(NO_DRUM);
   });
 
-  it("gece göğü: davulsuz notla önceki hâli aynı; güvenli modda örnek hiç yok", () => {
+  it("gece göğü: davulsuz notla önceki hâli aynı; animasyonları azalt'ta örnek hiç yok", () => {
     const base: DirectorInput = {
       mood: 0.8,
       theme: 1,
@@ -58,7 +57,7 @@ describe("davulun örnek tepkisi (geliştirme bayrağı)", () => {
       anticipation: 0,
       release: 0,
     };
-    const plain = stepSky(SKY_AT_REST, [0.5, 0.5, 0.5], DT, false, base, false);
+    const plain = stepSky(SKY_AT_REST, [0.5, 0.5, 0.5], DT, false, base);
     const drummed = stepSky(SKY_AT_REST, [0.5, 0.5, 0.5], DT, false, {
       ...base,
       kick: 0.9,
@@ -67,16 +66,11 @@ describe("davulun örnek tepkisi (geliştirme bayrağı)", () => {
     // Örnek yalnızca kendi alanlarını değiştirir.
     expect({ ...drummed, kick: 0, snare: 0 }).toEqual(plain);
     expect([drummed.kick, drummed.snare]).toEqual([0.9, 0.4]);
-    for (const [safe, reduced] of [
-      [true, false],
-      [false, true],
-    ]) {
-      const s = stepSky(SKY_AT_REST, [0.5, 0.5, 0.5], DT, reduced, { ...base, kick: 1 }, safe);
-      expect([s.kick, s.snare]).toEqual([0, 0]);
-    }
+    const s = stepSky(SKY_AT_REST, [0.5, 0.5, 0.5], DT, true, { ...base, kick: 1 });
+    expect([s.kick, s.snare]).toEqual([0, 0]);
   });
 
-  it("gece otoyolu: davulsuz notla önceki hâli aynı; güvenli modda örnek hiç yok", () => {
+  it("gece otoyolu: davulsuz notla önceki hâli aynı; animasyonları azalt'ta örnek hiç yok", () => {
     const input = (kick?: number, snare?: number): HighwayInput => ({
       energies: [0.5, 0.5, 0.5],
       beat: { bpm: 120, phase: 0.2 },
@@ -86,8 +80,8 @@ describe("davulun örnek tepkisi (geliştirme bayrağı)", () => {
     const drummed = stepHighway(HIGHWAY_AT_REST, input(0.7, 0.3), DT);
     expect({ ...drummed, kick: 0, snare: 0 }).toEqual(plain);
     expect([drummed.kick, drummed.snare]).toEqual([0.7, 0.3]);
-    expect(stepHighway(HIGHWAY_AT_REST, input(1, 1), DT, false, true).kick).toBe(0);
-    expect(stepHighway(HIGHWAY_AT_REST, input(1, 1), DT, true, false).snare).toBe(0);
+    expect(stepHighway(HIGHWAY_AT_REST, input(1, 1), DT, true).kick).toBe(0);
+    expect(stepHighway(HIGHWAY_AT_REST, input(1, 1), DT, true).snare).toBe(0);
     expect(stepHighway(HIGHWAY_AT_REST, null, DT).kick).toBe(0);
   });
 });

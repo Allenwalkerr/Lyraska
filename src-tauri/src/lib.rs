@@ -118,7 +118,6 @@ pub fn run() {
     let EarlyStart {
         inbox,
         notifier: launch_notifier,
-        force_visual_safe,
         ..
     } = early_start(
         early.as_ref(),
@@ -324,9 +323,6 @@ pub fn run() {
                 Err(_) => settings::SettingsStore::in_memory(),
             };
             commands::restore_settings(&app.state::<commands::PlayerState>(), &store);
-            if force_visual_safe {
-                commands::force_visual_safe(&app.state::<commands::PlayerState>());
-            }
             app.manage(store);
 
             // Kaldığı yerden sürdürme: çalma sırası ve konum (`oturum.json`).
@@ -490,8 +486,6 @@ pub fn run() {
             commands::song_map_remove,
             commands::crossfeed_get,
             commands::crossfeed_set,
-            commands::visual_safe_get,
-            commands::visual_safe_set,
             commands::playback_options_get,
             commands::playback_options_set,
             commands::playback_album_order,
@@ -546,8 +540,6 @@ struct EarlyStart {
     inbox: std::sync::Arc<launch::LaunchInbox>,
     /// Kutudan dosya gelince pencereyi öne getiren iş (Tauri kurulunca verilir).
     notifier: launch::LaunchNotifier,
-    /// Kilit yokken yarım kalmış geri yükleme: güvenli mod bu açılış için yalnızca bellekte açılır.
-    force_visual_safe: bool,
     /// Dosya kutusunu yoklayan iş parçacığı; kilit alınmadıysa `None` (testler bekler).
     #[cfg_attr(
         not(test),
@@ -564,8 +556,7 @@ struct EarlyStart {
 /// 1. **Bekleyen geri yükleme / yarım işin kurtarılması** ([`backup::apply_pending`]) yalnızca tek
 ///    örnek kilidi alındıysa (`lock_held`): veri dosyalarını değiştirmenin tek güvenli anı budur.
 ///    Kilit alınamadıysa (G/Ç hatası) başka bir kopya açık olabilir: veriye dokunulmaz, yedek
-///    bekler; yarım iş varsa söylenir ve güvenli mod bu açılış için açılır
-///    ([`backup::recovery_blocked`]).
+///    bekler; yarım iş varsa söylenir ([`backup::recovery_blocked`]).
 /// 2. **"Birlikte aç" gelen kutusu**: bu açılışın dosyaları her durumda girer (kilit olsun olmasın,
 ///    kullanıcı o dosyayı açtı).
 /// 3. **Dosya kutusunun alıcısı** yalnızca kilit alındıysa ve geri yüklemeden **sonra**: kutu
@@ -602,12 +593,12 @@ fn early_start_with(
     poll: std::time::Duration,
     restore: impl FnOnce(&data_dirs::DataDirs),
 ) -> EarlyStart {
-    let mut force_visual_safe = false;
     if let Some(dirs) = dirs {
         if lock_held {
             restore(dirs);
         } else {
-            force_visual_safe = backup::recovery_blocked(&dirs.big).is_some();
+            // Yarım iş varsa kullanıcıya söylenir (rapor ve günlük); veriye dokunulmaz.
+            backup::recovery_blocked(&dirs.big);
             if backup::restore_waiting(&[dirs.big.as_path()]) {
                 diagnostics::error(
                     "Tek örnek kilidi alınamadığı için bekleyen geri yükleme bu açılışta uygulanmadı; \
@@ -632,7 +623,6 @@ fn early_start_with(
     EarlyStart {
         inbox,
         notifier,
-        force_visual_safe,
         receiver,
     }
 }

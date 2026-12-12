@@ -508,12 +508,11 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   bölümde kısık, yoğun bölümde canlı. Drop'tan önce hale daralır (spektrumda tepe noktaları havada asılı kalır),
   drop'ta açılır. Değişimler yumuşak olmalı; ani parlama yok.
 
-**D7. Epilepsi güvenli modu ve "animasyonları azalt"**
+**D7. "Animasyonları azalt"** (epilepsi güvenli modu 11 Aralık 2026'da kaldırıldı, sahibinin kararı)
 
-- Nasıl: **Ayarlar → Epilepsi güvenli modu**'nu açın. Ayrıca Windows'ta **Ayarlar → Erişilebilirlik → Görsel
-  efektler → Animasyon efektleri**'ni kapatıp programı yeniden açın.
-- Neye bakılır: güvenli modda görüntü belirgin biçimde sakinleşir, ekranda "Güvenli mod" yazar; animasyonlar
-  kapalıyken hareket azalır. Hiçbir durumda ani tam ekran parlama yok.
+- Nasıl: Windows'ta **Ayarlar → Erişilebilirlik → Görsel efektler → Animasyon efektleri**'ni kapatıp programı
+  yeniden açın.
+- Neye bakılır: animasyonlar kapalıyken hareket azalır.
 
 **D8. Sinema görünümü**
 
@@ -533,9 +532,8 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 **D10. Hızlı tempoda nabız düzenli (#80, 0.0.47)**
 
 - Nasıl: 170–180 BPM bir şarkı (drum and bass ya da hızlı bir rock) çalın; **Gece göğü** ya da **Gece otoyolu**
-  sahnesinde bir dakika izleyin. Sonra **Ayarlar → Epilepsi güvenli modu**'nu açıp aynı şarkıyı izleyin.
-- Neye bakılır: nabız düzenli; "bir hızlı bir yavaş" diye gidip gelmiyor (iki vuruşta bir atar). Güvenli modda
-  saniyede en çok bir kez, yine düzenli.
+  sahnesinde bir dakika izleyin.
+- Neye bakılır: nabız düzenli; "bir hızlı bir yavaş" diye gidip gelmiyor (iki vuruşta bir atar).
 
 **D11. Bluetooth'ta şarkı geçişi (#80, 0.0.47)**
 
@@ -661,12 +659,10 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Nasıl: **Galeri**'den en alttaki **MilkDrop**'u seçin (ya da **PageUp**). Ekranın ortasındaki **Klasör seç**'e
   basın ve `.milk` dosyalarının olduğu klasörü seçin (bir alt klasördekiler de listelenir). Bir şarkı çalın. Sonra
   **Galeri**'yi yeniden açın: altta **MilkDrop** bölümü var; **Önceki** / **Sonraki** ile görseller arasında gezin,
-  **Müzikle kendiliğinden değiştir** kutusunu açıp kapatın. **Ayarlar**'da epilepsi güvenli modunu açıp kapatın.
+  **Müzikle kendiliğinden değiştir** kutusunu açıp kapatın.
 - Neye bakılır:
   - Görsel siyahtan birkaç saniyede yavaşça belirir; müziğe (bas, vuruşlar) tepki verir.
-  - **Hiçbir görselde ani parlama ya da hızlı yanıp sönme yok**: parlaklık freni her karede devrede. Çok sert yanıp
-    sönmesi bilinen bir görselde bile ekran ancak yumuşakça aydınlanıp kararmalı (hareket izli, biraz bulanık
-    görünebilir; bu frenin işidir). Güvenli modda bu daha da yavaş.
+  - Parlaklık freni 11 Aralık 2026'da kaldırıldı (sahibinin kararı): görsel yazarının çizdiği gibi, sınırsız görünür.
   - Görsel değişimi her zaman birkaç saniyelik yumuşak bir geçişle olur; kendiliğinden değişim yalnızca şarkıda yeni
     bir bölüm başlayınca ya da drop'ta, en sık 15 saniyede bir.
   - 0.0.63'den beri gölgelendiriciler (görselin renklerini, bulanıklığını, dokusunu veren küçük programlar) de
@@ -710,8 +706,7 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Nasıl: Zamanlı sözü olan bir şarkıyı "Kendi resmin" sahnesinde çalın; fareyi kıpırdatın, sonra bırakın.
 - Neye bakılır: sözler çubuk çizgisinin üstünde, sanatçı adının altında tek satır; söylenen kelime çubuk renginde
   ışıldar ve tam söylendiği anda yanar. Fare kıpırdarken (düğmeler görünürken) aynı söz satırı ekranın üst ortasına
-  geçer (alttaki büyük başlıkla çakışmasın); başlık ve saat yalnızca sinema görünümünde gelir. Uzun satır önce küçülür, sığmazsa söylendikçe kayar. Epilepsi güvenli modunda
-  ışıltı yok, kelimeler yavaşça belirir.
+  geçer (alttaki büyük başlıkla çakışmasın); başlık ve saat yalnızca sinema görünümünde gelir. Uzun satır önce küçülür, sığmazsa söylendikçe kayar.
 - Bildirin: söz satırı başka bir şeyin üstüne biniyor mu; ışıltı yeterince görünür mü (daha belirgin olsun mu).
 
 ## F. Hata günlüğü
@@ -736,7 +731,7 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
   dosyayı seçin; çıkan özeti (kaç çalma listesi, dinleme kaydı, söz, kapak) okuyup "Evet, geri yükle" deyin.
 - Neye bakılır: Lyraska kendiliğinden kapanıp yeniden açılır (birkaç saniye); silinen çalma listesi geri gelmiş,
   söz yedekteki haline dönmüş; açılışta ekranın üstünde "Yedek geri yüklendi: …" kartı ve "Otomatik yedekler
-  klasörünü aç" düğmesi çıkar. Ayarlar (ekolayzer, güvenli mod) yedekteki gibi.
+  klasörünü aç" düğmesi çıkar. Ayarlar (ekolayzer vb.) yedekteki gibi.
 - Ek deneme: yedek dosyasının adını `.zip` yapıp ya da Not Defteri'yle açıp kaydetmek dosyayı bozar; geri yüklemeyi
   denerseniz Lyraska "bozuk ya da elle değiştirilmiş" demeli ve hiçbir şey değiştirmemeli.
 - Başka bilgisayar (varsa): yedeği oraya taşıyın, müzik klasörlerini ekleyin, geri yükleyin. Çalma listelerindeki
@@ -752,7 +747,6 @@ Hepsini bir günde yapmanız gerekmez. En önemlileri **kalın** yazılı: önce
 - Ağ yolu: yedek dosyası bir ağ paylaşımındaysa (`\\sunucu\paylasim\...`) seçip geri yüklemeyi deneyin; Lyraska
   dosyayı okuyabilir, ama yedeğin içindeki şarkı yolları ağ yolu ise bu yollar hiç denenmez (bulunamayan sayılır,
   listede kalır). Ağ yolu yüzünden pencere donmamalı.
-- Güvenli mod: Epilepsi güvenli modunu açıp, kapalıyken alınmış eski bir yedeği geri yükleyin; mod açık kalmalı.
 - Kör geçiş testi (12 Kasım 2026): birkaç çift yanıtladıktan sonra **Yedekle**; onay özetinde "kör geçiş testi
   sonuçları" yazmalı. Birkaç çift daha yanıtlayıp yedeği geri yükleyin: **Kör test → Geçiş**'te çift sayısı yedeği
   aldığınız andaki sayıya dönmeli. Bu işten önce alınmış bir yedeği geri yüklemek geçiş testi sonuçlarını silmemeli.
@@ -1026,11 +1020,11 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
 - **Görsel tepki (14 Kasım 2026, 2. parça):** davul vuruşları Görsel Yönetmen'e bağlandı (nabzın türü: bas davul /
   trampet). Sahneler davula tepki vermez (sizin kararınız, 14 Kasım: "Hiçbiri şimdilik"); Davul paketi kuruluysa
   varsayılan modda zil (hi-hat) yoğunluğu gök, yol ve sahne ışığının **hızını** biraz değiştirir (sizin kararınız:
-  açık kalsın; parlaklık değişmez); Epilepsi güvenli modunda hiçbir şey değişmez. Örnek tepkilerin kayıtları
+  açık kalsın; parlaklık değişmez). Örnek tepkilerin kayıtları
   `docs/gorsel/davul-taslak/` altında (gece göğü: bas davulda ışıklar nefes alır, trampette yıldızlar çakar; gece
   otoyolu: bas davulda lambalar parlar, trampette orta çizgi parıldar); test sürümünde açılmaz.
 - Neye bakılır (hız): davullu bir şarkıda zilin sık çaldığı bölümde gök ve yol biraz hızlanıyor mu, sakin bölümde
-  yavaşlıyor mu; güvenli mod açıkken fark olmamalı. **İlk çalışta etki olmayabilir:** davul analizi şarkı çalarken
+  yavaşlıyor mu. **İlk çalışta etki olmayabilir:** davul analizi şarkı çalarken
   biterse etki ancak şarkı yeniden açılınca gelir; şarkıyı yeniden açın. Bildirin: hız değişimi rahatsız ediyor mu.
 
 **I6. Paketsiz ton bgate'e geçti (13 Kasım 2026)**
@@ -1053,8 +1047,8 @@ yazımı çalıştırılmadı. Yol doğrulaması ve dosya kutusu testlerle sına
   Süpernova). Varsayılan Klasik.
 - Neye bakılır: (1) Neon, 3B dalga, Yıldız tozu ve Aurora'da sahne ve şerit birlikte akıcı mı (takılma, yavaşlama;
   bulutta ölçülen yük drop anında tam ekran bir sahnenin 1,5–2 katı). (2) Drop'a yaklaşırken fitil, drop anında efekt
-  görünüyor mu. (3) Epilepsi güvenli modu açıkken yanıp sönme yok, ışık yavaş değişiyor mu. (4) Bilgisayar uykudan
-  uyanınca şerit boş kalmıyor mu (boş kalırsa Klasik şerit görünmeli). (5) Şeride tıklayıp sürükleyince ve ←/→ ile
+  görünüyor mu. (3) Bilgisayar uykudan
+  uyanınca şerit boş kalmıyor mu (boş kalırsa Klasik şerit görünmeli). (4) Şeride tıklayıp sürükleyince ve ←/→ ile
   sarma çalışıyor mu.
 - Bildirin: hangi görünümde takılma oldu (sahne adıyla), hangisini kullanmak istiyorsunuz.
 

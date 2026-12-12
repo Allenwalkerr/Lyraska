@@ -101,9 +101,6 @@ describe("BackupSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yedekten geri yükle" }));
     expect(await screen.findByText(/değiştirilir/)).toBeInTheDocument();
     expect(screen.getByText(/otomatik bir yedeği alınır/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/güvenli modu \(epilepsi\) şimdi açıksa açık kalır/),
-    ).toBeInTheDocument();
     expect(screen.getByText(/1203 dinleme kaydı/)).toBeInTheDocument();
     expect(backend.restored).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Vazgeç" }));

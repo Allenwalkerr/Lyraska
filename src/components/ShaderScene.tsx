@@ -11,8 +11,6 @@ import { directorInput } from "./SkyScene";
 export interface ShaderSceneProps {
   id: ShaderSceneId;
   playing: boolean;
-  /** Epilepsi güvenli modu: parlaklık yarı hızla değişir. */
-  safe?: boolean;
   /** Görünüm: hareketin hızı ve renk paleti (parlaklığa dokunmaz). */
   look?: SceneLook;
 }
@@ -25,12 +23,7 @@ export interface ShaderSceneProps {
  * arka planı kalır. Görünüm değişince sahne yeniden kurulmaz: hız bir sonraki karede, palet
  * karışarak geçer.
  */
-export function ShaderScene({
-  id,
-  playing,
-  safe = false,
-  look = DEFAULT_SCENE_LOOK,
-}: ShaderSceneProps) {
+export function ShaderScene({ id, playing, look = DEFAULT_SCENE_LOOK }: ShaderSceneProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ShaderRenderer | null>(null);
   const state = useRef<SkyState>(SKY_AT_REST);
@@ -63,11 +56,10 @@ export function ShaderScene({
         dt,
         reducedMotion,
         frame ? directorInput(frame) : null,
-        safe,
       );
       renderer.current?.draw(state.current, currentLook.current, dt);
     },
-    [reducedMotion, safe],
+    [reducedMotion],
   );
   useVisualFeed(playing, onTick);
 

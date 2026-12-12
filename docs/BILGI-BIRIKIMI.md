@@ -115,7 +115,9 @@ kısaltılır.
   aynı anda yalnızca bir denetim kullanabilir.
 - **Sahne denetiminde beklerken kareleri beklet** (11 Aralık 2026): sanal saat durunca sahne her karede aynı görüntüyü
   yeniden çizer; yazılımla çizen CI'da bu iş parçacıklarını (resmin ölçümü: 6–140 sn) aç bırakır. Yerelde CI'yı
-  `taskset -c 0` taklit eder (12–15 sn → bekletince 3 sn); `holdSceneFrames` / `waitPhotoMeasured`.
+  `taskset -c 0` taklit eder (12–15 sn → bekletince 3 sn); `holdSceneFrames` (ölçümün iş parçacığı güvenli modla kalktı).
+- **Bit bit özet testlerinde `sin`/`cos` kullanma** (12 Aralık 2026): `f32::sin` Windows'ta Linux'tan son bitte
+  ayrışır; örnek veride trigonometri olan özet Linux'ta geçip Windows CI'da kırılır. Desen tamsayı aritmetiğiyle kurulur.
 
 - **Buluttan Remote Control Windows'ta çalışmıyor** (30 Ekim 2026): sahibinin bilgisayarı ve klasörü listede görünür
   ama "kullanılamaz"; yalnızca Mac ve Linux. Sahibinin bilgisayarında çalışmak için Claude masaüstü uygulamasında
@@ -270,10 +272,7 @@ kısaltılır.
   `fireEvent.click`'i bunu göremez (sahibi programda fark etti). Sahnelerin tam ekran tuvallerine
   `pointer-events: none`; düğmeli her sahne katmanı `check:scenes`'te gerçek fareyle tıklanır (Playwright önce
   düğmenin en üstte olduğunu denetler).
-- **Güvenli modun koruması yapının içinde olmalı:** kendi sahnelerimizde parlaklık tek çarpandan gelir (`sceneLevel`;
-  güvenli modda hız sınırlı); güvenilmeyen içerik (MilkDrop) güvenli modda parlaklık freninden geçer (`flashGuard.ts`, kanıtı
-  `flashGuardMath.ts`). Her yeni sahne gerçek tarayıcıda ölçülür (`check:scenes`): durağan iki görüntü yetmez,
-  zamana bağlı ölçüm gerekir.
+- Her yeni sahne gerçek tarayıcıda ölçülür (`check:scenes`): durağan iki görüntü yetmez, zamana bağlı ölçüm gerekir.
 - **Dışarıdan gelen dosya güvenilmezdir** (`.milk`, `.lrc`, şarkı haritası): boyut/satır sınırı, döngü sınırı,
   yol doğrulaması (yalnızca seçilen klasör, kısayol bağlantısı yok, ağ paylaşımı yok), `eval` yok. Dışarıdan
   derlenmiş kod yalnızca kum havuzunda (`wasmi`: yakıt + bellek sınırı).
@@ -382,8 +381,8 @@ kısaltılır.
   zamanlayıcısı ağır sahnede ana iş parçacığını bekler, "okuma anı" gecikir; gerçekte gidiş beklemez, yalnızca yanıt
   bekler. Bu fark ortak saatin aşırı yükte 37 ms geç kalmasını gizliyordu (30 Ekim). Zaman ölçen sahte çekirdekte
   okuma anı gönderme anından sabit uzaklıkta yazılır.
-- **Güvenli modda ışın ve kamera (Işık Ustası, 30 Ekim):** parlaklığı hız sınırlamak yetmez; hareket de parlama
-  sayılır. Kameraya dönük geçen geniş ışın konisi ya da kayan kamera, ince parlak ışınları küçük bölgelerde karede
+- **(Tarihçe; güvenli mod 11 Aralık 2026'da kaldırıldı) Güvenli modda ışın ve kamera (Işık Ustası, 30 Ekim):**
+  parlaklığı hız sınırlamak yetmez; hareket de parlama sayılır. Kameraya dönük geçen geniş ışın konisi ya da kayan kamera, ince parlak ışınları küçük bölgelerde karede
   0,13 değiştirir. Çözüm: güvenli modda tek, yavaş süzülen çekim (kamera ≤ 0,5 m/sn); hedefinden uzak ışın önce söner,
   karanlıkta döner, hizalanınca yanar; sarma (ok tuşu basılı) hiçbir şeyi bir karede oturtmaz. Ölçüt bölge başına
   (sahne kaldırıldı; kodu ve karşı örnekleri yedek dalda `claude/eloquent-shannon-0eigyf-yedek-isik-ustasi`).
@@ -529,8 +528,8 @@ kısaltılır.
 ## 7. Proje sahibinin kararları (özet; ayrıntı devir notlarında)
 
 - Lyraska **ücretsiz** kalacak, ticarileştirme yok (22 Ekim 2026).
-- **Aynı anda 2 iş** (10 Aralık 2026, sahibi: "Şimdi artık aynı anda 2 iş yap"); bağımsız inceleme de iş sayılır.
-  Önceki: **aynı anda 1 iş** (14 Kasım 2026, "Şimdi aynı anda 1 iş yapalım"); yazan ve inceleyen sırayla çalışırdı. Öteki işler "ara kayıt" commit'iyle kendi dalına kaydedilip sıraya alınır. Eski karar:
+- **Aynı anda 1 iş** (12 Aralık 2026, sahibi: "aynı anda bir iş yap bundan sonra"); bağımsız inceleme de iş sayılır.
+  Önceki: 2 iş (10 Aralık 2026); ondan önce 1 iş (14 Kasım 2026); yazan ve inceleyen sırayla çalışır. Öteki işler "ara kayıt" commit'iyle kendi dalına kaydedilip sıraya alınır. Eski karar:
   13 Kasım'da aynı anda en çok 2 iş ("takip etmesi zor; 2 mi yapsak").
 - **Lisans yüzünden kalite kısılmaz** (12 Kasım 2026; "sakın unutma"): model/yöntem seçiminde lisans eleme ölçütü
   değil, yalnızca dağıtım yolunu (programda mı, yerel pakette mi) belirler (CLAUDE.md "Lisans kuralları"). S3b tını
@@ -571,10 +570,6 @@ kısaltılır.
 - **Sahneler v2 Faz 7'den sonra** (6 Kasım 2026): sahibi "sahneler v2'yi faz 7'den sonra yapacağız, şu an onun
   için kaynak taraması yapıyorum" dedi. Sıra: Faz 4'ün kalanı, analizin iyileştirilmesi, Faz 5, Faz 6–7, sonra
   Sahneler v2.
-- **Güvenli modda MilkDrop kırmızı freni** (6 Kasım 2026, sahibinin onayı): iki bağımsız araştırma taraması
-  güvenli modda MilkDrop'ta kırmızı kanalın sınırsız olduğunu buldu (kodda doğrulandı; "Kendi resmin"de açıktı).
-  ITU-R BT.1702-3 doygun kırmızı geçişini parlaklıktan bağımsız olarak zararlı sayar. Fren açılır; yalnızca güvenli
-  modu sıkılaştırır, varsayılan mod değişmez.
 - **Kaynak ayrıştırmada yeni karar (6 Kasım 2026):** Lyraska ticari olmayacak ve topluluğa dağıtılmayacak. Sahibi
   "çığır açan, standartlı" iş istiyor ve "dünyada en iyi ayrıştırma çalışmaları varsa hepsini kullanabilirsin" dedi.
   Ticari olmayan ve araştırma lisanslı modeller (HTDemucs, BS-RoFormer, MDX23C …) ile MUSDB18-HQ ölçümü
@@ -597,8 +592,11 @@ kısaltılır.
 - Sahibi "çok yıldızlı GitHub repolarını kullan" dedi (23 Ekim 2026): yıldız sayısı ölçüt değildir; her repo
   lisans (NC yok; AGPL 7 Kasım'dan beri serbest), çevrimdışı ilkesi ve gerçek bir ihtiyaca uygunlukla seçilir.
 - MilkDrop: programla hazır görsel dağıtılmaz; kullanıcı kendi `.milk` dosyalarını açar.
-- **Varsayılanda epilepsi sınırı yok** (24 Ekim 2026; "o ışık şovunu istiyorum"): koruma yalnızca Epilepsi güvenli
-  modunda (aynen korunur ve test edilir); ilk açılışta uyarı. Claude riskleri iki kez açıkladı, karar sahibinin.
+- **Varsayılanda epilepsi sınırı yok** (24 Ekim 2026; "o ışık şovunu istiyorum"). Claude riskleri iki kez açıkladı,
+  karar sahibinin.
+- **Epilepsi güvenli modu kaldırıldı** (11 Aralık 2026: "epilepsi modunu kaldır komple sadece ben kullanacağım ya
+  epilepsiye dair ne varsa kaldır"): güvenli mod, ilk açılış uyarısı, MilkDrop parlaklık freni ve parlama testleri
+  yok; eski `settings.json`'daki `visualSafe` bilinmeyen alan olarak korunur. "Animasyonları azalt" kalır.
 - **Kütüphanenin görsel kararları (23 Ekim 2026):** sanat yönü "baskı atölyesi + gerçek gökyüzü"; açılış ekranı
   **Gökyüzü** ve **renkli** (renk tondan; Camelot çarkı renk çemberine oturur: `--key-1…12`). Ton herkesin dilinde
   ("La minör"); Camelot yalnızca "DJ görünümü" seçeneğinde. Yazılar: başlık **Bricolage Grotesque**, şarkı listesi
@@ -656,10 +654,6 @@ kısaltılır.
 - **Sözlerin "Mürekkep" görünümü reddedildi (31 Ekim 2026, sahibinin kararı: "olmamış, iptal"):** sözlerin ekran
   kartında akışkan dumana dönüştüğü görünüm (önizleme videosuyla gösterildi). Kodu `claude/soz-murekkep` dalında,
   birleşmez. Sözlerde kalan görünümler Takımyıldız / Lir / Sade (#165).
-- **"Kendi resmin" güvenli modda kırmızı resimde çubuklar durur, bilerek** (31 Ekim 2026; sahibi kararı Claude'a
-  bıraktı): kırmızı pay (8) sessizlik boyunda doluyor, kusursuz sınır bile 3–12 px verirdi; beyaz ışık ve sınırı
-  inceltmek görünüşü değiştirip büyük iş isterdi. Güvenli mod ışığa duyarlı kullanıcı için; normal modda çubuklar her
-  resimde tam. Ölçüm: `docs/arastirma/kendi-resmin/README.md` "Güvenli modda kırmızı resim".
 - Görsel tasarımda sahibi zor beğenir: seçenekleri gerçek boyutta, yan yana görsel olarak sun; bağımsız sanat
   yönetmeni denetimi işe yarıyor (puan 6 → hedef 8+).
 - **Sıra ve v1.0** (6 Kasım 2026): Faz 7 → Sahneler v2 → Faz 8 (gerçek bilgisayar karnesi, en son); v1.0'ın çıtası Faz

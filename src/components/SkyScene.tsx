@@ -16,8 +16,6 @@ import { useVisualFeed } from "../hooks/useVisualFeed";
 
 export interface SkySceneProps {
   playing: boolean;
-  /** Epilepsi güvenli modu: parlaklık yarı hızla değişir. */
-  safe?: boolean;
   /** Manzara: göl, korona ya da karlı vadi. */
   look?: SkyLook;
 }
@@ -31,7 +29,7 @@ export interface SkySceneProps {
  * açılamazsa (neden hata günlüğüne yazılır) aynı gök 2D yedek çizimle görünür,
  * o da olmazsa durgun bir gök.
  */
-export function SkyScene({ playing, safe = false, look = "lake" }: SkySceneProps) {
+export function SkyScene({ playing, look = "lake" }: SkySceneProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fallbackRef = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<Pick<SkyRenderer, "draw"> | null>(null);
@@ -78,14 +76,13 @@ export function SkyScene({ playing, safe = false, look = "lake" }: SkySceneProps
         frame
           ? directorInput(
               frame,
-              drumReaction(frame.director, { enabled: drumPreview, safe, reducedMotion }),
+              drumReaction(frame.director, { enabled: drumPreview, reducedMotion }),
             )
           : null,
-        safe,
       );
       renderer.current?.draw(sky.current);
     },
-    [reducedMotion, safe, drumPreview],
+    [reducedMotion, drumPreview],
   );
   useVisualFeed(playing, onTick);
 

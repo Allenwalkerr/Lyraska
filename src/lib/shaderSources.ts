@@ -8,7 +8,7 @@ import { SHADER_LEVEL_FLOOR, type ShaderSceneId } from "./shaderScene";
  *
  * Değişkenler: `uv` 0..1 ekran konumu, `p` ekranın ortasına göre konum (yükseklik = 1).
  * `uTime` akış saati (vuruşlarla hızlanır, gerilimde yavaşlar), `uTwinkle` kırpışma saati,
- * `uEnergy` bas/orta/tiz (yumuşak; güvenli modda hız sınırlı), `uTension` drop öncesi gerilim, `uBloom` drop açılımı,
+ * `uEnergy` bas/orta/tiz (yumuşak), `uTension` drop öncesi gerilim, `uBloom` drop açılımı,
  * `uRipple` son ölçü başından beri geçen saniye, `uLow`/`uHigh` bölüm temasının renkleri.
  *
  * Kural (tasarım): sahne parlaklığı doğrudan müziğe bağlamaz. Enerjiler biçimi

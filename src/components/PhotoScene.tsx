@@ -9,20 +9,11 @@ import {
   coreRects,
   displayUpper,
   dominantColor,
-  animatedBudgets,
-  flashBudgets,
   glowFilter,
   glowRects,
   isTurkishText,
-  limitExtents,
-  lineRows,
-  measureLine,
-  presentMotion,
-  redSplit,
   targetExtents,
-  uniformBackground,
   type BarColors,
-  type LineMap,
 } from "../lib/photoScene";
 import {
   DEFAULT_PARTICLE_STYLE,
@@ -35,9 +26,7 @@ import {
 } from "../lib/photoParticles";
 import { barTargets, stepBars } from "../lib/spectrumBars";
 import { frameAt, type Animation } from "../lib/animatedImage";
-import { createFlashGuard, type FlashGuard } from "../lib/flashGuard";
-import { fitCanvas, getWebGl2 } from "../lib/gl";
-import { measureFrames, measureStill } from "../lib/photoMeasure";
+import { fitCanvas } from "../lib/gl";
 import {
   backdropFor,
   colorLuminance,
@@ -55,8 +44,6 @@ import { displayLeadSecs, useVisualFeed } from "../hooks/useVisualFeed";
 
 export interface PhotoSceneProps {
   playing: boolean;
-  /** Epilepsi güvenli modu: çubuklar yarı boyda, pencere başına değişim payı yarısı. */
-  safe?: boolean;
   /** Kullanıcının resmi (`data:` adresi); seçilmemişse `null`, yüklenirken `undefined`. */
   image: string | null | undefined;
   title?: string | null;
@@ -64,8 +51,7 @@ export interface PhotoSceneProps {
   /** Resim seçme (resim yokken sahnenin ortasındaki düğme). */
   onChooseImage?: () => void;
   /**
-   * Çizgiden doğan parçacıklar (Kıvılcım, Kar, Kapalı). Güvenli modda ve "animasyonları azalt"
-   * açıkken çizilmez.
+   * Çizgiden doğan parçacıklar (Kıvılcım, Kar, Kapalı). "Animasyonları azalt" açıkken çizilmez.
    */
   particles?: ParticleStyle;
   /** Parçacık yoğunluğu (doğum hızının çarpanı; 1 varsayılan). */
@@ -84,10 +70,9 @@ export interface PhotoSceneProps {
   lyricLook?: PhotoLyricLook;
 }
 
-/** Ölçülen çizgi bölgesi ve çubuk renkleri (bir ekran boyu ve bir resim için). */
+/** Ölçülen çubuk renkleri ve resmin parlaklığı (bir ekran boyu ve bir resim için). */
 interface Measured {
   colors: BarColors;
-  map: LineMap;
   /**
    * Neye göre ölçüldü: resim, hareketli resim (`null`: resimsiz koyu zemin, `undefined`:
    * bilinmeyen resim).
@@ -178,11 +163,6 @@ const EMPTY_PARTICLE_INPUT = {
 /** Resimsiz çizginin renkleri (vurgu yeşili). */
 const NO_IMAGE_COLORS = barColors(DEFAULT_ACCENT);
 
-/** Resimsiz zemin (`.photo-scene`: #1a1424'ten #07060b'ye). */
-const NO_IMAGE = uniformBackground([0, 0, 0], [26, 20, 36]);
-/** Resim yüklenirken: her bileşen siyahla beyaz arasında olabilir. */
-const UNKNOWN = uniformBackground([0, 0, 0], [255, 255, 255]);
-
 /** Parçacık görüntüsünün boyu (piksel): ortada öz, çevresinde yumuşak hale. */
 const SPRITE_SIZE = 32;
 
@@ -243,7 +223,7 @@ function sampleColors(all: ArrayLike<number>, mw: number, mh: number, into: numb
   }
 }
 
-/** Ölçüm boyu: çok geniş ekranda küçültülmüş (ışık ölçüm pikseli başına sayılır, alan oranı aynı). */
+/** Ölçüm boyu: çok geniş ekranda küçültülmüş. */
 function measureSize(width: number, height: number, max: number) {
   const scale = Math.min(1, max / width);
   return {
@@ -252,10 +232,7 @@ function measureSize(width: number, height: number, max: number) {
   };
 }
 
-/**
- * Sabit resmi ekrandaki gibi kırpıp ölçer: baskın rengi burada, çizgi bölgesinin her pikseli ayrı
- * iş parçacığında (`measureStill`).
- */
+/** Sabit resmi ekrandaki gibi kırpıp ölçer: baskın renk ve sözlerin zemini için parlaklık. */
 async function measureImage(
   image: HTMLImageElement,
   width: number,
@@ -274,14 +251,12 @@ async function measureImage(
   sampleColors(all, mw, mh, sample);
   const colors = barColors(dominantColor(sample));
   const luma = mergeLuma(null, lumaGrid(all, mw, mh));
-  const map = await measureStill(all, mw, mh, colors);
-  return map ? { colors, map, source: image, width, height, luma } : null;
+  return { colors, source: image, width, height, luma };
 }
 
 /**
- * Hareketli resmin bütün karelerini ekrandaki gibi kırpıp ölçer: zarfı (her pikselin bütün
- * karelerdeki renkleri) ayrı iş parçacığı toplar (`measureFrames`). Kareler arasında arayüze
- * zaman bırakılır.
+ * Hareketli resmin karelerini ekrandaki gibi kırpıp ölçer: baskın renk birkaç kareden, sözlerin
+ * zemini için parlaklık bütün karelerden. Kareler arasında arayüze zaman bırakılır.
  */
 async function measureAnimation(
   animation: Animation,
@@ -295,9 +270,6 @@ async function measureAnimation(
   canvas.height = mh;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return null;
-  const { firstRow, lastRow } = lineRows(mw, mh);
-  const from = Math.max(0, firstRow - 1);
-  const to = Math.min(mh, lastRow + 1);
   // Renk birkaç kareden (en çok 8, eşit aralıklı).
   const sample: number[] = [];
   const every = Math.max(1, Math.floor(animation.frames.length / 8));
@@ -311,7 +283,6 @@ async function measureAnimation(
     return null;
   }
   const colors = barColors(dominantColor(sample));
-  const job = measureFrames(mw, mh, colors);
   // Sözlerin zemini için parlaklık bütün karelerden (hücre hücre en açığı ve en koyusu): kare
   // küçük bir tuvale (ızgara boyunda) küçültülüp okunur, ek yük az.
   const gw = Math.min(LUMA_GRID_MAX_WIDTH, mw);
@@ -322,41 +293,22 @@ async function measureAnimation(
   const sctx = small.getContext("2d", { willReadFrequently: true });
   let luma: { max: LumaGrid; min: LumaGrid } | null = null;
   for (let i = 0; i < animation.frames.length; i++) {
-    if (cancelled()) {
-      job.cancel();
-      return null;
-    }
+    if (cancelled()) return null;
     try {
       drawCover(ctx, animation.frames[i]!, animation.width, animation.height, mw, mh);
     } catch {
-      job.cancel();
       return null;
     }
-    if (to > from) job.add(ctx.getImageData(0, from, mw, to - from).data);
     if (sctx) {
       sctx.drawImage(canvas, 0, 0, gw, gh);
       luma = mergeLuma(luma, lumaGrid(sctx.getImageData(0, 0, gw, gh).data, gw, gh));
     }
     if (i % 8 === 7) await new Promise((done) => setTimeout(done, 0));
   }
-  const map = await job.finish();
-  return map ? { colors, map, source: animation, width, height, luma: luma ?? undefined } : null;
+  return { colors, source: animation, width, height, luma: luma ?? undefined };
 }
 
-/** Hareketli arka planın çizimi: görünen tuvalde fren, kareler görünmeyen tuvalde. */
-interface Motion {
-  animation: Animation;
-  guard: FlashGuard;
-  /** Ekrandaki gibi kırpılmış kare (fren buradan okur). */
-  frame: OffscreenCanvas | HTMLCanvasElement;
-  index: number;
-  /** Oynatma saati (ms): yalnız çalarken ilerler. */
-  clock: number;
-  /** Ekrandaki görüntünün durumu (`presentMotion`). */
-  shown: { primed: boolean; raw: boolean };
-}
-
-/** Fren kurulamadığında (yalnızca varsayılan modda) hareketli arka planın frensiz çizimi. */
+/** Hareketli arka planın çizimi (2D tuvalde). */
 interface RawMotion {
   animation: Animation;
   index: number;
@@ -369,24 +321,18 @@ interface RawMotion {
  * çizgisi: 200 ince çubuk (20 Hz – 2 kHz, bas solda), çizgiden aşağı sarkar. Çubuğun özü beyaza
  * yakın, ışıltısı resmin baskın renginde; ışık resme eklenir (`plus-lighter`). Üstünde şarkının
  * adı (geniş harfler) ve geçen süre; bu yazılar sinema görünümünde (denetimler gizliyken)
- * görünür. Her karede çubukların ekleyebileceği ışık ve kırmızı değişim resmin pikselleriyle
- * sınırlanır (`limitExtents`, `flashBudgets`).
+ * görünür.
  *
- * Hareketli resim (GIF, APNG, hareketli WebP) kare kare çözülür ve parlaklık freninden (kırmızı
- * kanalıyla) geçerek çizilir: parlayan bir resim yumuşar, olağan hareket görünür. Çubukların
- * sınırı bütün karelerin zarfıyla ölçülür, payları frenle birlikte hesaplanır (`animatedBudgets`).
- * Fren yalnızca Epilepsi güvenli modunda sınırlar (proje sahibinin kararı, 24 Ekim 2026);
- * varsayılan modda kareler olduğu gibi geçer. Animasyon yalnız çalarken ilerler. Fren
- * kurulamazsa varsayılan modda kareler frensiz bir 2D tuvale çizilir, güvenli modda ilk kare sabit
- * gösterilir; "animasyonları azalt" açıksa ya da kareler çözülemezse de ilk kare sabittir.
+ * Hareketli resim (GIF, APNG, hareketli WebP) kare kare çözülür ve olduğu gibi bir 2D tuvale
+ * çizilir. Animasyon yalnız çalarken ilerler; "animasyonları azalt" açıksa ya da kareler
+ * çözülemezse ilk kare sabittir.
  *
  * Çizginin çubuklarından küçük ışık parçacıkları doğar (`src/lib/photoParticles.ts`): Kıvılcım
  * yukarı süzülür, Kar aşağı dökülüp söner; vuruşta ve basta daha çok. Ayrı bir tuvalde çizilir;
- * Epilepsi güvenli modunda ve "animasyonları azalt" açıkken hiç çizilmez.
+ * "animasyonları azalt" açıkken hiç çizilmez.
  */
 export function PhotoScene({
   playing,
-  safe = false,
   image,
   title = null,
   artist = null,
@@ -403,18 +349,9 @@ export function PhotoScene({
     densityRef.current = particleDensity;
   }, [particleDensity]);
   const reducedMotion = usePrefersReducedMotion();
-  const showParticles = particlesShown(particles, safe, reducedMotion);
+  const showParticles = particlesShown(particles, reducedMotion);
   const source = useBackgroundSource(image, reducedMotion);
-  // Freni kurulamayan hareketli resim (güvenli modda ilk karesi sabit, varsayılanda frensiz).
-  const [motionFailed, setMotionFailed] = useState<Animation | null>(null);
-  const animation =
-    source.kind === "animated" && motionFailed !== source.animation ? source.animation : null;
-  // Freni kurulamayan hareketli resim varsayılan modda frensiz oynar; güvenli modda ilk kare sabit.
-  const rawAnimation =
-    source.kind === "animated" && motionFailed === source.animation && !safe
-      ? source.animation
-      : null;
-  const shownAnimation = animation ?? rawAnimation;
+  const shownAnimation = source.kind === "animated" ? source.animation : null;
   const stillUrl =
     source.kind === "still"
       ? source.url
@@ -422,8 +359,6 @@ export function PhotoScene({
         ? source.still
         : null;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const motionRef = useRef<HTMLCanvasElement>(null);
-  const motion = useRef<Motion | null>(null);
   const rawRef = useRef<HTMLCanvasElement>(null);
   const rawMotion = useRef<RawMotion | null>(null);
   const clockRef = useRef<HTMLSpanElement>(null);
@@ -437,7 +372,7 @@ export function PhotoScene({
   // Ekrandaki resim: ölçüm de bundan yapılır (resim bir kez çözülür).
   const imageRef = useRef<HTMLImageElement>(null);
   // Son ölçüm; ekran boyu ya da resim değişince yeniden ölçülür. O arada (resim yükleniyor,
-  // pencere boyutlanıyor, ölçüm sürüyor) bilinmeyen zemine göre ölçülmüş harita kullanılır.
+  // pencere boyutlanıyor, ölçüm sürüyor) son bilinen renk kullanılır.
   const measured = useRef<Measured | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   useLyricBackdrop(rootRef, measured, lyricLook);
@@ -450,12 +385,8 @@ export function PhotoScene({
   const size = useRef({ width: 0, height: 0, since: -Infinity });
   // Son ölçülen renk: pencere boyutlanırken yeniden ölçülene dek çubuk rengini değiştirmez.
   const lastColors = useRef<BarColors>(NO_IMAGE_COLORS);
-  // Resim ölçülene dek kullanılan (bilinmeyen zemine göre) ölçüm.
+  // Resim ölçülene dek kullanılan ölçüm (resimsiz zemin ya da son bilinen renk).
   const fallback = useRef<Measured | null>(null);
-  // Kırmızı payın artış/azalış bölüşümü: resmin ilk ölçümünden, resim değişene dek sabit
-  // (pencere boyutlansa da): böylece herhangi iki karenin farkı payı geçmez (`flashBudgets`).
-  const split = useRef<number | null>(null);
-  const safeRef = useRef(safe);
   // Parçacıklar: önceden ayrılmış havuz, tuvali ve (çubuk renginden) görüntüsü.
   const particleRef = useRef<HTMLCanvasElement>(null);
   // Havuz bir kez kurulur (her çizimde yeni havuz ayrılmasın).
@@ -469,7 +400,6 @@ export function PhotoScene({
     loaded.current = null;
     measured.current = null;
     pending.current = null;
-    split.current = null;
     lastColors.current = NO_IMAGE_COLORS;
     // Önbellekten hemen gelen resimde `load` olayı React bağlanmadan geçmiş olabilir.
     const element = imageRef.current;
@@ -479,73 +409,26 @@ export function PhotoScene({
   const onImageLoad = useCallback(() => {
     const element = imageRef.current;
     // Önbellekten hemen gelen resim bağlanırken alındıysa (`complete`) `load` olayı sonra gelir:
-    // aynı resim için süren ölçüm baştan başlatılmaz (iş parçacığı sırayla ölçer; süre iki katı olurdu).
+    // aynı resim için ölçüm baştan başlatılmaz (boşa ikinci ölçüm).
     if (element && element.naturalWidth > 0 && loaded.current !== element) {
       loaded.current = element;
       measured.current = null;
       pending.current = null;
-      split.current = null;
     }
   }, []);
 
-  // Hareketli arka plan: görünen tuvalde parlaklık freni (kırmızı kanalıyla).
-  useEffect(() => {
-    const canvas = motionRef.current;
-    if (!animation || !canvas) return;
-    const gl = getWebGl2(canvas);
-    const setup = gl ? createFlashGuard(gl, { safe: safeRef.current, red: true }) : null;
-    if (!gl || !setup?.ok) {
-      canvas.dataset.webgl = "off";
-      setMotionFailed(animation);
-      return;
-    }
-    canvas.dataset.webgl = "on";
-    canvas.dataset.guard = setup.guard.storage;
-    canvas.dataset.frames = String(animation.frames.length);
-    const frame =
-      typeof OffscreenCanvas === "function"
-        ? new OffscreenCanvas(1, 1)
-        : document.createElement("canvas");
-    motion.current = {
-      animation,
-      guard: setup.guard,
-      frame,
-      index: -1,
-      clock: 0,
-      shown: { primed: false, raw: false },
-    };
-    const onLost = (event: Event) => {
-      event.preventDefault();
-      // Bağlam geri gelse de durum kayboldu: güvenli modda ilk kare sabit, varsayılan modda
-      // kareler frensiz.
-      setMotionFailed(animation);
-    };
-    canvas.addEventListener("webglcontextlost", onLost);
-    return () => {
-      canvas.removeEventListener("webglcontextlost", onLost);
-      motion.current = null;
-      setup.guard.dispose();
-    };
-  }, [animation]);
-
-  useEffect(() => {
-    safeRef.current = safe;
-    motion.current?.guard.setSafe(safe);
-  }, [safe]);
-
-  // Fren kurulamadıysa (yalnızca varsayılan modda): kareler frensiz, ayrı bir 2D tuvalde.
+  // Hareketli arka plan: kareler olduğu gibi, ayrı bir 2D tuvalde.
   useEffect(() => {
     const canvas = rawRef.current;
-    if (!rawAnimation || !canvas) return;
-    canvas.dataset.guard = "off";
-    canvas.dataset.frames = String(rawAnimation.frames.length);
-    rawMotion.current = { animation: rawAnimation, index: -1, clock: 0 };
+    if (!shownAnimation || !canvas) return;
+    canvas.dataset.frames = String(shownAnimation.frames.length);
+    rawMotion.current = { animation: shownAnimation, index: -1, clock: 0 };
     return () => {
       rawMotion.current = null;
     };
-  }, [rawAnimation]);
+  }, [shownAnimation]);
 
-  /** Frensiz hareketli arka planın bir karesi; çizildiyse tuvalin boyu (`null`: çizilemedi). */
+  /** Hareketli arka planın bir karesi; çizildiyse tuvalin boyu (`null`: çizilemedi). */
   const drawRawMotion = useCallback(
     (dt: number): { width: number; height: number } | null => {
       const m = rawMotion.current;
@@ -571,44 +454,12 @@ export function PhotoScene({
     [playing],
   );
 
-  /** Hareketli arka planın bir karesi; çizildiyse tuvalin boyu (`null`: çizilemedi). */
-  const drawMotion = useCallback(
-    (dt: number): { width: number; height: number } | null => {
-      const m = motion.current;
-      const canvas = motionRef.current;
-      if (!m || !canvas) return null;
-      const { width, height } = fitCanvas(canvas);
-      if (playing) m.clock += Math.max(0, Math.min(dt, 0.25)) * 1000;
-      const { frames, durations, repetitions } = m.animation;
-      const index = frameAt(m.clock, durations, repetitions);
-      const changed = m.frame.width !== width || m.frame.height !== height || index !== m.index;
-      if (changed) {
-        m.frame.width = width;
-        m.frame.height = height;
-        const ctx = m.frame.getContext("2d") as
-          CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-        if (!ctx) return null;
-        try {
-          drawCover(ctx, frames[index]!, m.animation.width, m.animation.height, width, height);
-        } catch {
-          return null;
-        }
-        m.index = index;
-      }
-      // Fren yalnızca Epilepsi güvenli modunda; kapalıyken her kare olduğu gibi ve yalnızca
-      // değişince çizilir (açılınca fren o anki kareden sürer).
-      const ok = presentMotion(m.guard, m.frame, m.shown, changed, safeRef.current, dt);
-      return ok ? { width, height } : null;
-    },
-    [playing],
-  );
-
   const onTick = useCallback(
     (frame: VisualFrame | null, dt: number) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       // Hareketli arka plan çubuklardan önce (aynı karede).
-      const motionSize = animation ? drawMotion(dt) : rawAnimation ? drawRawMotion(dt) : null;
+      if (shownAnimation) drawRawMotion(dt);
       const live = playing ? frame : null;
       const feed = spectrum.current;
       if (!live) {
@@ -648,7 +499,7 @@ export function PhotoScene({
 
       // Ölçüm: resmin ya da hareketli resmin kendisi, resimsiz koyu zemin ya da (resim
       // yüklenirken, pencere boyutlanırken, ölçüm sürerken) bilinmeyen zemin. Her biri ekran boyuna
-      // göre bir kez ölçülür; resmin ölçümü ayrı iş parçacığında.
+      // göre bir kez ölçülür.
       const want: Measured["source"] = shownAnimation
         ? shownAnimation
         : stillUrl
@@ -685,7 +536,7 @@ export function PhotoScene({
               }
             })
             .catch(() => {
-              // Ölçülemedi: bir sonraki karede yeniden denenir (bilinmeyen zemin sınırı sürer).
+              // Ölçülemedi: bir sonraki karede yeniden denenir.
               if (pending.current === job) pending.current = null;
             });
         }
@@ -693,70 +544,39 @@ export function PhotoScene({
         current = fits(fallback.current, of) ? fallback.current : null;
         const colors = of === null ? NO_IMAGE_COLORS : lastColors.current;
         if (!current || current.colors !== colors) {
-          current = {
-            colors,
-            map: measureLine(of === null ? NO_IMAGE : UNKNOWN, width, height, colors),
-            source: of,
-            width,
-            height,
-          };
+          current = { colors, source: of, width, height };
           fallback.current = current;
         }
         if (of === null) measured.current = current;
       }
       if (!current) return;
-      const { colors, map } = current;
+      const { colors } = current;
       // Ölçüm hazır mı (denetim için): resme ya da resimsiz zemine göre.
       const ready = current.source === undefined ? "off" : "on";
       if (canvas.dataset.measured !== ready) canvas.dataset.measured = ready;
-      // Bölüşüm yalnızca gerçek zemine göre ölçülmüş haritadan (resim ya da resimsiz zemin).
-      if (split.current === null && current.source !== undefined) split.current = redSplit(map);
-      // Ölçüm pikseli CSS pikselinden küçük olabilir (çok geniş ekran).
-      const scale = map.geometry.width / width;
       const geometry = barGeometry(width, height);
-      // Hedef boylar ve bu karenin parlama sınırı (ölçüm pikseliyle hesaplanır).
-      const wanted = targetExtents(levels.current, geometry, safe);
-      // Hareketli arka planda paylar frenle birlikte (fren kurulduysa onun tuvali; çizilemediyse
-      // de hareketli paylar: güvenli yan).
-      // Parlama sınırı yalnızca Epilepsi güvenli modunda (proje sahibinin kararı, 24 Ekim 2026:
-      // varsayılanda sınırlama yok); kapalıyken çubuklar istenen boyda.
-      let limited = wanted;
-      if (safe) {
-        const budgets = animation
-          ? animatedBudgets(
-              safe,
-              split.current,
-              motionSize?.width ?? width * ratio,
-              motionSize?.height ?? height * ratio,
-            )
-          : flashBudgets(safe, split.current);
-        limited = limitExtents(
-          map,
-          wanted.map((e) => e * scale),
-          budgets,
-        ).map((e) => e / scale);
-      }
+      // Çubuklar istenen boyda.
+      const extents = targetExtents(levels.current, geometry);
 
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, width, height);
       // Işık toplanır: tuvalin içinde de, resmin üstünde de (CSS `mix-blend-mode: plus-lighter`).
       // Önce ışıltı (çubuk aralığı genişliğinde dikdörtgenlerin Gauss bulanıklığı), sonra öz.
-      // Parlama hesabı bu modele göre (src/lib/photoScene.ts `measureLine`).
       ctx.globalCompositeOperation = "lighter";
       const [gr, gg, gb] = colors.glow;
       ctx.filter = glowFilter(geometry.sigma, ratio);
       ctx.fillStyle = `rgba(${gr}, ${gg}, ${gb}, ${colors.glowAlpha})`;
       ctx.beginPath();
-      for (const r of glowRects(limited, geometry)) ctx.rect(r.x, r.y, r.width, r.height);
+      for (const r of glowRects(extents, geometry)) ctx.rect(r.x, r.y, r.width, r.height);
       ctx.fill();
       ctx.filter = "none";
       const [cr, cg, cb] = colors.core;
       ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
       ctx.beginPath();
-      for (const r of coreRects(limited, geometry)) ctx.rect(r.x, r.y, r.width, r.height);
+      for (const r of coreRects(extents, geometry)) ctx.rect(r.x, r.y, r.width, r.height);
       ctx.fill();
       ctx.globalCompositeOperation = "source-over";
-      // Parçacıklar ayrı tuvalde (çubukların tuvali ve parlama ölçümü değişmez).
+      // Parçacıklar ayrı tuvalde (çubukların tuvali değişmez).
       const pool = particlePool.current;
       const particleCanvas = particleRef.current;
       if (showParticles && particleCanvas) {
@@ -768,7 +588,7 @@ export function PhotoScene({
           pool,
           particles,
           {
-            extents: limited,
+            extents,
             width,
             height,
             top: geometry.top,
@@ -813,38 +633,18 @@ export function PhotoScene({
         textRef.current.style.setProperty("--photo-glow", colors.glow.join(" "));
       }
     },
-    [
-      playing,
-      safe,
-      animation,
-      rawAnimation,
-      shownAnimation,
-      stillUrl,
-      source.kind,
-      drawMotion,
-      drawRawMotion,
-      showParticles,
-      particles,
-    ],
+    [playing, shownAnimation, stillUrl, source.kind, drawRawMotion, showParticles, particles],
   );
   useVisualFeed(playing, onTick);
   const turkish = isTurkishText(title, artist);
 
   return (
     <div className={`photo-scene${hasLyrics ? " has-lyrics" : ""}`} ref={rootRef}>
-      {animation ? (
-        <canvas
-          key="guarded"
-          ref={motionRef}
-          className="photo-scene__image photo-scene__motion"
-          aria-hidden
-        />
-      ) : rawAnimation ? (
-        // Fren kurulamadı: varsayılan modda kareler frensiz (güvenli modda bu tuval yok).
+      {shownAnimation ? (
         <canvas
           key="raw"
           ref={rawRef}
-          className="photo-scene__image photo-scene__motion photo-scene__motion--raw"
+          className="photo-scene__image photo-scene__motion"
           aria-hidden
         />
       ) : stillUrl ? (

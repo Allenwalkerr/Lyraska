@@ -23,8 +23,6 @@ export interface SceneStageProps {
   scene: Scene;
   playing: boolean;
   hasTrack: boolean;
-  /** Epilepsi güvenli modu. */
-  safe: boolean;
   /** Gece göğünün manzarası. */
   skyLook: SkyLook;
   /** Çalan şarkının adı (gece sürüşünde teybin ekranında kayar). */
@@ -52,7 +50,6 @@ export function SceneStage({
   scene,
   playing,
   hasTrack,
-  safe,
   skyLook,
   title = null,
   looks,
@@ -70,11 +67,11 @@ export function SceneStage({
     <div className="stage" data-scene={scene}>
       {isShaderScene(scene) ? (
         // Her sahne kendi tuvalinde açılır: yenisi yavaşça belirir.
-        <ShaderScene key={scene} id={scene} playing={playing} safe={safe} look={looks?.[scene]} />
+        <ShaderScene key={scene} id={scene} playing={playing} look={looks?.[scene]} />
       ) : scene === "photo" ? (
         <PhotoScene
           playing={playing}
-          safe={safe}
+
           image={background ? background.url : null}
           title={songTitle}
           artist={songArtist}
@@ -86,13 +83,13 @@ export function SceneStage({
           lyricLook={lyricLook}
         />
       ) : scene === "milkdrop" ? (
-        <MilkDropScene playing={playing} safe={safe} controls={milkdrop} />
+        <MilkDropScene playing={playing} controls={milkdrop} />
       ) : scene === "vu" ? (
-        <VuScene playing={playing} safe={safe} />
+        <VuScene playing={playing} />
       ) : scene === "highway" ? (
-        <HighwayScene playing={playing} safe={safe} />
+        <HighwayScene playing={playing} />
       ) : scene === "drive" ? (
-        <DriveScene playing={playing} safe={safe} title={title} />
+        <DriveScene playing={playing} title={title} />
       ) : scene === "spectrum" ? (
         <div className="spectrum-scene">
           {/* Şarkı açıkken gerçek spektrum; boştayken gösteri animasyonu. */}
@@ -101,7 +98,7 @@ export function SceneStage({
               bands={SPECTRUM_BANDS}
               rows={SPECTRUM_ROWS}
               playing={playing}
-              safe={safe}
+
               className="vfd vfd--primary"
             />
           ) : (
@@ -109,7 +106,7 @@ export function SceneStage({
               <SpectrumDemo
                 bands={SPECTRUM_BANDS}
                 rows={SPECTRUM_ROWS}
-                safe={safe}
+
                 className="vfd vfd--primary"
               />
               <p className="spectrum-scene__demo">Gösteri · şarkı açınca gerçek spektrum</p>
@@ -117,7 +114,7 @@ export function SceneStage({
           )}
         </div>
       ) : (
-        <SkyScene playing={playing} safe={safe} look={skyLook} />
+        <SkyScene playing={playing} look={skyLook} />
       )}
     </div>
   );

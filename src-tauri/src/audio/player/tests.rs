@@ -1859,7 +1859,7 @@ fn davul_vuruslari_onbellekten_yonetmene_gelir_oynatici_beklemez() {
     assert!(grid.beats.len() > 20);
     let director = spectrogram.choreography().unwrap();
     for &beat in &grid.beats {
-        let r = director.frame_at(beat + 0.01, false).rhythm;
+        let r = director.frame_at(beat + 0.01).rhythm;
         assert_eq!((r.drum, r.drum_pulse), (DrumKind::None, 0.0));
     }
 
@@ -1889,7 +1889,7 @@ fn davul_vuruslari_onbellekten_yonetmene_gelir_oynatici_beklemez() {
     assert_eq!(spectrogram.drums().as_deref(), Some(&hits));
     let kick_at = |spectrogram: &Spectrogram| {
         let director = spectrogram.choreography().unwrap();
-        let r = director.frame_at(grid.beats[6] + 0.01, false).rhythm;
+        let r = director.frame_at(grid.beats[6] + 0.01).rhythm;
         // Varsayılan modda nabız × vuruşun gücü.
         (
             r.drum,
@@ -1954,7 +1954,7 @@ fn calarken_biten_davul_gelir_paket_kaldirilinca_gider() {
         let r = s
             .choreography()
             .unwrap()
-            .frame_at(grid.beats[6] + 0.01, false)
+            .frame_at(grid.beats[6] + 0.01)
             .rhythm;
         r.drum == DrumKind::Kick
     };

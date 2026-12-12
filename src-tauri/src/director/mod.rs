@@ -14,23 +14,18 @@
 //!   yoğunluğu).
 //!
 //! **Ölçü güveni:** şarkı haritasının ölçüsü belirsizse ([`SongMap::bars_confident`]) ölçü başı
-//! vurgusu yapılmaz; güvenli moddaki seyrek nabız da ölçü başlarından değil vuruşlardan gelir.
+//! vurgusu yapılmaz.
 //!
-//! **Nabız hızı:** Varsayılan modda her vuruş bir nabızdır (sınır yok; proje sahibinin kararı,
-//! 24 Ekim 2026; ilk açılışta ışığa duyarlılık uyarısı gösterilir). Epilepsi güvenli modunda
-//! nabız olayları arasında en az [`SAFE_PULSE_INTERVAL`] saniye vardır (saniyede en fazla 1) ve
-//! ölçü başı vurgusu yoktur. Güvenli moddaki seyreltme sabit adımlıdır ([`stride`]): eşiğe yakın
-//! tempoda vuruş titreşimi deseni bozmaz. Diğer bütün değerler yumuşak değişir. Güvenli modda
-//! sahneler parlaklığı yalnızca bu değerlerden türetir ve kendi parlama testlerini taşır.
+//! **Nabız hızı:** her vuruş bir nabızdır (sınır yok; proje sahibinin kararı, 24 Ekim 2026; epilepsi
+//! güvenli modu 11 Aralık 2026'da sahibinin kararıyla kaldırıldı). Diğer bütün değerler yumuşak
+//! değişir.
 //!
 //! **Davul** ("Davul paketi" kuruluysa ve şarkının davul parçası hesaplandıysa; plan
 //! `docs/arastirma/davul-olcum/PAKET-SONUC.md` §6): davul nabzın **zamanını** değiştirmez, yalnızca
 //! **türünü** seçer ([`DrumKind`]): nabız anının ±[`DRUM_WINDOW`] içinde bas davul varsa "bas davul",
-//! yoksa trampet varsa "trampet", yoksa "yok". Varsayılan modda her nabız ayrı davul olayıdır ve
-//! `drum_pulse` = `pulse` × vuruşun gücü; güvenli modda yalnızca seçilen güvenli nabzın türü
-//! belirlenir ve `drum_pulse` `pulse`'un aynısıdır (yeni parlama kaynağı yok). Hi-hat parlaklığa
-//! bağlanmaz: yalnızca varsayılan modda dokunun hareketine (`texture.motion`, hız sınırlı; arayüzde yalnızca hız
-//! sürer); güvenli modda hareket davulsuz hâliyle aynıdır (güvenli modun davranışı değişmez). Davul yoksa
+//! yoksa trampet varsa "trampet", yoksa "yok". Her nabız ayrı davul olayıdır ve
+//! `drum_pulse` = `pulse` × vuruşun gücü. Hi-hat parlaklığa bağlanmaz: yalnızca dokunun hareketine
+//! (`texture.motion`, hız sınırlı; arayüzde yalnızca hız sürer). Davul yoksa
 //! [`DirectorFrame`] davuldan önceki hâliyle bit bit aynıdır (`drum` "yok", `drum_pulse` 0).
 
 use serde::Serialize;
@@ -39,8 +34,6 @@ use crate::analysis::beats::BeatGrid;
 use crate::analysis::drums::{DrumHit, DrumHits};
 use crate::analysis::structure::SongMap;
 
-/// Epilepsi güvenli modunda: saniyede en fazla 1 nabız.
-pub const SAFE_PULSE_INTERVAL: f64 = 1.0;
 /// Beklentinin kurulduğu süre (ölçü): droptan önceki 8 ölçü.
 const ANTICIPATION_BARS: f64 = 8.0;
 /// Boşalmanın söndüğü süre (ölçü).
@@ -103,8 +96,7 @@ pub struct Rhythm {
     /// Son nabzın davul türü ("Davul paketi"; paket yoksa ya da şarkının davul parçası henüz
     /// hesaplanmadıysa hep "yok").
     pub drum: DrumKind,
-    /// O türün sönümü (0..1; tür "yok"sa 0). Varsayılan modda `pulse` × vuruşun gücü; güvenli modda
-    /// `pulse`'un aynısı (davul yeni parlama kaynağı eklemez).
+    /// O türün sönümü (0..1; tür "yok"sa 0): `pulse` × vuruşun gücü.
     pub drum_pulse: f32,
 }
 
@@ -128,8 +120,8 @@ pub enum DrumKind {
 pub struct Texture {
     /// Ayrıntı: tizlerin canlılığı (0..1, şarkıya göre).
     pub detail: f32,
-    /// Hareket: vuruş yoğunluğu (0..1, şarkıya göre). Davul paketi varsa varsayılan modda hi-hat
-    /// yoğunluğu da katılır (hız sınırlı); güvenli modda katılmaz.
+    /// Hareket: vuruş yoğunluğu (0..1, şarkıya göre). Davul paketi varsa hi-hat yoğunluğu da
+    /// katılır (hız sınırlı).
     pub motion: f32,
 }
 
@@ -141,19 +133,15 @@ pub struct Choreography {
     map: SongMap,
     /// Güveni yeterli droplar: beklenti ve açılım yalnızca bunlarda (arayüzün gösterdikleri).
     drops: Vec<f64>,
-    /// Nabız olayları (saniye): normal mod (her vuruş) ve güvenli mod (saniyede en fazla 1).
+    /// Nabız olayları (saniye): her vuruş.
     pulses: Vec<f64>,
-    safe_pulses: Vec<f64>,
-    /// Nabızların davul türü ve vuruşun gücü (`pulses` ile aynı sırada; davul yoksa boş) ve güvenli
-    /// nabızların türü (`safe_pulses` ile aynı sırada).
+    /// Nabızların davul türü ve vuruşun gücü (`pulses` ile aynı sırada; davul yoksa boş).
     pulse_drums: Vec<(DrumKind, f32)>,
-    safe_pulse_drums: Vec<DrumKind>,
-    /// Ölçü başı vurguları (güvenli modda yok).
+    /// Ölçü başı vurguları.
     accents: Vec<f64>,
     detail: Vec<f32>,
     motion: Vec<f32>,
-    /// Hi-hat'li hareket (davul paketi; hi-hat yoğunluğu şarkıda değişiyorsa): yalnızca varsayılan
-    /// modda kullanılır, güvenli modda `motion` davulsuz hâliyle kalır.
+    /// Hi-hat'li hareket (davul paketi; hi-hat yoğunluğu şarkıda değişiyorsa); yoksa `motion`.
     hihat_motion: Option<Vec<f32>>,
 }
 
@@ -173,15 +161,8 @@ impl Choreography {
         // Ölçü başları yalnızca güvenliyse vurgulanır; yanlış ölçü vurgusu hiç vurgu olmamasından
         // kötüdür.
         let bars_confident = map.bars_confident();
-        let anchor = map.downbeats.first().copied();
-        // Varsayılan mod: her vuruş bir nabız (hız sınırı yok).
+        // Her vuruş bir nabız (hız sınırı yok).
         let pulses = beats.beats.clone();
-        // Güvenli mod: ölçü başları (ölçü belirsizse vuruşlar), en fazla saniyede bir.
-        let safe_pulses = if bars_confident {
-            stride(&map.downbeats, SAFE_PULSE_INTERVAL, anchor)
-        } else {
-            stride(&beats.beats, SAFE_PULSE_INTERVAL, anchor)
-        };
         // Vurgu yalnızca nabız da olan ölçü başlarında: vurgular nabızların alt kümesidir.
         let accents = if bars_confident {
             map.downbeats
@@ -212,17 +193,14 @@ impl Choreography {
         // Aramalar sıralı liste ister; bozuk ya da eski bir kayıt sırasız gelirse sıralanmış kopyası kullanılır.
         let sorted_drums = drums.filter(|d| !is_sorted(d)).map(sorted);
         let drums = sorted_drums.as_ref().or(drums);
-        // Hi-hat'li hareket yalnızca varsayılan modda (güvenli modun davranışı değişmez).
+        // Hi-hat'li hareket (hi-hat yoğunluğu şarkıda değişiyorsa).
         let hihat_motion = drums
             .map(|d| &d.hihat[..])
             .filter(|h| !h.is_empty())
             .and_then(|hihat| hihat_motion(&motion, hihat));
-        let (pulse_drums, safe_pulse_drums) = match drums {
-            Some(drums) => (
-                pulses.iter().map(|&p| drum_at(drums, p)).collect(),
-                safe_pulses.iter().map(|&p| drum_at(drums, p).0).collect(),
-            ),
-            None => (Vec::new(), Vec::new()),
+        let pulse_drums = match drums {
+            Some(drums) => pulses.iter().map(|&p| drum_at(drums, p)).collect(),
+            None => Vec::new(),
         };
 
         Self {
@@ -231,9 +209,7 @@ impl Choreography {
             map: map.clone(),
             drops: map.confident_drops().collect(),
             pulses,
-            safe_pulses,
             pulse_drums,
-            safe_pulse_drums,
             accents,
             detail,
             motion,
@@ -241,8 +217,8 @@ impl Choreography {
         }
     }
 
-    /// Verilen anın yönetmen notu. `safe`: epilepsi güvenli modu.
-    pub fn frame_at(&self, seconds: f64, safe: bool) -> DirectorFrame {
+    /// Verilen anın yönetmen notu.
+    pub fn frame_at(&self, seconds: f64) -> DirectorFrame {
         let t = if seconds.is_finite() {
             seconds.max(0.0)
         } else {
@@ -278,23 +254,14 @@ impl Choreography {
             .map(|&d| decay(t - d, RELEASE_BARS * bar_len / 3.0))
             .fold(0.0, f64::max);
 
-        let (pulse_events, accent_events) = if safe {
-            (&self.safe_pulses, &[][..])
-        } else {
-            (&self.pulses, &self.accents[..])
-        };
+        let (pulse_events, accent_events) = (&self.pulses, &self.accents[..]);
         let last_pulse = last_index_before(pulse_events, t);
         let pulse = last_pulse.map_or(0.0, |i| decay(t - pulse_events[i], beat_len * 0.25));
         let accent = last_index_before(accent_events, t)
             .map_or(0.0, |i| decay(t - accent_events[i], beat_len * 0.5));
         let pulse_out = (pulse * (0.4 + 0.6 * mood)) as f32;
-        // Davul nabzın yalnızca türünü seçer: güvenli modda sönümü nabzın aynısı (yeni parlama yok),
-        // varsayılan modda nabız × vuruşun gücü (ikisi de ruh hâliyle aynı ölçekte).
+        // Davul nabzın yalnızca türünü seçer: sönümü nabız × vuruşun gücü (ruh hâliyle aynı ölçekte).
         let (drum, drum_pulse) = match last_pulse {
-            Some(i) if safe => match self.safe_pulse_drums.get(i).copied().unwrap_or_default() {
-                DrumKind::None => (DrumKind::None, 0.0),
-                kind => (kind, pulse_out),
-            },
             Some(i) => match self.pulse_drums.get(i).copied() {
                 Some((kind, strength)) if kind != DrumKind::None => (kind, pulse_out * strength),
                 _ => (DrumKind::None, 0.0),
@@ -344,54 +311,10 @@ impl Choreography {
             },
             texture: Texture {
                 detail: sample(&self.detail),
-                motion: sample(match (&self.hihat_motion, safe) {
-                    (Some(curve), false) => curve,
-                    _ => &self.motion,
-                }),
+                motion: sample(self.hihat_motion.as_deref().unwrap_or(&self.motion)),
             },
         }
     }
-}
-
-/// Titreşim payı (saniye): vuruş aralığı eşiğe bundan yakınsa bir sonraki adım seçilir.
-const STRIDE_MARGIN: f64 = 0.02;
-
-/// Olayları düzenli adımla seyrekleştirir: ızgaranın tipik aralığının `min_gap`'i (titreşim
-/// payıyla) aşan en küçük katı adım olur ve her `adım`. olay alınır; faz `anchor`'a (ilk ölçü
-/// başı) hizalanır ki ölçü başları nabza düşsün. Açgözlü seyreltme eşiğe yakın tempoda (güvenli
-/// modda 120 BPM: iki vuruş tam 1 s) ±6 ms titreşimle "iki / üç vuruşta bir" arasında gidip
-/// gelirdi; sabit adım bunu önler. Düzensiz ızgarada (tempo değişimi) son güvence yine [`thin`].
-fn stride(events: &[f64], min_gap: f64, anchor: Option<f64>) -> Vec<f64> {
-    let mut gaps: Vec<f64> = events.windows(2).map(|w| w[1] - w[0]).collect();
-    if gaps.is_empty() {
-        return thin(events, min_gap);
-    }
-    gaps.sort_by(f64::total_cmp);
-    let typical = gaps[gaps.len() / 2];
-    if !typical.is_finite() || typical <= 1e-3 {
-        return thin(events, min_gap);
-    }
-    let step = ((min_gap + STRIDE_MARGIN) / typical).ceil().max(1.0) as usize;
-    let anchor_index = anchor.map_or(0, |a| events.partition_point(|&e| e < a - 1e-6));
-    let phase = anchor_index % step;
-    let picked: Vec<f64> = events
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| i % step == phase)
-        .map(|(_, &e)| e)
-        .collect();
-    thin(&picked, min_gap)
-}
-
-/// Olayları seyrekleştirir: bir öncekine `min_gap`'ten yakın olan atılır.
-fn thin(events: &[f64], min_gap: f64) -> Vec<f64> {
-    let mut out: Vec<f64> = Vec::with_capacity(events.len());
-    for &e in events {
-        if out.last().is_none_or(|&last| e - last >= min_gap) {
-            out.push(e);
-        }
-    }
-    out
 }
 
 /// `t` anında ya da öncesindeki son olayın sırası.
@@ -611,17 +534,17 @@ mod tests {
     }
 
     /// 60 kare/sn'de nabzın yükseliş sayısı (saniyede).
-    fn pulse_rate(c: &Choreography, safe: bool, seconds: f64) -> f64 {
-        pulse_rate_between(c, safe, 0.0, seconds)
+    fn pulse_rate(c: &Choreography, seconds: f64) -> f64 {
+        pulse_rate_between(c, 0.0, seconds)
     }
 
     /// `from`–`to` saniyeleri arasında nabzın yükseliş sayısı (saniyede).
-    fn pulse_rate_between(c: &Choreography, safe: bool, from: f64, to: f64) -> f64 {
+    fn pulse_rate_between(c: &Choreography, from: f64, to: f64) -> f64 {
         let seconds = to - from;
-        let mut previous = c.frame_at(from - 1.0 / 60.0, safe).rhythm.pulse;
+        let mut previous = c.frame_at(from - 1.0 / 60.0).rhythm.pulse;
         let mut rises = 0;
         for i in 0..(seconds * 60.0) as usize {
-            let p = c.frame_at(from + i as f64 / 60.0, safe).rhythm.pulse;
+            let p = c.frame_at(from + i as f64 / 60.0).rhythm.pulse;
             if p > previous + 0.2 {
                 rises += 1;
             }
@@ -631,25 +554,18 @@ mod tests {
     }
 
     #[test]
-    fn normal_modda_her_vurus_nabiz_guvenli_modda_saniyede_bir() {
+    fn her_vurus_nabiz() {
         // Varsayılan mod sınırsız (proje sahibinin kararı): 240 BPM'de her vuruş nabız, saniyede 4.
         // İlk vuruş 1. saniyede: 7 saniyede 24 vuruş (≈ 3,4/sn); eski sınır (≤ 3/sn) aşılır.
         let (fast, _) = choreography(240.0, 32);
-        let rate = pulse_rate(&fast, false, 7.0);
+        let rate = pulse_rate(&fast, 7.0);
         assert!((rate - 24.0 / 7.0).abs() < 0.2, "{rate}");
-        let later = pulse_rate_between(&fast, false, 2.0, 12.0);
+        let later = pulse_rate_between(&fast, 2.0, 12.0);
         assert!((later - 4.0).abs() < 0.2, "{later}");
         assert_eq!(fast.pulses, fast.beats, "her vuruş bir nabız");
         // 120 BPM: her vuruşta nabız (saniyede 2).
         let (normal, _) = choreography(120.0, 32);
-        assert!((pulse_rate(&normal, false, 8.0) - 2.0).abs() < 0.3);
-        // Güvenli mod: saniyede en fazla 1 (yalnızca ölçü başları), ölçü vurgusu yok.
-        assert!(pulse_rate(&fast, true, 7.0) <= 1.0);
-        assert!(fast
-            .safe_pulses
-            .windows(2)
-            .all(|w| w[1] - w[0] >= SAFE_PULSE_INTERVAL - 1e-9));
-        assert_eq!(fast.frame_at(5.0, true).rhythm.accent, 0.0);
+        assert!((pulse_rate(&normal, 8.0) - 2.0).abs() < 0.3);
     }
 
     /// Vuruşlara ±6 ms'lik belirlenimci titreşim ekler (dinamik programlamanın gerçek çıktısı gibi).
@@ -692,37 +608,6 @@ mod tests {
         // Vurgular nabızların alt kümesi.
         assert!(c.accents.iter().all(|a| c.pulses.contains(a)));
         assert!(!c.accents.is_empty());
-
-        // Güvenli mod, ölçü belirsiz, 120 BPM: iki vuruş tam 1,000 s; titreşimle "bir/iki/üç
-        // vuruşta bir" arasında gidip gelirdi. Beklenen: düzenli desen, aralık ≥ 1 s.
-        let (mut grid, mut map) = song(120.0, 40);
-        grid.beats = jittered(&grid.beats);
-        map.meter_confidence = 0.2;
-        let c = build_with(&grid, &map);
-        let gaps: Vec<f64> = c.safe_pulses.windows(2).map(|w| w[1] - w[0]).collect();
-        let first = gaps[0];
-        assert!(
-            gaps.iter()
-                .all(|g| (g - first).abs() < 0.02 && *g >= SAFE_PULSE_INTERVAL - 1e-9),
-            "güvenli nabız düzenli olmalı: {:?}",
-            gaps.iter().take(12).collect::<Vec<_>>()
-        );
-
-        // Güvenli mod, 3/4'te 180 BPM: ölçü tam 1,000 s. Beklenen: iki ölçüde bir, düzenli.
-        let (mut grid, mut map) = song(180.0, 40);
-        grid.beats = jittered(&grid.beats);
-        map.meter = 3;
-        map.downbeats = grid.beats.iter().step_by(3).copied().collect();
-        let c = build_with(&grid, &map);
-        assert!(
-            regular(&c.safe_pulses, 2.0),
-            "güvenli nabız iki ölçüde bir olmalı: {:?}",
-            c.safe_pulses
-                .windows(2)
-                .map(|w| w[1] - w[0])
-                .take(12)
-                .collect::<Vec<_>>()
-        );
     }
 
     #[test]
@@ -733,20 +618,18 @@ mod tests {
         let onset: Vec<f32> = (0..frames).map(|i| (i % 30) as f32 / 30.0).collect();
         let sure = Choreography::build(&grid, &map, &bands, 32, &onset, 60.0, None);
         let downbeat = map.downbeats[4];
-        assert!(sure.frame_at(downbeat + 0.01, false).rhythm.accent > 0.3);
-        assert!(sure.frame_at(downbeat, false).rhythm.bars_confident);
+        assert!(sure.frame_at(downbeat + 0.01).rhythm.accent > 0.3);
+        assert!(sure.frame_at(downbeat).rhythm.bars_confident);
 
         map.meter_confidence = 0.2;
         let unsure = Choreography::build(&grid, &map, &bands, 32, &onset, 60.0, None);
         for i in 0..600 {
-            let frame = unsure.frame_at(i as f64 / 60.0 + 1.0, false);
+            let frame = unsure.frame_at(i as f64 / 60.0 + 1.0);
             assert_eq!(frame.rhythm.accent, 0.0);
             assert!(!frame.rhythm.bars_confident);
         }
-        // Vuruşa tepki sürer; güvenli moddaki seyrek nabız vuruşlardan gelir (saniyede ≤ 1).
-        assert!(pulse_rate(&unsure, false, 8.0) > 1.5);
-        let safe = pulse_rate(&unsure, true, 8.0);
-        assert!(safe > 0.5 && safe <= 1.0, "{safe}");
+        // Vuruşa tepki sürer.
+        assert!(pulse_rate(&unsure, 8.0) > 1.5);
     }
 
     #[test]
@@ -754,7 +637,7 @@ mod tests {
         let (c, map) = choreography(128.0, 24);
         let drop = map.drops[0];
         let bar = 4.0 * 60.0 / 128.0;
-        let at = |t: f64| c.frame_at(t, false).rhythm;
+        let at = |t: f64| c.frame_at(t).rhythm;
         // 8 ölçüden önce beklenti yok; drop'a yaklaştıkça artar.
         assert_eq!(at(drop - 8.5 * bar).anticipation, 0.0);
         let rising: Vec<f32> = (0..=16)
@@ -780,7 +663,7 @@ mod tests {
         let onset: Vec<f32> = (0..frames).map(|i| (i % 30) as f32 / 30.0).collect();
         let c = Choreography::build(&grid, &map, &bands, 32, &onset, 60.0, None);
         for t in [drop - 4.0, drop - 0.01, drop, drop + 0.5, drop + 4.0] {
-            let rhythm = c.frame_at(t, false).rhythm;
+            let rhythm = c.frame_at(t).rhythm;
             assert_eq!((rhythm.anticipation, rhythm.release), (0.0, 0.0), "{t}");
         }
     }
@@ -789,19 +672,15 @@ mod tests {
     fn atmosfer_bolume_gore_ve_yumusak() {
         let (c, map) = choreography(120.0, 24);
         let drop = map.drops[0];
-        let calm = c.frame_at(drop - 4.0, false).atmosphere;
-        let loud = c.frame_at(drop + 4.0, false).atmosphere;
+        let calm = c.frame_at(drop - 4.0).atmosphere;
+        let loud = c.frame_at(drop + 4.0).atmosphere;
         assert_eq!((calm.section, calm.theme), (0, 0));
         assert_eq!((loud.section, loud.theme), (1, 1));
         assert!(loud.mood > calm.mood + 0.5);
         assert!(loud.warmth > calm.warmth);
         // Bölüm geçişi ani değil: 10 ms adımlarla ruh hâli en fazla küçük adımlarla değişir.
         let moods: Vec<f32> = (0..300)
-            .map(|i| {
-                c.frame_at(drop - 1.5 + i as f64 * 0.01, false)
-                    .atmosphere
-                    .mood
-            })
+            .map(|i| c.frame_at(drop - 1.5 + i as f64 * 0.01).atmosphere.mood)
             .collect();
         let biggest = moods
             .windows(2)
@@ -810,11 +689,17 @@ mod tests {
         assert!(biggest < 0.1, "{biggest}");
     }
 
-    /// Davuldan önceki koddan alınan özet (14 Kasım 2026, davul bağlanmadan önceki `main`).
-    const LEGACY_HASH: u64 = 10_480_657_707_971_765_217;
+    /// Eski alanların özeti, varsayılan mod. Güvenli mod kaldırılmadan önceki kodla alındı
+    /// (11 Aralık 2026; o kodun iki modlu özeti 14 Kasım'da davul bağlanmadan önceki `main`'den):
+    /// güvenli modun kaldırılması varsayılan modun notunu bit bit değiştirmez.
+    const LEGACY_HASH: u64 = 12_854_759_933_031_761_785;
+
+    /// Davullu tam notun (`DirectorFrame`'in JSON'u) FNV-1a özeti, varsayılan mod; güvenli mod
+    /// kaldırılmadan önceki kodla alındı (12 Aralık 2026; örnek veri trigonometrisiz).
+    const DRUM_HASH: u64 = 9_588_036_718_893_729_873;
 
     /// Eski alanların (davuldan önceki `DirectorFrame`) bütün bitlerinin FNV-1a özeti: üç şarkıda,
-    /// iki modda, 60 kare/sn.
+    /// 60 kare/sn.
     fn legacy_hash(choreographies: &[&Choreography]) -> u64 {
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
         let mut feed = |bits: u64| {
@@ -824,29 +709,27 @@ mod tests {
             }
         };
         for c in choreographies {
-            for safe in [false, true] {
-                for i in 0..(70 * 60) {
-                    let f = c.frame_at(i as f64 / 60.0 - 0.5, safe);
-                    let a = f.atmosphere;
-                    feed(a.section as u64);
-                    feed(a.theme as u64);
-                    feed(u64::from(a.mood.to_bits()));
-                    feed(u64::from(a.warmth.to_bits()));
-                    let r = f.rhythm;
-                    for v in [
-                        r.pulse,
-                        r.accent,
-                        r.beat_phase,
-                        r.bar_phase,
-                        r.anticipation,
-                        r.release,
-                    ] {
-                        feed(u64::from(v.to_bits()));
-                    }
-                    feed(u64::from(r.bars_confident));
-                    feed(u64::from(f.texture.detail.to_bits()));
-                    feed(u64::from(f.texture.motion.to_bits()));
+            for i in 0..(70 * 60) {
+                let f = c.frame_at(i as f64 / 60.0 - 0.5);
+                let a = f.atmosphere;
+                feed(a.section as u64);
+                feed(a.theme as u64);
+                feed(u64::from(a.mood.to_bits()));
+                feed(u64::from(a.warmth.to_bits()));
+                let r = f.rhythm;
+                for v in [
+                    r.pulse,
+                    r.accent,
+                    r.beat_phase,
+                    r.bar_phase,
+                    r.anticipation,
+                    r.release,
+                ] {
+                    feed(u64::from(v.to_bits()));
                 }
+                feed(u64::from(r.bars_confident));
+                feed(u64::from(f.texture.detail.to_bits()));
+                feed(u64::from(f.texture.motion.to_bits()));
             }
         }
         hash
@@ -861,6 +744,24 @@ mod tests {
         let (unsure_grid, mut unsure_map) = song(120.0, 32);
         unsure_map.meter_confidence = 0.2;
         vec![regular, (grid, map), (unsure_grid, unsure_map)]
+    }
+
+    #[test]
+    fn davullu_yonetmen_notu_degismez() {
+        // Güvenli mod kaldırılırken varsayılan modun davullu notu (davul türü, gücü, hi-hat'li
+        // hareket dahil) bit bit aynı kalmalı.
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for (grid, map) in legacy_songs() {
+            let c = build_drums(&grid, &map, &kick_and_hats(&grid));
+            for i in 0..(70 * 60) {
+                let f = c.frame_at(i as f64 / 60.0 - 0.5);
+                for byte in serde_json::to_string(&f).unwrap().bytes() {
+                    hash ^= u64::from(byte);
+                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+        }
+        assert_eq!(hash, DRUM_HASH);
     }
 
     #[test]
@@ -880,11 +781,9 @@ mod tests {
         let refs: Vec<&Choreography> = built.iter().collect();
         assert_eq!(legacy_hash(&refs), LEGACY_HASH, "boş davul");
         for c in &built {
-            for safe in [false, true] {
-                for i in 0..(40 * 60) {
-                    let r = c.frame_at(i as f64 / 60.0, safe).rhythm;
-                    assert_eq!((r.drum, r.drum_pulse), (DrumKind::None, 0.0));
-                }
+            for i in 0..(40 * 60) {
+                let r = c.frame_at(i as f64 / 60.0).rhythm;
+                assert_eq!((r.drum, r.drum_pulse), (DrumKind::None, 0.0));
             }
         }
     }
@@ -920,7 +819,9 @@ mod tests {
                 .filter(|i| (i / 16) % 2 == 0 || i % 2 == 0)
                 .map(|i| DrumHit {
                     frame: ((first + i as f64 * beat / 2.0) * 100.0).round() as u32,
-                    strength: 0.5 + 0.4 * ((i as f32) * 0.37).sin().abs(),
+                    // Trigonometrisiz desen: `sin` Windows ve Linux'ta son bitte ayrışabilir, özet
+                    // iki sistemde de aynı olmalı.
+                    strength: 0.5 + 0.4 * ((i * 7) % 17) as f32 / 16.0,
                 })
                 .collect(),
         }
@@ -932,12 +833,12 @@ mod tests {
     }
 
     /// Nabzın (ya da davul nabzının) 60 kare/sn'de yükseliş anları.
-    fn rises(c: &Choreography, safe: bool, to: f64, value: impl Fn(&Rhythm) -> f32) -> Vec<f64> {
-        let mut previous = value(&c.frame_at(-1.0 / 60.0, safe).rhythm);
+    fn rises(c: &Choreography, to: f64, value: impl Fn(&Rhythm) -> f32) -> Vec<f64> {
+        let mut previous = value(&c.frame_at(-1.0 / 60.0).rhythm);
         let mut out = Vec::new();
         for i in 0..(to * 60.0) as usize {
             let t = i as f64 / 60.0;
-            let v = value(&c.frame_at(t, safe).rhythm);
+            let v = value(&c.frame_at(t).rhythm);
             if v > previous + 0.05 {
                 out.push(t);
             }
@@ -947,7 +848,7 @@ mod tests {
     }
 
     #[test]
-    fn guvenli_modda_davul_yeni_parlama_eklemez_hi_hat_hicbir_seye_dokunmaz() {
+    fn davul_yeni_parlama_eklemez_hi_hat_yalnizca_hareketi_hiz_sinirli_degistirir() {
         // 240 BPM (vuruş 0,25 sn): her vuruşta bas davul, her sekizlikte hi-hat.
         for (bpm, unsure) in [(240.0, false), (128.0, false), (174.0, true)] {
             let (grid, mut map) = song(bpm, 40);
@@ -965,71 +866,38 @@ mod tests {
                 },
             );
             let plain = build_with(&grid, &map);
-            assert!(with_hats
-                .safe_pulses
-                .windows(2)
-                .all(|w| w[1] - w[0] >= SAFE_PULSE_INTERVAL - 1e-9));
-            assert_eq!(
-                with_hats.safe_pulses, plain.safe_pulses,
-                "nabız zamanı aynı"
-            );
+            assert_eq!(with_hats.pulses, plain.pulses, "nabız zamanı aynı");
             let end = 40.0 * 4.0 * 60.0 / bpm;
-            for which in [
-                (|r: &Rhythm| r.pulse) as fn(&Rhythm) -> f32,
-                |r: &Rhythm| r.drum_pulse,
-            ] {
-                let up = rises(&with_hats, true, end, which);
-                assert!(up.len() > 5, "{bpm}: nabız var");
-                assert!(
-                    up.windows(2)
-                        .all(|w| w[1] - w[0] >= SAFE_PULSE_INTERVAL - 1e-9),
-                    "{bpm}: nabızlar arası ≥ 1 sn: {up:?}"
-                );
-            }
+            // Hi-hat yalnızca hareketi değiştirir (parlaklık alanları aynı), hızı sınırlı.
+            let step = MOTION_SLEW_PER_SECOND / TEXTURE_RATE + 1e-6;
+            let mut motion_differs = false;
+            let mut previous = with_hats.frame_at(0.0).texture.motion;
             for i in 0..(end * 60.0) as usize {
                 let t = i as f64 / 60.0;
-                let a = with_hats.frame_at(t, true);
-                let b = kick_only.frame_at(t, true);
-                // Güvenli modda hi-hat hiçbir şeye dokunmaz: hareket dahil bütün not aynı.
-                assert_eq!(a, b, "{bpm} {t}: güvenli modda hi-hat notu değiştirmemeli");
-                assert!(same_light(&a, &b));
-                // Davul yalnızca türü seçer: eski alanlar (hareket dahil) davulsuz notla aynı.
-                let p = plain.frame_at(t, true);
+                let a = with_hats.frame_at(t);
+                let b = kick_only.frame_at(t);
+                assert!(
+                    same_light(&a, &b),
+                    "{bpm} {t}: hi-hat parlaklığa dokunmamalı"
+                );
+                // Davul yalnızca türü seçer: nabız, vurgu, beklenti, açılım ve atmosfer davulsuz
+                // notla aynı.
+                let p = plain.frame_at(t);
                 assert_eq!(
                     (
                         a.rhythm.pulse,
                         a.rhythm.accent,
                         a.rhythm.anticipation,
                         a.rhythm.release,
-                        a.texture,
                     ),
                     (
                         p.rhythm.pulse,
                         p.rhythm.accent,
                         p.rhythm.anticipation,
                         p.rhythm.release,
-                        p.texture,
                     )
                 );
                 assert_eq!(a.atmosphere, p.atmosphere);
-                // Güvenli modda davul nabzı, nabzın kendisi (tür varsa).
-                match a.rhythm.drum {
-                    DrumKind::None => assert_eq!(a.rhythm.drum_pulse, 0.0),
-                    _ => assert_eq!(a.rhythm.drum_pulse, a.rhythm.pulse),
-                }
-            }
-            // Varsayılan modda hi-hat yalnızca hareketi değiştirir (parlaklık alanları aynı), hızı sınırlı.
-            let step = MOTION_SLEW_PER_SECOND / TEXTURE_RATE + 1e-6;
-            let mut motion_differs = false;
-            let mut previous = with_hats.frame_at(0.0, false).texture.motion;
-            for i in 0..(end * 60.0) as usize {
-                let t = i as f64 / 60.0;
-                let a = with_hats.frame_at(t, false);
-                let b = kick_only.frame_at(t, false);
-                assert!(
-                    same_light(&a, &b),
-                    "{bpm} {t}: hi-hat parlaklığa dokunmamalı"
-                );
                 let m = a.texture.motion;
                 assert!(
                     (m - previous).abs() as f64 <= step,
@@ -1038,15 +906,12 @@ mod tests {
                 previous = m;
                 motion_differs |= m != b.texture.motion;
             }
-            assert!(
-                motion_differs,
-                "{bpm}: varsayılan modda hi-hat dokuya bağlı olmalı"
-            );
-            // Güvenli nabızların hepsi bas davul (her vuruşta bas davul var).
+            assert!(motion_differs, "{bpm}: hi-hat dokuya bağlı olmalı");
+            // Bütün nabızlar bas davul (her vuruşta bas davul var).
             assert!(with_hats
-                .safe_pulse_drums
+                .pulse_drums
                 .iter()
-                .all(|&k| k == DrumKind::Kick));
+                .all(|&(k, _)| k == DrumKind::Kick));
         }
     }
 
@@ -1065,24 +930,22 @@ mod tests {
         let kinds: Vec<DrumKind> = c.pulse_drums.iter().take(6).map(|d| d.0).collect();
         use DrumKind::{Kick, None as No, Snare};
         assert_eq!(kinds, vec![Kick, Snare, Kick, No, No, Kick]);
-        for safe in [false, true] {
-            let r = c.frame_at(b[0] + 0.01, safe).rhythm;
-            assert_eq!(r.drum, Kick, "safe {safe}");
-        }
-        let r = c.frame_at(b[1] + 0.01, false).rhythm;
+        let r = c.frame_at(b[0] + 0.01).rhythm;
+        assert_eq!(r.drum, Kick);
+        let r = c.frame_at(b[1] + 0.01).rhythm;
         assert_eq!(r.drum, Snare);
         assert!(r.drum_pulse > 0.1 && (r.drum_pulse - 0.6 * r.pulse).abs() < 1e-6);
-        let r = c.frame_at(b[3] + 0.01, false).rhythm;
+        let r = c.frame_at(b[3] + 0.01).rhythm;
         assert_eq!((r.drum, r.drum_pulse), (No, 0.0));
     }
 
     #[test]
-    fn guvenli_modda_trampet_ve_davulsuz_nabiz_bozuk_guc_ve_sirasiz_kayit() {
-        // Güvenli nabızlar (120 BPM, ölçü başları: 2 sn'de bir) sırayla trampet, bas davul yok, hiçbiri.
+    fn trampet_ve_davulsuz_nabiz_bozuk_guc_ve_sirasiz_kayit() {
+        // Nabızlar (120 BPM, her vuruş) sırayla trampet, bas davul, hiçbiri.
         let (grid, map) = song(120.0, 24);
-        let safe = build_with(&grid, &map).safe_pulses;
-        let kick: Vec<f64> = safe.iter().skip(1).step_by(3).copied().collect();
-        let snare: Vec<f64> = safe.iter().step_by(3).copied().collect();
+        let pulses = build_with(&grid, &map).pulses;
+        let kick: Vec<f64> = pulses.iter().skip(1).step_by(3).copied().collect();
+        let snare: Vec<f64> = pulses.iter().step_by(3).copied().collect();
         let mut drums = DrumHits {
             kick: hits(kick.iter().rev().copied(), 0.8), // sırasız (bozuk/eski kayıt)
             snare: hits(snare.iter().copied(), f32::NAN), // bozuk güç
@@ -1090,29 +953,28 @@ mod tests {
         };
         let c = build_drums(&grid, &map, &drums);
         use DrumKind::{Kick, None as No, Snare};
-        let kinds: Vec<DrumKind> = c.safe_pulse_drums.iter().take(6).copied().collect();
+        let kinds: Vec<DrumKind> = c.pulse_drums.iter().take(6).map(|d| d.0).collect();
         assert_eq!(kinds, vec![Snare, Kick, No, Snare, Kick, No]);
-        for (i, &p) in safe.iter().enumerate().take(6) {
-            let r = c.frame_at(p + 0.02, true).rhythm;
+        for (i, &p) in pulses.iter().enumerate().take(6) {
+            let r = c.frame_at(p + 0.02).rhythm;
+            // Bozuk güç 0 sayılır (NaN sızmaz).
+            assert!(r.drum_pulse.is_finite());
             match i % 3 {
-                2 => assert_eq!((r.drum, r.drum_pulse), (No, 0.0)),
-                _ => assert_eq!(r.drum_pulse, r.pulse, "güvenli modda nabzın aynısı"),
-            }
-            // Varsayılan modda bozuk güç 0 sayılır (NaN sızmaz).
-            let d = c.frame_at(p + 0.02, false).rhythm;
-            assert!(d.drum_pulse.is_finite());
-            if i % 3 == 0 {
-                assert_eq!((d.drum, d.drum_pulse), (Snare, 0.0));
+                0 => assert_eq!((r.drum, r.drum_pulse), (Snare, 0.0)),
+                1 => {
+                    assert_eq!(r.drum, Kick);
+                    assert!((r.drum_pulse - 0.8 * r.pulse).abs() < 1e-6);
+                }
+                _ => assert_eq!((r.drum, r.drum_pulse), (No, 0.0)),
             }
         }
         // Şarkının başından önce ve sonundan sonra da tanımlı.
-        assert_eq!(c.frame_at(-1.0, true).rhythm.drum, No);
-        assert!(c.frame_at(1e6, false).rhythm.drum_pulse.is_finite());
+        assert_eq!(c.frame_at(-1.0).rhythm.drum, No);
+        assert!(c.frame_at(1e6).rhythm.drum_pulse.is_finite());
         // Sıralı kayıtla aynı sonuç.
         drums.kick.sort_by_key(|h| h.frame);
         let ordered = build_drums(&grid, &map, &drums);
-        assert_eq!(ordered.safe_pulse_drums, c.safe_pulse_drums);
-        assert_eq!(ordered.pulse_drums.len(), c.pulse_drums.len());
+        assert_eq!(ordered.pulse_drums, c.pulse_drums);
     }
 
     #[test]
@@ -1141,14 +1003,14 @@ mod tests {
             hihat: Vec::new(),
         };
         let c = build_drums(&grid, &map, &drums);
-        let up = rises(&c, false, 12.0, |r| r.drum_pulse);
+        let up = rises(&c, 12.0, |r| r.drum_pulse);
         let later = up.iter().filter(|&&t| (2.0..12.0).contains(&t)).count();
         assert!((later as f64 / 10.0 - 4.0).abs() < 0.2, "{later}");
         let plain = build_with(&grid, &map);
         for (i, &beat) in grid.beats.iter().enumerate().take(40) {
             let t = beat + 0.005;
-            let r = c.frame_at(t, false).rhythm;
-            let p = plain.frame_at(t, false).rhythm;
+            let r = c.frame_at(t).rhythm;
+            let p = plain.frame_at(t).rhythm;
             assert_eq!(r.pulse, p.pulse, "nabız aynı");
             // Nabızla aynı ölçek (ruh hâli dahil), vuruşun gücüyle çarpılmış.
             assert!(r.pulse > 0.2);
@@ -1165,11 +1027,11 @@ mod tests {
     #[test]
     fn faz_doku_ve_gecersiz_zaman() {
         let (c, _) = choreography(120.0, 16);
-        let f = c.frame_at(1.25, false);
+        let f = c.frame_at(1.25);
         assert!((f.rhythm.beat_phase - 0.5).abs() < 1e-6);
         assert!((f.rhythm.bar_phase - 0.125).abs() < 1e-6);
         assert!((0.0..=1.0).contains(&f.texture.detail) && (0.0..=1.0).contains(&f.texture.motion));
-        let nan = c.frame_at(f64::NAN, false);
+        let nan = c.frame_at(f64::NAN);
         assert_eq!(nan.rhythm.release, 0.0);
         let json = serde_json::to_value(f).unwrap();
         assert!(json["rhythm"]["beatPhase"].is_number() && json["atmosphere"]["theme"].is_number());

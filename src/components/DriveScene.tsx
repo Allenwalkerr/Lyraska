@@ -45,13 +45,12 @@ export function stepDash(
   frame: VisualFrame | null,
   dt: number,
   light: StageLight,
-  safe = false,
 ): DashState {
   const targets = frame
     ? resampleBands(frame.bands, DECK_BANDS)
     : new Array<number>(DECK_BANDS).fill(0);
   return {
-    meters: stepMeters(prev.meters, frame, dt, safe),
+    meters: stepMeters(prev.meters, frame, dt),
     spectrum: stepMeter(prev.spectrum, targets, dt, stagePeaks(light)),
   };
 }
@@ -67,8 +66,6 @@ function dashAtRest(state: DashState): boolean {
 
 export interface DriveSceneProps {
   playing: boolean;
-  /** Epilepsi güvenli modu: yol ve torpidonun ışığı yarı hızla değişir, VU ışığı saniyede en fazla bir yanar. */
-  safe?: boolean;
   /** Teybin ekranında kayan yazı (çalan şarkı); şarkı yoksa programın adı. */
   title?: string | null;
 }
@@ -113,7 +110,7 @@ function Reel({ cx }: { cx: number }) {
  * Torpidonun ışığı Görsel Yönetmen'i izler (sahne ışığı: bölüm teması, ruh hâli, drop).
  * Hiçbir markanın adı, logosu ya da yazı tipi kullanılmaz.
  */
-export function DriveScene({ playing, safe = false, title = null }: DriveSceneProps) {
+export function DriveScene({ playing, title = null }: DriveSceneProps) {
   const [dash, setDash] = useState<DashState>(DASH_AT_REST);
   const dashRef = useRef<HTMLDivElement>(null);
   const light = useRef<StageLight>(STAGE_LIGHT_AT_REST);
@@ -126,10 +123,9 @@ export function DriveScene({ playing, safe = false, title = null }: DriveScenePr
         stageLightInput(frame?.director ?? null),
         dt,
         reducedMotion,
-        safe,
       );
       setDash((prev) => {
-        const next = stepDash(prev, playing ? frame : null, dt, light.current, safe);
+        const next = stepDash(prev, playing ? frame : null, dt, light.current);
         return dashAtRest(prev) && dashAtRest(next) ? prev : next;
       });
       const element = dashRef.current;
@@ -139,7 +135,7 @@ export function DriveScene({ playing, safe = false, title = null }: DriveScenePr
         }
       }
     },
-    [playing, reducedMotion, safe],
+    [playing, reducedMotion],
   );
   useVisualFeed(playing, onTick);
 
@@ -147,7 +143,7 @@ export function DriveScene({ playing, safe = false, title = null }: DriveScenePr
   return (
     <div className="drive-scene">
       <div className="drive-scene__windshield">
-        <HighwayScene playing={playing} safe={safe} />
+        <HighwayScene playing={playing} />
         <div className="drive-scene__frame" aria-hidden />
       </div>
       <div className="drive-scene__dash" ref={dashRef}>

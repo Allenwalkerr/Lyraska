@@ -409,8 +409,7 @@ function PhotoSection({
             </label>
           )}
           <p className="scene-gallery__milk-line">
-            Kıvılcım yukarı süzülür, kar aşağı dökülür. Epilepsi güvenli modunda ve "animasyonları
-            azalt" açıkken gösterilmez.
+            Kıvılcım yukarı süzülür, kar aşağı dökülür. "Animasyonları azalt" açıkken gösterilmez.
           </p>
         </>
       )}

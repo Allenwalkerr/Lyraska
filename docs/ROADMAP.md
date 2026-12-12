@@ -55,8 +55,7 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
 - [x] 3 sahne: nokta matris spektrum, VU ibreleri, "Gece göğü" (WebGL2 gölgelendirici: kuzey ışıkları ve Lyra takımyıldızı).
       0.0.22: sahneler CI'da Windows Edge ile denetlenir; WebGL2 açılamazsa neden hata günlüğüne yazılır ve gece
       göğü 2D yedek çizimle (Lyra dahil) görünür. Proje sahibinde ışıklar görünüyor (#24 kapandı)
-- [x] Kuzey ışıklarını göz kamaştırıcı ve estetik yapmak (proje sahibinin isteği; parlamasız, epilepsi sınırı
-      içinde) ([#30](https://github.com/Allenwalkerr/Lyraska/issues/30)). 0.0.30: perdeler yeniden çizildi
+- [x] Kuzey ışıklarını göz kamaştırıcı ve estetik yapmak (proje sahibinin isteği) ([#30](https://github.com/Allenwalkerr/Lyraska/issues/30)). 0.0.30: perdeler yeniden çizildi
       (katlanma, ince ışınlar, alttan yeşil üstte mor, dört derinlik, Vega'nın ışık çizgileri); üç manzara
       (göl, korona, karlı vadi) Ayarlar'da. Proje sahibi onayladı (16 Ekim; #30 kapandı)
 - [x] Gerçek albüm kapakları (0.0.32): şarkının içindeki kapak büyük başlığın yanında ve sıradaki şarkı kartında;
@@ -96,10 +95,8 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       noktalarını hızlandırır)
 - [x] "Gece otoyolu" sahnesi (0.0.19): şerit çizgileri vuruşlara, sokak lambaları ölçü başlarına kilitli; ufuk
       parıltısı bölüm temasıyla renklenir; drop öncesi ufka çekilir, drop'ta yükselir ve yol iki kat hızlanır
-- [x] Epilepsi güvenli modu (0.0.18): güvenli modda saniyede en fazla 1 nabız ve yarı hızda parlaklık değişimi
-      (testle sınanır). Proje sahibinin kararıyla (24 Ekim 2026) varsayılan modda parlama sınırı yok; ilk açılışta
-      uyarı var. Ayar kaydedilir (Ayarlar paneli), açıkken
-      ekranda "Güvenli mod" yazar
+- [x] ~~Epilepsi güvenli modu (0.0.18)~~: proje sahibinin kararıyla (11 Aralık 2026) güvenli mod, ilk açılıştaki
+      ışığa duyarlılık uyarısı ve parlaklık freni bütünüyle kaldırıldı; görsellere parlama sınırı konmaz
 - [x] Yeni arayüz "Sahne" (0.0.25): sahne tüm pencereyi kaplar, yazı ve düğmeler cam katmanlarda; büyük şarkı
       adı; şarkı haritası şeridi (bölümler gökyüzünün o bölümdeki renginde, enerji, drop'lar); drop geri sayımı;
       sıradaki şarkı; kütüphane ve paneller sağdan açılan çekmecede; fare durunca sinema görünümü; 1–5 tuşları
@@ -226,13 +223,11 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
       yazarları lisans vermemiş). Klasör seçilir ve hatırlanır; `.milk` Rust'ta Butterchurn biçimine çevrilir
       (MilkDrop 1 ve 2 anahtarları, dalgalar, şekiller, denklemler; Türkçe/Batı Windows kodlaması; boyut ve satır
       sınırı). Denklemler yalnızca WebAssembly'ye derlenir (CSP'de yalnızca `'wasm-unsafe-eval'`, `'unsafe-eval'`
-      yok). **Parlaklık freni** 24 Ekim 2026'dan beri (varsayılan modda parlama sınırı yok, sahibinin kararı)
-      **yalnızca güvenli modda** sınırlar: saniyede ≤ 1 parlama, ince desen ≤ 1,04 kez tersine döner, kırmızı freni
-      (6 Kasım); gerçek sahnede kare kare ölçülür; "animasyonları azalt"ta sahne çalışmaz. Görsel değişimi bölüm başında ya da drop'ta, en sık
+      yok). Parlaklık freni 11 Aralık 2026'da güvenli modla birlikte kaldırıldı (sahibinin kararı); "animasyonları
+      azalt"ta sahne çalışmaz. Görsel değişimi bölüm başında ya da drop'ta, en sık
       15 sn'de bir, en az 3 sn harmanlanarak; Önceki/Sonraki elle. **Donma koruması**: `loop` MilkDrop'un sınırına
       (1 048 576 tur) kırpılır, iç içe ya da piksel başına döngülü görsel açılmaz; çalarken program kapanan görsel
-      kalıcı olarak atlanır. Temeli (0.0.59): Rust'ta ham dalga biçimi (`visual_waveform`) ve parlaklık freni
-      (kanıtı `flashGuardMath.ts`)
+      kalıcı olarak atlanır. Temeli (0.0.59): Rust'ta ham dalga biçimi (`visual_waveform`)
   - [x] MilkDrop 2 gölgelendiricilerinin (HLSL) GLSL'e çevrilmesi (0.0.63): projectM'in hlslparser'ı (MIT)
         WebAssembly'ye derlendi ve Rust'ta `wasmi` kum havuzunda çalışır (yakıt ve bellek sınırı, `unsafe` ve
         `eval` yok); hazırlık ve Butterchurn biçimi `milkdrop/shader.rs`'te. projectM'in 9 603 presetlik "Cream of
@@ -244,8 +239,8 @@ Proje sahibi, 16 Ekim 2026: "Faz 1 tamam."
         `tex3D`'nin iki bileşenli koordinatı; çevrilen ama derlenmeyenlerde dizi ilk değeri eksik öğeli,
         gölgelendiricinin uniform'a (`texsize`, `rand_preset`, `time`) ya da `uv_orig`'e yazması, GLSL'de ayrılmış
         adlar (`sample`)
-  - [ ] İsteğe bağlı: lisansı tek tek doğrulanmış birkaç preset programla gelsin (ör. MIT lisanslı küçük setler;
-        her biri parlama testinden geçerek) — proje sahibinin kararı
+  - [ ] İsteğe bağlı: lisansı tek tek doğrulanmış birkaç preset programla gelsin (ör. MIT lisanslı küçük setler)
+        — proje sahibinin kararı
 - [x] Kinetik şarkı sözleri (0.0.56): sözler yalnızca kullanıcının kendi dosyalarından (şarkının yanındaki `.lrc` ya
       da şarkıya gömülü sözler: ID3 USLT, Vorbis `LYRICS`, MP4 `©lyr`); program söz dağıtmaz. ~~Program söz
       indirmez~~: 7 Kasım 2026 kararıyla kullanıcı Sözler panelinde "Sözü internette ara"ya basınca söz LRCLIB'de

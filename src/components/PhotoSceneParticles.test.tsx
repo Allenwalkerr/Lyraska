@@ -30,16 +30,6 @@ describe("Kendi resmin · parçacıklar", () => {
     expect(particleCanvas(container)).toBeNull();
   });
 
-  it("Epilepsi güvenli modunda parçacık çizilmez", () => {
-    for (const particles of ["sparks", "snow"] as const) {
-      const { container, unmount } = render(
-        <PhotoScene playing safe image={null} particles={particles} />,
-      );
-      expect(particleCanvas(container)).toBeNull();
-      unmount();
-    }
-  });
-
   it("'Animasyonları azalt' açıkken parçacık çizilmez", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("prefers-reduced-motion"),

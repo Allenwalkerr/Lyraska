@@ -5,11 +5,7 @@
 // - Konsolda hata var mı? (Programın CSP'si de uygulanır: CSP ihlali konsol hatasıdır.)
 // - Görüntü gerçekten çiziliyor mu (düz/karanlık değil) ve zamanla değişiyor mu?
 // - Gece göğünde sağ üstteki Lyra takımyıldızının yıldızları görünüyor mu?
-// - Parlama sınırı (Epilepsi güvenli modunda; varsayılan modda sınır yok, proje sahibinin kararı,
-//   24 Ekim 2026): sessizden tam sese geçişte ekrandaki en büyük parlaklık farkı. Gece göğünün
-//   her manzarası (göl, korona, karlı vadi) ölçülür; renkleri bölüm temasına göre değişen
-//   sahneler her temada (göğün varsayılan dışındaki manzaraları en parlak iki temada). Galerinin
-//   iki sahnesi ayrıca en parlak sabit palette ve en yüksek hızda (hazır ayarlar).
+// - Programdaki öbür sahneler (nokta matris, VU, "Kendi resmin") tam seste hatasız açılıyor mu?
 //
 // CI'da Windows'ta Microsoft Edge ile çalışır: programın kullandığı WebView2 de Edge
 // motorudur ve gölgelendiriciler Windows'ta (ANGLE → Direct3D) Linux'takinden farklı
@@ -24,25 +20,15 @@
 //   SCENE_CPU_THROTTLE     ör. "4": söz zamanlaması denetiminde işlemciyi 4× yavaşlatır (yavaş koşucuyu taklit)
 //   SCENE_SHARD            "2/3": denetimlerin yalnızca bu parçası (CI'da üç paralel iş; boşsa hepsi)
 //
-// Ayrıca parlaklık freni (src/lib/flashGuard.ts) güvenli modda zamana bağlı ölçülür
-// (`SCENE_ONLY=flash-guard`): bilerek parlayan bir desen frenden geçirilir, ekrandaki parlamalar
-// kare kare sayılır.
+// MilkDrop sahnesi (`SCENE_ONLY=milkdrop`) programın özgün deneme presetleriyle
+// (src-tauri/tests/data/milkdrop/) gerçek sahnede çalışır: WebGL, hareket, sayfanın CSP'sinin `eval`'i
+// engellediği (Butterchurn yalnızca WebAssembly yolunu kullanır) ve gölgelendirici denemesinde
+// (lyraska-golge.*: HLSL bükme ve birleştirme gölgelendiricisi) çekirdeğin GLSL çevirisinin gerçek
+// tarayıcıda derlendiği (`data-shaders="ok"`).
 //
-// MilkDrop sahnesi (`SCENE_ONLY=milkdrop`) programın özgün deneme presetiyle
-// (src-tauri/tests/data/milkdrop/lyraska-parlama.*: saniyede dört kez tersine dönen, bilerek parlayan
-// bir görsel) gerçek sahnede çalışır: WebGL, hareket ve kare kare parlama ölçümü (görünen tuval,
-// Butterchurn'ün görünmeyen tuvali frensiz denetim olarak). Güvenli modda görünen tuval frenli
-// (saniyede ≤ 1); varsayılan modda fren devrede değildir: görünen tuval frensizle aynı parlamalı.
-// Gölgelendirici denemesi (lyraska-golge.*: HLSL bükme ve birleştirme gölgelendiricisi; birleştirme
-// saniyede dört kez beyaza çakar) çekirdeğin GLSL çevirisinin gerçek tarayıcıda derlendiğini
-// (`data-shaders="ok"`) ve çakan gölgelendiricide de güvenli modda frenin tuttuğunu gösterir.
-// Kırmızı denemesi (lyraska-kirmizi.*: tam ekran doygun kırmızı ↔ aynı parlaklıkta gri, saniyede dört
-// kez) güvenli modda kırmızı freni denetler: parlaklık değişmeden kırmızı parlar.
-//
-// "Kendi resmin" (`SCENE_ONLY=photo`): düz renkli resimlerde sessizden tam sese geçişte
-// parlaklık ve kırmızı fark; projenin ürettiği, bilerek parlayan hareketli APNG'de kare kare
-// (fren + çubuklar birlikte) parlama ölçümü: güvenli modda sınırlı, varsayılan modda olduğu gibi.
-// Parçacıklar: Kıvılcım çizginin üstünde, Kar altında çizilmeli; Kapalı'da ve güvenli modda hiç.
+// "Kendi resmin" (`SCENE_ONLY=photo`): düz renkli resimlerle açılış ve resmin ölçümü, projenin ürettiği
+// hareketli APNG'nin kare kare oynaması, ışıltının ekran ölçeği, sözlerin yeri ve parçacıklar
+// (Kıvılcım çizginin üstünde, Kar altında; Kapalı'da ve "animasyonları azalt"ta hiç).
 //
 // Program sayfaları programın gerçek içerik güvenlik politikasıyla (CSP, tauri.conf.json) açılır:
 // `eval`/`new Function` engellidir; Butterchurn'ün yalnızca WebAssembly yolunu kullandığı böylece
@@ -50,9 +36,8 @@
 
 import { readFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
-import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { build, preview } from "vite";
+import { preview } from "vite";
 import {
   LYRIC_FRAME_LIMIT_MS,
   LYRIC_TOLERANCE_MS,
@@ -79,9 +64,8 @@ const APP_CSP = JSON.parse(
 /**
  * MilkDrop sahnesinin deneme presetleri: Rust ayrıştırıcısının özgün `.milk` dosyalarından ürettiği
  * JSON (`milkdrop::tests::ornek_gorsel_beklenen_jsona_cevrilir` aynı olduklarını denetler).
- * `parlama`: bilerek parlar; `dongu`: denkleminde çok büyük bir `loop` (programın sınırıyla kırpılmış);
- * `golge`: HLSL gölgelendiricileri GLSL'e çevrilmiş (`milkdrop/shader.rs`), birleştirmesi bilerek çakar.
- * `kirmizi`: tam ekran doygun kırmızı ↔ aynı parlaklıkta gri (güvenli modda kırmızı fren).
+ * `parlama`: hızlı değişen görsel; `dongu`: denkleminde çok büyük bir `loop` (programın sınırıyla
+ * kırpılmış); `golge`: HLSL gölgelendiricileri GLSL'e çevrilmiş (`milkdrop/shader.rs`).
  */
 const milkdropFixture = (name) =>
   JSON.parse(
@@ -94,7 +78,6 @@ const MILKDROP_PRESETS = {
   parlama: { name: "Lyraska parlama denemesi", preset: milkdropFixture("parlama") },
   dongu: { name: "Lyraska döngü denemesi", preset: milkdropFixture("dongu") },
   golge: { name: "Lyraska gölgelendirici denemesi", preset: milkdropFixture("golge") },
-  kirmizi: { name: "Lyraska kırmızı denemesi", preset: milkdropFixture("kirmizi") },
 };
 const EXPECT_FALLBACK = process.env.SCENE_EXPECT === "fallback";
 // Sunucu ve sayfa aynı IPv4 adresini kullanır: "localhost" Windows'ta ::1 ve 127.0.0.1 arasında
@@ -104,9 +87,9 @@ const APP_URL = `http://${HOST}:${PORT}`;
 
 /**
  * Tarayıcıda Tauri yerine geçen sahte çekirdek: 128 BPM'lik bir şarkı çalıyor. `level` verilirse bütün bantlar ve
- * VU seviyeleri sabit o düzeyde (parlama sınırı ölçümü için: 0 = sessiz, 1 = tam). `theme`: bölümün renk teması.
+ * VU seviyeleri sabit o düzeyde (0 = sessiz, 1 = tam). `theme`: bölümün renk teması.
  */
-const fakeCore = (level = null, theme = 1, safe = false, milk = "parlama", image = null) => `
+const fakeCore = (level = null, theme = 1, milk = "parlama", image = null) => `
   const LEVEL = ${level === null ? "null" : level};
   window.isTauri = true;
   const started = performance.now();
@@ -148,7 +131,6 @@ const fakeCore = (level = null, theme = 1, safe = false, milk = "parlama", image
         maxBands: 20, maxGainDb: 24, minQ: 0.1, maxQ: 30 };
       case "crossfeed_get": return { settings: { enabled: false, cutoffHz: 700, levelDb: 6 }, presets: [],
         delayUs: 227, curveHz: [], nearDb: [], farDb: [] };
-      case "visual_safe_get": return ${safe};
       // MilkDrop: tek görsellik klasör ve programın özgün deneme preseti.
       case "milkdrop_list": return { folder: "C:/MilkDrop", truncated: false, error: null,
         presets: [{ name: ${JSON.stringify(MILKDROP_PRESETS[milk].name)},
@@ -239,16 +221,13 @@ const initScript = (
     sceneLook = null,
     level = null,
     theme = 1,
-    safe = false,
     milk = "parlama",
     image = null,
     particles = null,
     lyrics = null,
   } = {},
 ) =>
-  // İlk açılış uyarısı (FlashWarning) görülmüş sayılır: sahnenin önüne geçmesin.
   `try { localStorage.setItem("lyraska.scene", "${sceneId}");` +
-  ` localStorage.setItem("lyraska.flashWarning.seen", "1");` +
   (look ? ` localStorage.setItem("lyraska.skyLook", "${look}");` : "") +
   (particles ? ` localStorage.setItem("lyraska.photoParticles", "${particles}");` : "") +
   (sceneLook
@@ -258,7 +237,7 @@ const initScript = (
     : "") +
   ` } catch {}\n` +
   (lyrics ? `window.__fakeLyrics = ${JSON.stringify(lyrics)};\n` : "") +
-  fakeCore(level, theme, safe, milk, image);
+  fakeCore(level, theme, milk, image);
 
 /** Tuvalin görüntüsünü çözüp parlaklık ölçer (bağıl parlaklık, 0..1). */
 function measure(png) {
@@ -320,7 +299,7 @@ function measure(png) {
 /**
  * Sahnenin üstündeki cam katmanlar (başlık, düğmeler, çekmece) ölçüme girmesin: yalnızca
  * sahne ölçülür. Beyaz düğmeler Lyra'nın parlaklığı sanılmaz; katmanların karartması da
- * parlama ölçümünü yumuşatmaz.
+ * ölçümü yumuşatmaz.
  */
 async function hideChrome(page) {
   // Satır içi <style> programın CSP'sine takılır (style-src 'self'); CSSOM ile kurulan stil sayfası
@@ -343,8 +322,7 @@ const SLOW = 180_000;
 
 /**
  * Sahneler pencere düzeni aynı kalarak yarı çözünürlükte çizilir (cihaz piksel oranı 0,5):
- * dört kat az piksel, yazılımsal çizimde dört kat hızlı. Gölgelendiriciler aynı derlenir;
- * parlama penceresi de aynı oranda küçülür (ekranın aynı payı), ölçümün anlamı değişmez.
+ * dört kat az piksel, yazılımsal çizimde dört kat hızlı. Gölgelendiriciler aynı derlenir.
  */
 const SCALE = 0.5;
 
@@ -353,14 +331,14 @@ const SCALE = 0.5;
  * ama sahnelere verilen zaman damgası sanaldır. Her kare en fazla `STEP_MS` ilerler ve yalnızca
  * denetimin izin verdiği kadar kare ilerler; sonra sahne aynı anda durur. Böylece her sayfa,
  * makinenin hızından bağımsız olarak tam aynı sanal süreyi yaşar. Gerçek zamanla, ekran kartsız
- * makinede iki sayfa farklı sayıda kare çiziyor, perdeler farklı yerde yakalanıyordu: parlama
- * ölçümü müziğin etkisi yerine iki ayrı anı karşılaştırıyordu.
+ * makinede iki sayfa farklı sayıda kare çiziyor, perdeler farklı yerde yakalanıyordu: ölçüm
+ * müziğin etkisi yerine iki ayrı anı karşılaştırıyordu.
  */
 const STEP_MS = 250;
 /**
  * Sanal zaman (`stepMs` adımla). Yeni her sanal karenin başında, kare çizilmeden önce,
  * `window.__frameProbe` varsa çağrılır: bir önceki karenin bitmiş görüntüsünü okur (zamana bağlı
- * parlama ölçümü).
+ * ölçüm).
  */
 const virtualTime = (stepMs) => `
   (() => {
@@ -409,64 +387,6 @@ async function holdSceneFrames(page) {
   await page.evaluate(() => {
     window.__sceneTime.hold = true;
   });
-}
-
-/**
- * Sayfa açılmadan: iş parçacıklarına giden ve onlardan gelen ileti sayılır (`window.__workerMessages`;
- * "Kendi resmin"de yalnızca resmin ölçümü iş parçacığında). Yalnızca denetimde; program bunu yapmaz.
- */
-const COUNT_WORKER_MESSAGES = `
-  (() => {
-    const count = { sent: 0, received: 0 };
-    window.__workerMessages = count;
-    const Original = window.Worker;
-    if (typeof Original !== "function") return;
-    window.Worker = class extends Original {
-      constructor(...args) {
-        super(...args);
-        this.addEventListener("message", () => (count.received += 1));
-      }
-      postMessage(...args) {
-        count.sent += 1;
-        return super.postMessage(...args);
-      }
-    };
-  })();
-`;
-
-/**
- * "Kendi resmin"in resim ölçümünün bitmesini bekler (çubuk tuvalinde `data-measured="on"`). Ölçüm ayrı
- * iş parçacığında sürerken sahnenin kareleri bekletilir: sanal saat ilerlemiyor, ama sahne her karede
- * aynı görüntüyü yeniden çiziyordu. Ekran kartsız CI'da (Windows, yazılımla çizim) bu çizim işlemciyi
- * doldurup ölçümün iş parçacığını aç bırakıyordu: ölçüm 6–140 sn (ortanca 52), yerelde 2–5 sn
- * (11 Aralık 2026; tek çekirdekte yerelde bekletmeden 12–15 sn, bekleterek 3–4 sn). Ölçümün kendisi
- * değişmez; ölçüm başlamak ve sonucu tuvale yazmak için kareler gerektiğinden aralarda bırakılır.
- * Sayfaya önceden `COUNT_WORKER_MESSAGES` eklenmiş olmalı.
- */
-async function waitPhotoMeasured(page) {
-  for (;;) {
-    // Ölçüm başlasın (iş parçacığına ileti gitti) ya da bitsin.
-    const busy = await page.waitForFunction(
-      () => {
-        const count = window.__workerMessages;
-        if (count.sent > count.received) return "busy";
-        return document.querySelector(".photo-scene__bars")?.dataset.measured === "on" && "done";
-      },
-      null,
-      { polling: 20 },
-    );
-    if ((await busy.jsonValue()) === "done") return;
-    await holdSceneFrames(page);
-    try {
-      await page.waitForFunction(
-        () => window.__workerMessages.received >= window.__workerMessages.sent,
-        null,
-        { polling: 50 },
-      );
-    } finally {
-      await page.evaluate(() => window.__releaseSceneFrames());
-    }
-  }
 }
 
 /** Sahneyi `ms` kadar (sanal) ilerletir ve sahnenin o kareleri işlemesini bekler. */
@@ -559,163 +479,52 @@ async function capture(page, locator) {
 }
 
 /**
- * İki görüntü arasındaki en büyük ortalama parlaklık farkı, WCAG'nin parlama alanı
- * büyüklüğündeki (1024×768 ekranda 341×256 piksel; görüntünün ölçeğiyle) en kötü pencerede.
+ * Sahne açılır: tam seste çalarken sayfa ya da konsol hatası yok, sahne çiziliyor; resimli
+ * "Kendi resmin"de resim ölçülüyor (çubukların rengi ve sözlerin zemini).
  */
-async function worstWindowDifference([before, after, scale, mode = "luminance"]) {
-  const load = async (data) => {
-    const img = new Image();
-    img.src = "data:image/png;base64," + data;
-    await img.decode();
-    const c = document.createElement("canvas");
-    c.width = img.width;
-    c.height = img.height;
-    const g = c.getContext("2d");
-    g.drawImage(img, 0, 0);
-    return g.getImageData(0, 0, c.width, c.height);
-  };
-  const a = await load(before);
-  const b = await load(after);
-  const lin = (v) => {
-    v /= 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  // Kırmızı ölçü istenirse (WCAG kırmızı parlaması): kapılı (doygun kırmızıda 320·(R−G−B))
-  // ya da sürekli (320·max(0, R−G−B)) tanım; ikisinin pencere farkının büyüğü.
-  const red = (d, i, gated) => {
-    const r = lin(d[i]);
-    const g = lin(d[i + 1]);
-    const b = lin(d[i + 2]);
-    if (!gated) return 320 * Math.max(0, r - g - b);
-    const sum = r + g + b;
-    return sum > 0 && r >= 0.8 * sum ? 320 * (r - g - b) : 0;
-  };
-  const lum =
-    mode === "luminance"
-      ? (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2])
-      : (d, i) => red(d, i, mode === "red-gated");
-  const W = a.width;
-  const H = a.height;
-  const sum = new Float64Array((W + 1) * (H + 1));
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4;
-      sum[(y + 1) * (W + 1) + x + 1] =
-        lum(b.data, i) -
-        lum(a.data, i) +
-        sum[y * (W + 1) + x + 1] +
-        sum[(y + 1) * (W + 1) + x] -
-        sum[y * (W + 1) + x];
-    }
-  }
-  const bw = Math.min(Math.round(341 * scale), W);
-  const bh = Math.min(Math.round(256 * scale), H);
-  let worst = 0;
-  for (let y = 0; y + bh <= H; y += 4) {
-    for (let x = 0; x + bw <= W; x += 4) {
-      const s =
-        sum[(y + bh) * (W + 1) + x + bw] -
-        sum[y * (W + 1) + x + bw] -
-        sum[(y + bh) * (W + 1) + x] +
-        sum[y * (W + 1) + x];
-      worst = Math.max(worst, Math.abs(s) / (bw * bh));
-    }
-  }
-  return worst;
-}
-
-/** WCAG 2.3.1: bağıl parlaklıkta %10'dan küçük değişim parlama sayılmaz. */
-const FLASH_DELTA = 0.1;
-
-/**
- * Parlama sınırı (Epilepsi güvenli modunda): sahne müziğin en sessiz hâlinden en yüksek hâline
- * geçerken bile ekrandaki parlaklık farkı parlama eşiğinin altındaysa, hangi ritimde olursa olsun
- * parlama üretemez. (Gece göğü ve otoyolda güvenli modda ayrıca değişim hızı da sınırlıdır.)
- */
-async function checkFlashBound(browser, scene, variant, theme) {
-  const name = theme === null ? variant.label : `${variant.label} (tema ${theme})`;
-  const shots = [];
+async function checkSceneOpens(browser, scene, variant) {
+  const name = variant.label;
   const errors = [];
-  // Resmin ölçümünün süresi (sn, sayfa başına): CI'da (Windows, yazılım çizici) 6–140 sn sürüp 180 sn'lik
-  // beklemeyi aşabiliyordu (14 Kasım 2026, #340; nedeni `waitPhotoMeasured`). Günlükte görünsün.
-  const measureSecs = [];
-  const measureJobs = [];
-  for (const level of [0, 1]) {
-    const page = await openPage(browser);
-    watchErrors(page, (e) => errors.push(e));
-    if (variant.image) await page.addInitScript(COUNT_WORKER_MESSAGES);
-    await page.addInitScript(
-      initScript(scene.id, {
-        look: variant.look,
-        sceneLook: variant.sceneLook,
-        level,
-        theme: theme ?? 1,
-        image: variant.image,
-        // Parlama sınırı yalnızca Epilepsi güvenli modunda (proje sahibinin kararı, 24 Ekim 2026):
-        // bütün sahnelerde sınır o modda ölçülür.
-        safe: true,
-      }),
+  const page = await openPage(browser);
+  watchErrors(page, (e) => errors.push(e));
+  await page.addInitScript(
+    initScript(scene.id, {
+      look: variant.look,
+      sceneLook: variant.sceneLook,
+      level: 1,
+      image: variant.image,
+    }),
+  );
+  await startPlaying(page, 2500);
+  // Resmin ölçümünün süresi (sn): CI'da (Windows, yazılım çizici) uzun sürebiliyor; günlükte görünsün.
+  let measureSecs = null;
+  if (variant.image) {
+    await page.waitForFunction(() => {
+      const img = document.querySelector(".photo-scene__image");
+      return !!img && img.complete && img.naturalWidth > 0;
+    });
+    const measureStart = Date.now();
+    await page.waitForFunction(
+      () => document.querySelector(".photo-scene__bars")?.dataset.measured === "on",
     );
-    // Hız sınırlı değerler yerine otursun: enerjiler güvenli modda ~1,7 sn'de, renk teması 2 sn'de.
-    await startPlaying(page, 2500);
-    if (variant.image) {
-      // Resim yüklenince ölçülür (o ana dek çubuklar bilinmeyen zemine göre kısa): ölçülmüş
-      // resimle çizilmiş kare karşılaştırılır.
-      await page.waitForFunction(() => {
-        const img = document.querySelector(".photo-scene__image");
-        return !!img && img.complete && img.naturalWidth > 0;
-      });
-      // Ölçüm ayrı iş parçacığında (gerçek zamanda) biter.
-      const measureStart = Date.now();
-      await waitPhotoMeasured(page);
-      measureSecs.push((Date.now() - measureStart) / 1000);
-      // Resim kaç kez ölçüldü (iş parçacığı sırayla ölçer; yinelenen ölçüm süreyi katlar).
-      measureJobs.push(await page.evaluate(() => window.__workerMessages.sent));
-      await advance(page, 1000);
-    }
-    await hideChrome(page);
-    const stage = page.locator(".stage");
-    const problem = await renderProblem(page, stage, errors);
-    if (problem) {
-      await page.close();
-      return [`${name}: ${problem}`];
-    }
-    shots.push(await capture(page, stage));
-    await page.close();
+    measureSecs = (Date.now() - measureStart) / 1000;
+    await advance(page, 1000);
   }
-  const { budget, redBudget } = scene.limits ? await scene.limits() : scene;
-  const page = await browser.newPage();
-  const worst = await page.evaluate(worstWindowDifference, [...shots, SCALE]);
-  // Kırmızı parlama payı olan sahnede (ör. "Kendi resmin": güvenli modda 8, eşik 20) kırmızı ölçü de.
-  const redWorst = redBudget
-    ? Math.max(
-        await page.evaluate(worstWindowDifference, [...shots, SCALE, "red-gated"]),
-        await page.evaluate(worstWindowDifference, [...shots, SCALE, "red-continuous"]),
-      )
-    : null;
+  await hideChrome(page);
+  const stage = page.locator(".stage");
+  const problem = await renderProblem(page, stage, errors);
+  if (problem) {
+    await page.close();
+    return [`${name}: ${problem}`];
+  }
+  const shot = await page.evaluate(measure, await capture(page, stage));
   await page.close();
   console.log(
-    `${name}: sessiz → tam ses en büyük parlaklık farkı ${worst.toFixed(4)}` +
-      (redWorst === null ? "" : ` · kırmızı ${redWorst.toFixed(2)}`) +
-      (budget === undefined ? "" : ` (pay ${budget} / ${redBudget})`) +
-      (measureSecs.length
-        ? ` · resmin ölçümü ${measureSecs.map((t) => t.toFixed(1)).join(" / ")} sn` +
-          ` (${measureJobs.join(" / ")} ölçüm)`
-        : ""),
+    `${name}: açıldı · ortalama ${shot.mean.toFixed(4)} · sapma ${shot.spread.toFixed(4)}` +
+      (measureSecs === null ? "" : ` · resmin ölçümü ${measureSecs.toFixed(1)} sn`),
   );
-  // Sahnenin kendi payı varsa (ör. "Kendi resmin": güvenli modda 0,04) o da aşılmamalı.
-  const limit = budget ?? FLASH_DELTA;
   // Sahne çizilse de sayfa ya da konsol hatası denetimi kırmızıya çevirir.
-  const problems = errors.map((e) => `${name}: ${e}`);
-  if (!(worst < limit)) {
-    problems.push(`${name}: parlaklık farkı ${worst.toFixed(3)} ≥ ${limit} (parlama riski)`);
-  }
-  if (redWorst !== null && !(redWorst < redBudget)) {
-    problems.push(
-      `${name}: kırmızı fark ${redWorst.toFixed(2)} ≥ ${redBudget} (kırmızı parlama riski)`,
-    );
-  }
-  return problems;
+  return errors.map((e) => `${name}: ${e}`);
 }
 
 /** Gece göğünün manzaraları (`SKY_LOOKS`, src/lib/sky.ts); ilki varsayılan. */
@@ -735,14 +544,13 @@ const SCENES = [
       m.topRight.max > 0.35
         ? null
         : `Lyra yıldızları görünmüyor (en parlak ${m.topRight.max.toFixed(3)})`,
-    themed: true,
   },
-  { id: "highway", name: "Gece otoyolu", extra: () => null, themed: true },
+  { id: "highway", name: "Gece otoyolu", extra: () => null },
   // Ön camdan aynı yol; torpidonun ışığı ve teyp de temada.
-  { id: "drive", name: "Gece sürüşü", extra: () => null, themed: true },
-  // Galerinin gölgelendirici sahneleri (src/lib/shaderScene.ts). Renkleri gece göğünün temaları;
-  // parlama sınırı en parlak iki temada ölçülür (denetim süresi). Renk alanı geniş iki sahne
-  // ayrıca en parlak sabit palette ve en yüksek hızda (hazır ayarlar, src/lib/sceneLook.ts).
+  { id: "drive", name: "Gece sürüşü", extra: () => null },
+  // Galerinin gölgelendirici sahneleri (src/lib/shaderScene.ts). Renkleri gece göğünün temaları.
+  // Renk alanı geniş iki sahne ayrıca en parlak sabit palette ve en yüksek hızda (hazır ayarlar,
+  // src/lib/sceneLook.ts).
   ...[
     ["nebula", "Bulutsu", true],
     ["tunnel", "Işık tüneli"],
@@ -754,15 +562,10 @@ const SCENES = [
     id,
     name,
     extra: () => null,
-    themed: true,
-    brightOnly: true,
     palette,
   })),
-  // Kullanıcının .milk görselleri (burada programın özgün deneme preseti). Parlaklığı müzikten
-  // değil presetten gelir: sessiz/tam ses sınırı yerine zamana bağlı ölçülür
-  // (`checkMilkdropFlashes`). Burada varsayılan modda açılır: fren sınırlamaz, görüntü ilk karede
-  // belirir (güvenli modda fren siyahtan yavaşça açardı). Isınma görselin açılması için. Görsel
-  // açılmış ve fren kurulmuş olmalı.
+  // Kullanıcının .milk görselleri (burada programın özgün deneme preseti). Isınma görselin
+  // açılması için. Görsel açılmış olmalı.
   {
     id: "milkdrop",
     name: "MilkDrop",
@@ -771,12 +574,7 @@ const SCENES = [
     timeBased: true,
     // Gölgelendiricisiz deneme ve çevrilen HLSL gölgelendiricili deneme (WebGL, hareket).
     milks: [null, "golge"],
-    requires: (state) =>
-      !state.preset
-        ? "MilkDrop görseli açılmadı"
-        : !state.guard
-          ? "parlaklık freni kurulmadı"
-          : null,
+    requires: (state) => (!state.preset ? "MilkDrop görseli açılmadı" : null),
   },
 ];
 
@@ -797,26 +595,6 @@ function hexLuminance(hex) {
   const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   const [r, g, b] = [0, 2, 4].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/**
- * Bölüm renk temaları (`SKY_THEMES`, src/lib/sky.ts). Temaya göre renklenen sahnelerin parlama
- * sınırı her temada ölçülür: renklerin parlaklığı temadan temaya %25'e kadar değişiyor.
- */
-const THEMES = [0, 1, 2, 3];
-
-/**
- * Perde rengi (`--sky-theme-N-low`) en parlak olan temalar, src/styles/global.css'ten. Varsayılan
- * manzara her temada, diğerleri yalnızca bunlarda ölçülür (denetim süresi).
- */
-function brightestThemes(count) {
-  const css = readFileSync(new URL("../src/styles/global.css", import.meta.url), "utf8");
-  const luminance = (theme) => {
-    const hex = css.match(new RegExp(`--sky-theme-${theme}-low:\\s*#([0-9a-f]{6})`, "i"))?.[1];
-    if (!hex) throw new Error(`--sky-theme-${theme}-low okunamadı`);
-    return hexLuminance(hex);
-  };
-  return [...THEMES].sort((a, b) => luminance(b) - luminance(a)).slice(0, count);
 }
 
 /**
@@ -850,29 +628,19 @@ function variants(scene) {
       label: `${scene.name} · ${PALETTE_NAMES[palette] ?? palette} paleti, 2×`,
       look: null,
       sceneLook: { speed: 2, palette },
-      fixedPalette: true,
     },
   ];
 }
 
-/** Parlama sınırı ölçülen sahneler (hepsi). */
+/** Açılışı denetlenen sahneler (hepsi). */
 const ALL_SCENES = [
-  // Halesi bölüm temasının renginde (`--aurora`).
-  { id: "spectrum", name: "Nokta matris spektrum", themed: true },
-  { id: "vu", name: "VU ibreleri", themed: true },
-  // Kullanıcının resmi ve ortada ışık çizgisi (2D tuval): çubukların boyu parlama sınırından
-  // hesaplanır (src/lib/photoScene.ts). Resim yokken koyu zeminde vurgu yeşili çizgi; resimle
-  // de: orta gride beyaz çizgi (denetimde en büyük fark buradaydı, 0,063) ve çok koyu kırmızıda
-  // kırmızı çizgi (sınırın en çok ışık bıraktığı zemin). Sınır gerçek tarayıcının çizimini de
-  // (ölçekleme, bulanıklık, plus-lighter) karşılamalı.
+  { id: "spectrum", name: "Nokta matris spektrum" },
+  { id: "vu", name: "VU ibreleri" },
+  // Kullanıcının resmi ve ortada ışık çizgisi (2D tuval). Resim yokken koyu zeminde vurgu yeşili
+  // çizgi; resimle de: orta gri, çok koyu kırmızı ve kırmızı resim (resmin ölçümü).
   {
     id: "photo",
     name: "Kendi resmin",
-    // Çubukların her karede pencereye ekleyebileceği ışık ve kırmızı değişim (artış + azalış;
-    // eşik 20), güvenli moddaki paylar (sınır yalnızca o modda): src/lib/photoScene.ts'ten
-    // (`flashBudget(true)` = 0,04, `RED_BUDGET / 2` = 8). Denetim çok koyu kırmızıda eski sınırla
-    // 21,1 ölçmüştü.
-    limits: photoSafeLimits,
     images: [
       null,
       { name: "orta gri resim", rgb: [90, 90, 90] },
@@ -882,41 +650,6 @@ const ALL_SCENES = [
   },
   ...SCENES.filter((s) => !s.timeBased),
 ];
-
-/**
- * "Kendi resmin"in Epilepsi güvenli modundaki payları, programın kendi hesabından
- * (src/lib/photoScene.ts ayrı derlenir, `dist/`e dokunmaz): `{ budget, redBudget }`.
- */
-let photoLimits = null;
-async function photoSafeLimits() {
-  if (photoLimits) return photoLimits;
-  const result = await build({
-    logLevel: "warn",
-    build: {
-      write: false,
-      emptyOutDir: false,
-      copyPublicDir: false,
-      minify: false,
-      lib: {
-        entry: fileURLToPath(new URL("../src/lib/photoScene.ts", import.meta.url)),
-        formats: ["es"],
-        fileName: () => "photo-scene.js",
-      },
-    },
-  });
-  const outputs = Array.isArray(result) ? result : [result];
-  const chunk = outputs.flatMap((o) => o.output ?? []).find((c) => c.type === "chunk");
-  if (!chunk) throw new Error("photoScene.ts derlenemedi");
-  const photo = await import(
-    `data:text/javascript;base64,${Buffer.from(chunk.code).toString("base64")}`
-  );
-  const budgets = photo.flashBudgets(true, 0.5);
-  photoLimits = {
-    budget: photo.flashBudget(true),
-    redBudget: budgets.redIncrease + budgets.redDecrease,
-  };
-  return photoLimits;
-}
 
 /** Yalnızca bazı sahneleri denetlemek için (geliştirirken): `SCENE_ONLY=sea,nebula`. */
 const ONLY = process.env.SCENE_ONLY?.split(",").filter(Boolean) ?? null;
@@ -949,7 +682,6 @@ async function checkScene(browser, scene, variant) {
     error: c.dataset.webglError ?? null,
     gpu: c.dataset.gpu ?? null,
     preset: c.dataset.preset ?? null,
-    guard: c.dataset.guard ?? null,
   }));
   const first = await page.evaluate(measure, await capture(page, canvas));
   await advance(page, 750);
@@ -987,136 +719,30 @@ async function checkScene(browser, scene, variant) {
 }
 
 /**
- * Parlaklık freninin denetim paketi: `src/lib/flashGuardCheck.ts` (parlayan desen ve ölçüm)
- * ayrı derlenir, programın paketine (`dist/`) girmez. Sayfada `LyraskaFlashGuardCheck` olarak
- * açılır.
- */
-async function flashGuardBundle() {
-  const result = await build({
-    logLevel: "warn",
-    build: {
-      write: false,
-      emptyOutDir: false,
-      copyPublicDir: false,
-      minify: false,
-      lib: {
-        entry: fileURLToPath(new URL("../src/lib/flashGuardCheck.ts", import.meta.url)),
-        formats: ["iife"],
-        name: "LyraskaFlashGuardCheck",
-        fileName: () => "flash-guard-check.js",
-      },
-    },
-  });
-  const outputs = Array.isArray(result) ? result : [result];
-  const chunk = outputs.flatMap((o) => o.output ?? []).find((c) => c.type === "chunk");
-  if (!chunk) throw new Error("parlaklık freni denetim paketi derlenemedi");
-  return chunk.code;
-}
-
-/**
- * Zamana bağlı parlama ölçümü: bilerek parlayan desen (saniyede 10 ve 1 kez siyah ↔ beyaz, tam
- * ekran ve tek bölge) frenden geçirilir; her karede ekran okunur, en kötü WCAG penceresinin
- * parlaklık dizisi `countFlashes` ile sayılır. Frenli her durum (güvenli mod) saniyede ≤ 1
- * parlamalı; frensiz denetim parlamayı görmeli (ölçümün çalıştığının kanıtı). İnce desen (1
- * piksellik şerit ve dama, blok ortalaması sabit) piksel başına `countChanges` ile sayılır: en
- * kötü blokta saniyede ≤ 1,05 tersine dönme (güvenli mod); frensiz denetim görmeli.
- */
-async function checkFlashGuard(browser, code) {
-  const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
-  page.setDefaultTimeout(SLOW);
-  const problems = [];
-  page.on("pageerror", (e) => problems.push(`parlaklık freni: sayfa hatası: ${e}`));
-  page.on("console", (m) => {
-    if (m.type() === "error") problems.push(`parlaklık freni: konsol: ${consoleText(m)}`);
-  });
-  await page.setContent("<!doctype html><html><body></body></html>");
-  await page.addScriptTag({ content: code });
-  const started = Date.now();
-  const results = await page.evaluate(() => window.LyraskaFlashGuardCheck.runFlashGuardCheck());
-  const cases = await page.evaluate(() => window.LyraskaFlashGuardCheck.FLASH_CHECK_CASES);
-  await page.close();
-  for (const r of results) {
-    const c = cases.find((x) => x.id === r.id);
-    const name = `Parlaklık freni · ${r.label}`;
-    if (r.error) {
-      problems.push(`${name}: ${r.error}`);
-      continue;
-    }
-    console.log(
-      `${name}: saniyede ${r.flashesPerSecond.toFixed(2)} parlama · ` +
-        `${r.reversalsPerSecond.toFixed(2)} desen dönüşü · karede en büyük değişim ` +
-        `${r.maxStep.toFixed(4)} · ${r.storage ? `saklama ${r.storage} · ` : ""}` +
-        `kare ${r.frameMs.toFixed(1)} ms`,
-    );
-    if (c.maxPerSecond !== undefined && r.flashesPerSecond > c.maxPerSecond) {
-      problems.push(
-        `${name}: saniyede ${r.flashesPerSecond.toFixed(2)} parlama > ${c.maxPerSecond}`,
-      );
-    }
-    if (c.minPerSecond !== undefined && r.flashesPerSecond < c.minPerSecond) {
-      problems.push(
-        `${name}: frensiz desen parlama olarak ölçülmedi (${r.flashesPerSecond.toFixed(2)} < ` +
-          `${c.minPerSecond}): ölçüm çalışmıyor`,
-      );
-    }
-    if (c.maxReversals !== undefined && r.reversalsPerSecond > c.maxReversals) {
-      problems.push(
-        `${name}: saniyede ${r.reversalsPerSecond.toFixed(2)} desen dönüşü > ${c.maxReversals}`,
-      );
-    }
-    if (c.minReversals !== undefined && r.reversalsPerSecond < c.minReversals) {
-      problems.push(
-        `${name}: frensiz desen dönüşü ölçülmedi (${r.reversalsPerSecond.toFixed(2)} < ` +
-          `${c.minReversals}): ölçüm çalışmıyor`,
-      );
-    }
-  }
-  console.log(`Parlaklık freni denetimi ${((Date.now() - started) / 1000).toFixed(1)} sn sürdü.`);
-  return problems;
-}
-
-/**
  * Sayfa açılmadan: WebGL2 bağlamları `preserveDrawingBuffer` ile açılır (görüntü kare bittikten
- * sonra da okunabilsin) ve OffscreenCanvas'ta açılan (Butterchurn'ün görünmeyen tuvali) bağlam
- * `window.__offscreenGl` olarak saklanır. Yalnızca denetimde; program bunu yapmaz.
+ * sonra da okunabilsin). Yalnızca denetimde; program bunu yapmaz.
  */
 const PRESERVE_DRAWING_BUFFER = `
   (() => {
-    const patch = (proto, record) => {
-      const original = proto.getContext;
-      proto.getContext = function (type, attributes) {
-        if (type !== "webgl2") return original.call(this, type, attributes);
-        const gl = original.call(this, type, { ...(attributes ?? {}), preserveDrawingBuffer: true });
-        if (record && gl) window.__offscreenGl = gl;
-        return gl;
-      };
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, attributes) {
+      if (type !== "webgl2") return original.call(this, type, attributes);
+      return original.call(this, type, { ...(attributes ?? {}), preserveDrawingBuffer: true });
     };
-    patch(HTMLCanvasElement.prototype, false);
-    if (window.OffscreenCanvas) patch(OffscreenCanvas.prototype, true);
   })();
 `;
 
-/** MilkDrop'un kare kare ölçümü: süre (sn) ve pencere (küçük: yazılımsal çizimde de hızlı). */
-const MILKDROP_SECONDS = { normal: 4, safe: 3 };
+/** MilkDrop denetimlerinin penceresi (küçük: yazılımsal çizimde de hızlı). */
 const MILKDROP_VIEWPORT = { width: 384, height: 216 };
 
 /**
- * Gerçek MilkDrop sahnesinde zamana bağlı parlama ölçümü (60 kare/sn sanal zaman): her karede
- * görünen tuval ve Butterchurn'ün görünmeyen tuvali (frensiz) okunur, en kötü WCAG penceresinin
- * parlamaları sayılır. Güvenli modda görünen tuval frenli, saniyede ≤ 1 olmalı. Varsayılan modda
- * fren devrede değildir (proje sahibinin kararı, 24 Ekim 2026): görünen tuval frensizle aynı
- * parlamalı (deneme preseti saniyede ≥ 2). Frensiz denetim deneme presetinin gerçekten parladığını
- * göstermeli (ölçümün çalıştığının kanıtı).
- * Ayrıca sayfanın CSP'sinin `eval`'i gerçekten engellediği denetlenir: Butterchurn bu koşulda
- * çalışıyorsa JavaScript (`new Function`) yolunu kullanmıyordur.
+ * Gerçek MilkDrop sahnesinde sayfanın CSP'sinin `eval`'i gerçekten engellediği denetlenir:
+ * Butterchurn bu koşulda çalışıyorsa JavaScript (`new Function`) yolunu kullanmıyordur.
+ * Gölgelendiricili denemede çevrilen gölgelendirici ekran kartında derlenmiş olmalı.
  */
-async function checkMilkdropFlashes(browser, bundle, safe, milk = "parlama") {
-  const label =
-    `MilkDrop · zamana bağlı parlama${safe ? " (güvenli mod)" : ""}` +
-    (milk === "parlama" ? "" : ` · ${MILKDROP_PRESETS[milk].name}`);
-  const seconds = safe ? MILKDROP_SECONDS.safe : MILKDROP_SECONDS.normal;
-  const step = 1000 / 60;
-  const page = await openPage(browser, { stepMs: step, viewport: MILKDROP_VIEWPORT, scale: 1 });
+async function checkMilkdropPage(browser, milk = "parlama") {
+  const label = "MilkDrop · CSP" + (milk === "parlama" ? "" : ` · ${MILKDROP_PRESETS[milk].name}`);
+  const page = await openPage(browser, { viewport: MILKDROP_VIEWPORT, scale: 1 });
   const problems = [];
   // CSP denetiminin bilerek engellettiği dizgi `setTimeout`'unun konsol hatası beklenir.
   let expectEvalRefusal = false;
@@ -1126,26 +752,30 @@ async function checkMilkdropFlashes(browser, bundle, safe, milk = "parlama") {
     problems.push(`${label}: konsol: ${consoleText(m)}`);
   });
   page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
-  await page.addInitScript(PRESERVE_DRAWING_BUFFER);
-  // Başlangıç betikleri bir işlevin içinde çalışır: paketin `var`'ı pencereye ayrıca konur.
-  await page.addInitScript(`${bundle}\n;window.LyraskaFlashGuardCheck = LyraskaFlashGuardCheck;`);
-  await page.addInitScript(initScript("milkdrop", { safe, milk }));
-  const started = Date.now();
-  // Görsel açılsın (güvenli modda fren siyahtan biraz açılsın).
-  await startPlaying(page, 2000, step);
+  await page.addInitScript(initScript("milkdrop", { milk }));
+  await startPlaying(page, 2000);
   const canvas = page.locator(".milkdrop-scene__canvas");
   const problem = await renderProblem(page, canvas, problems);
   if (problem) {
     await page.close();
     return [`${label}: ${problem}`];
   }
+  await page.waitForFunction(() => {
+    const c = document.querySelector(".milkdrop-scene__canvas");
+    return !!c?.dataset.preset || c?.dataset.webgl === "off";
+  });
   const state = await canvas.evaluate((c) => ({
     webgl: c.dataset.webgl ?? null,
     preset: c.dataset.preset ?? null,
-    guard: c.dataset.guard ?? null,
     shaders: c.dataset.shaders ?? null,
     error: c.dataset.webglError ?? null,
   }));
+  if (state.webgl !== "on" || !state.preset) {
+    problems.push(
+      `${label}: sahne çizilmiyor (WebGL ${state.webgl}, görsel ${state.preset ?? "yok"}` +
+        `${state.error ? `, ${state.error}` : ""})`,
+    );
+  }
   // Gölgelendiricili görselde çeviri ekran kartında derlenmiş olmalı (varsayılana dönülmemiş).
   if (milk === "golge" && state.shaders !== "ok") {
     problems.push(
@@ -1173,105 +803,11 @@ async function checkMilkdropFlashes(browser, bundle, safe, milk = "parlama") {
   if (csp.ran || !csp.violations.some((d) => d.startsWith("script-src"))) {
     problems.push(`${label}: sayfada eval engellenmiyor (CSP uygulanmadı)`);
   }
-  if (state.webgl !== "on" || !state.preset || !state.guard) {
-    problems.push(
-      `${label}: sahne çizilmiyor (WebGL ${state.webgl}, görsel ${state.preset ?? "yok"}, fren ` +
-        `${state.guard ?? "yok"}${state.error ? `, ${state.error}` : ""})`,
-    );
-    await page.close();
-    return problems;
-  }
-  await page.evaluate(() => {
-    const visible = document.querySelector(".milkdrop-scene__canvas").getContext("webgl2");
-    const internal = window.__offscreenGl ?? null;
-    const frames = { guarded: [], raw: [], guardedRed: [], rawRed: [] };
-    window.__flashFrames = frames;
-    window.__frameProbe = () => {
-      const check = window.LyraskaFlashGuardCheck;
-      frames.guarded.push(check.screenWindows(visible));
-      frames.guardedRed.push(check.screenRedWindows(visible));
-      if (internal) {
-        frames.raw.push(check.screenWindows(internal));
-        frames.rawRed.push(check.screenRedWindows(internal));
-      }
-    };
-  });
-  await advance(page, seconds * 1000, step);
-  const result = await page.evaluate((s) => {
-    window.__frameProbe = null;
-    const { guarded, raw, guardedRed, rawRed } = window.__flashFrames;
-    const check = window.LyraskaFlashGuardCheck;
-    // Kırmızı parlama: kapılı ve sürekli tanımın kötüsü (ikisi de WCAG'nin kırmızı ölçüsü).
-    const redRate = (list) =>
-      Math.max(
-        check.flashRate(
-          list.map((f) => f.gated),
-          s,
-        ).flashesPerSecond,
-        check.flashRate(
-          list.map((f) => f.continuous),
-          s,
-        ).flashesPerSecond,
-      );
-    return {
-      error: window.__probeError ?? null,
-      frames: guarded.length,
-      guarded: check.flashRate(guarded, s),
-      raw: raw.length === guarded.length ? check.flashRate(raw, s) : null,
-      guardedRed: redRate(guardedRed),
-      rawRed: rawRed.length === guarded.length ? redRate(rawRed) : null,
-    };
-  }, seconds);
   await page.close();
-  const limit = safe ? 1 : Infinity;
   console.log(
-    `${label}: ${safe ? "frenli" : "görünen (frensiz geçer)"} saniyede ` +
-      `${result.guarded.flashesPerSecond.toFixed(2)} parlama (karede en ` +
-      `büyük değişim ${result.guarded.maxStep.toFixed(4)}) · frensiz ` +
-      `${result.raw ? result.raw.flashesPerSecond.toFixed(2) : "-"} · kırmızı ` +
-      `${result.guardedRed.toFixed(2)} (frensiz ${result.rawRed === null ? "-" : result.rawRed.toFixed(2)}) · ` +
-      `${result.frames} kare · ` +
-      `fren ${state.guard} · gölgelendirici ${state.shaders ?? "-"} · eval engelli · ` +
-      `${((Date.now() - started) / 1000).toFixed(1)} sn`,
+    `${label}: WebGL ${state.webgl} · görsel ${state.preset ?? "-"} · gölgelendirici ` +
+      `${state.shaders ?? "-"} · eval engelli`,
   );
-  if (result.error) problems.push(`${label}: ölçüm hatası: ${result.error}`);
-  if (result.frames < seconds * 60 * 0.9) {
-    problems.push(`${label}: yalnızca ${result.frames} kare ölçüldü`);
-  }
-  if (result.guarded.flashesPerSecond > limit) {
-    problems.push(
-      `${label}: saniyede ${result.guarded.flashesPerSecond.toFixed(2)} parlama > ${limit}`,
-    );
-  }
-  // Güvenli modda kırmızı da frenlenir (sahibinin onayı, 6 Kasım 2026; ITU-R BT.1702-3).
-  if (result.guardedRed > limit) {
-    problems.push(`${label}: saniyede ${result.guardedRed.toFixed(2)} kırmızı parlama > ${limit}`);
-  }
-  // Kırmızı denemesi gerçekten kırmızı parlamalı (ölçümün çalıştığının kanıtı).
-  if (milk === "kirmizi" && (result.rawRed === null || result.rawRed < 2)) {
-    problems.push(
-      `${label}: frensiz kırmızı deneme kırmızı parlama olarak ölçülmedi ` +
-        `(${result.rawRed === null ? "-" : result.rawRed.toFixed(2)}): ölçüm çalışmıyor`,
-    );
-  }
-  // Varsayılan modda fren devrede değil: görünen tuval de deneme presetinin parlamasını taşır.
-  if (!safe && result.raw) {
-    const shown = result.guarded.flashesPerSecond;
-    if (shown < 2 || shown < 0.75 * result.raw.flashesPerSecond) {
-      problems.push(
-        `${label}: güvenli mod kapalıyken MilkDrop frenlenmiş (görünen ${shown.toFixed(2)}, ` +
-          `frensiz ${result.raw.flashesPerSecond.toFixed(2)})`,
-      );
-    }
-  }
-  // Kırmızı denemesinin parlaklığı bilerek sabit (kırmızı ↔ aynı parlaklıkta gri): onun kanıtı yukarıda
-  // kırmızı parlamadır. Öbür denemeler parlaklıkta parlamalı.
-  if (milk !== "kirmizi" && (!result.raw || result.raw.flashesPerSecond < 2)) {
-    problems.push(
-      `${label}: frensiz deneme preseti parlama olarak ölçülmedi ` +
-        `(${result.raw ? result.raw.flashesPerSecond.toFixed(2) : "okunamadı"}): ölçüm çalışmıyor`,
-    );
-  }
   return problems;
 }
 
@@ -1323,14 +859,13 @@ function apng(width, height, frames) {
 }
 
 /**
- * Bilerek parlayan hareketli deneme resmi (64×36, 10 Hz): sol yarı siyah ↔ beyaz, sağ üst doymuş
- * kırmızı ↔ aynı parlaklıkta gri, alt şerit koyu ↔ parlak kırmızı; üstte bir ışık bloğu kayar
- * (olağan hareket). Saniyede 5 parlama: frensiz hem parlaklıkta hem kırmızıda eşiğin çok üstünde.
+ * Hareketli deneme resmi (64×36, 10 Hz): sol yarı siyah ↔ beyaz, sağ üst kırmızı ↔ gri, alt şerit
+ * koyu ↔ parlak kırmızı; üstte bir ışık bloğu kayar.
  */
-const FLASHING_SIZE = [64, 36];
-const FLASHING_DELAY_MS = 100;
-function flashingAnimation() {
-  const [w, h] = FLASHING_SIZE;
+const MOVING_SIZE = [64, 36];
+const MOVING_DELAY_MS = 100;
+function movingAnimation() {
+  const [w, h] = MOVING_SIZE;
   const grey = Math.round(255 * (1.055 * 0.2126 ** (1 / 2.4) - 0.055));
   const frames = Array.from({ length: 20 }, (_, f) => {
     const on = f % 2 === 0;
@@ -1345,246 +880,60 @@ function flashingAnimation() {
         rgba.set([...c, 255], (y * w + x) * 4);
       }
     }
-    return { rgba, delayMs: FLASHING_DELAY_MS };
+    return { rgba, delayMs: MOVING_DELAY_MS };
   });
   return { frames, url: `data:image/png;base64,${apng(w, h, frames).toString("base64")}` };
 }
 
-/** Pencere ortalama dizisindeki parlama sayısı (`src/lib/flash.ts` `countFlashes`, eşik `delta`). */
-function countFlashes(series, delta) {
-  let min = series[0];
-  let max = series[0];
-  let direction = 0;
-  let changes = 0;
-  for (const v of series) {
-    if (direction <= 0) min = Math.min(min, v);
-    if (direction >= 0) max = Math.max(max, v);
-    if (direction >= 0 && max - v >= delta) {
-      direction = -1;
-      changes++;
-      min = v;
-    } else if (direction <= 0 && v - min >= delta) {
-      direction = 1;
-      changes++;
-      max = v;
-    }
-  }
-  return Math.floor(changes / 2);
-}
-
-/** Karelerin pencere ortalamalarından (her kare bir dizi) en çok parlayan pencerenin parlaması. */
-function worstWindowFlashCount(frames, delta) {
-  let worst = 0;
-  for (let w = 0; w < (frames[0]?.length ?? 0); w++) {
-    worst = Math.max(
-      worst,
-      countFlashes(
-        frames.map((f) => f[w]),
-        delta,
-      ),
-    );
-  }
-  return worst;
-}
-
 /**
- * Sayfada her karede: hareketli arka planın tuvali (fren, WebGL) ile çubukların tuvali okunur ve
- * tarayıcının `plus-lighter`'ı gibi toplanır; WCAG penceresi büyüklüğünde (8 piksel adımla)
- * parlaklık ve kırmızı değer (kapılı ve sürekli) ortalamaları saklanır.
+ * "Kendi resmin" sahnesinde hareketli arka plan (projenin ürettiği APNG): kareler çözülmeli,
+ * çubuklar ölçülmeli, arka plan kareden kareye değişmeli.
  */
-const PHOTO_PROBE = `
-  (() => {
-    const lin = new Float64Array(256).map((_, i) => {
-      const v = i / 255;
-      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-    });
-    const out = { luminance: [], gated: [], continuous: [] };
-    window.__photoFrames = out;
-    window.__frameProbe = () => {
-      const motion = document.querySelector(".photo-scene__motion");
-      const bars = document.querySelector(".photo-scene__bars");
-      if (!motion || !bars) return;
-      const gl = motion.getContext("webgl2");
-      const W = motion.width;
-      const H = motion.height;
-      const bg = new Uint8Array(W * H * 4);
-      gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, bg);
-      const fg = bars.width === W && bars.height === H
-        ? bars.getContext("2d").getImageData(0, 0, W, H).data
-        : null;
-      if (!fg) throw new Error("tuvallerin boyu farklı");
-      const planes = [new Float64Array(W * H), new Float64Array(W * H), new Float64Array(W * H)];
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          const i = ((H - 1 - y) * W + x) * 4; // WebGL satır 0 altta
-          const j = (y * W + x) * 4;
-          const c = [0, 1, 2].map((k) => Math.min(255, bg[i + k] + fg[j + k]));
-          const r = lin[c[0]];
-          const g = lin[c[1]];
-          const b = lin[c[2]];
-          const p = y * W + x;
-          planes[0][p] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-          const sum = r + g + b;
-          planes[1][p] = sum > 0 && r >= 0.8 * sum ? 320 * (r - g - b) : 0;
-          planes[2][p] = 320 * Math.max(0, r - g - b);
-        }
-      }
-      const ww = Math.round((341 * W) / 1024);
-      const wh = Math.min(H, Math.round((256 * W) / 1024));
-      ["luminance", "gated", "continuous"].forEach((name, n) => {
-        const plane = planes[n];
-        const sums = new Float64Array((W + 1) * (H + 1));
-        for (let y = 0; y < H; y++) {
-          let rowSum = 0;
-          for (let x = 0; x < W; x++) {
-            rowSum += plane[y * W + x];
-            sums[(y + 1) * (W + 1) + x + 1] = sums[y * (W + 1) + x + 1] + rowSum;
-          }
-        }
-        const means = [];
-        for (let y = 0; y + wh <= H; y += 8) {
-          for (let x = 0; x + ww <= W; x += 8) {
-            const s = sums[(y + wh) * (W + 1) + x + ww] - sums[y * (W + 1) + x + ww] -
-              sums[(y + wh) * (W + 1) + x] + sums[y * (W + 1) + x];
-            means.push(s / (ww * wh));
-          }
-        }
-        out[name].push(means);
-      });
-    };
-  })();
-`;
-
-/** Hareketli arka planın kare kare ölçümü: süre (sn) ve pencere. */
-const PHOTO_MOTION_SECONDS = { normal: 4, safe: 3 };
-const PHOTO_MOTION_VIEWPORT = { width: 384, height: 216 };
-
-/**
- * "Kendi resmin" sahnesinde hareketli arka plan (projenin ürettiği, bilerek parlayan APNG):
- * kareler çözülmeli, fren (kırmızı kanalıyla) kurulmalı, çubuklar karelerin zarfıyla ölçülmeli;
- * görüntü hareket etmeli. Güvenli modda birleşik görüntüde (fren + çubuklar) en kötü pencere
- * saniyede ≤ 1 parlamalı, parlaklıkta da kırmızıda da; varsayılan modda resim olduğu gibi geçer.
- * Frensiz denetim (resmin kendi kareleri) parlamayı görmeli.
- */
-async function checkPhotoMotion(browser, safe) {
-  const label = `Kendi resmin · hareketli arka plan${safe ? " (güvenli mod)" : ""}`;
-  const seconds = safe ? PHOTO_MOTION_SECONDS.safe : PHOTO_MOTION_SECONDS.normal;
+async function checkPhotoMotion(browser) {
+  const label = "Kendi resmin · hareketli arka plan";
   const step = 1000 / 60;
-  const { frames, url } = flashingAnimation();
-  const page = await openPage(browser, { stepMs: step, viewport: PHOTO_MOTION_VIEWPORT, scale: 1 });
+  const { frames, url } = movingAnimation();
+  const page = await openPage(browser, {
+    stepMs: step,
+    viewport: { width: 384, height: 216 },
+    scale: 1,
+  });
   const problems = [];
-  page.on("console", (m) => {
-    if (m.type() === "error") problems.push(`${label}: konsol: ${consoleText(m)}`);
-  });
-  page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
-  await page.addInitScript(PRESERVE_DRAWING_BUFFER);
-  await page.addInitScript(initScript("photo", { safe, image: url }));
-  const started = Date.now();
+  watchErrors(page, (e) => problems.push(`${label}: ${e}`));
+  await page.addInitScript(initScript("photo", { image: url }));
   await startPlaying(page, 1000, step);
-  await page.waitForFunction(() => {
-    const motion = document.querySelector(".photo-scene__motion");
-    const bars = document.querySelector(".photo-scene__bars");
-    return (
-      (motion?.dataset.webgl === "off" || !!motion?.dataset.guard) &&
-      bars?.dataset.measured === "on"
-    );
-  });
-  const state = await page.evaluate(() => {
-    const motion = document.querySelector(".photo-scene__motion");
-    return {
-      webgl: motion?.dataset.webgl ?? null,
-      guard: motion?.dataset.guard ?? null,
-      frames: motion?.dataset.frames ?? null,
-    };
-  });
-  if (state.webgl !== "on" || !state.guard || state.frames !== String(frames.length)) {
+  await page.waitForFunction(
+    () =>
+      !!document.querySelector(".photo-scene__motion")?.dataset.frames &&
+      document.querySelector(".photo-scene__bars")?.dataset.measured === "on",
+  );
+  const shown = await page.evaluate(
+    () => document.querySelector(".photo-scene__motion")?.dataset.frames ?? null,
+  );
+  if (shown !== String(frames.length)) {
     await page.close();
-    return [
-      `${label}: hareketli resim frenle çizilmiyor (WebGL ${state.webgl}, fren ${state.guard}, ` +
-        `kare ${state.frames ?? "yok"})`,
-    ];
+    return [`${label}: hareketli resmin kareleri çözülmedi (kare ${shown ?? "yok"})`];
   }
-  await page.evaluate(PHOTO_PROBE);
-  await advance(page, seconds * 1000, step);
-  const result = await page.evaluate(() => {
-    window.__frameProbe = null;
-    return { ...window.__photoFrames, error: window.__probeError ?? null };
-  });
+  // Arka planın ortalama parlaklığı kareden kareye değişmeli (kareler 100 ms; 50 ms adımla).
+  const means = [];
+  for (let i = 0; i < 8; i++) {
+    means.push(
+      await page.evaluate(() => {
+        const c = document.querySelector(".photo-scene__motion");
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+        let sum = 0;
+        for (let k = 0; k < d.length; k += 4) sum += d[k] + d[k + 1] + d[k + 2];
+        return sum / (d.length / 4) / 765;
+      }),
+    );
+    await advance(page, 50, step);
+  }
   await page.close();
-  if (result.error) problems.push(`${label}: ölçüm hatası: ${result.error}`);
-  const count = result.luminance.length;
-  const perSecond = (frames, delta) => worstWindowFlashCount(frames, delta) / seconds;
-  const lum = perSecond(result.luminance, FLASH_DELTA);
-  // Kırmızı eşik 20: değerler 200'e bölünüp 0,1 ile sayılır.
-  const scaled = (planes) => planes.map((f) => f.map((v) => v / 200));
-  const red = Math.max(
-    perSecond(scaled(result.gated), FLASH_DELTA),
-    perSecond(scaled(result.continuous), FLASH_DELTA),
-  );
-  // Hareket: en çok değişen pencerenin parlaklık aralığı.
-  let motion = 0;
-  for (let w = 0; w < (result.luminance[0]?.length ?? 0); w++) {
-    const series = result.luminance.map((f) => f[w]);
-    motion = Math.max(motion, Math.max(...series) - Math.min(...series));
+  const motion = Math.max(...means) - Math.min(...means);
+  console.log(`${label}: ${frames.length} kare · arka planın değişimi ${motion.toFixed(3)}`);
+  if (!(motion > 0.05)) {
+    problems.push(`${label}: hareketli resim oynamıyor (değişim ${motion.toFixed(4)})`);
   }
-  // Frensiz denetim: resmin kendi kareleri tam ekran (kapak gibi kırpılmış: aynı en-boy oranı),
-  // 60 kare/sn'de, aynı pencerelerle.
-  const [fw, fh] = FLASHING_SIZE;
-  const { width: W, height: H } = PHOTO_MOTION_VIEWPORT;
-  const lin = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-  const raw = { luminance: [], continuous: [] };
-  for (let i = 0; i < count; i++) {
-    const frame = frames[Math.floor((i * step) / FLASHING_DELAY_MS) % frames.length].rgba;
-    const ww = Math.round((341 * W) / 1024);
-    const wh = Math.min(H, Math.round((256 * W) / 1024));
-    const at = (x, y) => (Math.floor((y * fh) / H) * fw + Math.floor((x * fw) / W)) * 4;
-    const lumMeans = [];
-    const redMeans = [];
-    for (let y = 0; y + wh <= H; y += 24) {
-      for (let x = 0; x + ww <= W; x += 24) {
-        let l = 0;
-        let r = 0;
-        for (let yy = y; yy < y + wh; yy += 4) {
-          for (let xx = x; xx < x + ww; xx += 4) {
-            const p = at(xx, yy);
-            const [cr, cg, cb] = [lin(frame[p]), lin(frame[p + 1]), lin(frame[p + 2])];
-            l += 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
-            r += 320 * Math.max(0, cr - cg - cb);
-          }
-        }
-        const n = Math.ceil(wh / 4) * Math.ceil(ww / 4);
-        lumMeans.push(l / n);
-        redMeans.push(r / n / 200);
-      }
-    }
-    raw.luminance.push(lumMeans);
-    raw.continuous.push(redMeans);
-  }
-  const rawLum = perSecond(raw.luminance, FLASH_DELTA);
-  const rawRed = perSecond(raw.continuous, FLASH_DELTA);
-  // Fren yalnızca Epilepsi güvenli modunda (proje sahibinin kararı, 24 Ekim 2026): mod kapalıyken
-  // hareketli resim olduğu gibi çizilir, deneme resminin parlaması ekrana geçmelidir.
-  const limit = safe ? 1 : Infinity;
-  console.log(
-    `${label}: saniyede ${lum.toFixed(2)} parlama, ${red.toFixed(2)} kırmızı parlama · frensiz ` +
-      `${rawLum.toFixed(2)} / ${rawRed.toFixed(2)} · hareket ${motion.toFixed(3)} · ${count} kare · ` +
-      `fren ${state.guard} · ${((Date.now() - started) / 1000).toFixed(1)} sn`,
-  );
-  if (count < seconds * 60 * 0.9) problems.push(`${label}: yalnızca ${count} kare ölçüldü`);
-  if (lum > limit) problems.push(`${label}: saniyede ${lum.toFixed(2)} parlama > ${limit}`);
-  if (red > limit) problems.push(`${label}: saniyede ${red.toFixed(2)} kırmızı parlama > ${limit}`);
-  if (rawLum < 4 || rawRed < 4) {
-    problems.push(
-      `${label}: frensiz deneme resmi parlama olarak ölçülmedi (${rawLum.toFixed(2)} / ` +
-        `${rawRed.toFixed(2)}): ölçüm çalışmıyor`,
-    );
-  }
-  if (!safe && lum < 4) {
-    problems.push(
-      `${label}: güvenli mod kapalıyken hareketli resim frenlenmiş (${lum.toFixed(2)})`,
-    );
-  }
-  if (motion < 0.005) problems.push(`${label}: görüntü hareket etmiyor (${motion.toFixed(4)})`);
   return problems;
 }
 
@@ -1631,8 +980,8 @@ async function photoGlowExtent(browser, scale) {
 
 /**
  * "Kendi resmin" ışıltısı ekran ölçeğinden bağımsız olmalı: tuvalin dönüşümü bulanıklık
- * süzgecini ölçeklemez (`glowFilter`). Parlama sınırının modeli σ'yı CSS pikselinde varsayar;
- * DPR 2'de ışıltının taşması DPR 1'dekiyle aynı (en çok 1,5 CSS piksel farkla) olmalı.
+ * süzgecini ölçeklemez (`glowFilter`): σ CSS pikselindedir; DPR 2'de ışıltının taşması DPR 1'dekiyle
+ * aynı (en çok 1,5 CSS piksel farkla) olmalı.
  */
 /** Söz zamanlaması denetiminde sözlerin ilk satırının başladığı an (şarkı saniyesi; çalma 60'tan başlar). */
 const LYRIC_CHECK_START = 62;
@@ -2363,7 +1712,6 @@ function fakeLyrics(long) {
 /**
  * "Kendi resmin"de sözler başlık bloğunda (sanatçı adının altında) görünür, genel üst-orta katmanda
  * görünmez ve ışık çizgisiyle (ışıltısıyla) çakışmaz; uzun satır kesilmeden ayrılan yerde kalır.
- * Güvenli modda söylenen kelime ışıldamaz.
  */
 /**
  * "Kendi resmin"de söz satırı başka bir öğenin üstüne biniyor mu (bağımsız incelemenin ölçümü,
@@ -2498,22 +1846,17 @@ async function checkLyricsOverlap(browser) {
 
 async function checkPhotoLyrics(browser) {
   const problems = [];
-  const cases = [
-    { safe: false, long: false },
-    { safe: true, long: false },
-    { safe: false, long: true },
-  ];
-  for (const { safe, long } of cases) {
-    const label = `Kendi resmin · şarkı sözleri${long ? " (uzun satır)" : ""}${safe ? " (güvenli mod)" : ""}`;
+  for (const long of [false, true]) {
+    const label = `Kendi resmin · şarkı sözleri${long ? " (uzun satır)" : ""}`;
     const page = await openPage(browser, { viewport: PHOTO_GLOW_VIEWPORT, scale: 1 });
     watchErrors(page, (e) => problems.push(`${label}: ${e}`));
-    await page.addInitScript(initScript("photo", { safe, lyrics: fakeLyrics(long) }));
+    await page.addInitScript(initScript("photo", { lyrics: fakeLyrics(long) }));
     await startPlaying(page, 1500);
     if (await page.locator("#drawer.is-open").count()) {
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => !document.querySelector("#drawer.is-open"));
     }
-    if (!safe && !long) {
+    if (!long) {
       // Denetimler görünürken (fare kıpırdadı): sözler üst ortada aynı tek satır (başlık bloğunun yeri
       // alttaki büyük başlıkla çakışır); başlık bloğu görünmez.
       // Yavaş koşucuda fare hareketinden ölçüme kadar 4 sn dolup sinema görünümü ölçümden önce açılıyordu
@@ -2579,7 +1922,6 @@ async function checkPhotoLyrics(browser) {
             textOpacity: text ? parseFloat(getComputedStyle(text).opacity) : 0,
             overlay: !!document.querySelector(".lyrics"),
             words: document.querySelectorAll(".photo-lyrics__word").length,
-            glow: document.querySelectorAll(".is-glow").length,
             slot: r && { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
             artistBottom: artist?.bottom ?? null,
             clockLeft: clock?.left ?? null,
@@ -2632,7 +1974,6 @@ async function checkPhotoLyrics(browser) {
         problems.push(`${label}: sözler saatin üstüne taşıyor`);
       if (s.currentVisible === false)
         problems.push(`${label}: söylenen kelime ayrılan yerin dışında (uzun satır kayamadı)`);
-      if (safe && s.glow > 0) problems.push(`${label}: güvenli modda kelime ışıldıyor`);
     }
     if (!first.cinema || first.textOpacity < 0.99)
       problems.push(`${label}: sinema görünümünde başlık ve sözler görünmüyor`);
@@ -2645,26 +1986,25 @@ const PARTICLE_MIN_PIXELS = 20;
 
 /**
  * "Kendi resmin" parçacıkları gerçekten çiziliyor mu: Kıvılcım çizginin üstünde, Kar altında
- * görünür piksel bırakmalı; Kapalı'da, Epilepsi güvenli modunda parçacık tuvali hiç olmamalı.
+ * görünür piksel bırakmalı; Kapalı'da ve "animasyonları azalt"ta parçacık tuvali hiç olmamalı.
  * Parçacıklar ayrı tuvalde (`.photo-scene__particles`) olduğundan çubukların ölçümleri değişmez.
  */
 async function checkPhotoParticles(browser) {
   const cases = [
-    { style: "sparks", safe: false, side: "above" },
-    { style: "snow", safe: false, side: "below" },
-    { style: "off", safe: false, side: null },
-    { style: "sparks", safe: true, side: null },
-    { style: "sparks", safe: false, reduced: true, side: null },
+    { style: "sparks", side: "above" },
+    { style: "snow", side: "below" },
+    { style: "off", side: null },
+    { style: "sparks", reduced: true, side: null },
   ];
   const problems = [];
-  for (const { style, safe, reduced = false, side } of cases) {
-    const label = `Kendi resmin · parçacıklar ${style}${safe ? " (güvenli mod)" : ""}${reduced ? " (animasyonları azalt)" : ""}`;
+  for (const { style, reduced = false, side } of cases) {
+    const label = `Kendi resmin · parçacıklar ${style}${reduced ? " (animasyonları azalt)" : ""}`;
     const page = await openPage(browser, { viewport: PHOTO_GLOW_VIEWPORT, scale: 1 });
     page.on("console", (m) => {
       if (m.type() === "error") problems.push(`${label}: konsol: ${consoleText(m)}`);
     });
     page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
-    await page.addInitScript(initScript("photo", { safe, particles: style }));
+    await page.addInitScript(initScript("photo", { particles: style }));
     if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
     await startPlaying(page, 3000);
     const result = await page.evaluate(() => {
@@ -2994,21 +2334,15 @@ console.log(`Tarayıcı: ${browser.version()} ${args.length ? `(${args.join(" ")
 const tasks = [];
 /**
  * Şarkı haritası şeridinin WebGL2 görünümleri (D neon, E 3B dalga, F yıldız tozu, G aurora; Ayarlar'dan,
- * `lyraska.serit`; drop efekti `lyraska.seritDrop`): şerit iki drop'un (güçlü, normal) üstünden geçerken Görsel Yönetmen'in notu bilerek
- * en kötü desende (saniyede 8 nabız, açılım ve beklenti açık-kapalı); geçilen drop'tan sonra güvenilir bir
- * drop daha gelir (gerilim ona tek karede atlamasın). Şeridin tuvali kare kare okunur; parlaklık hem WCAG
- * penceresi büyüklüğünde (yüksekliği tuvali aşarsa tuvalin tamamı) hem de 16 piksellik bloklarda (ince ve
- * küçük işaretler: drop işareti, fitil; flashGuard'ın blok kuralı gibi) sayılır. Güvenli modda: her ikisinde
- * saniyede ≤ 1 parlama, hiçbir blok tek karede `STRIP_BLOCK_JUMP`'tan çok değişmez, patlama hiç başlamaz.
- * Varsayılan modda drop patlaması görülmeli (ölçüm çalışıyor) ve sınır yoktur.
+ * `lyraska.serit`; drop efekti `lyraska.seritDrop`): şerit iki drop'un (güçlü, normal) üstünden geçerken
+ * Görsel Yönetmen'in notu hızlı desende (saniyede 8 nabız, açılım ve beklenti açık-kapalı). Şeridin tuvali
+ * kare kare okunur (WCAG penceresi büyüklüğünde ortalama parlaklık): drop patlaması görülmeli ve şerit
+ * değişmeli.
  */
-const STRIP_FLASH_SECONDS = { safe: 3, normal: 2 };
-/** Güvenli modda bir 16 px bloğun bir karede en çok değişimi (bağıl parlaklık). */
-const STRIP_BLOCK_JUMP = 0.02;
-const STRIP_BLOCK = 16;
-async function checkStripFlashes(browser, style, safe, drop = "isik") {
-  const label = `Şerit taslağı ${style.toUpperCase()}${drop === "isik" ? "" : ` · ${drop}`}${safe ? " (güvenli mod)" : ""}`;
-  const seconds = safe ? STRIP_FLASH_SECONDS.safe : STRIP_FLASH_SECONDS.normal;
+const STRIP_SECONDS = 2;
+async function checkStrip(browser, style, drop = "isik") {
+  const label = `Şerit taslağı ${style.toUpperCase()}${drop === "isik" ? "" : ` · ${drop}`}`;
+  const seconds = STRIP_SECONDS;
   const step = 1000 / 60;
   const page = await openPage(browser, {
     stepMs: step,
@@ -3022,9 +2356,9 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
   page.on("pageerror", (e) => problems.push(`${label}: sayfa hatası: ${e}`));
   await page.addInitScript(PRESERVE_DRAWING_BUFFER);
   // Oynatıcının konum tahmini de sanal saatle (yoksa gerçek saatle tahmin edilen konum her durum yanıtında
-  // birkaç piksel geri sıçrar; çalma noktasının ışığı bloğu tek karede değiştirir: düzeneğin hatası, ürünün değil).
+  // birkaç piksel geri sıçrar).
   await page.addInitScript(`performance.now = () => window.__sceneTime?.now ?? 0;`);
-  await page.addInitScript(initScript("vu", { safe }));
+  await page.addInitScript(initScript("vu"));
   await page.addInitScript(`
     try {
       localStorage.setItem("lyraska.serit", "${style}");
@@ -3079,8 +2413,7 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
         const v = i / 255;
         return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
       });
-      const out = { means: [], blocks: [], jump: 0, burst: 0, glow: [] };
-      let prevBlocks = null;
+      const out = { means: [], burst: 0 };
       window.__stripFrames = out;
       window.__frameProbe = () => {
         const c = document.querySelector(".strip-gl__canvas");
@@ -3095,7 +2428,6 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
         const wh = Math.min(H, Math.round(((256 * innerWidth) / 1024) * scale));
         const col = new Float64Array(W);
         const means = [];
-        // Satırlar 0..H: pencere yüksekliği tuvali aşarsa tuvalin tamamı (en sıkı).
         for (let y0 = 0; y0 + wh <= H; y0 += 16) {
           col.fill(0);
           for (let y = y0; y < y0 + wh; y++) {
@@ -3111,36 +2443,7 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
           }
         }
         out.means.push(means);
-        // 16 px bloklar: ortalama parlaklık; bir önceki kareye göre en büyük değişim.
-        const B = ${STRIP_BLOCK};
-        const bw = Math.floor(W / B);
-        const bh = Math.floor(H / B);
-        const blocks = new Float64Array(bw * bh);
-        for (let y = 0; y < bh * B; y++) {
-          for (let x = 0; x < bw * B; x++) {
-            const i = (y * W + x) * 4;
-            blocks[Math.floor(y / B) * bw + Math.floor(x / B)] +=
-              0.2126 * lin[px[i]] + 0.7152 * lin[px[i + 1]] + 0.0722 * lin[px[i + 2]];
-          }
-        }
-        for (let k = 0; k < blocks.length; k++) blocks[k] /= B * B;
-        if (prevBlocks) {
-          for (let k = 0; k < blocks.length; k++) {
-            const d = Math.abs(blocks[k] - prevBlocks[k]);
-            if (d > out.jump) {
-              out.jump = d;
-              // Yer (CSS pikseli, tuvalin sol üstünden), kare ve o anki çalma konumu (tanı için).
-              const sc = W / c.clientWidth;
-              out.jumpAt = { x: Math.round(((k % bw) * B) / sc), y: Math.round((H - Math.floor(k / bw) * B) / sc),
-                frame: out.means.length, from: prevBlocks[k].toFixed(3), to: blocks[k].toFixed(3),
-                head: document.querySelector(".seekbar")?.getAttribute("aria-valuenow") };
-            }
-          }
-        }
-        prevBlocks = blocks;
-        out.blocks.push(Array.from(blocks));
         out.burst = Math.max(out.burst, Number(c.dataset.burst ?? 0));
-        out.glow.push(Number(c.dataset.glow ?? 0));
       };
     })();
   `);
@@ -3152,227 +2455,21 @@ async function checkStripFlashes(browser, style, safe, drop = "isik") {
   await page.close();
   if (result.error) problems.push(`${label}: ölçüm hatası: ${result.error}`);
   const count = result.means.length;
-  const flashes = worstWindowFlashCount(result.means, FLASH_DELTA) / seconds;
-  const blockFlashes = worstWindowFlashCount(result.blocks, FLASH_DELTA) / seconds;
   let motion = 0;
   for (let w = 0; w < (result.means[0]?.length ?? 0); w++) {
     const series = result.means.map((f) => f[w]);
     motion = Math.max(motion, Math.max(...series) - Math.min(...series));
   }
   console.log(
-    `${label}: saniyede ${flashes.toFixed(2)} parlama (16 px blokta ${blockFlashes.toFixed(2)}) · ` +
-      `karede en büyük blok değişimi ${result.jump.toFixed(3)} · en büyük patlama ${result.burst.toFixed(2)} · ` +
-      `değişim ${motion.toFixed(3)} · ${count} kare · ${((Date.now() - started) / 1000).toFixed(1)} sn`,
+    `${label}: en büyük patlama ${result.burst.toFixed(2)} · değişim ${motion.toFixed(3)} · ` +
+      `${count} kare · ${((Date.now() - started) / 1000).toFixed(1)} sn`,
   );
   if (count < seconds * 60 * 0.9) problems.push(`${label}: yalnızca ${count} kare ölçüldü`);
-  if (safe) {
-    if (flashes > 1) problems.push(`${label}: saniyede ${flashes.toFixed(2)} parlama > 1`);
-    if (blockFlashes > 1) {
-      problems.push(`${label}: 16 px blokta saniyede ${blockFlashes.toFixed(2)} parlama > 1`);
-    }
-    if (result.jump > STRIP_BLOCK_JUMP) {
-      problems.push(
-        `${label}: bir blok tek karede ${result.jump.toFixed(3)} değişti > ${STRIP_BLOCK_JUMP} ` +
-          `(${JSON.stringify(result.jumpAt)})`,
-      );
-    }
-    if (result.burst > 0) problems.push(`${label}: güvenli modda drop patlaması başladı`);
-  } else if (result.burst < 0.3) {
+  if (result.burst < 0.3) {
     problems.push(`${label}: drop patlaması görülmedi (${result.burst}): ölçüm drop'u kaçırdı`);
   }
   if (motion < 0.0005) problems.push(`${label}: şerit değişmiyor (${motion.toFixed(4)})`);
   return problems;
-}
-
-/**
- * Davulun sahnelere örnek tepkisi (geliştirme bayrağı `lyraska.davulTaslak`, src/lib/drumPreview.ts), güvenli
- * modda: gece göğü ve gece otoyolu bayrak açıkken iki kez çizilir, sahte çekirdeğin her vuruşunda bas davul /
- * trampet varken ve davul alanları silinmişken (yarı çözünürlük, 480 × 320 pencere, 20 kare/sn, 3 sn). Parlaklık
- * WCAG penceresi büyüklüğünde ve 16 CSS piksellik bloklarda okunur (şeridin kalıbı). Kurallar: davullu koşuda WCAG
- * penceresinde saniyede ≤ 1 parlama; davul, davulsuz koşuya göre 16 px blokta en çok `DRUM_FLASH_MARGIN` parlama/sn
- * ve en büyük tek kare blok sıçramasına en çok `DRUM_JUMP_MARGIN` ekleyebilir (örnek tepki güvenli modda hiç yoktur;
- * paylar koşudan koşuya oynamaya). Mutlak blok sınırı konmadı: otoyolun orta çizgisi ve yanımızdan geçen lambası
- * davulsuz da 16 px blokta saniyede 0,75–1,00 "parlama" sayılıyor (örnekleme hızına göre), sınırın dibinde. İki koşu
- * kare kare aynı değildir (görsel veri sayfaya eşzamansız gelir; otoyolda aynı karede 0,16'ya varan fark).
- * Ölçüm (14 Kasım 2026, Chromium + SwiftShader): bkz. devir notu; güvenli mod korumaları kaldırılınca denetim düşer.
- * Varsayılan modda denetlenmez (sınır yoktur). İlk sürüm tam çözünürlükte (960 × 540, 60 kare/sn) Windows'un yazılım
- * çizicisinde (CI) 180 karede 679 sn sürmüştü.
- */
-const DRUM_FLASH_SECONDS = 3;
-const DRUM_FPS = 20;
-/** Davulun davulsuz koşuya ekleyebileceği blok parlaması (saniyede; ölçümde bir parlama) ve tek kare sıçrama. */
-const DRUM_FLASH_MARGIN = 1 / DRUM_FLASH_SECONDS + 0.01;
-const DRUM_JUMP_MARGIN = 0.05;
-async function checkDrumFlashes(browser, scene) {
-  const label = `Davul örneği · ${scene === "sky" ? "Gece göğü" : "Gece otoyolu"} (güvenli mod)`;
-  const started = Date.now();
-  const withDrums = await measureDrumScene(browser, scene, true);
-  const without = await measureDrumScene(browser, scene, false);
-  const problems = [...withDrums.problems, ...without.problems].map((p) => `${label}: ${p}`);
-  const seconds = DRUM_FLASH_SECONDS;
-  const flashes = worstWindowFlashCount(withDrums.means, FLASH_DELTA) / seconds;
-  const blockFlashes = (run) => worstWindowFlashCount(run.blocks, FLASH_DELTA) / seconds;
-  const drumBlocks = blockFlashes(withDrums);
-  const plainBlocks = blockFlashes(without);
-  console.log(
-    `${label}: saniyede ${flashes.toFixed(2)} parlama · 16 px blokta davullu ${drumBlocks.toFixed(2)}, davulsuz ` +
-      `${plainBlocks.toFixed(2)} · karede en büyük blok değişimi davullu ${withDrums.jump.toFixed(3)}, davulsuz ` +
-      `${without.jump.toFixed(3)} · ${withDrums.blocks.length} + ${without.blocks.length} kare · ` +
-      `${((Date.now() - started) / 1000).toFixed(1)} sn`,
-  );
-  for (const [run, name] of [
-    [withDrums, "davullu"],
-    [without, "davulsuz"],
-  ]) {
-    if (run.blocks.length < seconds * DRUM_FPS * 0.9) {
-      problems.push(`${label}: ${name} koşuda yalnızca ${run.blocks.length} kare ölçüldü`);
-    }
-  }
-  if (flashes > 1) problems.push(`${label}: saniyede ${flashes.toFixed(2)} parlama > 1`);
-  if (drumBlocks - plainBlocks > DRUM_FLASH_MARGIN) {
-    problems.push(
-      `${label}: davul 16 px blokta parlama ekledi (${plainBlocks.toFixed(2)} → ${drumBlocks.toFixed(2)}/sn)`,
-    );
-  }
-  if (withDrums.jump - without.jump > DRUM_JUMP_MARGIN) {
-    problems.push(
-      `${label}: davul tek karede blok sıçraması ekledi (${without.jump.toFixed(3)} → ` +
-        `${withDrums.jump.toFixed(3)}; ${JSON.stringify(withDrums.jumpAt)})`,
-    );
-  }
-  return problems;
-}
-
-/** Davul denetiminin bir koşusu: kare başına WCAG pencereleri ve 16 CSS px blokların parlaklığı. */
-async function measureDrumScene(browser, scene, drums) {
-  const step = 1000 / DRUM_FPS;
-  const page = await openPage(browser, {
-    stepMs: step,
-    // Öbür sahne denetimleri gibi yarı çözünürlük (SCALE), küçük pencere: Windows'un yazılım çizicisinde (CI) gök
-    // 960 × 540'ta kare başına ~3,8 sn sürüyordu.
-    viewport: { width: 480, height: 320 },
-    scale: SCALE,
-  });
-  const problems = [];
-  page.on("console", (m) => {
-    if (m.type() === "error") problems.push(`konsol: ${consoleText(m)}`);
-  });
-  page.on("pageerror", (e) => problems.push(`sayfa hatası: ${e}`));
-  await page.addInitScript(PRESERVE_DRAWING_BUFFER);
-  await page.addInitScript(initScript(scene, { safe: true }));
-  await page.addInitScript(`try { localStorage.setItem("lyraska.davulTaslak", "1"); } catch {}`);
-  if (!drums) {
-    // Davulsuz koşu: Yönetmen'in notunda davul türü yok (Davul paketi kurulu değilmiş gibi).
-    await page.addInitScript(`
-      (() => {
-        const base = window.__TAURI_INTERNALS__.invoke;
-        window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
-          const r = await base(cmd, args);
-          if (cmd === "visual_frame" && r?.director) {
-            return { ...r, director: { ...r.director,
-              rhythm: { ...r.director.rhythm, drum: "none", drumPulse: 0 } } };
-          }
-          return r;
-        };
-      })();
-    `);
-  }
-  await startPlaying(page, 500, step);
-  await page.waitForFunction(
-    () =>
-      !!document.querySelector(
-        ".sky-scene__canvas[data-webgl='on'], .sky-scene__canvas[data-webgl='off']",
-      ),
-  );
-  const webgl = await page.evaluate(
-    () => document.querySelector(".sky-scene__canvas")?.dataset.webgl,
-  );
-  if (webgl !== "on") {
-    await page.close();
-    return {
-      means: [],
-      blocks: [],
-      jump: 0,
-      problems: [...problems, "sahne WebGL2 ile çizilmiyor"],
-    };
-  }
-  await page.evaluate(`
-    (() => {
-      const lin = new Float64Array(256).map((_, i) => {
-        const v = i / 255;
-        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-      });
-      const out = { means: [], blocks: [], jump: 0 };
-      let prevBlocks = null;
-      window.__drumFrames = out;
-      window.__frameProbe = () => {
-        const c = document.querySelector(".sky-scene__canvas");
-        const gl = c?.getContext("webgl2");
-        if (!gl) return;
-        const W = c.width;
-        const H = c.height;
-        const px = new Uint8Array(W * H * 4);
-        gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
-        const lum = new Float64Array(W * H);
-        for (let i = 0; i < W * H; i++) {
-          lum[i] = 0.2126 * lin[px[i * 4]] + 0.7152 * lin[px[i * 4 + 1]] + 0.0722 * lin[px[i * 4 + 2]];
-        }
-        // WCAG penceresi (1024 px genişlikte 341 × 256; tuval pikseline ölçekli): 16 CSS px adımlı kayan
-        // pencereler (sütun toplamlarıyla).
-        const scale = W / c.clientWidth;
-        const ww = Math.min(W, Math.round(((341 * innerWidth) / 1024) * scale));
-        const wh = Math.min(H, Math.round(((256 * innerWidth) / 1024) * scale));
-        const stride = Math.max(1, Math.round(16 * scale));
-        const col = new Float64Array(W);
-        const means = [];
-        for (let y0 = 0; y0 + wh <= H; y0 += stride) {
-          col.fill(0);
-          for (let y = y0; y < y0 + wh; y++) for (let x = 0; x < W; x++) col[x] += lum[y * W + x];
-          for (let x0 = 0; x0 + ww <= W; x0 += stride) {
-            let sum = 0;
-            for (let x = x0; x < x0 + ww; x++) sum += col[x];
-            means.push(sum / (ww * wh));
-          }
-        }
-        out.means.push(means);
-        // 16 CSS piksellik bloklar (tuval pikseline ölçekli).
-        const B = Math.max(1, Math.round(16 * scale));
-        const bw = Math.floor(W / B);
-        const bh = Math.floor(H / B);
-        const blocks = new Float64Array(bw * bh);
-        for (let y = 0; y < bh * B; y++) {
-          for (let x = 0; x < bw * B; x++) blocks[Math.floor(y / B) * bw + Math.floor(x / B)] += lum[y * W + x];
-        }
-        for (let k = 0; k < blocks.length; k++) blocks[k] /= B * B;
-        if (prevBlocks) {
-          for (let k = 0; k < blocks.length; k++) {
-            const d = Math.abs(blocks[k] - prevBlocks[k]);
-            if (d > out.jump) {
-              out.jump = d;
-              out.jumpAt = { x: (k % bw) * B, y: H - Math.floor(k / bw) * B, frame: out.means.length,
-                from: prevBlocks[k].toFixed(3), to: blocks[k].toFixed(3) };
-            }
-          }
-        }
-        prevBlocks = blocks;
-        out.blocks.push(Array.from(blocks));
-      };
-    })();
-  `);
-  await advance(page, DRUM_FLASH_SECONDS * 1000, step);
-  const result = await page.evaluate(() => {
-    window.__frameProbe = null;
-    return { ...window.__drumFrames, error: window.__probeError ?? null };
-  });
-  await page.close();
-  if (result.error) problems.push(`ölçüm hatası: ${result.error}`);
-  return {
-    means: result.means,
-    blocks: result.blocks,
-    jump: result.jump,
-    jumpAt: result.jumpAt,
-    problems,
-  };
 }
 
 /**
@@ -3427,8 +2524,6 @@ async function checkStripContextLoss(browser) {
 }
 
 const add = (run) => tasks.push(run);
-let bundle;
-const guardBundle = () => (bundle ??= flashGuardBundle());
 if (EXPECT_FALLBACK) {
   // Yedek çizim yalnızca gece göğünde var (Lyra orada); manzarası tek.
   const sky = SCENES.find((s) => s.id === "sky");
@@ -3437,32 +2532,21 @@ if (EXPECT_FALLBACK) {
   for (const scene of SCENES.filter(selected)) {
     for (const variant of variants(scene)) add(() => checkScene(browser, scene, variant));
   }
-  if (!ONLY || ONLY.includes("flash-guard")) {
-    add(async () => checkFlashGuard(browser, await guardBundle()));
-  }
   if (!ONLY || ONLY.includes("milkdrop")) {
-    for (const safe of [false, true]) {
-      add(async () => checkMilkdropFlashes(browser, await guardBundle(), safe));
-    }
-    add(async () => checkMilkdropFlashes(browser, await guardBundle(), true, "golge"));
-    add(async () => checkMilkdropFlashes(browser, await guardBundle(), true, "kirmizi"));
+    add(() => checkMilkdropPage(browser));
+    add(() => checkMilkdropPage(browser, "golge"));
     add(() => checkMilkdropLoop(browser));
   }
   if (!ONLY || ONLY.includes("serit")) {
-    // Güvenli modda bütün görünümler × bütün drop efektleri; varsayılan modda her görünüm ışık patlamasıyla,
-    // şimşek ve süpernova birer görünümde (patlama görüldü mü).
+    // Bütün görünümler × bütün drop efektleri.
     for (const style of ["d", "e", "f", "g"]) {
-      for (const drop of ["isik", "simsek", "supernova"]) {
-        add(() => checkStripFlashes(browser, style, true, drop));
-      }
-      add(() => checkStripFlashes(browser, style, false));
+      for (const drop of ["isik", "simsek", "supernova"])
+        add(() => checkStrip(browser, style, drop));
     }
-    add(() => checkStripFlashes(browser, "f", false, "simsek"));
-    add(() => checkStripFlashes(browser, "g", false, "supernova"));
     add(() => checkStripContextLoss(browser));
   }
   if (!ONLY || ONLY.includes("photo")) {
-    for (const safe of [false, true]) add(() => checkPhotoMotion(browser, safe));
+    add(() => checkPhotoMotion(browser));
     add(() => checkPhotoGlowScale(browser));
     add(() => checkPhotoChooseButton(browser));
     add(() => checkPhotoParticles(browser));
@@ -3478,22 +2562,8 @@ if (EXPECT_FALLBACK) {
     add(() => checkLyricsTiming(browser, { heavyMs: 22, ipc: "asimetrik" }));
     add(() => checkLyricsTiming(browser, { view: LYRIC_VIEWS.photo }));
   }
-  const bright = brightestThemes(2);
   for (const scene of ALL_SCENES.filter(selected)) {
-    for (const [i, variant] of variants(scene).entries()) {
-      const themes =
-        !scene.themed || variant.fixedPalette
-          ? [null]
-          : i === 0 && !scene.brightOnly
-            ? THEMES
-            : bright;
-      for (const theme of themes) add(() => checkFlashBound(browser, scene, variant, theme));
-    }
-  }
-  // Listenin sonunda: öncekilerin CI parçalarına dağılımı (`SCENE_SHARD`, sırayla) değişmesin. Davul denetimi
-  // araya girince "Kendi resmin · koyu kırmızı resim" başka parçaya kaydı ve orada 180 sn'lik beklemeyi aştı.
-  if (!ONLY || ONLY.includes("davul")) {
-    for (const scene of ["sky", "highway"]) add(() => checkDrumFlashes(browser, scene));
+    for (const variant of variants(scene)) add(() => checkSceneOpens(browser, scene, variant));
   }
 }
 const shard = parseShard(process.env.SCENE_SHARD);

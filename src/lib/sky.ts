@@ -10,17 +10,16 @@ import { SCENE_CLOCK_PERIOD, foldTime } from "./sceneClock";
  * dalga akar. Doku katmanı: vuruş yoğunluğu perdelerin akışını, tizlerin canlılığı yıldızların
  * kırpışmasını hızlandırır.
  *
- * Parlaklık hızı: varsayılan modda hız sınırı yoktur (proje sahibinin kararı, 24 Ekim 2026):
- * perde enerjileri yalnızca yumuşatılır, açılım drop anında tek karede gelir. Epilepsi güvenli modunda ekranın
- * parlaklığını değiştiren her değer saniyede en fazla `ENERGY_SLEW_PER_SECOND`'ın yarısı kadar
- * değişir. Müziğin vuruşları parlaklıktan çok ışıkların akış hızına ve şekline yansır.
+ * Parlaklık hızı: sınır yoktur (proje sahibinin kararı, 24 Ekim 2026): perde enerjileri yalnızca
+ * yumuşatılır, açılım drop anında tek karede gelir. Müziğin vuruşları parlaklıktan çok ışıkların
+ * akış hızına ve şekline yansır.
  */
 
 /** Sırasıyla bas, orta ve tiz perdenin enerjisi (0..1). */
 export type Energies = [number, number, number];
 
 export interface SkyState {
-  /** Gösterilen perde enerjileri (parlaklık; güvenli modda hız sınırlı). */
+  /** Gösterilen perde enerjileri (parlaklık). */
   energies: Energies;
   /** Bas vuruşlarına hızlı tepki veren seviye (yalnızca akış hızını sürer). */
   pulse: number;
@@ -30,7 +29,7 @@ export interface SkyState {
   twinkleTime: number;
   /** Droptan önceki gerilim (0..1; yavaş). */
   tension: number;
-  /** Drop açılımı (0..1; parlaklığı etkiler, güvenli modda hız sınırlı). */
+  /** Drop açılımı (0..1; parlaklığı etkiler). */
   bloom: number;
   /** Renk teması geçişi: eski tema, yeni tema ve karışım (0 → 1). */
   palette: Palette;
@@ -43,7 +42,7 @@ export interface SkyState {
   motion: number;
   /**
    * Davulun örnek tepkisi (geliştirme bayrağı, `drumPreview.ts`): bas davulda perdenin "nefesi",
-   * trampette yıldızların çakması (0..1). Bayrak kapalıyken, güvenli modda ve "animasyonları azalt"ta 0.
+   * trampette yıldızların çakması (0..1). Bayrak kapalıyken ve "animasyonları azalt"ta 0.
    */
   kick: number;
   snare: number;
@@ -122,19 +121,6 @@ const TENSION_SLEW_PER_SECOND = 0.8;
 const BLOOM_ENERGY = 0.35;
 export const BLOOM_LUMINANCE = 0.15;
 
-/**
- * Perde enerjisinin değişim hızı ölçeği (tam ölçek / saniye). Güvenli modda parlaklık bunun
- * yarısıyla sınırlıdır (`brightnessSlew`); varsayılan modda sınır yoktur.
- */
-export const ENERGY_SLEW_PER_SECOND = 1.2;
-
-/**
- * Bir karede parlaklığın en çok ne kadar değişebileceği: güvenli modda
- * `0,5 · ENERGY_SLEW_PER_SECOND · adım`, varsayılan modda sınırsız (`Infinity`).
- */
-export function brightnessSlew(step: number, safe: boolean): number {
-  return safe ? 0.5 * ENERGY_SLEW_PER_SECOND * step : Number.POSITIVE_INFINITY;
-}
 /** Enerjinin yükselişte ve düşüşte yumuşatma süreleri (saniye). */
 const ENERGY_ATTACK_SECONDS = 0.12;
 const ENERGY_RELEASE_SECONDS = 0.7;
@@ -150,10 +136,8 @@ const PULSE_SPEED = 1.3;
 const REDUCED_MOTION_SPEED = 0.25;
 
 /**
- * Perdenin ekrana katabileceği bağıl parlaklık için güvenli üst sınır (parlama
- * testinde kullanılır). Gerçek tarayıcıda `npm run check:scenes` ölçer: sessizden
- * tam sese geçişte WCAG'nin parlama alanı büyüklüğündeki en kötü pencerede fark
- * her manzara ve temada ≤ 0,065 (parlama eşiği 0,10).
+ * Perdenin ekrana katabileceği bağıl parlaklığın tasarım üst sınırı (galeri sahnelerinin
+ * parlaklık çarpanı bu ölçeğe göre hesaplanır, bkz. `shaderScene.ts`).
  */
 export const AURORA_MAX_LUMINANCE = 0.35;
 /**
@@ -184,10 +168,8 @@ export function stepSky(
   dt: number,
   reducedMotion = false,
   director: DirectorInput | null = null,
-  safe = false,
 ): SkyState {
   const step = Math.max(0, Math.min(dt, 0.25)); // sekme/uyku sonrası sıçramayı sınırla
-  const slewRate = brightnessSlew(step, safe);
   const raw = targets ?? [0, 0, 0];
   // Yönetmen varsa: sakin bölümde perdeler sönük, yoğun bölümde canlı; drop'ta açılım eklenir.
   const goal = raw.map((e) =>
@@ -197,9 +179,7 @@ export function stepSky(
         )
       : clamp01(e),
   );
-  const energies = prev.energies.map((energy, i) =>
-    slew(energy, smooth(energy, goal[i] ?? 0, step), slewRate),
-  ) as Energies;
+  const energies = prev.energies.map((energy, i) => smooth(energy, goal[i] ?? 0, step)) as Energies;
 
   const bass = clamp01(raw[0] ?? 0);
   const pulse =
@@ -213,7 +193,7 @@ export function stepSky(
     clamp01(playingDirector?.anticipation ?? 0),
     TENSION_SLEW_PER_SECOND * step,
   );
-  const bloom = slew(prev.bloom, clamp01(playingDirector?.release ?? 0), slewRate);
+  const bloom = clamp01(playingDirector?.release ?? 0);
 
   const palette = stepPalette(prev.palette, playingDirector?.theme ?? null, step);
 
@@ -251,10 +231,10 @@ export function stepSky(
     lastAccent: accent,
     detail,
     motion: textureMotion,
-    // Davul örneği: vuruşta anında, sonra `DRUM_RELEASE_SECONDS` içinde söner; güvenli modda ve
-    // "animasyonları azalt"ta hiç yok (yeni parlama kaynağı olmasın).
-    kick: safe || reducedMotion ? 0 : drumHold(prev.kick, playingDirector?.kick, step),
-    snare: safe || reducedMotion ? 0 : drumHold(prev.snare, playingDirector?.snare, step),
+    // Davul örneği: vuruşta anında, sonra `DRUM_RELEASE_SECONDS` içinde söner; "animasyonları
+    // azalt"ta hiç yok.
+    kick: reducedMotion ? 0 : drumHold(prev.kick, playingDirector?.kick, step),
+    snare: reducedMotion ? 0 : drumHold(prev.snare, playingDirector?.snare, step),
   };
 }
 

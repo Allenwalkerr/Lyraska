@@ -123,22 +123,19 @@ describe("Kendi resmin: başlık bloğundaki söz satırı", () => {
     expect(hasTimedLyrics({ ...lyrics, lines: [] })).toBe(false);
   });
 
-  it("söylenen kelime ışıldar; güvenli modda hiçbir kelime ışıldamaz", () => {
+  it("söylenen kelime ışıldar", () => {
     // 10,5 sn: "bir" söyleniyor (10–11), "iki" sırada.
     const frame = lyricFrame(lyrics, 10.5);
-    expect(photoLyricWords(frame, false)).toEqual([
+    expect(photoLyricWords(frame)).toEqual([
       { text: "bir ", state: "current", glow: true },
       { text: "iki", state: "upcoming", glow: false },
     ]);
-    const safe = photoLyricWords(frame, true);
-    expect(safe.map((w) => w.state)).toEqual(["current", "upcoming"]);
-    expect(safe.some((w) => w.glow)).toBe(false);
   });
 
   it("satır yoksa kelime yok; kelime zamanı olmayan satır tek parça ve ışıltısız", () => {
-    expect(photoLyricWords(lyricFrame(lyrics, 0), false)).toEqual([]);
+    expect(photoLyricWords(lyricFrame(lyrics, 0))).toEqual([]);
     const plain: Lyrics = { ...lyrics, lines: [{ ...line(10, 12, "bir iki"), words: [] }] };
-    expect(photoLyricWords(lyricFrame(plain, 11), false)).toEqual([
+    expect(photoLyricWords(lyricFrame(plain, 11))).toEqual([
       { text: "bir iki", state: "sung", glow: false },
     ]);
   });

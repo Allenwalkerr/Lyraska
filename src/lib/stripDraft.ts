@@ -330,7 +330,7 @@ export const STRING_DECAY_SECS = 0.22;
 
 /**
  * Lir telinin çalma çizgisindeki titreşimi (0..1): her ölçü başında 1, sonra üstel söner. Ölçü
- * başı yoksa (ölçü güveni düşük) 0. `calm` (epilepsi güvenli modu ya da "animasyonları azalt")
+ * başı yoksa (ölçü güveni düşük) 0. `calm` ("animasyonları azalt" ya da duraklatılmış)
  * açıkken her zaman 0: tel durgundur.
  */
 export function stringRing(

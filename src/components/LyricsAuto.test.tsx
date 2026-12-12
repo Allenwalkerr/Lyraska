@@ -82,11 +82,9 @@ describe("otomatik zamanlanan sözler sahnede", () => {
   });
 
   it('"Kendi resmin" söz satırında da tahmini satır işaretli', () => {
-    const { container, rerender } = render(
-      <PhotoLyrics lyrics={auto} positionSecs={11} safe={false} />,
-    );
+    const { container, rerender } = render(<PhotoLyrics lyrics={auto} positionSecs={11} />);
     expect(container.querySelector(".photo-lyrics__tag")).toBeNull();
-    rerender(<PhotoLyrics lyrics={auto} positionSecs={13} safe={false} />);
+    rerender(<PhotoLyrics lyrics={auto} positionSecs={13} />);
     expect(container.querySelector(".photo-lyrics__line")).toHaveClass("is-uncertain");
     expect(container.querySelector(".photo-lyrics__tag")).toHaveTextContent("tahmini");
     expect(container.querySelector(".photo-lyrics__line")).toHaveTextContent(/^Işıklar akıyor$/);

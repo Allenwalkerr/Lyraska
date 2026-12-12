@@ -25,13 +25,11 @@ import type { StripLookControls } from "../hooks/useStripLook";
 import { DROP_EFFECTS, isGlStyle, STRIP_STYLES } from "../lib/stripDraft";
 import type { LyricEffectControls } from "../hooks/useLyricEffect";
 import type { LyricsControls } from "../hooks/useLyrics";
-import type { VisualSafeControls } from "../hooks/useVisualSafe";
 
 export interface SettingsPanelProps {
   info: AppInfo;
   status: PlaybackStatus;
   available: boolean;
-  visualSafe: VisualSafeControls;
   playback: PlaybackOptionsControls;
   skyLook: SkyLookControls;
   /** Şarkı haritası şeridinin görünümü ve drop efekti (verilmezse bölüm gösterilmez). */
@@ -69,12 +67,11 @@ const LOUDNESS_SCOPE_HINT: Record<LoudnessScope, string> = {
   track: "Her şarkı ayrı ayarlanır: hepsi aynı yükseklikte çalar.",
 };
 
-/** Ayarlar: gece göğünün görünümü, görsel güvenlik, ses, sesin yolu, kısayollar, dinleme geçmişi, program bilgisi, hata günlüğü, lisanslar. */
+/** Ayarlar: gece göğünün görünümü, ses, sesin yolu, kısayollar, dinleme geçmişi, program bilgisi, hata günlüğü, lisanslar. */
 export function SettingsPanel({
   info,
   status,
   available,
-  visualSafe,
   playback,
   skyLook,
   stripLook,
@@ -156,8 +153,7 @@ export function SettingsPanel({
           )}
           {isGlStyle(stripLook.style) && (
             <p className="settings__hint">
-              Drop efekti yalnızca varsayılan modda; Epilepsi güvenli modunda ve "animasyonları
-              azalt" açıkken drop patlaması, sarsıntı ve parlama olmaz.
+              "Animasyonları azalt" açıkken drop patlaması, sarsıntı ve parlama olmaz.
             </p>
           )}
         </div>
@@ -195,10 +191,7 @@ export function SettingsPanel({
                   </button>
                 ))}
               </div>
-              <p className="settings__hint">
-                Epilepsi güvenli modunda sözler hep sade görünür; "animasyonları azalt" açıksa
-                hareket etmez.
-              </p>
+              <p className="settings__hint">"Animasyonları azalt" açıksa sözler hareket etmez.</p>
             </>
           )}
           <p className="settings__hint">
@@ -256,24 +249,6 @@ export function SettingsPanel({
           )}
         </div>
       )}
-
-      <div className="settings__group">
-        <h2 className="settings__title">Görsel güvenlik</h2>
-        <button
-          type="button"
-          className={`settings__toggle${visualSafe.safe ? " is-on" : ""}`}
-          aria-pressed={visualSafe.safe}
-          onClick={() => void visualSafe.setSafe(!visualSafe.safe)}
-        >
-          <span className="settings__switch" aria-hidden />
-          Epilepsi güvenli modu: {visualSafe.safe ? "Açık" : "Kapalı"}
-        </button>
-        <p className="settings__hint">
-          Açıkken görseller saniyede en fazla bir kez parlar ve parlaklık yavaş değişir. Kapalıyken
-          görseller sınırsızdır: müzikle birlikte hızlı yanıp sönebilir.
-        </p>
-        {visualSafe.error && <p className="settings__warn">{visualSafe.error}</p>}
-      </div>
 
       <div className="settings__group">
         <h2 className="settings__title">Ses</h2>

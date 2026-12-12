@@ -18,8 +18,7 @@ export const CLASSIC_SCENES: { id: Scene; name: string }[] = [
 
 /**
  * MilkDrop sahnesi: Lyraska'nın kendi sahnesi değil, kullanıcının seçtiği görselleri çalar. Bu
- * yüzden gölgelendirici sahnelerinin parlaklık modeline girmez; görüntüsü her karede parlaklık
- * freninden geçer (`flashGuard.ts`).
+ * yüzden gölgelendirici sahnelerinin parlaklık modeline girmez.
  */
 export const MILKDROP_SCENE = {
   id: "milkdrop",

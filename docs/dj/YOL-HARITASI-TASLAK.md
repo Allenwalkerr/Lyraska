@@ -332,8 +332,8 @@ D, I-047/48)**.
 
 - P7: yankı/gecikme hattı (yeni DSP, çözme tarafı), süzgeç süpürmesi (biquad); stiller olasılıklı sırayla (kalıp
   tanınmasın **(D, I-091)**). Kabul: M2; sahibinin tercihi. PR: 2–3.
-- P8: `VisualFrame.director`'a geçiş bilgisi (giden/gelen, ilerleme); sahneler nabzı gelenin ızgarasından alır;
-  güvenli mod davranışı değişmez. Kabul: `check:scenes` zamanlama denetimi; görsel iş ⇒ önizleme + sahibinin onayı.
+- P8: `VisualFrame.director`'a geçiş bilgisi (giden/gelen, ilerleme); sahneler nabzı gelenin ızgarasından alır.
+  Kabul: `check:scenes` zamanlama denetimi; görsel iş ⇒ önizleme + sahibinin onayı.
   PR: 2.
 - **Sahibinin kör geçiş testi düzeneği** (M4a) burada programa girer: Kör test panelinde "Geçiş" sekmesi; aynı
   çiftin iki çizimi (A: plan, B: düz) rastgele; sonuç yerel JSON; `abx.rs`'in hizalama ve eşit yükseklik düzeneği

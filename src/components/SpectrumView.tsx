@@ -19,8 +19,6 @@ export interface SpectrumViewProps {
   rows: number;
   /** Çalıyor mu? Değilse çubuklar yumuşakça söner. */
   playing: boolean;
-  /** Epilepsi güvenli modu: ekranın ışıması yarı hızla değişir. */
-  safe?: boolean;
   className?: string;
 }
 
@@ -32,7 +30,7 @@ export interface SpectrumViewProps {
  * Ekranın ışıması Görsel Yönetmen'i izler ([`stepStageLight`]): rengi bölüm teması, gücü ruh
  * hâli; droptan önce tepe noktaları asılı kalır ve ışıma toplanır, drop'ta açılır.
  */
-export function SpectrumView({ bands, rows, playing, safe = false, className }: SpectrumViewProps) {
+export function SpectrumView({ bands, rows, playing, className }: SpectrumViewProps) {
   const [meter, setMeter] = useState<MeterState>(() => emptyMeter(bands));
   const targets = useRef<number[]>(new Array<number>(bands).fill(0));
   const frameRef = useRef<HTMLDivElement>(null);
@@ -48,7 +46,6 @@ export function SpectrumView({ bands, rows, playing, safe = false, className }: 
         stageLightInput(frame?.director ?? null),
         dt,
         reducedMotion,
-        safe,
       );
       const peaks = stagePeaks(light.current);
       setMeter((prev) => {
@@ -65,7 +62,7 @@ export function SpectrumView({ bands, rows, playing, safe = false, className }: 
         }
       }
     },
-    [bands, playing, reducedMotion, safe],
+    [bands, playing, reducedMotion],
   );
   useVisualFeed(playing, onTick);
 

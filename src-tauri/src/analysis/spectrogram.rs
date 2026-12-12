@@ -2926,7 +2926,7 @@ mod tests {
         let spectrogram = analyze_samples(&song(1, 120.0, 20.0, rate), rate, "davul-sonra.wav");
         let grid = spectrogram.beat_grid().unwrap();
         let t = grid.beats[5] + 0.01;
-        let drum = |s: &Spectrogram| s.choreography().unwrap().frame_at(t, false).rhythm.drum;
+        let drum = |s: &Spectrogram| s.choreography().unwrap().frame_at(t).rhythm.drum;
         assert_eq!(drum(&spectrogram), DrumKind::None);
         let hits = Arc::new(DrumHits {
             snare: grid

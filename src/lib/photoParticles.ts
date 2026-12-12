@@ -7,8 +7,7 @@ import { PHOTO_BARS, type BarColors, type Rgb } from "./photoScene";
  * daha çok doğar; doğdukları yer o an yüksek olan çubukların yakını.
  *
  * Bütün hesap burada ve belirlenimli (tohumlu rastgele); havuz önceden ayrılır, karede bellek
- * ayrılmaz. Epilepsi güvenli modunda ve "animasyonları azalt" açıkken parçacık çizilmez
- * (`particlesShown`): güvenli moddaki parlama sınırı (`measureLine`) parçacıkları hesaba katmaz.
+ * ayrılmaz. "Animasyonları azalt" açıkken parçacık çizilmez (`particlesShown`).
  */
 
 export type ParticleStyle = "sparks" | "snow" | "off";
@@ -77,9 +76,9 @@ export function saveParticleDensity(density: number): void {
   }
 }
 
-/** Parçacıklar çizilir mi: Kapalı değilse, güvenli mod ve "animasyonları azalt" kapalıysa. */
-export function particlesShown(style: ParticleStyle, safe: boolean, reducedMotion: boolean) {
-  return style !== "off" && !safe && !reducedMotion;
+/** Parçacıklar çizilir mi: Kapalı değilse ve "animasyonları azalt" kapalıysa. */
+export function particlesShown(style: ParticleStyle, reducedMotion: boolean) {
+  return style !== "off" && !reducedMotion;
 }
 
 /** Havuzdaki en çok parçacık. */

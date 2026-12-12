@@ -22,7 +22,6 @@ export interface InfoStackProps {
   songKey?: KeyMap | null;
   /** Ekolayzer ya da kulaklık düzeltmesi sesi değiştiriyor mu? */
   soundShaped: boolean;
-  safe: boolean;
   next: UpNext | null;
 }
 
@@ -36,7 +35,6 @@ export function InfoStack({
   songMap,
   songKey = null,
   soundShaped,
-  safe,
   next,
 }: InfoStackProps) {
   const { track } = status;
@@ -81,7 +79,6 @@ export function InfoStack({
         )}
         <li className="info-chip">{formatLabel(track, status.output)}</li>
         {soundShaped && <li className="info-chip is-on">EQ açık</li>}
-        {safe && <li className="info-chip is-on">Güvenli mod</li>}
         {status.underruns > 0 && <li className="info-chip is-warn">Takılma: {status.underruns}</li>}
       </ul>
       {next && (

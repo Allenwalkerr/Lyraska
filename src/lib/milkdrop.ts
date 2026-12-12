@@ -1,14 +1,12 @@
 /**
  * MilkDrop sahnesinin saf hesapları: ne zaman başka görsele geçileceği, geçişin (harmanlama)
  * süresi, önceki/sonraki geçmişi ve çekirdeğin dalga biçiminin Butterchurn'ün ses verisine
- * çevrilmesi. Çizim `MilkDropScene.tsx`'te; görüntü her karede parlaklık freninden
- * (`flashGuard.ts`) geçer.
+ * çevrilmesi. Çizim `MilkDropScene.tsx`'te.
  *
  * Geçişler müzikle olur: Görsel Yönetmen'in notunda yeni bir bölüm başlayınca ya da drop
  * açılınca. İki geçiş arası en az [`MIN_PRESET_SECONDS`]; bu süre dolmadan gelen bölüm başı
  * unutulmaz, süre dolunca ilk ölçü başında geçilir. Bölüm çok uzunsa [`MAX_PRESET_SECONDS`]'ten
- * sonra ilk ölçü başında. Her geçiş en az [`MIN_BLEND_SECONDS`] boyunca harmanlanır (ani değişim
- * parlama sayılabilir; fren ayrıca sınırlar).
+ * sonra ilk ölçü başında. Her geçiş en az [`MIN_BLEND_SECONDS`] boyunca harmanlanır.
  *
  * Donma koruması: çalan görselin yolu tarayıcı deposunda işaretli durur ([`writePending`]); başka
  * görsele temiz geçişte, sahneden çıkınca ve sayfa kapanırken silinir. Program bir görsel çalarken

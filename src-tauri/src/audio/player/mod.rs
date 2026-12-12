@@ -213,8 +213,6 @@ pub struct Player {
     /// Bit-perfect (özel mod) isteniyor mu? Yeni oturumlarda uygulanır.
     bit_perfect: bool,
     headphone: HeadphoneSettings,
-    /// Epilepsi güvenli modu: Görsel Yönetmen nabızları saniyede en fazla bire indirir.
-    visual_safe: bool,
     /// Analiz önbelleği ve süren analiz sayacı.
     analysis_context: AnalysisContext,
     /// Ses aygıtının ek gecikmesi (ms): görseller bu kadar geriden okunur.
