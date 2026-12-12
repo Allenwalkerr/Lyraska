@@ -363,7 +363,8 @@ germe; **bit-perfect modda geçiş yok** (sıra seçilir, şarkılar boşluksuz 
       (MPL-2.0), yedek Signalsmith Stretch (MIT); Rubber Band ve `timestretch` ölçüde geride. Çözme iş
       parçacığına bağlandı (`TempoMatch`, varsayılan varispeed; `BAGLAMA.md` §4). Sırada: kör geçiş testine
       "germe ↔ varispeed" türü ve sahibinin iki kör testi (DOGRULAMA H13)
-- [ ] Geçiş stilleri: crossfade, bas takası, yankılı çıkış
+- [ ] Geçiş stilleri: crossfade, bas takası, yankılı çıkış (Kısmen: üçü ve süzgeç süpürmesi motorda var, bas takası
+      varsayılan açık; çıkış efektinin kullanıcı seçimi yok, kör geçiş testinde sahibinin tercihini bekliyor)
 - [ ] Kullanıcı kontrolü: şarkı çifti başına geçiş noktası, stil ve uzunluk ayarı; "geçişi dinle" önizlemesi
 - [ ] Görsel Yönetmen geçişi de koreografe eder
 - Kalite hedefi: üst üste binme boyunca iki şarkının vuruşları arasındaki fark en fazla 10 ms (%95); bas çakışması,
@@ -377,13 +378,14 @@ Faz 6'da sırayı kullanıcı seçer; burada **sırayı program seçer**, geçi�
 [`docs/dj/SECIM-ARASTIRMASI.md`](dj/SECIM-ARASTIRMASI.md) (en güçlü kanıt tını/stil benzerliği; "ısınma → zirve → iniş"
 için ölçülmüş kanıt bulunamadı, kullanıcının seçtiği hedef olur).
 
-Durum (13 Kasım 2026): S1 dinleme günlüğü (#269: yerel, silinebilir; seçim kararları S-K1…S-K6,
+Durum (13 Kasım 2026; 12 Aralık'ta güncellendi): S1 dinleme günlüğü (#269: yerel, silinebilir; seçim kararları S-K1…S-K6,
 `docs/dj/SECIM-ARASTIRMASI.md` §8), S2 tür/yıl etiketi (#271), beğen düğmesi (#272), S4 sessiz seçici (#273), F6
 Otomatik DJ paneli v1 (#292; dinleme günlüğünde "Otomatik DJ" bağlamı #318, süreyle istenen sette 200 şarkı tavanı
 #314) ve seçici–motor tutarlılığı (S7 hafif) yapıldı. Ton: Ton paketi (madmom, yerel, #322) ve paketsiz yol için
-bgate'in Rust aktarımı (#326; ürüne bağlanmadı). Tını: S3b/S3c ölçüldü (#321, #327): CLAP sızıntısız sette %66,7,
-şarkının tamamıyla %75,6 → seçiciye bağlama dört koşulla (S3C-SONUC.md). Sırada: tını vektörünü seçiciye bağlama,
-M1b ölçümü, sahibinin kör testleri (M4a, M4b). Ölçülmeden varsayılan olan eşikler ve kod–plan sapmaları:
+bgate'in Rust aktarımı (#326; sonra paketsiz yolun tonu oldu, ton kapısı #379, #383). Tını: S3b/S3c ölçüldü (#321, #327): CLAP sızıntısız sette %66,7,
+şarkının tamamıyla %75,6 → seçiciye bağlama dört koşulla (S3C-SONUC.md). M1b ölçüldü (bayrak AUC 0,654 < 0,7;
+eşik aynı). Sırada (12 Aralık taraması): albüm, çalma listesi ya da kütüphanenin bir kısmından başlama; ton uyumu
+uyarısı ve planlayıcının tonu görmesi; tını (CLAP, tam hassasiyet) dört koşulla; sahibinin kör testleri (M4a, M4b). Ölçülmeden varsayılan olan eşikler ve kod–plan sapmaları:
 [`docs/dj/DURUM-12-KASIM.md`](dj/DURUM-12-KASIM.md).
 
 - [ ] Kullanıcı bir başlangıç (şarkı, albüm, çalma listesi ya da kütüphanenin bir kısmı) ve isteğe bağlı süre ya da
