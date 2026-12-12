@@ -4,12 +4,18 @@ import type { DjCurve, DjSet, DjStep } from "./backend";
 import curveTable from "./bindings/DjCurveTargets.json";
 import {
   DEFAULT_OPTIONS,
+  POOL_KINDS,
   buildReplaceRequest,
   buildRequest,
   curvePoints,
+  choiceLabel,
   curveTarget,
+  defaultPool,
   focusAfterResult,
+  poolProblem,
   setSummary,
+  sortedAlbums,
+  sortedChoices,
   stepKeyText,
   stepRefs,
   toggleLock,
@@ -161,5 +167,53 @@ describe("focusAfterResult", () => {
     expect(focusAfterResult(pending, a)).toEqual({ kind: "summary" });
     expect(focusAfterResult(pending, null)).toBeNull();
     expect(focusAfterResult(null, a)).toBeNull();
+  });
+});
+
+describe("Otomatik DJ havuzu", () => {
+  const choice = (name: string, tracks: number, ready: number, artist: string | null = null) => ({
+    name,
+    artist,
+    tracks,
+    ready,
+  });
+  const choices = {
+    albums: [choice("Zaman", 3, 3, "B"), choice("Çiçek", 5, 0, "A"), choice("Cam", 4, 4, "A")],
+    artists: [choice("Şebnem", 9, 9), choice("Ali", 2, 2)],
+    genres: [choice("Rock", 20, 18), choice("caz", 4, 4)],
+    firstYear: 1975,
+    lastYear: 2024,
+  };
+  const playlist = (id: number, name: string, trackCount: number) =>
+    ({ id, name, trackCount, durationSecs: 0, collage: [], customCover: false }) as never;
+
+  it("seçenekler Türkçe sıralı, adlarda hazır sayısı", () => {
+    expect(sortedAlbums(choices).map((a) => a.name)).toEqual(["Cam", "Çiçek", "Zaman"]);
+    expect(sortedChoices(choices.genres).map((g) => g.name)).toEqual(["caz", "Rock"]);
+    expect(choiceLabel(choice("Gece", 10, 9, "Ay Işığı"))).toBe(
+      "Gece — Ay Işığı · 10 şarkı (9 hazır)",
+    );
+    expect(choiceLabel(choice("Ali", 2, 2))).toBe("Ali · 2 şarkı");
+    expect(choiceLabel(choice("Çiçek", 5, 0, "A"))).toBe(
+      "Çiçek — A · 5 şarkı (hiçbiri hazır değil)",
+    );
+  });
+
+  it("tür değişince ilk hazır seçenek seçilir; seçenek yoksa seçilmedi sayılır", () => {
+    expect(defaultPool("album", choices, [])).toEqual({ kind: "album", album: "Cam", artist: "A" });
+    expect(defaultPool("artist", choices, [])).toEqual({ kind: "artist", artist: "Ali" });
+    expect(defaultPool("genre", choices, [])).toEqual({ kind: "genre", genre: "caz" });
+    expect(defaultPool("years", choices, [])).toEqual({ kind: "years", from: 1975, to: 2024 });
+    expect(
+      defaultPool("playlist", choices, [playlist(4, "Yol", 0), playlist(2, "Akşam", 7)]),
+    ).toEqual({ kind: "playlist", id: 2 });
+    expect(defaultPool("library", null, [])).toEqual({ kind: "library" });
+
+    for (const kind of POOL_KINDS.map((k) => k.id)) {
+      const pool = defaultPool(kind, null, []);
+      expect(poolProblem(pool) === null).toBe(kind === "library");
+    }
+    expect(poolProblem({ kind: "folder", path: "D:\\Müzik" })).toBeNull();
+    expect(poolProblem(defaultPool("album", choices, []))).toBeNull();
   });
 });

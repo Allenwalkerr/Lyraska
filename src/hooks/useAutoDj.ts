@@ -1,5 +1,13 @@
-import { useCallback, useRef, useState } from "react";
-import { djReplace, djSuggest, errorMessage, type DjSet } from "../lib/backend";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  djPoolChoices,
+  djReplace,
+  djSuggest,
+  errorMessage,
+  isDesktop,
+  type DjPoolChoices,
+  type DjSet,
+} from "../lib/backend";
 import {
   DEFAULT_OPTIONS,
   buildReplaceRequest,
@@ -81,4 +89,26 @@ export function useAutoDj(currentPath: string | null): AutoDjControls {
   }, []);
 
   return { options, setOptions, set, busy, replacing, error, suggest, replace, toggleLock: toggle };
+}
+
+/**
+ * Panelin havuz seçenekleri: panel açıkken ve kütüphane değişince (`refreshKey`) yeniden okunur.
+ * Okunamazsa `null` kalır (seçimler boş görünür, set bütün kütüphaneden kurulabilir).
+ */
+export function useDjPoolChoices(active: boolean, refreshKey: unknown): DjPoolChoices | null {
+  const [choices, setChoices] = useState<DjPoolChoices | null>(null);
+  useEffect(() => {
+    if (!active || !isDesktop()) return;
+    let live = true;
+    djPoolChoices()
+      .then((result) => {
+        if (live) setChoices(result);
+      })
+      // Çekirdek hatayı zaten günlüğe yazar; panel seçenekleri boş gösterir.
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [active, refreshKey]);
+  return choices;
 }

@@ -936,3 +936,53 @@ fn sureleri_farkli_buyuk_kutuphanede_sure_isteginde_yanlis_yetmedi_notu_yok() {
         }
     }
 }
+
+#[test]
+fn havuz_secenekleri_havuz_eslesmesiyle_ayni_sayar() {
+    let mut cards = pooled_library();
+    cards[0].analyzed = false; // albümde 10 şarkı, 9'u hazır
+    cards[11].genres = vec!["ROCK".into(), "rock ".into()]; // aynı tür iki kez sayılmaz
+    cards[12].album = Some("  ".into()); // boş ad seçenek olmaz
+    cards[12].year = Some(1975);
+    let choices = pool_choices(&cards);
+
+    let gece = choices.albums.iter().find(|a| a.name == "Gece").unwrap();
+    assert_eq!(
+        (gece.artist.as_deref(), gece.tracks, gece.ready),
+        (Some("Ay Işığı"), 10, 9)
+    );
+    assert!(choices.albums.iter().all(|a| !a.name.trim().is_empty()));
+    let ay = choices
+        .artists
+        .iter()
+        .find(|a| a.name == "Ay Işığı")
+        .unwrap();
+    assert_eq!((ay.tracks, ay.ready), (10, 9));
+
+    assert_eq!(choices.genres.len(), 2);
+    let rock = choices.genres.iter().find(|g| g.name == "Rock").unwrap();
+    assert_eq!(rock.tracks, 20, "yazım farkı tek tür, en sık yazım ad");
+    assert_eq!(
+        (choices.first_year, choices.last_year),
+        (Some(1975), Some(2015))
+    );
+
+    // Her seçeneğin sayısı o havuzun gerçekten içerdiği şarkı sayısıdır.
+    let listed = HashSet::new();
+    for g in &choices.genres {
+        let pool = DjPool::Genre {
+            genre: g.name.clone(),
+        };
+        let n = cards.iter().filter(|c| pool.contains(c, &listed)).count() as u32;
+        assert_eq!(n, g.tracks, "{}", g.name);
+    }
+    for a in &choices.albums {
+        let pool = DjPool::Album {
+            album: a.name.clone(),
+            artist: a.artist.clone(),
+        };
+        let n = cards.iter().filter(|c| pool.contains(c, &listed)).count() as u32;
+        assert_eq!(n, a.tracks, "{}", a.name);
+    }
+    assert_eq!(pool_choices(&[]), DjPoolChoices::default());
+}

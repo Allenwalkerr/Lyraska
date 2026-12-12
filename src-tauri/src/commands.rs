@@ -1149,6 +1149,19 @@ fn dj_error(error: auto_dj::DjError) -> String {
     }
 }
 
+/// Otomatik DJ: panelin havuz seçenekleri (albüm, sanatçı, tür, yıl aralığı; şarkı ve hazır şarkı sayılarıyla).
+#[tauri::command]
+pub async fn dj_pool_choices(
+    library: State<'_, LibraryState>,
+) -> Result<auto_dj::DjPoolChoices, String> {
+    library
+        .run(move |service| {
+            let cards = service.feature_cards().map_err(reported)?;
+            Ok(auto_dj::pool_choices(&cards))
+        })
+        .await
+}
+
 /// Havuz çalma listesiyse onun şarkılarının yolları; değilse boş.
 fn dj_playlist(
     service: &crate::library::service::LibraryService,

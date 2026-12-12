@@ -1,4 +1,14 @@
-import type { DjCurve, DjLock, DjPool, DjRequest, DjSet, DjStepRef } from "./backend";
+import type {
+  DjChoice,
+  DjCurve,
+  DjLock,
+  DjPool,
+  DjPoolChoices,
+  DjRequest,
+  DjSet,
+  DjStepRef,
+  Playlist,
+} from "./backend";
 import { formatTime } from "./format";
 import { camelotName } from "./librarySort";
 
@@ -174,4 +184,99 @@ export function focusAfterResult(
 ): FocusTarget | null {
   if (!pending || !current || current === pending.from) return null;
   return pending.target;
+}
+
+/** Havuzun türü (panelde "Şarkılar nereden?"). */
+export type DjPoolKind = DjPool["kind"];
+
+export const POOL_KINDS: { id: DjPoolKind; label: string }[] = [
+  { id: "library", label: "Bütün kütüphane" },
+  { id: "album", label: "Bir albüm" },
+  { id: "artist", label: "Bir sanatçı" },
+  { id: "playlist", label: "Bir çalma listesi" },
+  { id: "genre", label: "Bir tür" },
+  { id: "years", label: "Yıl aralığı" },
+  { id: "folder", label: "Bir klasör" },
+];
+
+const byName = (a: string, b: string) => a.localeCompare(b, "tr");
+
+/** Albümler Türkçe sıralı: önce ad, sonra sanatçı. */
+export function sortedAlbums(choices: DjPoolChoices | null): DjChoice[] {
+  return [...(choices?.albums ?? [])].sort(
+    (a, b) => byName(a.name, b.name) || byName(a.artist ?? "", b.artist ?? ""),
+  );
+}
+
+/** Sanatçılar ya da türler Türkçe sıralı. */
+export function sortedChoices(list: DjChoice[] | undefined): DjChoice[] {
+  return [...(list ?? [])].sort((a, b) => byName(a.name, b.name));
+}
+
+/** Seçeneğin görünen adı: "Gece — Ay Işığı · 10 şarkı (9 hazır)"; hazır = analizi bitmiş. */
+export function choiceLabel(choice: DjChoice): string {
+  const name = choice.artist ? `${choice.name} — ${choice.artist}` : choice.name;
+  // Sayıya ek getirilmez ("9'u", "3'ü"…): ünlü uyumu sayıya göre değişir.
+  const ready =
+    choice.ready === choice.tracks
+      ? ""
+      : choice.ready === 0
+        ? " (hiçbiri hazır değil)"
+        : ` (${choice.ready} hazır)`;
+  return `${name} · ${choice.tracks} şarkı${ready}`;
+}
+
+/**
+ * Tür değişince ilk uygun seçenek seçilir (Türkçe sıradaki ilk; hazır şarkısı olan önce). Seçenek yoksa
+ * boş değerli havuz döner: {@link poolProblem} onu "seçilmedi" sayar. Klasör kullanıcıya seçtirilir (boş).
+ */
+export function defaultPool(
+  kind: DjPoolKind,
+  choices: DjPoolChoices | null,
+  playlists: Playlist[],
+): DjPool {
+  const first = (list: DjChoice[]) => list.find((c) => c.ready > 0) ?? list[0];
+  switch (kind) {
+    case "library":
+      return { kind };
+    case "album": {
+      const album = first(sortedAlbums(choices));
+      return { kind, album: album?.name ?? "", artist: album?.artist ?? null };
+    }
+    case "artist":
+      return { kind, artist: first(sortedChoices(choices?.artists))?.name ?? "" };
+    case "genre":
+      return { kind, genre: first(sortedChoices(choices?.genres))?.name ?? "" };
+    case "playlist": {
+      const list = [...playlists].sort((a, b) => byName(a.name, b.name));
+      return { kind, id: (list.find((p) => p.trackCount > 0) ?? list[0])?.id ?? -1 };
+    }
+    case "years": {
+      const from = choices?.firstYear ?? 0;
+      const to = choices?.lastYear ?? 0;
+      return { kind, from, to };
+    }
+    case "folder":
+      return { kind, path: "" };
+  }
+}
+
+/** Havuz isteğe hazır mı (seçimi yapılmış mı); değilse kullanıcıya ne yapacağı. */
+export function poolProblem(pool: DjPool): string | null {
+  switch (pool.kind) {
+    case "library":
+      return null;
+    case "album":
+      return pool.album ? null : "Önce bir albüm seçin.";
+    case "artist":
+      return pool.artist ? null : "Önce bir sanatçı seçin.";
+    case "genre":
+      return pool.genre ? null : "Önce bir tür seçin.";
+    case "playlist":
+      return pool.id >= 0 ? null : "Önce bir çalma listesi seçin.";
+    case "years":
+      return pool.from > 0 && pool.to > 0 ? null : "Kütüphanede yılı etiketlenmiş şarkı yok.";
+    case "folder":
+      return pool.path ? null : "Önce bir klasör seçin.";
+  }
 }

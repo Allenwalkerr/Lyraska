@@ -384,14 +384,14 @@ Otomatik DJ paneli v1 (#292; dinleme günlüğünde "Otomatik DJ" bağlamı #318
 #314) ve seçici–motor tutarlılığı (S7 hafif) yapıldı. Ton: Ton paketi (madmom, yerel, #322) ve paketsiz yol için
 bgate'in Rust aktarımı (#326; sonra paketsiz yolun tonu oldu, ton kapısı #379, #383). Tını: S3b/S3c ölçüldü (#321, #327): CLAP sızıntısız sette %66,7,
 şarkının tamamıyla %75,6 → seçiciye bağlama dört koşulla (S3C-SONUC.md). M1b ölçüldü (bayrak AUC 0,654 < 0,7;
-eşik aynı). Sırada (12 Aralık taraması): albüm, çalma listesi ya da kütüphanenin bir kısmından başlama; ton uyumu
+eşik aynı). Sırada (12 Aralık taraması): ton uyumu
 uyarısı ve planlayıcının tonu görmesi; tını (CLAP, tam hassasiyet) dört koşulla; sahibinin kör testleri (M4a, M4b). Ölçülmeden varsayılan olan eşikler ve kod–plan sapmaları:
 [`docs/dj/DURUM-12-KASIM.md`](dj/DURUM-12-KASIM.md).
 
 - [ ] Kullanıcı bir başlangıç (şarkı, albüm, çalma listesi ya da kütüphanenin bir kısmı) ve isteğe bağlı süre ya da
       ruh hâli seçer; program sıradaki şarkıyı seçmeye başlar. (Kısmen: panelde çalan şarkıdan başlama, şarkı sayısı ya
-      da süre ve hedef enerji eğrisi var; albüm, çalma listesi ya da kütüphanenin bir kısmıyla başlama çekirdekte var (havuz: albüm, sanatçı,
-      liste, tür, yıl, klasör), panelde seçimi sırada.)
+      da süre ve hedef enerji eğrisi var; panelde "Şarkılar nereden?": bütün kütüphane, albüm, sanatçı, çalma listesi, tür, yıl aralığı ya da klasör.
+      Ruh hâli seçimi yok.)
 - [x] Seçim ölçütleri, şarkı haritasından (çevrimdışı; S4 #273, `library/selector/`):
   - **BPM:** sıradaki şarkının temposu yakın (varsayılan en fazla %6 fark; yarım/çift tempo da sayılır).
   - **Ton:** Camelot tekerleğinde aynı, komşu ya da paralel ton (Faz 2 ton tespiti; güveni düşük ton hesaba katılmaz).

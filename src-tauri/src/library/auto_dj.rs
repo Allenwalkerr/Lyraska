@@ -139,6 +139,118 @@ fn in_folder(path: &str, folder: &str) -> bool {
         .is_some_and(|rest| rest.starts_with('/'))
 }
 
+/// Havuz seçeneklerinden biri: ad, şarkı sayısı ve analizi bitmiş (sete girebilecek) şarkı sayısı.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct DjChoice {
+    pub name: String,
+    /// Albümün sanatçısı (albüm sanatçısı, yoksa sanatçı); albüm dışında `None`.
+    pub artist: Option<String>,
+    pub tracks: u32,
+    pub ready: u32,
+}
+
+/// Panelin havuz seçenekleri: kütüphanedeki albümler, sanatçılar, türler ve yıl aralığı. Eşleşme
+/// [`DjPool::contains`] ile aynıdır, sayılar o havuzla kurulacak sete girebilecek şarkılardır.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct DjPoolChoices {
+    pub albums: Vec<DjChoice>,
+    pub artists: Vec<DjChoice>,
+    /// Türler: aynı türün yazım farkları (büyük-küçük harf) tek seçenek; ad en sık yazımdır.
+    pub genres: Vec<DjChoice>,
+    /// Etiketli en eski ve en yeni yıl; hiç yıl yoksa `None`.
+    pub first_year: Option<u16>,
+    pub last_year: Option<u16>,
+}
+
+fn ready(card: &FeatureCard) -> bool {
+    card.analyzed && card.bpm.is_some()
+}
+
+/// Kartlardan havuz seçenekleri. Sıra: ada göre (arayüz Türkçe sıralar); boş ad seçenek olmaz.
+pub fn pool_choices(cards: &[FeatureCard]) -> DjPoolChoices {
+    type Count = (u32, u32);
+    let bump = |count: &mut Count, card: &FeatureCard| {
+        count.0 += 1;
+        count.1 += u32::from(ready(card));
+    };
+    let mut albums: HashMap<(String, Option<String>), Count> = HashMap::new();
+    let mut artists: HashMap<String, Count> = HashMap::new();
+    // Tür anahtarı → (yazımların sayısı, sayaç).
+    let mut genres: HashMap<String, (HashMap<String, u32>, Count)> = HashMap::new();
+    let (mut first_year, mut last_year) = (None::<u16>, None::<u16>);
+    for card in cards {
+        let shown = card.album_artist.as_deref().or(card.artist.as_deref());
+        if let Some(album) = card.album.as_deref().filter(|a| !a.trim().is_empty()) {
+            bump(
+                albums
+                    .entry((album.to_owned(), shown.map(str::to_owned)))
+                    .or_default(),
+                card,
+            );
+        }
+        if let Some(artist) = shown.filter(|a| !a.trim().is_empty()) {
+            bump(artists.entry(artist.to_owned()).or_default(), card);
+        }
+        let mut seen = HashSet::new();
+        for genre in &card.genres {
+            let name = genre.trim();
+            let key = genre_key(name);
+            if key.is_empty() || !seen.insert(key.clone()) {
+                continue;
+            }
+            let entry = genres.entry(key).or_default();
+            *entry.0.entry(name.to_owned()).or_default() += 1;
+            bump(&mut entry.1, card);
+        }
+        if let Some(year) = card.year {
+            first_year = Some(first_year.map_or(year, |y| y.min(year)));
+            last_year = Some(last_year.map_or(year, |y| y.max(year)));
+        }
+    }
+    let choice = |name: String, artist: Option<String>, (tracks, ready): Count| DjChoice {
+        name,
+        artist,
+        tracks,
+        ready,
+    };
+    let mut albums: Vec<DjChoice> = albums
+        .into_iter()
+        .map(|((album, artist), count)| choice(album, artist, count))
+        .collect();
+    let mut artists: Vec<DjChoice> = artists
+        .into_iter()
+        .map(|(artist, count)| choice(artist, None, count))
+        .collect();
+    let mut genres: Vec<DjChoice> = genres
+        .into_values()
+        .map(|(spellings, count)| {
+            // En sık yazım; eşitlikte sözlük sırası (sonuç her seferinde aynı).
+            let name = spellings
+                .into_iter()
+                .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+                .map(|(name, _)| name)
+                .unwrap_or_default();
+            choice(name, None, count)
+        })
+        .collect();
+    let order =
+        |a: &DjChoice, b: &DjChoice| a.name.cmp(&b.name).then_with(|| a.artist.cmp(&b.artist));
+    albums.sort_by(order);
+    artists.sort_by(order);
+    genres.sort_by(order);
+    DjPoolChoices {
+        albums,
+        artists,
+        genres,
+        first_year,
+        last_year,
+    }
+}
+
 /// "Set öner" isteği.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -300,7 +412,7 @@ fn check_library(cards: &[FeatureCard]) -> Result<(), DjError> {
     if cards.is_empty() {
         return Err(DjError::EmptyLibrary);
     }
-    if !cards.iter().any(|c| c.analyzed && c.bpm.is_some()) {
+    if !cards.iter().any(ready) {
         return Err(DjError::NotAnalyzed);
     }
     Ok(())
@@ -385,7 +497,7 @@ fn pool_cards<'a>(
         .iter()
         .filter(|c| {
             let inside = pool.contains(c, &listed);
-            any |= inside && c.analyzed && c.bpm.is_some();
+            any |= inside && ready(c);
             inside || keep.contains(&c.path.as_str())
         })
         .cloned()

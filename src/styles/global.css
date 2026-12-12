@@ -5670,6 +5670,15 @@ kbd {
   accent-color: var(--accent);
 }
 
+.autodj__year {
+  width: 7ch;
+}
+
+.autodj__folder {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .autodj__curves {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
