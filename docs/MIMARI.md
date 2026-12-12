@@ -83,7 +83,7 @@ Windows'ta müzik dosyasına sağ tık → "Birlikte aç → Lyraska" ya da çif
 | Ritim modeli (`rhythm_net.rs`, `lyraska-ritim-modeli`)                   | Açılışta modeli açar; 30 sn parçaları kısa ömürlü iş parçacıklarında çalıştırır                                                                  | Model yoksa klasik yol; ses yoluna dokunmaz                                                   |
 
 **Öncelik** (`priority.rs`): arka plan analizi ve söz zamanlama Windows'ta normalin altında çalışır; açtıkları yardımcı
-iş parçacıkları (söz modelinin pencereleri, ritim ve davul ağları) açanın önceliğini kopyalar (Windows açanınkini
+iş parçacıkları (söz modelinin pencereleri, ritim, ton ve davul ağları) açanın önceliğini kopyalar (Windows açanınkini
 vermez). Çalan şarkının analizi, çözme ve arayüz normal; ses çıkışı MMCSS "Pro Audio". Kütüphane taraması normal kalır
 (kullanıcının başlattığı, kısa iş). Testi `priority` `arka_plan_onceligi_…` (yalnızca Windows CI'da koşar).
 

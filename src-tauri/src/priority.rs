@@ -6,7 +6,7 @@
 //! boşsa düşük öncelikli iş yine tam hızla ilerler; yalnızca sıra kavgasında geri çekilir.
 //!
 //! Windows'ta yeni iş parçacığı açanın önceliğini almaz (sürecin önceliğiyle başlar). Arka plan işinin açtığı
-//! yardımcı iş parçacıkları (söz modelinin pencereleri, ritim ve davul ağları) bu yüzden açanın önceliğini açıkça
+//! yardımcı iş parçacıkları (söz modelinin pencereleri, ritim, ton ve davul ağları) bu yüzden açanın önceliğini açıkça
 //! kopyalar: açmadan önce [`current`], açılan iş parçacığının başında [`Level::apply`]. Çalan şarkının analizi aynı
 //! yardımcıları normal öncelikten çağırır; onlar da normal kalır.
 //!
