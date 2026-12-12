@@ -1,0 +1,37 @@
+# Ön kayıt: şarkının tamamında ölçü başı (kalite taraması 1. iş) — 12 Aralık 2026
+
+Ölçüm sonucu görülmeden yazıldı. Soru: şarkı haritası modelin (Beat This small0) ölçü başlarını atıp **bütün şarkıya
+tek düzenli ölçü** oturtuyor (`analysis/net_rhythm.rs`). GTZAN'ın 30 sn'lik parçalarında bu 0,767 → 0,755 kaybettirdi
+(`ritim-olcum/README.md`); tam şarkıda araya giren 2/4 ölçü, köprü ya da duraklamadan sonra kayıp büyüyebilir. Kayıp
+gerçekten büyükse ölçü şarkı içinde parça parça (bölüm bölüm) kurulur.
+
+## Veri
+
+- **Ses:** SongFormBench (HF `ASLP-lab/SongFormBench`, commit `acd574ecbf666be535b0d051b71936f6ec9956ec`), HarmonixSet
+  kümesi, 200 şarkının hepsi (`docs/arastirma/yapi-olcum/ses_indir.py`; 22 050 Hz, SHA-256 denetimli). Ses depoya girmez.
+- **İşaret:** Harmonix Set vuruş ve ölçü başları (`urinieto/harmonixset`, MIT, commit
+  `64abeb509429e73d74559fb98e621dac866efea1`, `dataset/beats_and_downbeats/<id>.txt`: zaman, ölçüdeki vuruş, ölçü no).
+  Eşleme: `BHX_<id>` ↔ `<id>.txt`; işareti olmayan şarkı raporda sayılır, atılmaz.
+- **Hizalama denetimi:** BHX sesi Harmonix'in mel'inden üretilmiş olabilir (`yapi-olcum/SONUC.md`); işaretlerin bu sesle
+  hizalı olduğu, programın **vuruş** F-ölçüsünün ortalaması ≥ 0,80 olmasıyla kabul edilir. Değilse ölçüm geçersizdir
+  ve rapor bunu söyler (sonuç yorumlanmaz).
+
+## Ölçüm
+
+`cargo run --release --example ritim_olcum` (`LYRASKA_RITIM_MODELI` = `scripts/ritim-modeli.sh` çıktısı, programdaki model).
+Şarkı başına:
+
+- `olcu_basi_f`: programın şarkı haritasındaki ölçü başları (düzenli ölçü), ±70 ms.
+- `olcu_basi_f_model`: modelin ham ölçü başları (düzenli ölçüye oturtulmadan), ±70 ms. Parça parça bir ölçünün
+  ulaşabileceği **tavan yaklaşığıdır** (parça parça yol modelin ölçü başlarını izler).
+
+Fark `model − program` şarkı üzerinden; %95 güven aralığı şarkı üzerinden bootstrap (10 000 örnek, tohum 12).
+
+## Karar kuralı
+
+- **H1 kabul:** ortalama fark ≥ +0,02 **ve** güven aralığının alt ucu > 0 → 2. adım: ölçüyü parça parça kuran yol
+  yazılır. 2. adımın kabulü ayrıca: aynı 200 şarkıda programdan ≥ +0,02 (alt uç > 0) **ve** GTZAN ile Ballroom'da
+  programın ölçü başı F'sinden en çok 0,005 düşük (kısa parçada bozmamalı).
+- **H1 ret:** fark < +0,02 ya da alt uç ≤ 0 → tek düzenli ölçü kalır; madde kapanır, sayılar raporda.
+- Bilgi (karar dışı): vuruş F (program ↔ model), ölçüsü şarkı içinde değişen şarkıların (işarette ölçü uzunluğu
+  değişen) sayısı ve o alt kümedeki fark.
