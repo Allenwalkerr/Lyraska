@@ -555,6 +555,65 @@ mod tests {
             .collect()
     }
 
+    /// Yayımlanmış göç adımlarının SHA-256 özetleri (`MIGRATIONS[i]`'nin metni, sırayla). Bir adım kullanıcıların
+    /// dosyasında bir kez çalışır ve sürüm numarası ilerler: sonradan değiştirilen adım eski dosyalarda hiç çalışmaz,
+    /// yeni kurulumla eski kurulumun şeması sessizce ayrışır (Faz 0 KAP-04). Bu liste **değiştirilmez**; yeni adımın
+    /// özeti yalnızca sona eklenir (test eksik özeti yazar). Düzeltme gerekiyorsa yeni bir adım yazılır.
+    const PUBLISHED_MIGRATIONS: &[&str] = &[
+        "b474c4b2b8c9742d6d9c330aa21a4b8c643fcec98cbbeda58504afbafe47ff96",
+        "5862161e6004f50b32903a13370d0deb952e2d8dcd433758c46838f53df33f3b",
+        "1eab37a0a12ed7d77bb84c844bf08989072f30b39b8a93ad79f4087f7757ad2c",
+        "aa3fe4b96157ec25ae088f7d3eb0572429fc49e4e2155150d08380b45d530d30",
+        "377bdc5bf9239a16ff330834829d608c74d532c5b8dcc960a017e6191b809960",
+        "0abb64fc3e04c6f4a42ebb32e90a0de01c716ed9f8fcbd5744b95ddfc97d75f8",
+        "15937d75a36d194a234b502046e23247e19662d3c8e3293abe66cc5eb21b6ca0",
+        "9e69bd9273d40c869f2d05307294332fb46c34ee1a3ad61a0d90bde782fdb252",
+        "ca41595c3b39418b53ab32ddf3ca076bb05a9a638948af960c9a3a09bdeea90d",
+        "07922d7eb59aa3d7f2456d24e7ae98371cca093bb8a2c8b04aaf7b3e9cd9be89",
+        "78d0375e2ca4c5a54821d0a563ff444be4097cee8bd5f84374673a621e451820",
+        "09e349fb90f583c7f36a0fd5a12cce1ee0b84a581cf4849593af3d8f97330a22",
+        "2d417fee7643ded3bc69cbde7a9cc84c3a7dfb24170dc947d58959d1856a2067",
+        "c5ca8411d8f91c458714476016c5c5b9f19fc6632f322c7d0ed28a7503e2801c",
+        "e60f12cefcd6f023a1e76205770e68186a1c217ce3fc37465a63d942591d592f",
+        "86bbacf8faebcb306ba6ade78366c0d0885b3cc37b865a9de766adeb94940657",
+        "8dc510354515a41302f540ad13ce424840bfb5432e7951ffb9da162c6f7fa0fd",
+        "0a2b835753be70cc738e6f4c8e70ac457224ecc14869fba1bf1c8381bb0f875d",
+        "1072948d6af737c31ed75eb1c13ffb69ac252773121bf5c648a83097010e632d",
+        "ca8015f6c4c307ccffc44c03b86e57ad7eb60ad491c19a9b01e4d3591db8491e",
+        "dff35dd9c62c7e3ce7e71afd731460593678f1613bd1fd4b4593172c9f0d2373",
+    ];
+
+    /// Satır sonundan bağımsız (Windows'ta CRLF'li çekilen kaynak aynı özeti versin).
+    fn sha256_hex(text: &str) -> String {
+        use sha2::Digest;
+        sha2::Sha256::digest(text.replace("\r\n", "\n").as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    #[test]
+    fn yayimlanmis_goc_adimlari_degismez() {
+        for (i, expected) in PUBLISHED_MIGRATIONS.iter().enumerate() {
+            let actual = MIGRATIONS.get(i).map(|step| sha256_hex(step));
+            assert_eq!(
+                actual.as_deref(),
+                Some(*expected),
+                "V{} yayımlandı, değiştirilemez ve silinemez: düzeltme için yeni bir göç adımı ekleyin",
+                i + 1
+            );
+        }
+        let unlisted: Vec<String> = MIGRATIONS[PUBLISHED_MIGRATIONS.len().min(MIGRATIONS.len())..]
+            .iter()
+            .map(|step| format!("\"{}\",", sha256_hex(step)))
+            .collect();
+        assert!(
+            unlisted.is_empty(),
+            "Yeni göç adımı: özetini PUBLISHED_MIGRATIONS'ın sonuna ekleyin:\n{}",
+            unlisted.join("\n")
+        );
+    }
+
     #[test]
     fn yeni_dosya_en_son_semaya_kurulur() {
         let mut conn = Connection::open_in_memory().unwrap();
