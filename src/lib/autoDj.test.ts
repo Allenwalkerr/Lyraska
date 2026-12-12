@@ -4,6 +4,7 @@ import type { DjCurve, DjSet, DjStep } from "./backend";
 import curveTable from "./bindings/DjCurveTargets.json";
 import {
   DEFAULT_OPTIONS,
+  buildReplaceRequest,
   buildRequest,
   curvePoints,
   curveTarget,
@@ -84,9 +85,16 @@ describe("Otomatik DJ yardımcıları", () => {
       exploration: 0.2,
       start: null,
       seed: null,
+      pool: { kind: "library" },
     });
     const b = buildRequest({ ...DEFAULT_OPTIONS, lengthMode: "minutes", minutes: 45 }, null, null);
     expect(b).toMatchObject({ tracks: null, minutes: 45 });
+  });
+
+  it("istek: havuz olduğu gibi gider, değiştirme isteği de aynı havuzu taşır", () => {
+    const pool = { kind: "album", album: "Gece", artist: "Ay Işığı" } as const;
+    expect(buildRequest({ ...DEFAULT_OPTIONS, pool }, null, null).pool).toEqual(pool);
+    expect(buildReplaceRequest({ ...DEFAULT_OPTIONS, pool }).pool).toEqual(pool);
   });
 
   it("istek: çalan şarkıdan başla yalnızca çalan şarkı varken", () => {

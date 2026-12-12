@@ -1,4 +1,4 @@
-import type { DjCurve, DjLock, DjRequest, DjSet, DjStepRef } from "./backend";
+import type { DjCurve, DjLock, DjPool, DjRequest, DjSet, DjStepRef } from "./backend";
 import { formatTime } from "./format";
 import { camelotName } from "./librarySort";
 
@@ -14,6 +14,8 @@ export interface AutoDjOptions {
   /** Setin ilk şarkısı: seçici seçer, çalan şarkı ya da kütüphaneden seçilen (`startPath`). */
   start: DjStart;
   startPath: string | null;
+  /** Şarkıların seçileceği yer: bütün kütüphane, albüm, sanatçı, liste, tür, yıllar ya da klasör. */
+  pool: DjPool;
 }
 
 export type DjStart = "auto" | "current" | "chosen";
@@ -26,6 +28,7 @@ export const DEFAULT_OPTIONS: AutoDjOptions = {
   explorationPct: 15,
   start: "auto",
   startPath: null,
+  pool: { kind: "library" },
 };
 
 export const TRACKS_RANGE = { min: 3, max: 100 } as const;
@@ -110,6 +113,7 @@ export function buildRequest(
     exploration: options.explorationPct / 100,
     locks,
     seed: null,
+    pool: options.pool,
   };
 }
 

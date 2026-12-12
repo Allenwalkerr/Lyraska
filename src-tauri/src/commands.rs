@@ -1149,6 +1149,17 @@ fn dj_error(error: auto_dj::DjError) -> String {
     }
 }
 
+/// Havuz çalma listesiyse onun şarkılarının yolları; değilse boş.
+fn dj_playlist(
+    service: &crate::library::service::LibraryService,
+    pool: &auto_dj::DjPool,
+) -> Result<Vec<String>, String> {
+    match pool {
+        auto_dj::DjPool::Playlist { id } => service.playlist_tracks(*id).map_err(reported),
+        _ => Ok(Vec::new()),
+    }
+}
+
 /// Otomatik DJ: istekten açıklamalı bir şarkı sırası kurar. Kartlar kilit dışında okunur, seçim
 /// engellenebilir iş parçacığında çalışır (büyük kütüphanede bile komut iş parçacığı tutulmaz).
 #[tauri::command]
@@ -1159,8 +1170,9 @@ pub async fn dj_suggest(
     library
         .run(move |service| {
             let cards = service.feature_cards().map_err(reported)?;
+            let playlist = dj_playlist(service, &request.pool)?;
             let (now, seed) = auto_dj::clock();
-            auto_dj::suggest(&cards, &request, now, seed).map_err(dj_error)
+            auto_dj::suggest(&cards, &request, &playlist, now, seed).map_err(dj_error)
         })
         .await
 }
@@ -1176,9 +1188,18 @@ pub async fn dj_replace(
     library
         .run(move |service| {
             let cards = service.feature_cards().map_err(reported)?;
+            let playlist = dj_playlist(service, &request.pool)?;
             let (now, seed) = auto_dj::clock();
-            auto_dj::replace(&cards, &request, &current, index as usize, now, seed)
-                .map_err(dj_error)
+            auto_dj::replace(
+                &cards,
+                &request,
+                &playlist,
+                &current,
+                index as usize,
+                now,
+                seed,
+            )
+            .map_err(dj_error)
         })
         .await
 }

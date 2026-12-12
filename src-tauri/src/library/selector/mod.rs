@@ -109,6 +109,8 @@ pub struct SelectionRequest {
     /// Setin en çok şarkı sayısı; sayı da süre de olsa uygulanır (en çok [`search::MAX_TRACKS`]).
     /// Süre isteği bu tavana çarparsa set tavanda durur ve notta söylenir.
     pub max_tracks: usize,
+    /// Şarkıların seçildiği kaynağın adı, "yetmedi" notunda ("Albüm yetmedi: …"); `None`: kütüphane.
+    pub pool_name: Option<String>,
 }
 
 /// Varsayılan keşif oranı (S-K4).
@@ -132,6 +134,7 @@ impl SelectionRequest {
             recent_exclusion_secs: DEFAULT_RECENT_EXCLUSION_SECS,
             beam_width: DEFAULT_BEAM_WIDTH,
             max_tracks: search::MAX_TRACKS,
+            pool_name: None,
         }
     }
 }

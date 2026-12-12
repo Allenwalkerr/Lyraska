@@ -53,6 +53,7 @@ import type { ListenSource } from "./bindings/ListenSource";
 import type { OpenIntent } from "./bindings/OpenIntent";
 import type { DjCurve } from "./bindings/DjCurve";
 import type { DjLock } from "./bindings/DjLock";
+import type { DjPool } from "./bindings/DjPool";
 import type { DjRequest } from "./bindings/DjRequest";
 import type { DjSet } from "./bindings/DjSet";
 import type { DjStep } from "./bindings/DjStep";
@@ -146,6 +147,7 @@ export type {
   LibraryStatus,
   DjCurve,
   DjLock,
+  DjPool,
   DjRequest,
   DjSet,
   DjStep,

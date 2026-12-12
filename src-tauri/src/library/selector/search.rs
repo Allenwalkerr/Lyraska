@@ -703,9 +703,10 @@ impl<'a> Solver<'a> {
                 .to_owned(),
         ];
         let requested = raw.min(self.max_tracks());
+        let pool = self.request.pool_name.as_deref().unwrap_or("Kütüphane");
         match self.request.length {
             SetLength::Tracks(_) if path.len() < requested => notes.push(format!(
-                "Kütüphane yetmedi: {requested} yerine {} şarkılık set kuruldu.",
+                "{pool} yetmedi: {requested} yerine {} şarkılık set kuruldu.",
                 path.len()
             )),
             // Süre, şarkı tavanından fazlasını istedi ve set tavanda durdu: dürüstçe söylenir.
@@ -716,6 +717,17 @@ impl<'a> Solver<'a> {
                     "{} dakika istendi; set en çok {} şarkı olabildiği için {} süren set kuruldu.",
                     (target / 60.0).round(),
                     self.max_tracks(),
+                    hours_minutes(self.duration(path))
+                ));
+            }
+            // Süre isteğinde uygun şarkı bitti: set istenenden kısa kaldı (eskiden sessizdi).
+            SetLength::Seconds(target)
+                if path.len() < raw
+                    && self.duration(path) < target - self.average_duration() / 2.0 =>
+            {
+                notes.push(format!(
+                    "{pool} yetmedi: {} dakika yerine {} süren set kuruldu.",
+                    (target / 60.0).round(),
                     hours_minutes(self.duration(path))
                 ));
             }

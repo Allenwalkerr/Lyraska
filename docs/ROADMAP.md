@@ -390,7 +390,8 @@ uyarısı ve planlayıcının tonu görmesi; tını (CLAP, tam hassasiyet) dört
 
 - [ ] Kullanıcı bir başlangıç (şarkı, albüm, çalma listesi ya da kütüphanenin bir kısmı) ve isteğe bağlı süre ya da
       ruh hâli seçer; program sıradaki şarkıyı seçmeye başlar. (Kısmen: panelde çalan şarkıdan başlama, şarkı sayısı ya
-      da süre ve hedef enerji eğrisi var; albüm, çalma listesi ya da kütüphanenin bir kısmıyla başlama yok.)
+      da süre ve hedef enerji eğrisi var; albüm, çalma listesi ya da kütüphanenin bir kısmıyla başlama çekirdekte var (havuz: albüm, sanatçı,
+      liste, tür, yıl, klasör), panelde seçimi sırada.)
 - [x] Seçim ölçütleri, şarkı haritasından (çevrimdışı; S4 #273, `library/selector/`):
   - **BPM:** sıradaki şarkının temposu yakın (varsayılan en fazla %6 fark; yarım/çift tempo da sayılır).
   - **Ton:** Camelot tekerleğinde aynı, komşu ya da paralel ton (Faz 2 ton tespiti; güveni düşük ton hesaba katılmaz).
