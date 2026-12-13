@@ -215,7 +215,7 @@ lyraska/
 │   │   │   ├── key_net.rs    #   ton paketinin ağı (madmom ton CNN'i, ONNX + tract, SHA-256 denetimli): 24 olasılık → ton, güven ölçeği (p 0,30 ↔ 0,35); paket klasörü, çalışırken yeniden açma
 │   │   │   ├── key_package.rs #  "Ton paketi"nin kurulumu ve kaldırılması (Söz paketi kalıbı; boyut + SHA-256, veri klasöründe `ton-paketi/`; ağırlıklar CC BY-NC-SA, yalnızca kullanıcının bilgisayarında)
 │   │   │   ├── drum_features.rs # "Davul paketi"nin girişi, madmom'la birebir (saf hesap): 44,1 kHz mono int16, 2048 Hann, 100 kare/sn, 84 bantlık log üçgen süzgeç (12/oktav, 20 Hz – 20 kHz), log10(1 + x); akan
-│   │   │   ├── drum_net.rs   #   davul paketinin ağı (ADTOF Frame_RNN, ONNX + tract, SHA-256 denetimli): 5 sınıfın etkinliği, 4 000 karelik örtüşen pencereler (ısınma 412; GRU sabit uzunluk ister), kısa ömürlü iş parçacığı
+│   │   │   ├── drum_net.rs   #   davul paketinin ağı (ADTOF Frame_RNN, ONNX + tract, SHA-256 denetimli): 5 sınıfın etkinliği, 4 000 karelik örtüşen pencereler (ısınma 412; GRU sabit uzunluk ister), çözerken akar (`WindowStream`; tek seferlikle aynı), ayrı iş parçacığı; en uzun şarkı 4 saat
 │   │   │   ├── drum_peaks.rs #   ADTOF'un tepe seçicisi (madmom NotePeakPickingProcessor birebir; eşikler bas davul 0,22, trampet 0,24, hi-hat 0,22)
 │   │   │   ├── drums.rs      #   analizin "davul" parçası: bas davul, trampet, hi-hat vuruş anı + güç; kendi tablosu (`drum_hits`, göç 21) ve sürümü; çalan ve sıradaki şarkınınki önbellekten Görsel Yönetmen'e gider (`track_analysis.rs`, beklenmez)
 │   │   │   ├── drum_package.rs # "Davul paketi"nin kurulumu ve kaldırılması (ton paketi kalıbı; boyut + SHA-256, `sync_all`, veri klasöründe `davul-paketi/`; ağırlıklar CC BY-NC-SA, yalnızca kullanıcının bilgisayarında, yedeğe girmez)
