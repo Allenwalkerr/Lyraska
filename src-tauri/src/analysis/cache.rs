@@ -110,8 +110,9 @@ pub const VERSIONS: PartVersions = PartVersions {
     key_net: 3,
     // Ritim modelinin (Beat This small0, `rhythm_net::MODEL_SHA256`) vuruş ve ölçü başları. Model ya
     // da çalıştırılışı değişince artırılır. Yalnızca model kurulumdaysa hesaplanır; ritim parçası
-    // bunu kullanır (model eskiyse ritim de yeniden hesaplanır).
-    net: 1,
+    // bunu kullanır (model eskiyse ritim de yeniden hesaplanır). 2: 20 dk sınırı 4 saate çıktı; 1'in
+    // dolu sonucu geçerli kalır, yalnızca boşu (çok uzun şarkı) yenilenir ([`net_current`]).
+    net: 2,
     // "Davul paketi"nin vuruşları (ADTOF `Frame_RNN`, `drum_net::MODEL_SHA256`; giriş `drum_features`, tepe seçici
     // `drum_peaks`). Ayrı tabloda (`drum_hits`, [`super::drums`]); yalnızca paket kuruluyken hesaplanır. Model,
     // giriş, pencereleme ya da tepe seçici değişince artırılır; öbür parçalar etkilenmez.
@@ -174,6 +175,27 @@ pub fn shown_key_condition(column: &str) -> String {
 /// sürümleri bu kaydı geçersiz sayar (5 bekler) ve kendi kaydını yazar; onların yazdığı
 /// kayıtta parça sürümleri 0 kalır, bu sürüm de onları yeniden hesaplar.
 const LEGACY_VERSION: i64 = 6;
+
+/// Ritim modelinin 20 dk sınırının olduğu sürüm: dolu sonucu bugünküyle bit bit aynı (akan log-mel).
+const NET_VERSION_20_MIN: i64 = 1;
+/// Ritim modelinin boş sonucunun JSON'u ([`NetRhythm::default`]): model çalışmadı (çok uzun şarkı).
+const EMPTY_NET_PREFIX: &str = "{\"beats\":[]";
+
+/// Saklı model sonucu güncel mi: bugünkü sürüm ya da 20 dk sınırlı sürümün dolu sonucu.
+fn net_current(version: i64, net_json: Option<&str>) -> bool {
+    version == VERSIONS.net
+        || (version == NET_VERSION_20_MIN
+            && net_json.is_some_and(|json| !json.starts_with(EMPTY_NET_PREFIX)))
+}
+
+/// [`net_current`]'in SQL'i (`analyses a`; `?v` bugünkü sürüm).
+fn net_current_sql(v: &str) -> String {
+    format!(
+        "(a.net_version = {v} OR (a.net_version = {NET_VERSION_20_MIN} AND a.net_beats IS NOT NULL
+             AND substr(a.net_beats, 1, {len}) != '{EMPTY_NET_PREFIX}'))",
+        len = EMPTY_NET_PREFIX.len()
+    )
+}
 
 /// Önbellekteki kaydın yeniden hesaplanması gereken (sürümü eskimiş) parçaları.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -424,7 +446,11 @@ impl AnalysisCache {
                         net: r.get(16)?,
                         timeline: r.get::<_, i64>(18)? as u32,
                         stale: {
-                            let net = net_expected && r.get::<_, i64>(17)? != VERSIONS.net;
+                            let net = net_expected
+                                && !net_current(
+                                    r.get::<_, i64>(17)?,
+                                    r.get::<_, Option<String>>(16)?.as_deref(),
+                                );
                             StaleParts {
                                 rhythm: net || r.get::<_, i64>(10)? != VERSIONS.rhythm,
                                 loudness: r.get::<_, i64>(11)? != VERSIONS.loudness,
@@ -562,19 +588,20 @@ impl AnalysisCache {
         if !has_tracks {
             return Ok(Vec::new());
         }
-        let mut stmt = conn.prepare(
+        let net_stale = format!("(?7 AND NOT {})", net_current_sql("?8"));
+        let mut stmt = conn.prepare(&format!(
             "SELECT t.path, t.file_size, t.modified FROM tracks t
              LEFT JOIN analyses a ON a.path = t.path AND a.file_size = t.file_size
                  AND a.modified = t.modified
              WHERE a.path IS NULL OR a.spectrum_version != ?1 OR a.rhythm_version != ?2
                  OR a.loudness_version != ?3 OR a.bass_version != ?4 OR a.key_version != ?5
-                 OR (?7 AND a.net_version != ?8)
+                 OR {net_stale}
              ORDER BY (a.path IS NULL OR a.spectrum_version != ?1 OR a.loudness_version != ?3
                        OR a.bass_version != ?4 OR a.key_version != ?5
-                       OR (?7 AND a.net_version != ?8)),
+                       OR {net_stale}),
                       t.sort_key
              LIMIT ?6",
-        )?;
+        ))?;
         let v = VERSIONS;
         let values = params![
             v.spectrum,
@@ -1178,6 +1205,50 @@ mod tests {
         }
     }
 
+    /// Ritim modelinin 20 dk sınırı kalkınca (net sürüm 2) eski sürümün boş sonucu (çok uzun şarkı)
+    /// yeniden hesaplanır; dolu sonucu aynen geçerli (akan log-mel bit bit aynı: kütüphane yeniden
+    /// çözülmez).
+    #[test]
+    fn eski_surumun_bos_model_sonucu_yenilenir_dolusu_gecerli() {
+        let cache = AnalysisCache::open_in_memory()
+            .unwrap()
+            .with_net_expected(true);
+        let set_version = |path: &Path, version: i64| {
+            cache
+                .lock()
+                .unwrap()
+                .execute(
+                    "UPDATE analyses SET net_version = ?1 WHERE path = ?2",
+                    params![version, path.to_string_lossy()],
+                )
+                .unwrap();
+        };
+        let full = Path::new("/muzik/dolu.flac");
+        cache.store(full, STAMP, &with_net(30)).unwrap();
+        set_version(full, 1);
+        let loaded = cache.load(full, STAMP).unwrap().unwrap();
+        assert!(!loaded.stale.any(), "eski sürümün dolu sonucu geçerli");
+        assert_eq!(loaded.saved.net, with_net(30).net);
+
+        let empty = Path::new("/muzik/uzun.flac");
+        let failed = SavedAnalysis {
+            net: Some(NetRhythm::default()),
+            ..sample(30)
+        };
+        cache.store(empty, STAMP, &failed).unwrap();
+        assert!(
+            !cache.load(empty, STAMP).unwrap().unwrap().stale.any(),
+            "güncel boş sonuç kalır"
+        );
+        set_version(empty, 1);
+        let loaded = cache.load(empty, STAMP).unwrap().unwrap();
+        assert!(
+            loaded.stale.net && loaded.stale.rhythm,
+            "eski boş sonuç yenilenir"
+        );
+        assert_eq!(VERSIONS.net, 2);
+    }
+
     #[test]
     fn ritim_modelinin_sonucu_saklanir_ve_yalnizca_model_varsa_beklenir() {
         let path = Path::new("/muzik/a.mp3");
@@ -1207,7 +1278,11 @@ mod tests {
 
         // Modelin sürümü artınca da eski.
         cache.store(path, STAMP, &saved).unwrap();
-        age(&cache, "net_version");
+        cache
+            .lock()
+            .unwrap()
+            .execute("UPDATE analyses SET net_version = 0", [])
+            .unwrap();
         let cached = cache.load(path, STAMP).unwrap().unwrap();
         assert!(cached.stale.net && cached.stale.rhythm);
         assert_eq!(cached.saved.net, None);
@@ -1284,6 +1359,28 @@ mod tests {
                 vec![file("b-ritim")]
             };
             assert_eq!(pending, want, "model bekleniyor: {expected}");
+            // 20 dk sınırlı sürümün kayıtları: boş sonuç (çok uzun şarkı) yeniden beklenir, dolu
+            // sonuç geçerli kalır.
+            cache
+                .lock()
+                .unwrap()
+                .execute(
+                    "UPDATE analyses SET net_version = 1 WHERE path IN (?1, ?2)",
+                    [file("c-modelli"), file("d-calismadi")],
+                )
+                .unwrap();
+            let pending: Vec<String> = cache
+                .pending_library_tracks(10)
+                .unwrap()
+                .into_iter()
+                .map(|(p, _)| p.to_string_lossy().into_owned())
+                .collect();
+            let want: Vec<String> = if expected {
+                vec![file("b-ritim"), file("a-modelsiz"), file("d-calismadi")]
+            } else {
+                vec![file("b-ritim")]
+            };
+            assert_eq!(pending, want, "eski sürüm, model bekleniyor: {expected}");
             std::fs::remove_file(&db).ok();
         }
     }

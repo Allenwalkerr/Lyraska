@@ -128,7 +128,7 @@ impl NetRhythm {
         let marked: Vec<bool> = self
             .beats
             .iter()
-            .map(|&b| self.downbeats.iter().any(|d| (d - b).abs() <= SAME_BEAT))
+            .map(|&b| has_near(&self.downbeats, b))
             .collect();
         let total = marked.iter().filter(|&&m| m).count();
         if total < 2 {
@@ -231,8 +231,46 @@ fn viterbi(marked: &[bool]) -> Vec<(usize, usize)> {
     path
 }
 
+/// `downbeats`'te `b`'ye [`SAME_BEAT`]'ten yakın bir ölçü başı var mı. Sıralıysa (modelin ve önbelleğin
+/// sonucu) ikili aramayla: uzun şarkıda (4 saat ≈ 30 000 vuruş) vuruş × ölçü başı tarama olmasın.
+fn has_near(downbeats: &[f64], b: f64) -> bool {
+    if !downbeats.is_sorted() {
+        return downbeats.iter().any(|d| (d - b).abs() <= SAME_BEAT);
+    }
+    // `(d − b).abs() ≤ S` ⇔ `−S ≤ d − b ≤ S`; `d − b` d'yle birlikte artar.
+    let first = downbeats.partition_point(|d| d - b < -SAME_BEAT);
+    downbeats.get(first).is_some_and(|d| d - b <= SAME_BEAT)
+}
+
 #[cfg(test)]
 mod tests {
+    /// İkili arama doğrusal taramayla aynı karar verir (sınırda, eşitlikte, sırasız girdide).
+    #[test]
+    fn yakin_olcu_basi_aramasi_taramayla_ayni() {
+        let mut state = 7u64;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for _ in 0..200 {
+            let mut downbeats: Vec<f64> = (0..20)
+                .map(|_| (next() * 40.0 * 50.0).round() / 50.0)
+                .collect();
+            downbeats.sort_by(f64::total_cmp);
+            for _ in 0..50 {
+                let b = (next() * 40.0 * 50.0).round() / 50.0
+                    + [0.0, SAME_BEAT, -SAME_BEAT][(next() * 3.0) as usize % 3];
+                let linear = downbeats.iter().any(|d| (d - b).abs() <= SAME_BEAT);
+                assert_eq!(has_near(&downbeats, b), linear, "{b} {downbeats:?}");
+                let mut shuffled = downbeats.clone();
+                shuffled.reverse();
+                assert_eq!(has_near(&shuffled, b), linear);
+            }
+        }
+    }
+
     use super::*;
 
     fn beats(n: usize, interval: f64) -> Vec<f64> {

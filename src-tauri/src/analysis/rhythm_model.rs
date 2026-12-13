@@ -367,14 +367,7 @@ pub fn pick(beat: &[f32], downbeat: &[f32]) -> (Vec<f64>, Vec<f64>) {
         .collect();
     if !beats.is_empty() {
         for d in &mut downbeats {
-            let nearest = beats
-                .iter()
-                .copied()
-                .fold(None::<f64>, |best, b| match best {
-                    Some(x) if (x - *d).abs() <= (b - *d).abs() => Some(x),
-                    _ => Some(b),
-                });
-            if let Some(b) = nearest {
+            if let Some(b) = nearest_beat(&beats, *d) {
                 *d = b;
             }
         }
@@ -384,8 +377,75 @@ pub fn pick(beat: &[f32], downbeat: &[f32]) -> (Vec<f64>, Vec<f64>) {
     (beats, downbeats)
 }
 
+/// `d`'ye en yakın vuruş; eşitlikte öncekisi (doğrusal taramanın ilk en küçüğü). Vuruşlar artan
+/// ([`deduplicate`]'ın çıktısı): ikili arama, uzun şarkıda ölçü başı × vuruş tarama olmasın.
+fn nearest_beat(beats: &[f64], d: f64) -> Option<f64> {
+    let distance = |i: usize| (beats[i] - d).abs();
+    if !beats.is_sorted() {
+        return (0..beats.len())
+            .fold(None::<usize>, |best, i| match best {
+                Some(x) if distance(x) <= distance(i) => Some(x),
+                _ => Some(i),
+            })
+            .map(|i| beats[i]);
+    }
+    if beats.is_empty() {
+        return None;
+    }
+    // Uzaklık `lo`'dan önce azalır, sonra artar (kayan noktada eşitlik olabilir): en küçüğün en
+    // soldaki yeri.
+    let lo = beats.partition_point(|&b| b < d);
+    let mut best = if lo == beats.len() || (lo > 0 && distance(lo - 1) <= distance(lo)) {
+        lo - 1
+    } else {
+        lo
+    };
+    while best > 0 && distance(best - 1) <= distance(best) {
+        best -= 1;
+    }
+    Some(beats[best])
+}
+
 #[cfg(test)]
 mod tests {
+    /// İkili arama doğrusal taramayla (eski hesap) aynı vuruşu seçer: eşit uzaklıkta öncekini.
+    #[test]
+    fn en_yakin_vurus_taramayla_ayni() {
+        let linear = |beats: &[f64], d: f64| {
+            beats
+                .iter()
+                .copied()
+                .fold(None::<f64>, |best, b| match best {
+                    Some(x) if (x - d).abs() <= (b - d).abs() => Some(x),
+                    _ => Some(b),
+                })
+        };
+        let mut state = 99u64;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        assert_eq!(nearest_beat(&[], 1.0), None);
+        for _ in 0..500 {
+            let n = (next() * 12.0) as usize + 1;
+            let mut beats: Vec<f64> = (0..n).map(|_| (next() * 200.0).round() / 20.0).collect();
+            beats.sort_by(f64::total_cmp);
+            beats.dedup();
+            for _ in 0..30 {
+                // Yarısı tam ortada (eşit uzaklık), yarısı rastgele.
+                let d = if next() < 0.5 && beats.len() > 1 {
+                    let i = (next() * (beats.len() - 1) as f64) as usize;
+                    (beats[i] + beats[i + 1]) / 2.0
+                } else {
+                    next() * 12.0 - 1.0
+                };
+                assert_eq!(nearest_beat(&beats, d), linear(&beats, d), "{d} {beats:?}");
+            }
+        }
+    }
+
     use super::*;
     use std::f64::consts::PI;
 
