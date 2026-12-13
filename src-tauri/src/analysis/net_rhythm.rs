@@ -48,10 +48,13 @@ const SAME_BEAT: f64 = 1e-6;
 /// Parça parça ölçünün sayıları (ön kayıt; hiçbir veride ayarlanmadı): modelin ölçü başını kaçırma
 /// olasılığı (α; kaçırmalar art arda gelir, işaretsiz vuruş zayıf kanıt), ölçü başı olmayan vuruşu
 /// işaretleme olasılığı (β) ve ölçü değişiminin olasılığı (ε). Tek ölçülük sapmayı izlemek iki geçiş
-/// (≈ 13,8 nat), görmezden gelmek ölçü başına ≈ 3,6 nat: yol ≈ 4 ölçü art arda başka düzen görünce değişir.
+/// (≈ 13,8 nat), görmezden gelmek ölçü başına ≈ 2,9 nat: yol ≈ 5 ölçü art arda başka düzen görünce değişir.
 const MISS: f64 = 0.5;
 const FALSE_MARK: f64 = 0.05;
 const CHANGE: f64 = 1e-3;
+/// İşaretsiz vuruş, bu kadar vuruş içinde işaretli bir ölçü başı varsa kanıttır; yoksa yansız (modelin hiç
+/// ölçü başı bulmadığı sessiz giriş, çıkış ya da arada en uzun ölçü yeğlenmesin; bağımsız inceleme).
+const EVIDENCE_REACH: usize = 16;
 
 fn median(values: &mut [f64]) -> Option<f64> {
     if values.is_empty() {
@@ -169,18 +172,26 @@ fn viterbi(marked: &[bool]) -> Vec<(usize, usize)> {
     let (hit, miss) = ((1.0 - MISS).ln(), MISS.ln());
     let (false_mark, quiet) = (FALSE_MARK.ln(), (1.0 - FALSE_MARK).ln());
     let change = CHANGE.ln();
-    let emit = |p: usize, marked: bool| match (p == 0, marked) {
-        (true, true) => hit,
-        (true, false) => miss,
-        (false, true) => false_mark,
-        (false, false) => quiet,
+    // İşaretsiz vuruşun yakınında (±EVIDENCE_REACH) işaret var mı.
+    let mut near = vec![false; marked.len()];
+    for (i, _) in marked.iter().enumerate().filter(|(_, &m)| m) {
+        let lo = i.saturating_sub(EVIDENCE_REACH);
+        let hi = (i + EVIDENCE_REACH).min(marked.len() - 1);
+        near[lo..=hi].iter_mut().for_each(|n| *n = true);
+    }
+    let emit = |i: usize, p: usize| match (p == 0, marked[i], near[i]) {
+        (_, false, false) => 0.0,
+        (true, true, _) => hit,
+        (true, false, _) => miss,
+        (false, true, _) => false_mark,
+        (false, false, _) => quiet,
     };
     // Her durumun öncülü: ölçü içinde bir önceki yer; ölçü başında herhangi bir ölçünün son yeri.
     let ends: Vec<usize> = METERS.map(|m| index(m, m - 1)).collect();
-    let mut score: Vec<f64> = states.iter().map(|&(_, p)| emit(p, marked[0])).collect();
+    let mut score: Vec<f64> = states.iter().map(|&(_, p)| emit(0, p)).collect();
     let mut back: Vec<Vec<u8>> = Vec::with_capacity(marked.len());
     back.push(vec![0; states.len()]);
-    for &mark in &marked[1..] {
+    for i in 1..marked.len() {
         let mut next = vec![f64::NEG_INFINITY; states.len()];
         let mut from = vec![0u8; states.len()];
         for (s, &(m, p)) in states.iter().enumerate() {
@@ -198,7 +209,7 @@ fn viterbi(marked: &[bool]) -> Vec<(usize, usize)> {
                     }
                 })
             };
-            next[s] = best + emit(p, mark);
+            next[s] = best + emit(i, p);
             from[s] = arg as u8;
         }
         score = next;
@@ -452,6 +463,26 @@ mod tests {
             .retain(|&t| !(t >= net.beats[64] && t < net.beats[128]));
         let m = net.meter();
         assert_eq!(m.bar_starts, starts);
+    }
+
+    /// Modelin hiç ölçü başı işaretlemediği uzun giriş, çıkış ya da ara (sessizlik, ambiyans): kanıt yok,
+    /// ölçü korunur (bağımsız inceleme: işaretsiz vuruşlar en uzun ölçüyü yeğletiyordu, ≈ 100 vuruşta 7'ye
+    /// kayıyordu).
+    #[test]
+    fn isaretsiz_uzun_giris_ve_cikista_olcu_korunur() {
+        // Giriş: ilk 160 vuruş işaretsiz; çıkış: son 160 vuruş işaretsiz; ara: ortada 320 vuruş.
+        for (from, to) in [(0usize, 160usize), (480, 640), (160, 480)] {
+            let (mut net, starts) = with_bars(&[4; 160]);
+            let (lo, hi) = (net.beats[from], net.beats[to - 1]);
+            net.downbeats.retain(|&t| t < lo || t > hi);
+            let m = net.meter();
+            assert_eq!(m.bar_starts, starts, "işaretsiz {from}..{to}");
+            assert_eq!(m.meter, 4);
+        }
+        // Yalnızca iki ölçü başı: eski kuraldaki gibi 4.
+        let (mut net, _) = with_bars(&[4; 100]);
+        net.downbeats = vec![net.beats[0], net.beats[4]];
+        assert_eq!(net.meter().meter, 4);
     }
 
     #[test]

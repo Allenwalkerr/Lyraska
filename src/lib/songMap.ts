@@ -77,13 +77,24 @@ export function meterLabel(meter: number, grouping: readonly number[] = []): str
 /** Ölçü bilgi kartında gösterilecek kadar güvenli mi (çekirdekteki `METER_CONFIDENCE_MIN`)? */
 export const METER_CONFIDENCE_MIN = 0.5;
 
-/** Ölçü etiketi; ölçü belirsizse `null` (yanlış ölçü göstermektense hiç göstermemek). */
+/** Ölçü şarkı içinde değişiyor mu: ölçü başları arası her yerde `meter` vuruş değil (çekirdekteki `uniform_meter`). */
+export function meterChanges(meter: number, barStarts: readonly number[] = []): boolean {
+  return barStarts.some((start, i) => i > 0 && start - barStarts[i - 1] !== meter);
+}
+
+/**
+ * Ölçü etiketi; ölçü belirsizse `null` (yanlış ölçü göstermektense hiç göstermemek). Ölçü şarkı içinde
+ * değişiyorsa en çok çalan ölçü ve "değişen" (ör. "4/4, değişen").
+ */
 export function confidentMeterLabel(map: {
   meter: number;
   grouping: readonly number[];
   meterConfidence: number;
+  barStarts?: readonly number[];
 }): string | null {
-  return map.meterConfidence >= METER_CONFIDENCE_MIN ? meterLabel(map.meter, map.grouping) : null;
+  if (map.meterConfidence < METER_CONFIDENCE_MIN) return null;
+  const label = meterLabel(map.meter, map.grouping);
+  return meterChanges(map.meter, map.barStarts) ? `${label}, değişen` : label;
 }
 
 /**

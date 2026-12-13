@@ -54,3 +54,17 @@ sabitlendi; ölçümden sonra değiştirilmez. Değişirse yeni ön kayıt yazı
   (bugünkü tanım). Aksak yol ve modelsiz yol değişmez.
 - **Kabul:** yukarıdaki kural (BHX 200'de programdan ≥ +0,02, alt uç > 0; GTZAN ve Ballroom'da ≤ 0,005 kayıp).
   Bilgi: şarkı başına ölçü değişimi sayısı (sabit ölçülü şarkılarda değişim yapılan şarkı oranı).
+
+## 2. adımın düzeltmesi (bağımsız incelemeden sonra, yeniden ölçümden önce yazıldı, 13 Aralık 2026)
+
+Bağımsız inceleme yukarıdaki yöntemde bir kusur buldu (sentetik testle gösterildi, ölçüm sonucundan değil): işaretsiz
+vuruş ölçü başında `ln α`, başka yerde `ln(1−β)` aldığı için **hiç işaret olmayan** uzun bölümde (sessiz giriş, çıkış,
+ambiyans ara) en uzun ölçü (7) yeğleniyor; ≈ 100 vuruşluk işaretsiz giriş ya da çıkış 7'lik ölçüye dönüyor. 30 sn'lik
+setler bunu gösteremez; BHX'in tam şarkılarında etkilemiş olabilir. Ayrıca yukarıdaki el hesabı yanlıştı: tek ölçülük
+sapmayı görmezden gelmenin bedeli ölçü başına ≈ 2,9 nat (3,6 değil); yol ≈ 5 ölçü art arda başka düzen görünce değişir.
+
+- **Düzeltme:** işaretsiz bir vuruş, ±16 vuruş içinde modelin işaretlediği bir ölçü başı varsa kanıttır (eski
+  gözlem); yoksa **yansızdır** (her durumda 0). 16, en uzun ölçünün (7) iki katından büyük ilk 4'ün katı; veride
+  ayarlanmadı. Öbür her şey (α, β, ε, durumlar, eşitlik kuralı) aynı.
+- **Kabul aynı** (BHX ≥ +0,02 ve alt uç > 0; GTZAN ve Ballroom ≤ 0,005 kayıp), eski programa karşı; üç set yeniden
+  ölçülür. İlk yöntemin sonuçları da `SONUC.md`'de kalır (ikisi birlikte raporlanır).

@@ -58,11 +58,11 @@ Uzantı önerisi: `Sanatçı - Başlık.harita.json`. Kodlama UTF-8. En büyük 
 | `tempo.bpm`              | sayı                      | Tempo (20–400). Tempo değişen şarkıda yaklaşık                                                 |
 | `tempo.variable`         | mantıksal                 | Tempo şarkı boyunca belirgin değişiyor mu                                                      |
 | `beats`                  | sayı dizisi               | Vuruşlar, artan (en fazla 60 000)                                                              |
-| `meter.beatsPerBar`      | tam sayı                  | Ölçüdeki vuruş sayısı (1–16); aksak ölçüde grup sayısı (9/8 = 2+2+2+3 → 4)                     |
-| `meter.firstDownbeat`    | tam sayı                  | İlk tam ölçünün başladığı vuruşun sırası (0 … beatsPerBar−1)                                   |
+| `meter.beatsPerBar`      | tam sayı                  | Ölçüdeki vuruş sayısı (1–16; ölçü değişiyorsa en çok çalan); aksak ölçüde grup sayısı          |
+| `meter.firstDownbeat`    | tam sayı                  | Düzenli ölçüde ilk ölçü başının vuruş sırası (0 … beatsPerBar−1); ölçü değişiyorsa `downbeats` |
 | `meter.grouping`         | tam sayı dizisi           | Aksak ölçünün sekizlik gruplaması (her biri 2–4); düzenli ölçüde boş                           |
 | `meter.confidence`       | sayı (0–1)                | Ölçü başlarının güveni; düşükse Lyraska ölçü başını vurgulamaz                                 |
-| `downbeats`              | sayı dizisi               | Ölçü başları, artan                                                                            |
+| `downbeats`              | sayı dizisi               | Ölçü başları, artan; asıl kaynak (ölçü şarkı içinde değişebilir, her biri bir vuruşun üstünde) |
 | `sections`               | nesne dizisi              | Bölümler: `start` < `end`, sıralı, üst üste binmez; `energy` 0–1; benzer bölümler aynı `label` |
 | `drops`                  | nesne dizisi              | Drop anları (`time`, artan) ve güvenleri (`confidence`, 0–1)                                   |
 | `energy`                 | sayı dizisi               | Saniye başına enerji (0–1)                                                                     |
