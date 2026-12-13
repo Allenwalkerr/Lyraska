@@ -54,8 +54,11 @@ const WINDOW_FRAMES: usize = (WINDOW_SAMPLES - RECEPTIVE_SAMPLES) / FRAME_SAMPLE
 pub fn window_threads() -> usize {
     std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 4))
 }
-/// En uzun ses (sn): daha uzunu çözülmeden reddedilir (1 saatlik kayıtta saatlerce boşa hesap olmasın).
-pub const MAX_SECS: usize = 20 * 60;
+/// En uzun ses (sn): daha uzunu çözülmeden reddedilir. 1 saat: sözlü en uzun tek parçaları ("2112"
+/// 20,5 dk, "Thick as a Brick" 44 dk) kapsar. Bellek: 16 kHz ses ~230 MB, emisyonlar ~300 MB (modelin
+/// kendisinin yanında); daha uzun tek dosya (DJ seti, konser kaydı) tek bir yapıştırılmış sözle
+/// oturtulmaz.
+pub const MAX_SECS: usize = 60 * 60;
 /// En kısa ses (örnek, 0,1 sn).
 const MIN_SAMPLES: usize = 1600;
 
@@ -579,18 +582,19 @@ impl LyricsModel {
     /// Bir pencerenin karelerinin log-olasılıkları (saklanan sütunlar), satır satır, `WINDOW_FRAMES`
     /// kare.
     fn run_window(&self, samples: &[f32]) -> Result<Vec<f32>, ModelError> {
+        // Sonlu olmayan örnek burada sessizliğe çevrilir (şarkının kopyası tutulmaz).
         let n = samples.len().max(1) as f64;
-        let mean = samples.iter().map(|&v| f64::from(v)).sum::<f64>() / n;
+        let mean = samples.iter().map(|&v| f64::from(finite(v))).sum::<f64>() / n;
         let var = samples
             .iter()
-            .map(|&v| (f64::from(v) - mean).powi(2))
+            .map(|&v| (f64::from(finite(v)) - mean).powi(2))
             .sum::<f64>()
             / n;
         let scale = 1.0 / (var + 1e-5).sqrt();
         // Pencere kısa kalırsa (şarkının sonu ya da kısa şarkı) sessizlikle tamamlanır: şekil sabit.
         let mut input = vec![0f32; WINDOW_SAMPLES];
         for (out, &v) in input.iter_mut().zip(samples) {
-            *out = ((f64::from(v) - mean) * scale) as f32;
+            *out = ((f64::from(finite(v)) - mean) * scale) as f32;
         }
         let tensor: Tensor = tract_ndarray::Array2::from_shape_vec((1, WINDOW_SAMPLES), input)
             .map_err(|e| ModelError::Run(e.to_string()))?
@@ -633,7 +637,6 @@ impl LyricsModel {
         if audio.len() > MAX_SECS * SAMPLE_RATE as usize {
             return Err(ModelError::TooLong);
         }
-        let audio: Vec<f32> = audio.iter().copied().map(finite).collect();
         let columns = self.ids.len();
         let total = audio.len().div_ceil(FRAME_SAMPLES);
         let mut log_probs = vec![0f32; total * columns];
@@ -834,6 +837,18 @@ mod tests {
             model.emissions(&long, &no),
             Err(ModelError::TooLong)
         ));
+    }
+
+    #[test]
+    fn yirmi_dakikadan_uzun_sarki_reddedilmez() {
+        // "2112" (20 dk 33 sn) gibi uzun şarkılar 20 dk sınırında reddediliyordu; sınır 1 saat.
+        assert_eq!(MAX_SECS, 60 * 60);
+        let model = open_test_model();
+        let samples = vec![0f32; (21 * 60) * SAMPLE_RATE as usize];
+        let em = model
+            .emissions(&samples, &AtomicBool::new(false))
+            .expect("21 dk ses kabul edilir");
+        assert_eq!(em.frames, samples.len().div_ceil(FRAME_SAMPLES));
     }
 
     #[test]
