@@ -205,8 +205,8 @@ lyraska/
 │   │   │   ├── tempo.rs      #   tempo oktavı (yarısı / iki katı): kick/snare vuruş arasında mı, yarım tempo hissi, boş aralar
 │   │   │   ├── timbre.rs     #   tını vektörü v1 (Otomatik DJ S3, saf hesap): 32 bant karelerden 107 boyut (göreli bant ortalaması, sapma, kepstrum, eğim, akı, bant arası ilinti), standartlaştırılmış uzaklık; seçiciye bağlı değil (GTZAN karnesi %48,6 < %60)
 │   │   │   ├── meter.rs      #   aksak ölçü (5/8, 7/8, 9/8): sekizlik ızgarası, gruplama, grup başı vuruşlar
-│   │   │   ├── rhythm_model.rs # ritim modelinin (Beat This, MIT) girişi ve çıkışı: log-mel (22 050 Hz, 50 kare/sn, 128 Slaney mel), 30 sn parçalar, logitten vuruş ve ölçü başı; Python koduyla birebir
-│   │   │   ├── rhythm_net.rs #   ritim modelini tract ile çalıştırma: SHA-256 denetimli dosya, 30 sn parçalar kısa ömürlü iş parçacıklarında, vuruş ve ölçü başı zamanları
+│   │   │   ├── rhythm_model.rs # ritim modelinin (Beat This, MIT) girişi ve çıkışı: log-mel (22 050 Hz, 50 kare/sn, 128 Slaney mel; çözerken akan hâli bit bit aynı, ham ses tutulmaz), 30 sn parçalar, logitten vuruş ve ölçü başı; Python koduyla birebir
+│   │   │   ├── rhythm_net.rs #   ritim modelini tract ile çalıştırma: SHA-256 denetimli dosya, 30 sn parçalar kısa ömürlü iş parçacıklarında, vuruş ve ölçü başı zamanları; en uzun şarkı 4 saat
 │   │   │   ├── net_rhythm.rs #   modelin sonucundan vuruş ızgarası (tempo, değişken tempo) ve ölçü (modelin ölçü başlarına parça parça düzenli ölçü: Viterbi, ölçü yalnızca art arda birkaç ölçü başka düzen görülünce değişir; güven)
 │   │   │   ├── key.rs        #   ton tespiti: kroma (hep saklanır: parmak izi, bölüm tonları), akort, Krumhansl–Kessler, Camelot; şarkının tonunu bulan yol (paketsiz = bgate, paket = ton kapısı: tür etiketi EDM ya da yoksa ton paketi, EDM dışıysa ağ + bgate + libKeyFinder uzlaşısı; kroma = yedek)
 │   │   │   ├── key_bgate.rs  #   paketsiz yolun şarkı tonu: Essentia KeyExtractor'ın (HPCP, bgate profili; AGPL-3.0) saf Rust aktarımı: 4096'lık çerçeveler, tayf tepeleri, beyazlatma, 12 kutulu HPCP, profil ilintisi; güven ürün ölçeğine eşlenir (strength 0,85 ↔ 0,35); ölçüm `ton_olcum bgate`
