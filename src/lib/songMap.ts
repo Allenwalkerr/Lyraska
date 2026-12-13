@@ -79,7 +79,7 @@ export const METER_CONFIDENCE_MIN = 0.5;
 
 /** Ölçü şarkı içinde değişiyor mu: ölçü başları arası her yerde `meter` vuruş değil (çekirdekteki `uniform_meter`). */
 export function meterChanges(meter: number, barStarts: readonly number[] = []): boolean {
-  return barStarts.some((start, i) => i > 0 && start - barStarts[i - 1] !== meter);
+  return barStarts.some((start, i) => i > 0 && start - (barStarts[i - 1] ?? start) !== meter);
 }
 
 /**

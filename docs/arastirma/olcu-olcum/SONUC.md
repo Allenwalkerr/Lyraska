@@ -33,7 +33,7 @@ model art arda birkaç ölçü boyunca başka bir düzeni gösterince değişir)
 
 ## 2. adım: parça parça düzenli ölçü (13 Aralık 2026)
 
-Yöntem ve sayılar ölçümden önce `ON-KAYIT.md`'ye yazıldı (α = 0,5, β = 0,05, ε = 10⁻³; hiçbir veride ayarlanmadı).
+Yöntem ve sayılar ölçümden önce `ON-KAYIT.md`'ye yazıldı (tablo ilk yöntemin; düzeltilmiş yöntem aşağıda, sonuç aynı) (α = 0,5, β = 0,05, ε = 10⁻³; hiçbir veride ayarlanmadı).
 Eski ↔ yeni program aynı şarkılarda, eşli bootstrap (`karar2.py`). Vuruşlar üç sette de bit bit aynı (yalnızca ölçü
 başları değişti).
 
@@ -54,3 +54,19 @@ başları değişti).
   düştüğü ölçülerin düzenli olmasını istesin.
 - Ham sonuçlar: `bhx-parcali-2026-12-13.jsonl.gz`, `ballroom-{eski,parcali}-2026-12-13.jsonl.gz`,
   `gtzan-{eski,parcali}-2026-12-13.jsonl.gz` (GTZAN'da 6 parçanın işaretinde ölçü başı yok, 1 parça okunamadı; ikisinde de dışarıda).
+
+### Bağımsız inceleme ve düzeltilmiş yöntem
+
+- İnceleme ilk yöntemde bir kusur buldu: modelin hiç ölçü başı işaretlemediği ≈ 100 vuruştan uzun giriş, çıkış ya da
+  arada en uzun ölçü (7) yeğleniyordu (sentetik testle gösterildi). Düzeltme yeniden ölçümden önce ön kayda yazıldı:
+  işaretsiz vuruş, ±16 vuruşta işaret yoksa yansız. Üç set yeniden ölçüldü: **şarkı başına sonuçlar birebir aynı**
+  (BHX, Ballroom ve GTZAN'da değişen şarkı 0); bu setlerde böyle uzun işaretsiz bölüm yok. Kabul aynı.
+- **Ön kayıttan sapma:** eşitlik kuralı "küçük ölçü ve erken yer" yazılmıştı; kod son vuruşta küçük ölçü ve küçük yeri
+  seçer. İşaretler yeri belirlediği için eşitlik pratikte olmaz; kod yorumu düzeltildi.
+- **GTZAN'da kabul ortalamaya göre** (−0,0005 ≥ −0,005; ön kayıttaki kural). Güven aralığının alt ucu (−0,0058) eşiğin
+  biraz altında: "kayıp yok" istatistiksel olarak gösterilmedi, yalnızca ortalama kayıp eşiğin çok altında.
+- Eski BHX sonucu (`bhx-2026-12-12.jsonl.gz`) karşılaştırmanın "eski" yanıdır. Düzeltilmiş yöntemin ham sonuçları:
+  `{bhx,ballroom,gtzan}-parcali-duzeltme-2026-12-13.jsonl.gz`.
+- İncelemenin öbür bulguları: planlayıcının bütün şarkıya bakması (ayrı iş, `ACIK-KONULAR` 0); arayüzdeki ölçü etiketi
+  ölçü değişince "4/4, değişen"; açık harita biçiminde `downbeats` asıl kaynak (`SARKI-HARITASI.md`); ilk ölçü başından
+  önceki ve sondaki yarım ölçü komşu ölçünün uzunluğuyla sayılır (belgelendi, kabul edildi).
