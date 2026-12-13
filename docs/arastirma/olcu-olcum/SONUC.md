@@ -30,3 +30,27 @@ Kazancın çoğu ölçüsü değişen ve yanlış ölçü seçilen şarkılardan
 düzeltiyor. Bu yüzden 2. adım modeli olduğu gibi izlemez: **parça parça düzenli ölçü** kurar (ölçü ve fazı yalnızca
 model art arda birkaç ölçü boyunca başka bir düzeni gösterince değişir). 2. adımın kabulü ön kayıttaki gibi: aynı 200
 şarkıda programdan ≥ +0,02 (alt uç > 0) ve GTZAN ile Ballroom'da en çok 0,005 kayıp.
+
+## 2. adım: parça parça düzenli ölçü (13 Aralık 2026)
+
+Yöntem ve sayılar ölçümden önce `ON-KAYIT.md`'ye yazıldı (α = 0,5, β = 0,05, ε = 10⁻³; hiçbir veride ayarlanmadı).
+Eski ↔ yeni program aynı şarkılarda, eşli bootstrap (`karar2.py`). Vuruşlar üç sette de bit bit aynı (yalnızca ölçü
+başları değişti).
+
+| Set | Şarkı | Eski | Yeni | Fark (%95 GA) | İyileşen / kötüleşen | Kabul |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| BHX (tam şarkı) | 200 | 0,861 | 0,920 | +0,060 (+0,042…+0,079) | 52 / 13 | ≥ +0,02, alt uç > 0: **KABUL** |
+| Ballroom (30 sn) | 698 | 0,976 | 0,977 | +0,001 (+0,000…+0,002) | 6 / 1 | ≥ −0,005: **KABUL** |
+| GTZAN (30 sn) | 992 | 0,755 | 0,755 | −0,001 (−0,006…+0,005) | 61 / 63 | ≥ −0,005: **KABUL** |
+
+- BHX'te yeni program modelin ham ölçü başlarına (0,929) çok yaklaştı. Ölçüsü sabit şarkılarda 0,938 (eski program
+  0,905, model 0,940); ölçüsü değişenlerde 0,793 (eski 0,538, model 0,849).
+- **Bilgi:** BHX'te ölçüsü şarkı içinde değişen 24 şarkının 23'ünde değişim bulundu. Etiketi sabit ölçülü 176 şarkının
+  43'ünde de değişim var; bu şarkılarda F 0,749 → 0,885 (çoğu vuruş takibindeki kaymadan sonra ölçü başını yeniden
+  yakalamak). Ballroom'da 7, GTZAN'da 98 şarkıda değişim.
+- **Yan etki (planlayıcı):** ölçüsü şarkı içinde değişen şarkı artık "4/4 değil" sayılır, geçişi güvenli olur
+  (cümle sayımı eşit aralıklı ölçü ister). BHX'te DJ'e hazır, etiketi sabit 91 şarkının 14'ü bu yüzden hizalı geçişten
+  çıktı (önceden hizalanıyordu ama ölçü başları kısmen yanlıştı). İyileştirme ayrı iş: planlayıcı yalnızca örtüşmenin
+  düştüğü ölçülerin düzenli olmasını istesin.
+- Ham sonuçlar: `bhx-parcali-2026-12-13.jsonl.gz`, `ballroom-{eski,parcali}-2026-12-13.jsonl.gz`,
+  `gtzan-{eski,parcali}-2026-12-13.jsonl.gz` (GTZAN'da 6 parçanın işaretinde ölçü başı yok, 1 parça okunamadı; ikisinde de dışarıda).

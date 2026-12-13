@@ -1799,7 +1799,10 @@ mod tests {
     #[test]
     fn ice_aktarilan_haritada_olcu_baslari_vuruslardan() {
         let beats: Vec<f64> = (0..10).map(|i| 0.25 + 0.5 * f64::from(i)).collect();
-        assert_eq!(bar_starts_of(&beats, &[beats[1], beats[5], beats[8]]), vec![1, 5, 8]);
+        assert_eq!(
+            bar_starts_of(&beats, &[beats[1], beats[5], beats[8]]),
+            vec![1, 5, 8]
+        );
         // Vuruşa denk gelmeyen ya da sırasız ölçü başı: boş (düzenli ölçüye düşülür).
         assert!(bar_starts_of(&beats, &[beats[1], 2.0]).is_empty());
         assert!(bar_starts_of(&beats, &[beats[5], beats[1]]).is_empty());
