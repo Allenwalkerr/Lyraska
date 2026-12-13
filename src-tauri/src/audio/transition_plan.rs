@@ -81,8 +81,7 @@ pub struct PlanInput {
     pub bpm: f64,
     /// Tempo şarkı boyunca belirgin değişiyor (`BeatGrid::variable_tempo`).
     pub variable_tempo: bool,
-    /// Ölçüdeki vuruş (`SongMap::meter`); ölçü şarkı içinde değişiyorsa 0 (ölçü başları eşit aralıklı
-    /// değil: cümle sayımı ve hizalama tutmaz, geçiş güvenli olur).
+    /// Ölçüdeki vuruş (`SongMap::meter`; ölçü şarkı içinde değişiyorsa en çok çalan).
     pub meter: usize,
     /// Aksak ölçü (`SongMap::grouping` boş değil).
     pub aksak: bool,
@@ -90,6 +89,10 @@ pub struct PlanInput {
     pub meter_confidence: f32,
     /// Ölçü başları (saniye, artan).
     pub downbeats: Vec<f64>,
+    /// Her ölçü başından başlayan ölçünün vuruş sayısı (`downbeats` ile aynı sırada; son ölçü `meter`).
+    /// Boşsa hepsi `meter`. Ölçü şarkı içinde değişebilir (parça parça ölçü): hizalı plan örtüşmeyi
+    /// yalnızca düzenli (4 vuruşlu) ölçülere koyar, cümleleri düzensiz ölçüden sonra yeniden sayar.
+    pub bar_beats: Vec<usize>,
     /// Bölümler (başlangıç ve bitiş saniye, enerji 0..1; zamana göre sıralı).
     pub sections: Vec<PlanSection>,
     /// Güveni yeterli droplar (saniye).
@@ -167,10 +170,19 @@ impl PlanInput {
                 0.0
             },
             variable_tempo: grid.variable_tempo,
-            meter: if map.uniform_meter() { map.meter } else { 0 },
+            meter: map.meter,
             aksak: !map.grouping.is_empty(),
             meter_confidence: map.meter_confidence,
             downbeats: map.downbeats.clone(),
+            bar_beats: if map.bar_starts.len() == map.downbeats.len() {
+                map.bar_starts
+                    .windows(2)
+                    .map(|w| w[1] - w[0])
+                    .chain(map.bar_starts.last().map(|_| map.meter))
+                    .collect()
+            } else {
+                Vec::new()
+            },
             sections: map
                 .sections
                 .iter()
@@ -552,14 +564,45 @@ fn section_starting_at(sections: &[PlanSection], t: f64, tolerance: f64) -> Opti
         .position(|s| (s.start - t).abs() <= tolerance)
 }
 
-/// Giden şarkıda, `overlap` saniyelik örtüşmenin sığacağı en iyi cümle başı.
-fn pick_out_point(out: &PlanInput, overlap: f64) -> Option<OutCandidate> {
+/// `index`. ölçü başının vuruş sayısı (bilinmiyorsa `meter`).
+fn bar_beats_at(input: &PlanInput, index: usize) -> usize {
+    input.bar_beats.get(index).copied().unwrap_or(input.meter)
+}
+
+/// `from`'dan başlayan `count` ölçünün hepsi 4 vuruşlu mu (hizalı plan yalnızca bunlara örtüşür).
+fn regular_bars(input: &PlanInput, from: usize, count: usize) -> bool {
+    (from..from + count).all(|i| bar_beats_at(input, i) == BEATS_PER_BAR as usize)
+}
+
+/// Her ölçü başının cümle içindeki sırası: düzenli ölçüler art arda sayılır, düzensiz bir ölçüden
+/// sonra sayım sıfırdan başlar (cümle düzensiz ölçüden sonra yeniden başlar).
+fn phrase_positions(input: &PlanInput) -> Vec<usize> {
+    let mut position = 0;
+    (0..input.downbeats.len())
+        .map(|i| {
+            let here = position;
+            position = if bar_beats_at(input, i) == BEATS_PER_BAR as usize {
+                position + 1
+            } else {
+                0
+            };
+            here
+        })
+        .collect()
+}
+
+/// Giden şarkıda, `overlap` saniyelik (`bars` ölçü) örtüşmenin sığacağı en iyi cümle başı. Örtüşme
+/// yalnızca düzenli ölçülere düşer.
+fn pick_out_point(out: &PlanInput, overlap: f64, bars: usize) -> Option<OutCandidate> {
     let bar_secs = BEATS_PER_BAR * 60.0 / out.bpm;
     let tolerance = bar_secs / 2.0;
     let last_section = out.sections.len().checked_sub(1);
+    let phrases = phrase_positions(out);
     let mut best: Option<OutCandidate> = None;
     for (index, &t) in out.downbeats.iter().enumerate() {
-        if index % PHRASE_BARS != 0
+        let phrase = phrases[index];
+        if !phrase.is_multiple_of(PHRASE_BARS)
+            || !regular_bars(out, index, bars)
             || !t.is_finite()
             || t < out.duration_secs * MIN_OUT_FRACTION
             || t + overlap > out.duration_secs
@@ -567,9 +610,9 @@ fn pick_out_point(out: &PlanInput, overlap: f64) -> Option<OutCandidate> {
             continue;
         }
         let mut score = t / out.duration_secs;
-        if index % (4 * PHRASE_BARS) == 0 {
+        if phrase.is_multiple_of(4 * PHRASE_BARS) {
             score += 1.0;
-        } else if index % (2 * PHRASE_BARS) == 0 {
+        } else if phrase.is_multiple_of(2 * PHRASE_BARS) {
             score += 0.5;
         }
         let mut tag = "cümle başında";
@@ -645,7 +688,19 @@ pub fn plan_transition(out: &PlanInput, inc: &PlanInput, config: PlanConfig) -> 
             last_reason = String::from("gelen şarkı çok kısa");
             continue;
         }
-        let Some(point) = pick_out_point(out, overlap) else {
+        // Gelen şarkı ilk ölçü başından `bars` ölçü örtüşür (hız eşitlemesi ölçüyü korur). Oktav
+        // eşleşmesinde (`octave` = log2(giden / gelen)) gelen yavaşsa ölçüsü iki kat uzun: yarısı kadar
+        // ölçü; hızlıysa iki katı.
+        let in_bars = match octave.cmp(&0) {
+            std::cmp::Ordering::Greater => (bars as usize).div_ceil(2),
+            std::cmp::Ordering::Less => bars as usize * 2,
+            std::cmp::Ordering::Equal => bars as usize,
+        };
+        if !regular_bars(inc, 0, in_bars) {
+            last_reason = String::from("gelen şarkının girişinde ölçü değişiyor");
+            continue;
+        }
+        let Some(point) = pick_out_point(out, overlap, bars as usize) else {
             continue;
         };
         let mut reason = if use_varispeed && config.tempo == TempoMatch::Stretch {
@@ -703,6 +758,7 @@ mod tests {
             aksak: false,
             meter_confidence: 0.9,
             downbeats,
+            bar_beats: Vec::new(),
             sections: if bars >= 64 {
                 vec![
                     PlanSection {
@@ -1318,22 +1374,85 @@ mod tests {
         assert!(input.bpm_rel_error >= BPM_ERROR_FLOOR && input.bpm_rel_error < 1e-4);
     }
 
-    /// Ölçüsü şarkı içinde değişen şarkı 4/4 sayılmaz: ölçü başları eşit aralıklı değilken cümle
-    /// sayımı tutmaz, geçiş güvenli olur.
+    /// Parça parça ölçü: ölçü başı başına ölçünün vuruş sayısı haritadan (son ölçü `meter`); ölçü
+    /// şarkının çoğunda 4 ise şarkı 4/4 sayılır (düzensiz ölçüler planda ayrıca kaçınılır).
     #[test]
-    fn olcusu_degisen_sarki_hizalanmaz() {
+    fn olcu_uzunluklari_haritadan_gelir() {
         let grid = BeatGrid {
             bpm: 120.0,
             beats: vec![],
             variable_tempo: false,
         };
         let mut map = fitted_map(120.03, true);
-        map.bar_starts = vec![0, 4, 8, 12];
-        assert_eq!(PlanInput::from_analysis(&map, &grid, 4.0, None).meter, 4);
+        map.downbeats = vec![1.0, 3.0, 4.5, 6.5];
         map.bar_starts = vec![0, 4, 7, 11];
-        let input = PlanInput::from_analysis(&map, &grid, 4.0, None);
-        assert_eq!(input.meter, 0);
-        assert_eq!(song_block(&input.traits()), Some(SafeCause::NotFourFour));
+        let input = PlanInput::from_analysis(&map, &grid, 8.0, None);
+        assert_eq!(input.meter, 4);
+        assert_eq!(input.bar_beats, vec![4, 3, 4, 4]);
+        // Ölçü başlarıyla eşleşmeyen sıralar (eski önbellek): boş, hepsi `meter`.
+        map.bar_starts.clear();
+        assert!(PlanInput::from_analysis(&map, &grid, 8.0, None)
+            .bar_beats
+            .is_empty());
+    }
+
+    /// Giden şarkıda düzensiz ölçü (ör. araya giren 3'lük) örtüşmenin içine düşmez; cümleler düzensiz
+    /// ölçüden sonra yeniden sayılır.
+    #[test]
+    fn duzensiz_olcu_ortusmeye_dusmez() {
+        let mut out = song(124.0, 128);
+        out.bar_beats = vec![4; 128];
+        out.bar_beats[115] = 3;
+        let p = plan(&out, &song(124.0, 128));
+        assert_eq!(p.style, TransitionStyle::Aligned, "{}", p.reason);
+        let index = out
+            .downbeats
+            .iter()
+            .position(|&d| (d - p.out_at_secs).abs() < 1e-9)
+            .unwrap();
+        let covered = index..index + p.bars as usize;
+        assert!(!covered.contains(&115), "{index} + {}", p.bars);
+        assert!(
+            index % 8 == 0 || index > 115 && (index - 116) % 8 == 0,
+            "{index}"
+        );
+        // Düzensiz ölçü erken ve bütün şarkı boyunca kayma: cümle başı düzensizden sonra sayılır.
+        let mut out = song(124.0, 128);
+        out.bar_beats = vec![4; 128];
+        out.bar_beats[2] = 2;
+        let p = plan(&out, &song(124.0, 128));
+        let index = out
+            .downbeats
+            .iter()
+            .position(|&d| (d - p.out_at_secs).abs() < 1e-9)
+            .unwrap();
+        assert_eq!((index - 3) % 8, 0, "{index}");
+    }
+
+    /// Gelen şarkının girişinde (örtüşmenin süresince) ölçü düzenli olmalı; değilse kısa seçenek, o da
+    /// olmazsa güvenli geçiş.
+    #[test]
+    fn gelen_sarkinin_girisi_duzenli_olmali() {
+        let out = song(124.0, 128);
+        let mut inc = song(124.0, 128);
+        inc.bar_beats = vec![4; 128];
+        inc.bar_beats[5] = 2;
+        let p = plan(&out, &inc);
+        assert_eq!(
+            (p.style, p.bars),
+            (TransitionStyle::Aligned, 4),
+            "{}",
+            p.reason
+        );
+        inc.bar_beats[5] = 4;
+        inc.bar_beats[3] = 2;
+        let p = plan(&out, &inc);
+        assert_eq!(p.style, TransitionStyle::Safe);
+        assert!(
+            p.reason.contains("girişinde ölçü değişiyor"),
+            "{}",
+            p.reason
+        );
     }
 
     /// Dört ondalıklı tempolu, planlamaya uygun (süre ve ölçü başları yeterli) şarkı.

@@ -214,6 +214,7 @@ fn song(row: &Row, index: usize, artists: u64, rng: &mut Rng) -> Song {
         aksak: row.aksak.unwrap_or(false),
         meter_confidence,
         downbeats,
+        bar_beats: Vec::new(),
         sections,
         drops,
         duration_secs: duration,

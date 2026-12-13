@@ -301,6 +301,7 @@ mod tests {
             aksak: false,
             meter_confidence: 0.9,
             downbeats: vec![1.0, 3.0],
+            bar_beats: Vec::new(),
             sections: vec![PlanSection {
                 start: 0.0,
                 end: 100.0,

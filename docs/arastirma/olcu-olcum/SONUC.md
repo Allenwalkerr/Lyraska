@@ -50,7 +50,7 @@ başları değişti).
   yakalamak). Ballroom'da 7, GTZAN'da 98 şarkıda değişim.
 - **Yan etki (planlayıcı):** ölçüsü şarkı içinde değişen şarkı artık "4/4 değil" sayılır, geçişi güvenli olur
   (cümle sayımı eşit aralıklı ölçü ister). BHX'te DJ'e hazır, etiketi sabit 91 şarkının 14'ü bu yüzden hizalı geçişten
-  çıktı (önceden hizalanıyordu ama ölçü başları kısmen yanlıştı). İyileştirme ayrı iş: planlayıcı yalnızca örtüşmenin
+  çıktı (önceden hizalanıyordu ama ölçü başları kısmen yanlıştı). **Giderildi (sonraki PR):** planlayıcı yalnızca örtüşmenin
   düştüğü ölçülerin düzenli olmasını istesin.
 - Ham sonuçlar: `bhx-parcali-2026-12-13.jsonl.gz`, `ballroom-{eski,parcali}-2026-12-13.jsonl.gz`,
   `gtzan-{eski,parcali}-2026-12-13.jsonl.gz` (GTZAN'da 6 parçanın işaretinde ölçü başı yok, 1 parça okunamadı; ikisinde de dışarıda).
