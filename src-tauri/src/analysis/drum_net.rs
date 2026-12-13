@@ -33,8 +33,9 @@ pub const MODEL_SHA256: &str = "6aa77154c3432721d07345082604daee31425245a85cfac1
 pub const MODEL_BYTES: u64 = 1_803_570;
 /// Açılacak dosyanın en büyük boyu.
 const MAX_MODEL_BYTES: u64 = 16 << 20;
-/// En uzun şarkı (sn): ritim, ton ve söz modelleriyle aynı sınır.
-pub const MAX_SECS: usize = 20 * 60;
+/// En uzun şarkı (sn): 4 saat, ritim modeliyle aynı. Ağ pencereleri çözerken akar ([`WindowStream`]); bellekte
+/// bir pencerenin kareleri ve etkinlikler (saniyede 2 kB) durur. Eskiden 20 dk idi (bütün kareler bellekte).
+pub const MAX_SECS: usize = 4 * 60 * 60;
 /// En çok kare.
 pub const MAX_FRAMES: usize = MAX_SECS * FPS;
 /// Sınıf sayısı (ADTOF `LABELS_5`).
@@ -94,6 +95,100 @@ pub fn windows(frames: usize, window: usize, warmup: usize) -> Vec<(usize, usize
     }
     out.push((frames - window, done, frames));
     out
+}
+
+/// Bir pencerenin etkinliklerini hesaplayan (ağ ya da testte sahtesi).
+pub type RunWindow<'a> = dyn FnMut(&[DrumFrame]) -> Result<Vec<Activation>, DrumNetError> + 'a;
+
+/// [`windows`]'un akan hâli: kareler parça parça verilir, düzenli pencere (sonuncusu dışında) kareleri gelir gelmez
+/// çalışır; bellekte yalnızca sıradaki ya da son pencerenin kareleri durur. Sonucu bütün karelerle [`windows`]
+/// üzerinden hesaplananla aynıdır: düzenli pencere `baş + pencere < kare sayısı` ise vardır ve kare sayısı yalnızca
+/// büyür; son pencere şarkının sonuna hizalı olduğundan [`Self::finish`]'te.
+pub struct WindowStream {
+    window: usize,
+    warmup: usize,
+    /// Saklanan kareler; ilki şarkının `base`. karesi.
+    frames: Vec<DrumFrame>,
+    base: usize,
+    total: usize,
+    next_start: usize,
+    done: usize,
+    out: Vec<Activation>,
+}
+
+impl WindowStream {
+    pub fn new(window: usize, warmup: usize) -> Self {
+        Self {
+            window,
+            warmup,
+            frames: Vec::new(),
+            base: 0,
+            total: 0,
+            next_start: 0,
+            done: 0,
+            out: Vec::new(),
+        }
+    }
+
+    fn part(&self, start: usize, end: usize) -> &[DrumFrame] {
+        &self.frames[start - self.base..end - self.base]
+    }
+
+    /// Kareleri ekler, kareleri tamamlanan düzenli pencereleri `run` ile çalıştırır.
+    pub fn push(&mut self, frames: &[DrumFrame], run: &mut RunWindow) -> Result<(), DrumNetError> {
+        self.frames.extend_from_slice(frames);
+        self.total += frames.len();
+        self.run_regular(run)?;
+        // Sıradaki düzenli pencere ve (şarkı şimdi bitse) son pencere bu karelerden önce başlamaz.
+        let keep_from = self
+            .next_start
+            .min(self.total.saturating_sub(self.window))
+            .max(self.base);
+        if keep_from - self.base > self.window {
+            self.frames.drain(..keep_from - self.base);
+            self.base = keep_from;
+        }
+        Ok(())
+    }
+
+    fn run_regular(&mut self, run: &mut RunWindow) -> Result<(), DrumNetError> {
+        let step = self.window - 2 * self.warmup;
+        while self.next_start + self.window < self.total {
+            let start = self.next_start;
+            let part = run(self.part(start, start + self.window))?;
+            let keep_to = start + self.window - self.warmup;
+            self.out
+                .extend_from_slice(&part[self.done - start..keep_to - start]);
+            self.done = keep_to;
+            self.next_start += step;
+        }
+        Ok(())
+    }
+
+    /// Şarkı bitti: son pencere (`run`), şarkı tek pencereden kısaysa onun yerine `run_short` (kendi uzunluğuyla).
+    pub fn finish(
+        mut self,
+        run: &mut RunWindow,
+        run_short: &mut RunWindow,
+    ) -> Result<Vec<Activation>, DrumNetError> {
+        if self.total == 0 {
+            return Ok(Vec::new());
+        }
+        if self.total <= self.window {
+            return run_short(&self.frames);
+        }
+        self.run_regular(run)?;
+        let start = self.total - self.window;
+        let part = run(self.part(start, self.total))?;
+        self.out.extend_from_slice(&part[self.done - start..]);
+        Ok(self.out)
+    }
+
+    /// Saklanan kare sayısı (testler).
+    #[cfg(test)]
+    fn held(&self) -> usize {
+        self.frames.len()
+    }
 }
 
 impl DrumNet {
@@ -256,6 +351,23 @@ impl DrumNet {
     }
 }
 
+/// Akan pencereler için ağın iki çalıştırıcısı ([`WindowStream`]); ağın iş parçacığında çağrılır.
+pub struct StreamRunner<'a> {
+    pub net: &'a DrumNet,
+}
+
+impl StreamRunner<'_> {
+    /// [`WINDOW`] karelik bir pencere.
+    pub fn window(&self, frames: &[DrumFrame]) -> Result<Vec<Activation>, DrumNetError> {
+        DrumNet::run_window(&self.net.window_plan()?, frames)
+    }
+
+    /// Tek pencereden kısa bütün şarkı (kendi uzunluğunda plan; resmî kodla aynı).
+    pub fn short(&self, frames: &[DrumFrame]) -> Result<Vec<Activation>, DrumNetError> {
+        DrumNet::run_window(&self.net.plan(frames.len())?, frames)
+    }
+}
+
 /// Programın ortak davul ağı: paket klasörü ([`set_package_dir`]) ve açılmış ağ. Paket çalışırken kurulabildiği ve
 /// kaldırılabildiği için [`reload`] ile yenilenir.
 struct Shared {
@@ -318,6 +430,66 @@ pub fn shared() -> Option<Arc<DrumNet>> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// Akan pencereler, bütün karelerle `windows` üzerinden hesaplananla aynı: her uzunlukta (boş, tek pencere,
+    /// sınırlar, çok pencere) ve her parça boyunda; bellekte bir pencereden fazlası kalmaz.
+    #[test]
+    fn akan_pencereler_tek_seferliyle_ayni() {
+        // Sahte ağ: çıktı karenin değerine, penceredeki yerine ve pencerenin boyuna bağlı (yanlış pencere ya da
+        // kayık alma farklı sonuç verir).
+        let fake = |frames: &[DrumFrame]| -> Result<Vec<Activation>, DrumNetError> {
+            Ok(frames
+                .iter()
+                .enumerate()
+                .map(|(i, f)| [f[0], i as f32, frames.len() as f32, f[1], 0.0])
+                .collect())
+        };
+        let (window, warmup) = (40usize, 6usize);
+        let reference = |frames: &[DrumFrame]| -> Vec<Activation> {
+            if frames.is_empty() {
+                return Vec::new();
+            }
+            let mut out = Vec::new();
+            for (start, from, to) in windows(frames.len(), window, warmup) {
+                let end = (start + window).min(frames.len());
+                let part = fake(&frames[start..end]).unwrap();
+                out.extend_from_slice(&part[from - start..to - start]);
+            }
+            out
+        };
+        for total in [
+            0usize, 1, 39, 40, 41, 42, 67, 68, 69, 70, 95, 96, 97, 200, 1001,
+        ] {
+            let frames: Vec<DrumFrame> = (0..total)
+                .map(|i| {
+                    let mut f = [0.0f32; N_BANDS];
+                    f[0] = i as f32;
+                    f[1] = (i * 7 % 13) as f32;
+                    f
+                })
+                .collect();
+            let expected = reference(&frames);
+            assert_eq!(expected.len(), total);
+            for block in [1usize, 3, 40, 41, 100, 5000] {
+                let mut stream = WindowStream::new(window, warmup);
+                let mut held = 0;
+                for part in frames.chunks(block) {
+                    stream.push(part, &mut |f: &[DrumFrame]| fake(f)).unwrap();
+                    held = held.max(stream.held());
+                }
+                assert!(
+                    held <= 2 * window + block,
+                    "{held} kare saklı (uzunluk {total}, parça {block})"
+                );
+                let got = stream
+                    .finish(&mut |f: &[DrumFrame]| fake(f), &mut |f: &[DrumFrame]| {
+                        fake(f)
+                    })
+                    .unwrap();
+                assert_eq!(got, expected, "uzunluk {total}, parça {block}");
+            }
+        }
+    }
 
     pub(crate) fn test_path() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/davul-modeli/deneme.onnx")

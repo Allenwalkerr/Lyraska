@@ -177,6 +177,12 @@ impl DrumFeatures {
         }
     }
 
+    /// Şimdiye kadar hesaplanan kareleri alır (akan kullanım; sonrakiler boş listeden devam eder). Tavan alınmayan
+    /// karelere uygulanır: akan kullanımda tavanı çağıran denetler.
+    pub fn take_frames(&mut self) -> Vec<DrumFrame> {
+        std::mem::take(&mut self.frames)
+    }
+
     /// Kare tavanı aşıldı mı (şarkı ağ için çok uzun; sonraki örnekler boşuna verilmesin).
     pub fn is_full(&self) -> bool {
         self.overflow

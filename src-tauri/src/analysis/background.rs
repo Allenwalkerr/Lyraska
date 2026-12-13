@@ -921,6 +921,25 @@ mod tests {
         assert!(drums::pending_library_tracks(&cache, 100)
             .unwrap()
             .is_empty());
+        // 20 dk sınırlı sürümün (1) kayıtları: tamamlanmış olan beklemez, atlanmış olan yeniden beklenir.
+        cache
+            .lock_for_test()
+            .execute("UPDATE drum_hits SET version = 1", [])
+            .unwrap();
+        assert!(drums::pending_library_tracks(&cache, 100)
+            .unwrap()
+            .is_empty());
+        let first = songs[0].to_string_lossy().into_owned();
+        cache
+            .lock_for_test()
+            .execute("UPDATE drum_hits SET status = 1 WHERE path = ?1", [&first])
+            .unwrap();
+        let pending: Vec<PathBuf> = drums::pending_library_tracks(&cache, 100)
+            .unwrap()
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect();
+        assert_eq!(pending, vec![songs[0].clone()]);
     }
 
     #[test]

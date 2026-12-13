@@ -115,8 +115,9 @@ pub const VERSIONS: PartVersions = PartVersions {
     net: 2,
     // "Davul paketi"nin vuruşları (ADTOF `Frame_RNN`, `drum_net::MODEL_SHA256`; giriş `drum_features`, tepe seçici
     // `drum_peaks`). Ayrı tabloda (`drum_hits`, [`super::drums`]); yalnızca paket kuruluyken hesaplanır. Model,
-    // giriş, pencereleme ya da tepe seçici değişince artırılır; öbür parçalar etkilenmez.
-    drums: 1,
+    // giriş, pencereleme ya da tepe seçici değişince artırılır; öbür parçalar etkilenmez. 2: 20 dk sınırı 4 saate
+    // çıktı; 1'in tamamlanmış sonucu geçerli, atlanmışı yeniden denenir (`drums::current_sql`).
+    drums: 2,
 };
 
 /// Paketli ton parçasının sürümlerinin başladığı yer: paketsiz yolun sürümleriyle (`key`, küçük sayılar)
