@@ -4697,6 +4697,35 @@ fn planli_gecis_cikis_ve_giris_noktasindan_esit_gucle_karisir() {
     std::fs::remove_file(b).ok();
 }
 
+/// Motorun en uzun planlı örtüşmesi (60 sn, `planned::MAX_OVERLAP_SECS`) akıtılarak birebir karışır:
+/// planlayıcının tavanı (kalite taraması 2. iş) bekletme kuyruğuna değil bu sınıra bağlı.
+#[test]
+fn planli_gecis_en_uzun_ortusmede_de_esit_gucle_karisir() {
+    use crate::audio::crossfade::planned::MAX_OVERLAP_SECS;
+    let overlap = MAX_OVERLAP_SECS as usize;
+    // A: 70 sn, B: 65 sn (8 kHz). A'nın 5. saniyesinden 60 sn, B'nin 1. saniyesinden.
+    let a = tone_song("planli-uzun-a.wav", 440.0, 70 * 8_000);
+    let b = tone_song("planli-uzun-b.wav", 660.0, 65 * 8_000);
+    let (xa, xb) = (decoded(&a), decoded(&b));
+    let plan = engine_plan(5.0, 1.0, MAX_OVERLAP_SECS, 1.0);
+    let (received, _) = decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
+    let mut expected = xa[..5 * 8_000 * 2].to_vec();
+    crate::audio::crossfade::mix(
+        &xa[5 * 8_000 * 2..(5 + overlap) * 8_000 * 2],
+        &xb[8_000 * 2..(1 + overlap) * 8_000 * 2],
+        2,
+        overlap * 8_000 / 2,
+        1.0,
+        &mut expected,
+    );
+    expected.extend_from_slice(&xb[(1 + overlap) * 8_000 * 2..]);
+    assert_eq!(received.len(), expected.len());
+    let worst = worst_difference(&received, &expected);
+    assert!(worst < 1e-12, "60 sn'lik karışım eğriden {worst} sapıyor");
+    std::fs::remove_file(a).ok();
+    std::fs::remove_file(b).ok();
+}
+
 #[test]
 fn planli_gecis_bas_takasi_yalniz_pencerede_ve_yalniz_acikken_calisir() {
     // A: 4 sn 60 Hz, B: 4 sn 60 Hz (8 kHz). Plan: A'nın 0,5. saniyesinden 2 sn, B'nin 0,5. saniyesinden.

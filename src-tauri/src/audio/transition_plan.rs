@@ -22,7 +22,7 @@
 use crate::analysis::beats::BeatGrid;
 use crate::analysis::grid_fit::GridFit;
 use crate::analysis::structure::SongMap;
-use crate::audio::crossfade::{TempoMatch, MAX_HOLD_SAMPLES};
+use crate::audio::crossfade::TempoMatch;
 
 /// Eşik karşılaştırmalarındaki kayan nokta payı: `102/100 − 1` tam %2 sayılmalı.
 const EPS: f64 = 1e-9;
@@ -67,10 +67,11 @@ const PHRASE_BARS: usize = 8;
 const BEATS_PER_BAR: f64 = crate::audio::crossfade::planned::BEATS_PER_BAR as f64;
 /// `Safe` geçişin süresi (saniye); P1 motorunun kabul ettiği en uzun süre (10 sn) içinde.
 pub const SAFE_SECONDS: f64 = 5.0;
-/// Motorun bugün bekletebildiği en uzun örtüşme (saniye): `MAX_HOLD_SAMPLES` f64 örnek, stereo,
-/// en kötü durumda 48 kHz (≈ 41,7 sn; 44,1 kHz'de ≈ 45,4 sn). P4b bağlanırken motor sınırı
-/// genişletilirse bu değer `PlanConfig::max_overlap_secs` ile yükseltilir.
-pub const ENGINE_MAX_OVERLAP_SECS: f64 = MAX_HOLD_SAMPLES as f64 / 2.0 / 48_000.0;
+/// Motorun planlı örtüşme sınırı (saniye, `crossfade::planned::MAX_OVERLAP_SECS`, 60 sn). Planlı
+/// geçiş akıtılarak karıştırılır (bellek dilim kadar), bu yüzden sınır bekletme kuyruğuna
+/// (`MAX_HOLD_SAMPLES`; eskiden ≈ 41,7 sn) bağlı değil: yavaş şarkıda 16 ölçü (~88 BPM altında
+/// 41,7 sn'yi aşar) 8'e düşmez (kalite taraması 2. iş).
+pub const ENGINE_MAX_OVERLAP_SECS: f64 = crate::audio::crossfade::planned::MAX_OVERLAP_SECS;
 /// Giden şarkıda geçiş şarkının ilk yarısında başlamaz: şarkı en az yarısına kadar dinlenir.
 const MIN_OUT_FRACTION: f64 = 0.5;
 
@@ -1328,10 +1329,13 @@ mod tests {
 
     #[test]
     fn motor_siniri_asilmaz() {
-        // 70 BPM'de 16 ölçü 54,9 sn: varsayılan motor sınırında (≈ 41,7 sn) 8 ölçüye düşer.
+        // 70 BPM'de 16 ölçü 54,9 sn: motorun planlı örtüşme sınırına (60 sn) sığar (eski bekletme
+        // kuyruğu sınırında, ≈ 41,7 sn, 8 ölçüye düşüyordu; kalite taraması 2. iş). 52 BPM'de 16 ölçü
+        // 73,8 sn: sığmaz, 8 ölçü.
         let (out, inc) = (song(70.0, 128), song(70.0, 128));
         let p = plan(&out, &inc);
-        assert_eq!(p.bars, 8, "{}", p.reason);
+        assert_eq!(p.bars, 16, "{}", p.reason);
+        assert_eq!(plan(&song(52.0, 128), &song(52.0, 128)).bars, 8);
         assert!(p.overlap_secs <= ENGINE_MAX_OVERLAP_SECS);
         // Daha dar sınır daha kısa, çok dar sınır Safe; geniş sınır 16 ölçü.
         let with = |max_overlap_secs| PlanConfig {
@@ -1351,8 +1355,11 @@ mod tests {
             plan_transition(&out, &inc, with(f64::NAN)).style,
             TransitionStyle::Safe
         );
-        // Varsayılan sınır motorun bekletme sınırından türer.
-        assert!((ENGINE_MAX_OVERLAP_SECS - 41.666).abs() < 0.01);
+        // Varsayılan sınır motorun planlı örtüşme sınırıdır (akıtılır; bekletme kuyruğuna bağlı değil).
+        assert_eq!(
+            ENGINE_MAX_OVERLAP_SECS,
+            crate::audio::crossfade::planned::MAX_OVERLAP_SECS
+        );
     }
 
     #[test]
