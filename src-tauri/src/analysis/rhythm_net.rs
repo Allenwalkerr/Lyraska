@@ -418,7 +418,8 @@ mod tests {
         ));
         // 4 saatlik şarkının kare sayısı sınırın içinde, bir kare fazlası dışında.
         let samples = MAX_SECS * rhythm_model::SAMPLE_RATE as usize;
-        assert!(1 + samples / 441 <= MAX_FRAMES);
+        let frames = 1 + samples / 441;
+        assert!(frames <= MAX_FRAMES, "{frames} kare");
     }
 
     #[test]
