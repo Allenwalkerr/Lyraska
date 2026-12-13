@@ -13,6 +13,8 @@
 //!   pencerenin iki ucundan [`WARMUP`] kare (ADTOF'un uzun şarkıdaki kuralı: `trainingSequence` = 412) atılır, ilk
 //!   pencere baştan, son pencere şarkının sonuna hizalanır (dolgu yok). Pencereden kısa şarkı tek seferde, kendi
 //!   uzunluğuyla çalışır (resmî kodla aynı). Pencere sınırlarının etkisi `docs/arastirma/davul-olcum/PAKET-SONUC.md`.
+//! - **Akan:** ürün ağı çözerken [`WindowStream`] ile çalıştırır (`drums`); [`DrumNet::activations`] bütün karelerle
+//!   tek seferlik yoldur (ölçüm araçları ve eşdeğerlik testleri).
 //! - **İş parçacığı:** ağ kısa ömürlü bir iş parçacığında çalışır (tract'ın AVX çekirdekleri `vzeroupper` yapmadan
 //!   döner; aynı iş parçacığındaki sonraki kayan nokta işi yavaşlar, bkz. `lyrics_model`).
 
@@ -430,6 +432,44 @@ pub fn shared() -> Option<Arc<DrumNet>> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// Ağın hatası akarken ya da sonda olduğu gibi döner (panik yok, sonraki pencereler çalışmaz).
+    #[test]
+    fn akan_pencerede_agin_hatasi_doner() {
+        let frames = vec![[0.0f32; N_BANDS]; 200];
+        let mut calls = 0;
+        let mut failing = |f: &[DrumFrame]| -> Result<Vec<Activation>, DrumNetError> {
+            calls += 1;
+            if calls == 2 {
+                Err(DrumNetError::Run("deneme".into()))
+            } else {
+                Ok(vec![[0.0; CLASSES]; f.len()])
+            }
+        };
+        let mut stream = WindowStream::new(40, 6);
+        assert!(matches!(
+            stream.push(&frames, &mut failing),
+            Err(DrumNetError::Run(_))
+        ));
+        assert_eq!(calls, 2);
+        let stream = WindowStream::new(40, 6);
+        let mut fail = |_: &[DrumFrame]| -> Result<Vec<Activation>, DrumNetError> {
+            Err(DrumNetError::Run("son".into()))
+        };
+        let mut ok = |f: &[DrumFrame]| -> Result<Vec<Activation>, DrumNetError> {
+            Ok(vec![[0.0; CLASSES]; f.len()])
+        };
+        let mut short = WindowStream::new(40, 6);
+        short.push(&frames[..10], &mut ok).unwrap();
+        assert!(short.finish(&mut ok, &mut fail).is_err());
+        let mut fail_short = |_: &[DrumFrame]| -> Result<Vec<Activation>, DrumNetError> {
+            Err(DrumNetError::Run("son".into()))
+        };
+        assert!(stream
+            .finish(&mut fail, &mut fail_short)
+            .unwrap()
+            .is_empty());
+    }
 
     /// Akan pencereler, bütün karelerle `windows` üzerinden hesaplananla aynı: her uzunlukta (boş, tek pencere,
     /// sınırlar, çok pencere) ve her parça boyunda; bellekte bir pencereden fazlası kalmaz.

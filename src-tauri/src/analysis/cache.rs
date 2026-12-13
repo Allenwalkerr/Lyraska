@@ -182,15 +182,24 @@ const NET_VERSION_20_MIN: i64 = 1;
 /// Ritim modelinin boş sonucunun JSON'u ([`NetRhythm::default`]): model çalışmadı (çok uzun şarkı).
 const EMPTY_NET_PREFIX: &str = "{\"beats\":[]";
 
-/// Saklı model sonucu güncel mi: bugünkü sürüm ya da 20 dk sınırlı sürümün dolu sonucu.
-fn net_current(version: i64, net_json: Option<&str>) -> bool {
-    version == VERSIONS.net
-        || (version == NET_VERSION_20_MIN
+/// 20 dk sınırının kalktığı sürüm. Eski sürümün dolu sonucu yalnızca bugünkü sürüm bu iken geçerli: model ya da
+/// çalıştırılışı değişip sürüm artınca eski sonuç da yenilenir.
+const NET_VERSION_STREAMING: i64 = 2;
+
+/// Saklı model sonucu güncel mi (`current`: bugünkü sürüm): bugünkü sürüm ya da, bugünkü sürüm
+/// [`NET_VERSION_STREAMING`] iken, 20 dk sınırlı sürümün dolu sonucu.
+fn net_current(version: i64, net_json: Option<&str>, current: i64) -> bool {
+    version == current
+        || (current == NET_VERSION_STREAMING
+            && version == NET_VERSION_20_MIN
             && net_json.is_some_and(|json| !json.starts_with(EMPTY_NET_PREFIX)))
 }
 
-/// [`net_current`]'in SQL'i (`analyses a`; `?v` bugünkü sürüm).
-fn net_current_sql(v: &str) -> String {
+/// [`net_current`]'in SQL'i (`analyses a`; `v` bugünkü sürümün parametresi, `current` değeri).
+fn net_current_sql(v: &str, current: i64) -> String {
+    if current != NET_VERSION_STREAMING {
+        return format!("(a.net_version = {v})");
+    }
     format!(
         "(a.net_version = {v} OR (a.net_version = {NET_VERSION_20_MIN} AND a.net_beats IS NOT NULL
              AND substr(a.net_beats, 1, {len}) != '{EMPTY_NET_PREFIX}'))",
@@ -451,6 +460,7 @@ impl AnalysisCache {
                                 && !net_current(
                                     r.get::<_, i64>(17)?,
                                     r.get::<_, Option<String>>(16)?.as_deref(),
+                                    VERSIONS.net,
                                 );
                             StaleParts {
                                 rhythm: net || r.get::<_, i64>(10)? != VERSIONS.rhythm,
@@ -589,7 +599,7 @@ impl AnalysisCache {
         if !has_tracks {
             return Ok(Vec::new());
         }
-        let net_stale = format!("(?7 AND NOT {})", net_current_sql("?8"));
+        let net_stale = format!("(?7 AND NOT {})", net_current_sql("?8", VERSIONS.net));
         let mut stmt = conn.prepare(&format!(
             "SELECT t.path, t.file_size, t.modified FROM tracks t
              LEFT JOIN analyses a ON a.path = t.path AND a.file_size = t.file_size
@@ -1247,7 +1257,12 @@ mod tests {
             loaded.stale.net && loaded.stale.rhythm,
             "eski boş sonuç yenilenir"
         );
-        assert_eq!(VERSIONS.net, 2);
+        assert_eq!(VERSIONS.net, NET_VERSION_STREAMING);
+        // Sürüm bir daha artınca (model değişti) eski sürümün dolu sonucu da yenilenir.
+        let full_json = serde_json::to_string(&with_net(30).net).unwrap();
+        assert!(net_current(1, Some(&full_json), 2));
+        assert!(!net_current(1, Some(&full_json), 3));
+        assert!(!net_current_sql("?8", 3).contains("net_beats"));
     }
 
     #[test]

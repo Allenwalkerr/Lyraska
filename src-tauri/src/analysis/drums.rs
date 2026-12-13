@@ -134,6 +134,14 @@ fn net_worker(net: &DrumNet, jobs: Receiver<Job>, replies: SyncSender<Reply>) {
     }
 }
 
+/// Süresi (etiketten) kare sınırını %2'den çok aşan şarkı: çözülmeden atlanır (4 saatlik çözme ve ağ boşa gitmesin).
+/// Süre bilinmiyor ya da biraz eksik yazılmışsa sınır akarken kare sayısıyla denetlenir.
+fn too_long(duration_secs: Option<f64>, max_frames: usize) -> bool {
+    duration_secs
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .is_some_and(|d| d * drum_features::FPS as f64 > (max_frames + max_frames / 50) as f64)
+}
+
 /// Şarkıyı çözer, tek kanala indirir, 44,1 kHz'e çevirir, özellik çıkarımına verir; çıkan kareler parça parça ağa
 /// gider (bellekte bütün şarkının kareleri tutulmaz). `pace` her çözülen parçadan önce çağrılır; `false` dönerse iş
 /// bırakılır.
@@ -144,6 +152,9 @@ fn stream(
     pace: &mut dyn FnMut() -> bool,
 ) -> Outcome {
     let info = source.info().clone();
+    if too_long(info.duration_secs, drum_net::MAX_FRAMES) {
+        return Outcome::TooLong;
+    }
     let channels = info.channels.max(1);
     let Ok(mut converter) = Converter::new(info.sample_rate, 1, drum_features::SAMPLE_RATE, 1)
     else {
@@ -236,11 +247,19 @@ pub fn analyze(
                 level.apply();
                 net_worker(net, job_inbox, reply_out);
             });
-        if let Err(e) = worker {
-            return Outcome::Failed(DrumNetError::Run(format!("iş parçacığı açılamadı: {e}")));
+        let worker = match worker {
+            Ok(worker) => worker,
+            Err(e) => {
+                return Outcome::Failed(DrumNetError::Run(format!("iş parçacığı açılamadı: {e}")))
+            }
+        };
+        let outcome = stream(source, &jobs, &replies, pace);
+        // Gönderici bırakılınca ağın iş parçacığı biter; çöktüyse (panik) hata sayılır.
+        drop(jobs);
+        match worker.join() {
+            Ok(()) => outcome,
+            Err(_) => Outcome::Failed(DrumNetError::Run("davul ağı çöktü".into())),
         }
-        // Gönderici bırakılınca ağın iş parçacığı biter; kapsam onu bekler.
-        stream(source, &jobs, &replies, pace)
     });
     match outcome {
         Outcome::Done(activations) => DrumResult::Done(Status::Done, hits_from(&activations)),
@@ -313,10 +332,18 @@ fn decode(data: &[u8]) -> Option<DrumHits> {
 /// 20 dk sınırlı sürüm: tamamlanmış sonucu bugünküyle aynı (akan pencereler, `drum_net::WindowStream`), atlanmışı
 /// (çok uzun şarkı ya da ağ hatası) yeniden denenir.
 const VERSION_20_MIN: i64 = 1;
+/// 20 dk sınırının kalktığı sürüm. Eski sürümün sonucu yalnızca bugünkü sürüm bu iken geçerli: model, giriş ya da tepe
+/// seçici değişip sürüm artınca eski sonuç da yenilenir.
+const VERSION_STREAMING: i64 = 2;
 
-/// Kayıt (`drum_hits d`) güncel mi: bugünkü sürüm (`v`) ya da 20 dk sınırlı sürümün tamamlanmış sonucu.
-fn current_sql(v: &str) -> String {
-    format!("(d.version = {v} OR (d.version = {VERSION_20_MIN} AND d.status = 0))")
+/// Kayıt (`drum_hits d`) güncel mi: bugünkü sürüm (`v` parametresi, değeri `current`) ya da, bugünkü sürüm
+/// [`VERSION_STREAMING`] iken, 20 dk sınırlı sürümün tamamlanmış sonucu.
+fn current_sql(v: &str, current: i64) -> String {
+    if current == VERSION_STREAMING {
+        format!("(d.version = {v} OR (d.version = {VERSION_20_MIN} AND d.status = 0))")
+    } else {
+        format!("(d.version = {v})")
+    }
 }
 
 /// Şarkının saklanan davul parçası (dosya değişmemiş ve sürüm güncelse). Bozuk kayıt `None` (yeniden hesaplanır).
@@ -331,7 +358,7 @@ pub fn load(
             &format!(
                 "SELECT status, hits FROM drum_hits d
                  WHERE path = ?1 AND file_size = ?2 AND modified = ?3 AND {}",
-                current_sql("?4")
+                current_sql("?4", VERSIONS.drums)
             ),
             params![
                 path.to_string_lossy(),
@@ -422,7 +449,7 @@ pub fn pending_library_tracks(
          WHERE d.path IS NULL
          ORDER BY t.sort_key
          LIMIT ?2",
-        current_sql("?1")
+        current_sql("?1", VERSIONS.drums)
     ))?;
     let rows = stmt.query_map(params![VERSIONS.drums, limit as i64], |r| {
         Ok((
@@ -547,7 +574,10 @@ mod tests {
             )
             .unwrap();
         assert_eq!(load(&cache, path, stamp).unwrap(), None);
-        assert_eq!(VERSIONS.drums, 2);
+        assert_eq!(VERSIONS.drums, VERSION_STREAMING);
+        // Sürüm bir daha artınca eski sürümün sonucu da yenilenir.
+        assert!(current_sql("?4", 2).contains("d.status = 0"));
+        assert_eq!(current_sql("?4", 3), "(d.version = ?4)");
         // Sürüm eskidi: geçersiz.
         cache
             .lock_for_test()
@@ -646,6 +676,19 @@ mod tests {
         let mut decoder = Decoder::open(&path).unwrap();
         let mut stop = || false;
         assert_eq!(analyze(&mut decoder, &net, &mut stop), DrumResult::Stopped);
+    }
+
+    /// Etiketteki süresi sınırı açıkça aşan şarkı çözülmeden atlanır; sınırın içindeki ya da süresi bilinmeyen çözülür.
+    #[test]
+    fn suresi_siniri_asan_sarki_cozulmez() {
+        let max = drum_net::MAX_FRAMES;
+        let secs = |frames: usize| Some(frames as f64 / drum_features::FPS as f64);
+        assert!(!too_long(None, max));
+        assert!(!too_long(Some(f64::NAN), max));
+        assert!(!too_long(secs(max), max));
+        assert!(!too_long(secs(max + max / 50), max));
+        assert!(too_long(secs(max + max / 50 + 1), max));
+        assert!(too_long(secs(2 * max), max));
     }
 
     /// Akan analiz (pencereler çözerken), bütün şarkının kareleriyle tek seferde çalışan ağla aynı vuruşları verir:
