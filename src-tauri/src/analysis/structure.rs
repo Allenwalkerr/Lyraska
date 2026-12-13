@@ -90,6 +90,11 @@ pub struct SongMap {
     pub meter_confidence: f32,
     /// Ölçü başlarının zamanları (saniye).
     pub downbeats: Vec<f64>,
+    /// Ölçü başlarının vuruş sırası (`downbeats` ile aynı sırada). Ölçü şarkı içinde değişebilir
+    /// (ritim modelinin parça parça ölçüsü, [`super::net_rhythm::NetRhythm::meter`]); boşsa (eski
+    /// önbellek, içe aktarılan harita eşleşmedi) vuruşun yeri `meter` ve `downbeat_phase`'ten.
+    #[serde(default)]
+    pub bar_starts: Vec<usize>,
     pub sections: Vec<Section>,
     /// Drop anları (saniye).
     pub drops: Vec<f64>,
@@ -158,10 +163,39 @@ impl SongMap {
         self.energy.get(seconds as usize).copied()
     }
 
-    /// Vuruşun ölçüdeki yeri (1 = ölçü başı).
+    /// Vuruşun ölçüdeki yeri (1 = ölçü başı). İlk ölçü başından önceki vuruşlar ilk ölçünün
+    /// uzunluğuyla geriye sayılır (anacrusis).
     pub fn bar_beat(&self, beat_index: usize) -> usize {
-        let meter = self.meter.max(1) as isize;
-        (beat_index as isize - self.downbeat_phase as isize).rem_euclid(meter) as usize + 1
+        let Some(&first) = self.bar_starts.first() else {
+            let meter = self.meter.max(1) as isize;
+            return (beat_index as isize - self.downbeat_phase as isize).rem_euclid(meter) as usize
+                + 1;
+        };
+        let meter = self.meter_at(beat_index).max(1) as isize;
+        if beat_index < first {
+            return (beat_index as isize - first as isize).rem_euclid(meter) as usize + 1;
+        }
+        let k = self.bar_starts.partition_point(|&s| s <= beat_index);
+        let start = self.bar_starts[k - 1];
+        (beat_index - start) % meter as usize + 1
+    }
+
+    /// Vuruşun içinde olduğu ölçünün uzunluğu (vuruş). Son ölçü ve ilk ölçü başından öncesi için
+    /// komşu ölçünün uzunluğu; ölçü başları bilinmiyorsa `meter`.
+    pub fn meter_at(&self, beat_index: usize) -> usize {
+        let starts = &self.bar_starts;
+        if starts.len() < 2 {
+            return self.meter;
+        }
+        let k = starts
+            .partition_point(|&s| s <= beat_index)
+            .clamp(1, starts.len() - 1);
+        starts[k] - starts[k - 1]
+    }
+
+    /// Ölçü bütün şarkıda aynı uzunlukta mı (ölçü başları bilinmiyorsa düzenli sayılır).
+    pub fn uniform_meter(&self) -> bool {
+        uniform_meter(self.meter, &self.bar_starts)
     }
 
     /// Verilen andaki bölümün sırası.
@@ -170,6 +204,27 @@ impl SongMap {
             .iter()
             .position(|s| seconds >= s.start && seconds < s.end)
     }
+}
+
+/// Ölçü başları arası hep `meter` vuruş mu (ölçü başları bilinmiyorsa düzenli sayılır).
+pub fn uniform_meter(meter: usize, bar_starts: &[usize]) -> bool {
+    bar_starts.windows(2).all(|w| w[1] - w[0] == meter)
+}
+
+/// Ölçü başlarının vuruş sırası: her ölçü başı bir vuruşun üstündeyse (±1 µs) onların sırası, yoksa
+/// boş (vuruşun yeri o zaman düzenli ölçüden, [`SongMap::bar_beat`]). İçe aktarılan haritalar için.
+pub fn bar_starts_of(beats: &[f64], downbeats: &[f64]) -> Vec<usize> {
+    let mut starts = Vec::with_capacity(downbeats.len());
+    for &d in downbeats {
+        let i = beats.partition_point(|&b| b < d - 1e-6);
+        match beats.get(i) {
+            Some(&b) if (b - d).abs() <= 1e-6 && starts.last().is_none_or(|&l| l < i) => {
+                starts.push(i);
+            }
+            _ => return Vec::new(),
+        }
+    }
+    starts
 }
 
 /// Analiz verilerinden şarkının yapısını çıkarır.
@@ -185,13 +240,12 @@ pub fn map_song(
     fps: f64,
     aksak: Option<&Aksak>,
 ) -> Option<SongMap> {
-    let given = aksak.map(|a| {
-        (
-            a.grouping.len(),
-            a.downbeat_phase % a.grouping.len().max(1),
-            a.confidence,
-            a.grouping.clone(),
-        )
+    let given = aksak.map(|a| GivenMeter {
+        meter: a.grouping.len(),
+        downbeat_phase: a.downbeat_phase % a.grouping.len().max(1),
+        confidence: a.confidence,
+        grouping: a.grouping.clone(),
+        bar_starts: None,
     });
     map_song_given(bands, bands_per_frame, loudness_db, beats, fps, given)
 }
@@ -206,23 +260,43 @@ pub fn map_song_with_meter(
     fps: f64,
     meter: super::net_rhythm::NetMeter,
 ) -> Option<SongMap> {
-    let given = (
-        meter.meter.max(1),
-        meter.downbeat_phase % meter.meter.max(1),
-        meter.confidence,
-        Vec::new(),
-    );
+    let starts_ok = meter.bar_starts.windows(2).all(|w| w[0] < w[1])
+        && meter
+            .bar_starts
+            .last()
+            .is_none_or(|&i| i < beats.beats.len());
+    let given = GivenMeter {
+        meter: meter.meter.max(1),
+        downbeat_phase: meter.downbeat_phase % meter.meter.max(1),
+        confidence: meter.confidence,
+        grouping: Vec::new(),
+        bar_starts: if starts_ok {
+            Some(meter.bar_starts)
+        } else {
+            None
+        },
+    };
     map_song_given(bands, bands_per_frame, loudness_db, beats, fps, Some(given))
 }
 
-/// Ölçü verilmişse (ölçüdeki vuruş, ilk ölçü başı, güven, gruplama) o, yoksa vuruşlardan seçilir.
+/// Dışarıdan verilen ölçü (aksak ya da ritim modelinden).
+struct GivenMeter {
+    meter: usize,
+    downbeat_phase: usize,
+    confidence: f32,
+    grouping: Vec<u8>,
+    /// Parça parça ölçünün ölçü başları (vuruş sırası); yoksa düzenli ölçü.
+    bar_starts: Option<Vec<usize>>,
+}
+
+/// Ölçü verilmişse o, yoksa vuruşlardan seçilir.
 fn map_song_given(
     bands: &[u8],
     bands_per_frame: usize,
     loudness_db: &[f32],
     beats: &BeatGrid,
     fps: f64,
-    given: Option<(usize, usize, f32, Vec<u8>)>,
+    given: Option<GivenMeter>,
 ) -> Option<SongMap> {
     let frames = loudness_db.len().min(bands.len() / bands_per_frame.max(1));
     if beats.beats.len() < 8 || frames == 0 || bands_per_frame < BASS_BANDS {
@@ -280,8 +354,14 @@ fn map_song_given(
     let kick_z = zscores(&kicks);
     let change_z = zscores(&changes);
     let score: Vec<f64> = kick_z.iter().zip(&change_z).map(|(k, c)| k + c).collect();
-    let (meter, downbeat_phase, meter_confidence, grouping) = match given {
-        Some(given) => given,
+    let (meter, downbeat_phase, meter_confidence, grouping, given_starts) = match given {
+        Some(g) => (
+            g.meter,
+            g.downbeat_phase,
+            g.confidence,
+            g.grouping,
+            g.bar_starts,
+        ),
         None => {
             let (meter, phase, contrast) = choose_meter(&score);
             let confidence = if contrast < METER_CONTRAST_MIN {
@@ -291,10 +371,11 @@ fn map_song_given(
                     / (METER_AGREEMENT_FULL - METER_AGREEMENT_LOW))
                     .clamp(0.0, 1.0)
             };
-            (meter, phase, confidence as f32, Vec::new())
+            (meter, phase, confidence as f32, Vec::new(), None)
         }
     };
-    let downbeat_indices: Vec<usize> = (downbeat_phase..beats.beats.len()).step_by(meter).collect();
+    let downbeat_indices: Vec<usize> = given_starts
+        .unwrap_or_else(|| (downbeat_phase..beats.beats.len()).step_by(meter).collect());
     let downbeats: Vec<f64> = downbeat_indices.iter().map(|&i| beats.beats[i]).collect();
 
     // Ses yüksekliğinden enerji (şarkıya göre 0..1).
@@ -468,6 +549,7 @@ fn map_song_given(
         grouping,
         meter_confidence,
         downbeats,
+        bar_starts: downbeat_indices,
         sections,
         drops,
         drop_confidence,
@@ -1171,6 +1253,7 @@ mod tests {
             grouping: Vec::new(),
             meter_confidence: 1.0,
             downbeats: vec![],
+            bar_starts: Vec::new(),
             sections: vec![],
             drops: vec![],
             drop_confidence: vec![],
@@ -1531,6 +1614,7 @@ mod tests {
             downbeat_phase: 0,
             grouping: Vec::new(),
             meter_confidence: 1.0,
+            bar_starts: Vec::new(),
             downbeats: vec![],
             sections: vec![],
             drops: vec![30.0, 60.0, 90.0, 120.0],
@@ -1596,6 +1680,45 @@ mod tests {
         };
         assert!(map_song(&bands, 32, &loudness, &grid(8), 60.0, None).is_some());
         assert!(map_song(&bands, 32, &loudness, &grid(7), 60.0, None).is_none());
+    }
+
+    /// Ritim modelinin parça parça ölçüsü haritaya olduğu gibi geçer; ölçü başları bozuksa (sırasız ya da
+    /// vuruş dışında) düzenli ölçüye düşülür.
+    #[test]
+    fn modelin_olcu_baslari_haritaya_gecer_bozuksa_duzenli() {
+        use super::super::net_rhythm::NetMeter;
+        let frames = 600;
+        let bands = vec![100u8; frames * 32];
+        let loudness = vec![-20.0f32; frames];
+        let grid = BeatGrid {
+            bpm: 120.0,
+            beats: (0..20).map(|i| 0.5 * f64::from(i)).collect(),
+            variable_tempo: false,
+        };
+        let given = |starts: Vec<usize>| NetMeter {
+            meter: 4,
+            downbeat_phase: 1,
+            confidence: 0.9,
+            bar_starts: starts,
+        };
+        let map = map_song_with_meter(
+            &bands,
+            32,
+            &loudness,
+            &grid,
+            60.0,
+            given(vec![1, 5, 8, 11, 15]),
+        )
+        .unwrap();
+        assert_eq!(map.bar_starts, vec![1, 5, 8, 11, 15]);
+        assert_eq!(map.downbeats, vec![0.5, 2.5, 4.0, 5.5, 7.5]);
+        assert!(!map.uniform_meter());
+        for bad in [vec![1, 5, 5, 9], vec![5, 1], vec![1, 5, 20]] {
+            let map = map_song_with_meter(&bands, 32, &loudness, &grid, 60.0, given(bad.clone()))
+                .unwrap();
+            assert_eq!(map.bar_starts, vec![1, 5, 9, 13, 17], "{bad:?}");
+            assert!(map.uniform_meter());
+        }
     }
 
     #[test]
@@ -1668,6 +1791,7 @@ mod tests {
             meter,
             downbeat_phase,
             grouping: Vec::new(),
+            bar_starts: Vec::new(),
             meter_confidence: 1.0,
             downbeats: Vec::new(),
             sections: vec![
@@ -1689,6 +1813,40 @@ mod tests {
             energy: vec![0.1, 0.4, 0.9],
             grid_fit: Default::default(),
         }
+    }
+
+    /// Parça parça ölçü, el hesabıyla: ilk ölçü başı 1. vuruşta, ölçüler 4, 3, 4 vuruş (başlar 1, 5, 8,
+    /// 12). Vuruş 0 ilk ölçünün (4) son vuruşu; 5–7 üçlük ölçü; son ölçüden sonrası önceki uzunlukla.
+    #[test]
+    fn parca_parca_olcude_yer_ve_uzunluk() {
+        let mut map = plain_map(4, 1);
+        map.bar_starts = vec![1, 5, 8, 12];
+        let places: Vec<usize> = (0..17).map(|i| map.bar_beat(i)).collect();
+        assert_eq!(places, [4, 1, 2, 3, 4, 1, 2, 3, 1, 2, 3, 4, 1, 2, 3, 4, 1]);
+        let lengths: Vec<usize> = (0..13).map(|i| map.meter_at(i)).collect();
+        assert_eq!(lengths, [4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 4, 4]);
+        assert!(!map.uniform_meter());
+        map.bar_starts = vec![1, 5, 9];
+        assert!(map.uniform_meter());
+        // Ölçü başları bilinmiyorsa düzenli ölçü (eski önbellek).
+        map.bar_starts.clear();
+        assert!(map.uniform_meter());
+        assert_eq!(map.meter_at(7), 4);
+        assert_eq!(map.bar_beat(1), 1);
+    }
+
+    #[test]
+    fn ice_aktarilan_haritada_olcu_baslari_vuruslardan() {
+        let beats: Vec<f64> = (0..10).map(|i| 0.25 + 0.5 * f64::from(i)).collect();
+        assert_eq!(
+            bar_starts_of(&beats, &[beats[1], beats[5], beats[8]]),
+            vec![1, 5, 8]
+        );
+        // Vuruşa denk gelmeyen ya da sırasız ölçü başı: boş (düzenli ölçüye düşülür).
+        assert!(bar_starts_of(&beats, &[beats[1], 2.0]).is_empty());
+        assert!(bar_starts_of(&beats, &[beats[5], beats[1]]).is_empty());
+        assert!(bar_starts_of(&beats, &[beats[1], beats[1]]).is_empty());
+        assert!(bar_starts_of(&beats, &[]).is_empty());
     }
 
     /// Bozma taramasında kaçan yardımcılar (6 Kasım), el hesabıyla: ölçüdeki yer, saniyedeki enerji,

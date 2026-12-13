@@ -493,6 +493,7 @@ mod tests {
             grouping: Vec::new(),
             meter_confidence: 1.0,
             downbeats,
+            bar_starts: Vec::new(),
             sections: vec![
                 Section {
                     start: 0.0,

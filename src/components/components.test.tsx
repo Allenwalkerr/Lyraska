@@ -3184,6 +3184,7 @@ describe("şarkı haritası ve bilgi kartları", () => {
     backend.songMap = {
       meter: 4,
       downbeatPhase: 0,
+      barStarts: [],
       grouping: [],
       meterConfidence: 0.9,
       downbeats: [],
@@ -3232,6 +3233,7 @@ describe("şarkı haritası ve bilgi kartları", () => {
     const map = {
       meter: 4,
       downbeatPhase: 0,
+      barStarts: [],
       grouping: [2, 2, 2, 3],
       meterConfidence: 0.9,
       downbeats: [],
@@ -3259,6 +3261,7 @@ describe("şarkı haritası ve bilgi kartları", () => {
     backend.songMap = {
       meter: 4,
       downbeatPhase: 0,
+      barStarts: [],
       grouping: [],
       meterConfidence: 0.9,
       downbeats: [],
@@ -4141,6 +4144,7 @@ describe("şarkı haritası şeridinin görünümü", () => {
     backend.songMap = {
       meter: 4,
       downbeatPhase: 0,
+      barStarts: [],
       grouping: [],
       meterConfidence: 0.9,
       downbeats: [],
@@ -4352,6 +4356,7 @@ describe("işaretleme", () => {
     backend.songMap = {
       meter: 4,
       downbeatPhase: 0,
+      barStarts: [],
       grouping: [],
       meterConfidence: 0.9,
       downbeats: [],

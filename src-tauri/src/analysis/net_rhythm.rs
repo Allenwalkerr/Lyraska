@@ -1,10 +1,10 @@
 //! Ritim modelinin ([`super::rhythm_net`]) sonucundan şarkı haritasının girdileri: vuruş ızgarası
 //! (tempo, değişken tempo) ve ölçü (ölçüdeki vuruş, ilk ölçü başının yeri, güven). Saf hesap.
 //!
-//! Model ölçü başlarını vuruş vuruş verir; şarkı haritası ise düzenli ölçü kullanır (vuruşun ölçüdeki
-//! yeri `(sıra − ilk ölçü başı) mod ölçü`, [`super::structure::SongMap`]). Ölçü, modelin ölçü
-//! başlarıyla en çok uyuşan düzenli ölçüdür (2–7 vuruş, her başlangıç yeri): uyuşma F-ölçüsü
-//! (isabet / bulunan ve modelin ölçü başları), güven de odur.
+//! Model ölçü başlarını vuruş vuruş verir; şarkı haritası ise parça parça düzenli ölçü kullanır: ölçü
+//! (2–7 vuruş) ve yeri yalnızca model art arda birkaç ölçü boyunca başka bir düzen gösterince değişir
+//! (Viterbi; yöntem ve sayılar ölçümden önce yazıldı: `docs/arastirma/olcu-olcum/ON-KAYIT.md`).
+//! Güven, bulunan ölçü başlarının modelinkilerle uyuşmasıdır (F-ölçüsü).
 
 use serde::{Deserialize, Serialize};
 
@@ -19,14 +19,16 @@ pub struct NetRhythm {
 }
 
 /// Ölçünün seçilmiş hâli.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct NetMeter {
-    /// Ölçüdeki vuruş.
+    /// Ölçüdeki vuruş: şarkıda en çok vuruşu kapsayan ölçü uzunluğu.
     pub meter: usize,
     /// İlk tam ölçünün başladığı vuruşun sırası (0..meter).
     pub downbeat_phase: usize,
     /// Modelin ölçü başlarıyla uyuşma (0..1).
     pub confidence: f32,
+    /// Ölçü başlarının vuruş sırası (artan); ölçü şarkı içinde değişebilir.
+    pub bar_starts: Vec<usize>,
 }
 
 /// Izgara için en az vuruş (şarkı haritası 8 vuruştan azında kurulmaz).
@@ -43,6 +45,16 @@ const MAX_BPM: f64 = 250.0;
 const METERS: std::ops::RangeInclusive<usize> = 2..=7;
 /// Modelin ölçü başı vuruşa taşınmıştır (`rhythm_model::pick`); eşleşme payı (sn).
 const SAME_BEAT: f64 = 1e-6;
+/// Parça parça ölçünün sayıları (ön kayıt; hiçbir veride ayarlanmadı): modelin ölçü başını kaçırma
+/// olasılığı (α; kaçırmalar art arda gelir, işaretsiz vuruş zayıf kanıt), ölçü başı olmayan vuruşu
+/// işaretleme olasılığı (β) ve ölçü değişiminin olasılığı (ε). Tek ölçülük sapmayı izlemek iki geçiş
+/// (≈ 13,8 nat), görmezden gelmek ölçü başına ≈ 2,9 nat: yol ≈ 5 ölçü art arda başka düzen görünce değişir.
+const MISS: f64 = 0.5;
+const FALSE_MARK: f64 = 0.05;
+const CHANGE: f64 = 1e-3;
+/// İşaretsiz vuruş, bu kadar vuruş içinde işaretli bir ölçü başı varsa kanıttır; yoksa yansız (modelin hiç
+/// ölçü başı bulmadığı sessiz giriş, çıkış ya da arada en uzun ölçü yeğlenmesin; bağımsız inceleme).
+const EVIDENCE_REACH: usize = 16;
 
 fn median(values: &mut [f64]) -> Option<f64> {
     if values.is_empty() {
@@ -108,15 +120,11 @@ impl NetRhythm {
         })
     }
 
-    /// Modelin ölçü başlarıyla en çok uyuşan düzenli ölçü. Uyuşma eşitse küçük ölçü ve erken
-    /// başlangıç (4/4'ü 2/4'e bölmez: 4'lük ölçüde 2'lik ölçünün yarısı isabetsiz kalır). Ölçü başı
-    /// ikiden azsa 4/4, güven 0.
+    /// Modelin ölçü başlarına en olası parça parça düzenli ölçü (Viterbi). 4/4'ü 2/4'e bölmez: fazladan
+    /// ölçü başları işaretsiz kalır. Eşitlikte (pratikte olmaz: işaretler yeri belirler) son vuruştaki durum
+    /// küçük ölçü ve küçük yer, öncül küçük ölçü. Ölçü başı ikiden azsa 4/4, güven 0.
     pub fn meter(&self) -> NetMeter {
-        let fallback = NetMeter {
-            meter: 4,
-            downbeat_phase: 0,
-            confidence: 0.0,
-        };
+        let n = self.beats.len();
         let marked: Vec<bool> = self
             .beats
             .iter()
@@ -124,31 +132,103 @@ impl NetRhythm {
             .collect();
         let total = marked.iter().filter(|&&m| m).count();
         if total < 2 {
-            return fallback;
+            return NetMeter {
+                meter: 4,
+                downbeat_phase: 0,
+                confidence: 0.0,
+                bar_starts: (0..n).step_by(4).collect(),
+            };
         }
-        let mut best = (0.0f64, fallback);
-        for meter in METERS {
-            for phase in 0..meter.min(self.beats.len()) {
-                let predicted = (phase..self.beats.len()).step_by(meter).count();
-                let hits = (phase..self.beats.len())
-                    .step_by(meter)
-                    .filter(|&i| marked[i])
-                    .count();
-                let f = 2.0 * hits as f64 / (predicted + total) as f64;
-                if f > best.0 + 1e-12 {
-                    best = (
-                        f,
-                        NetMeter {
-                            meter,
-                            downbeat_phase: phase,
-                            confidence: f as f32,
-                        },
-                    );
+        let path = viterbi(&marked);
+        let bar_starts: Vec<usize> = (0..n).filter(|&i| path[i].1 == 0).collect();
+        // En çok vuruşu kapsayan ölçü (eşitlikte küçüğü).
+        let mut covered = [0usize; 8];
+        for &(m, _) in &path {
+            covered[m] += 1;
+        }
+        let meter = METERS
+            .fold((4, 0), |best, m| {
+                if covered[m] > best.1 {
+                    (m, covered[m])
+                } else {
+                    best
                 }
-            }
+            })
+            .0;
+        let hits = bar_starts.iter().filter(|&&i| marked[i]).count();
+        let confidence = 2.0 * hits as f64 / (bar_starts.len() + total) as f64;
+        NetMeter {
+            meter,
+            downbeat_phase: bar_starts.first().map_or(0, |&i| i % meter),
+            confidence: confidence as f32,
+            bar_starts,
         }
-        best.1
     }
+}
+
+/// Vuruş başına en olası `(ölçü, ölçüdeki yer)` yolu (ön kayıttaki gizli Markov modeli).
+fn viterbi(marked: &[bool]) -> Vec<(usize, usize)> {
+    let states: Vec<(usize, usize)> = METERS.flat_map(|m| (0..m).map(move |p| (m, p))).collect();
+    let index = |m: usize, p: usize| states.iter().position(|&s| s == (m, p)).unwrap_or(0);
+    let (hit, miss) = ((1.0 - MISS).ln(), MISS.ln());
+    let (false_mark, quiet) = (FALSE_MARK.ln(), (1.0 - FALSE_MARK).ln());
+    let change = CHANGE.ln();
+    // İşaretsiz vuruşun yakınında (±EVIDENCE_REACH) işaret var mı.
+    let mut near = vec![false; marked.len()];
+    for (i, _) in marked.iter().enumerate().filter(|(_, &m)| m) {
+        let lo = i.saturating_sub(EVIDENCE_REACH);
+        let hi = (i + EVIDENCE_REACH).min(marked.len() - 1);
+        near[lo..=hi].iter_mut().for_each(|n| *n = true);
+    }
+    let emit = |i: usize, p: usize| match (p == 0, marked[i], near[i]) {
+        (_, false, false) => 0.0,
+        (true, true, _) => hit,
+        (true, false, _) => miss,
+        (false, true, _) => false_mark,
+        (false, false, _) => quiet,
+    };
+    // Her durumun öncülü: ölçü içinde bir önceki yer; ölçü başında herhangi bir ölçünün son yeri.
+    let ends: Vec<usize> = METERS.map(|m| index(m, m - 1)).collect();
+    let mut score: Vec<f64> = states.iter().map(|&(_, p)| emit(0, p)).collect();
+    let mut back: Vec<Vec<u8>> = Vec::with_capacity(marked.len());
+    back.push(vec![0; states.len()]);
+    for i in 1..marked.len() {
+        let mut next = vec![f64::NEG_INFINITY; states.len()];
+        let mut from = vec![0u8; states.len()];
+        for (s, &(m, p)) in states.iter().enumerate() {
+            let (best, arg) = if p > 0 {
+                let prev = index(m, p - 1);
+                (score[prev], prev)
+            } else {
+                ends.iter().fold((f64::NEG_INFINITY, 0), |best, &e| {
+                    let cost = if states[e].0 == m { 0.0 } else { change };
+                    let v = score[e] + cost;
+                    if v > best.0 + 1e-12 {
+                        (v, e)
+                    } else {
+                        best
+                    }
+                })
+            };
+            next[s] = best + emit(i, p);
+            from[s] = arg as u8;
+        }
+        score = next;
+        back.push(from);
+    }
+    let mut state = (0..states.len()).fold(0, |best, s| {
+        if score[s] > score[best] + 1e-12 {
+            s
+        } else {
+            best
+        }
+    });
+    let mut path = vec![(0, 0); marked.len()];
+    for i in (0..marked.len()).rev() {
+        path[i] = states[state];
+        state = usize::from(back[i][state]);
+    }
+    path
 }
 
 #[cfg(test)]
@@ -322,6 +402,90 @@ mod tests {
         );
     }
 
+    /// Ölçü uzunlukları verilen (her ölçü bir uzunluk) model sonucu: 0,5 sn aralıklı vuruşlar,
+    /// her ölçünün ilk vuruşu işaretli. Dönen ikincisi ölçü başlarının vuruş sırası.
+    fn with_bars(lengths: &[usize]) -> (NetRhythm, Vec<usize>) {
+        let n: usize = lengths.iter().sum();
+        let b = beats(n, 0.5);
+        let mut starts = Vec::new();
+        let mut at = 0;
+        for &len in lengths {
+            starts.push(at);
+            at += len;
+        }
+        let d = starts.iter().map(|&i| b[i]).collect();
+        (
+            NetRhythm {
+                beats: b,
+                downbeats: d,
+            },
+            starts,
+        )
+    }
+
+    #[test]
+    fn olcu_sarki_icinde_degisince_izlenir() {
+        // 24 ölçü 4/4, sonra 16 ölçü 3/4, sonra yine 12 ölçü 4/4.
+        let lengths: Vec<usize> = [vec![4; 24], vec![3; 16], vec![4; 12]].concat();
+        let (net, starts) = with_bars(&lengths);
+        let m = net.meter();
+        assert_eq!(m.bar_starts, starts);
+        assert_eq!(m.meter, 4, "en çok vuruşu 4'lük ölçüler kapsar");
+        assert!((m.confidence - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn araya_giren_iki_vurusluk_olcu_izlenir() {
+        // 4/4'te tek bir 2/4 ölçü: sonraki bütün ölçü başları iki vuruş kayar.
+        let lengths: Vec<usize> = [vec![4; 20], vec![2], vec![4; 20]].concat();
+        let (net, starts) = with_bars(&lengths);
+        assert_eq!(net.meter().bar_starts, starts);
+    }
+
+    #[test]
+    fn kisa_sapma_gormezden_gelinir() {
+        // 4/4; modelin ölçü başları iki ölçü boyunca bir vuruş kaymış, sonra yerine dönmüş: düzen
+        // değişmez (iki ölçülük kanıt geçiş bedelini karşılamaz).
+        let (mut net, starts) = with_bars(&[4; 40]);
+        for k in [20usize, 21] {
+            net.downbeats[k] = net.beats[4 * k + 1];
+        }
+        let m = net.meter();
+        assert_eq!(m.bar_starts, starts);
+        assert_eq!((m.meter, m.downbeat_phase), (4, 0));
+    }
+
+    #[test]
+    fn isaretsiz_uzun_arada_olcu_korunur() {
+        // 4/4; ortada 64 vuruş (16 ölçü) modelin hiç ölçü başı işaretlemediği bir ara: ölçü ve yer korunur
+        // (işaretsiz vuruş zayıf kanıt; büyük ölçüye kaymaz).
+        let (mut net, starts) = with_bars(&[4; 48]);
+        net.downbeats
+            .retain(|&t| !(t >= net.beats[64] && t < net.beats[128]));
+        let m = net.meter();
+        assert_eq!(m.bar_starts, starts);
+    }
+
+    /// Modelin hiç ölçü başı işaretlemediği uzun giriş, çıkış ya da ara (sessizlik, ambiyans): kanıt yok,
+    /// ölçü korunur (bağımsız inceleme: işaretsiz vuruşlar en uzun ölçüyü yeğletiyordu, ≈ 100 vuruşta 7'ye
+    /// kayıyordu).
+    #[test]
+    fn isaretsiz_uzun_giris_ve_cikista_olcu_korunur() {
+        // Giriş: ilk 160 vuruş işaretsiz; çıkış: son 160 vuruş işaretsiz; ara: ortada 320 vuruş.
+        for (from, to) in [(0usize, 160usize), (480, 640), (160, 480)] {
+            let (mut net, starts) = with_bars(&[4; 160]);
+            let (lo, hi) = (net.beats[from], net.beats[to - 1]);
+            net.downbeats.retain(|&t| t < lo || t > hi);
+            let m = net.meter();
+            assert_eq!(m.bar_starts, starts, "işaretsiz {from}..{to}");
+            assert_eq!(m.meter, 4);
+        }
+        // Yalnızca iki ölçü başı: eski kuraldaki gibi 4.
+        let (mut net, _) = with_bars(&[4; 100]);
+        net.downbeats = vec![net.beats[0], net.beats[4]];
+        assert_eq!(net.meter().meter, 4);
+    }
+
     #[test]
     fn olcu_basi_yoksa_dort_ve_guven_sifir() {
         let net = NetRhythm {
@@ -330,5 +494,6 @@ mod tests {
         };
         let m = net.meter();
         assert_eq!((m.meter, m.downbeat_phase, m.confidence), (4, 0, 0.0));
+        assert_eq!(m.bar_starts, (0..40).step_by(4).collect::<Vec<_>>());
     }
 }

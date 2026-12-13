@@ -60,6 +60,21 @@ describe("şarkı haritası yazıları", () => {
     // Ölçü belirsizse hiç gösterilmez.
     expect(confidentMeterLabel({ meter: 4, grouping: [], meterConfidence: 0.9 })).toBe("4/4");
     expect(confidentMeterLabel({ meter: 4, grouping: [], meterConfidence: 0.2 })).toBeNull();
+    // Parça parça ölçü: ölçü başları arası her yerde 4 değilse "değişen".
+    expect(
+      confidentMeterLabel({ meter: 4, grouping: [], meterConfidence: 0.9, barStarts: [0, 4, 8] }),
+    ).toBe("4/4");
+    expect(
+      confidentMeterLabel({
+        meter: 4,
+        grouping: [],
+        meterConfidence: 0.9,
+        barStarts: [0, 4, 7, 11],
+      }),
+    ).toBe("4/4, değişen");
+    expect(
+      confidentMeterLabel({ meter: 4, grouping: [], meterConfidence: 0.2, barStarts: [0, 3] }),
+    ).toBeNull();
   });
 
   it("yakın drop'larda yalnızca ilkinin yazısı gösterilir", () => {

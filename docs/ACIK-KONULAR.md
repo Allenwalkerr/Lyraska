@@ -7,8 +7,8 @@ satır silinir (ayrıntısı devir notunda kalır), yeni iş ya da soru gelince 
 
 Birleşmemiş işlerin kodu ve iş tanımları: `docs/arastirma/is-tanimlari/README.md` (yedek dallar).
 
-0. **Kalite ödünü taraması** (12 Aralık; lisans eleme ölçütü değil; [`RAPOR.md`](arastirma/kalite-taramasi/RAPOR.md)): parça parça ölçü →
-   örtüşme tavanı 60 sn → 20 dk model tavanı → drop gerçek veride → Ö-Y2 → CLAP + sesten tür → ritim final0 → söz fp32/1B/RoFormer → AAC.
+0. **Kalite ödünü taraması** (12 Aralık; lisans eleme ölçütü değil; [`RAPOR.md`](arastirma/kalite-taramasi/RAPOR.md)): (parça parça ölçü
+   bitti; ek iş: planlayıcı yalnızca örtüşmedeki ölçüler düzenli mi baksın, `olcu-olcum/SONUC.md`) örtüşme tavanı 60 sn → 20 dk model tavanı → drop gerçek veride → Ö-Y2 → CLAP + sesten tür → ritim final0 → söz fp32/1B/RoFormer → AAC.
 1. **DENETIM-3 §5.2** (`docs/DENETIM-3.md`; D1-05, D1-02, D1-03, ARY-04, ARY-07/08/18 ve DSP-06/07 düzeldi; kalan
    Düşükler sona: sahibinin kararı 10 Kasım), sonra `docs/arastirma/plan-taramasi/README.md` öncelik listesi (yedek dallar silinmez).
 2. Kaynak ayrıştırma (6 Kasım kararı: modeller yalnızca sahibinin bilgisayarında, harmanlanabilir): MUSDB18-HQ ikinci tur

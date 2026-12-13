@@ -172,6 +172,8 @@ struct Found {
     grid_fit: Option<GridFit>,
     variable_tempo: bool,
     irregular: bool,
+    /// Ölçü uzunluğunun şarkı içinde kaç kez değiştiği (parça parça ölçü).
+    meter_changes: usize,
 }
 
 /// Lyraska'nın analizi (programdaki gibi; model verilmişse onunla): şarkı haritasıyla.
@@ -196,6 +198,10 @@ fn run_analysis(song: &Path, net: Option<&RhythmNet>) -> Result<Found, String> {
         grid_fit: map.as_ref().map(|m| m.grid_fit.clone()),
         variable_tempo: grid.as_ref().is_some_and(|g| g.variable_tempo),
         irregular: map.as_ref().is_some_and(|m| !m.grouping.is_empty()),
+        meter_changes: map.as_ref().map_or(0, |m| {
+            let lengths: Vec<usize> = m.bar_starts.windows(2).map(|w| w[1] - w[0]).collect();
+            lengths.windows(2).filter(|w| w[0] != w[1]).count()
+        }),
     })
 }
 
@@ -296,6 +302,7 @@ fn measure(song: &Path, mark_path: &Path, genre: &str, net: Option<&RhythmNet>) 
         grid_fit,
         variable_tempo,
         irregular,
+        meter_changes,
     } = match found {
         Ok(found) => found,
         Err(e) => return json!({ "sarki": name, "tur": genre, "hata": e }),
@@ -360,6 +367,7 @@ fn measure(song: &Path, mark_path: &Path, genre: &str, net: Option<&RhythmNet>) 
         "vurus_sayisi": detected.len(),
         "degisken_tempo": variable_tempo,
         "aksak": irregular,
+        "olcu_degisimi": meter_changes,
         "olcu": meter,
         "olcu_guveni": meter_confidence,
         "analiz_sn": seconds,

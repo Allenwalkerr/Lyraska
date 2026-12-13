@@ -81,7 +81,8 @@ pub struct PlanInput {
     pub bpm: f64,
     /// Tempo şarkı boyunca belirgin değişiyor (`BeatGrid::variable_tempo`).
     pub variable_tempo: bool,
-    /// Ölçüdeki vuruş (`SongMap::meter`).
+    /// Ölçüdeki vuruş (`SongMap::meter`); ölçü şarkı içinde değişiyorsa 0 (ölçü başları eşit aralıklı
+    /// değil: cümle sayımı ve hizalama tutmaz, geçiş güvenli olur).
     pub meter: usize,
     /// Aksak ölçü (`SongMap::grouping` boş değil).
     pub aksak: bool,
@@ -166,7 +167,7 @@ impl PlanInput {
                 0.0
             },
             variable_tempo: grid.variable_tempo,
-            meter: map.meter,
+            meter: if map.uniform_meter() { map.meter } else { 0 },
             aksak: !map.grouping.is_empty(),
             meter_confidence: map.meter_confidence,
             downbeats: map.downbeats.clone(),
@@ -1258,6 +1259,7 @@ mod tests {
             grouping: vec![],
             meter_confidence: 0.8,
             downbeats: vec![1.0, 3.0],
+            bar_starts: Vec::new(),
             sections: vec![Section {
                 start: 0.0,
                 end: 4.0,
@@ -1314,6 +1316,24 @@ mod tests {
         assert_eq!(input.dj_ready, Some(true));
         assert_eq!(input.grid_residual_ms, Some(12.0));
         assert!(input.bpm_rel_error >= BPM_ERROR_FLOOR && input.bpm_rel_error < 1e-4);
+    }
+
+    /// Ölçüsü şarkı içinde değişen şarkı 4/4 sayılmaz: ölçü başları eşit aralıklı değilken cümle
+    /// sayımı tutmaz, geçiş güvenli olur.
+    #[test]
+    fn olcusu_degisen_sarki_hizalanmaz() {
+        let grid = BeatGrid {
+            bpm: 120.0,
+            beats: vec![],
+            variable_tempo: false,
+        };
+        let mut map = fitted_map(120.03, true);
+        map.bar_starts = vec![0, 4, 8, 12];
+        assert_eq!(PlanInput::from_analysis(&map, &grid, 4.0, None).meter, 4);
+        map.bar_starts = vec![0, 4, 7, 11];
+        let input = PlanInput::from_analysis(&map, &grid, 4.0, None);
+        assert_eq!(input.meter, 0);
+        assert_eq!(song_block(&input.traits()), Some(SafeCause::NotFourFour));
     }
 
     /// Dört ondalıklı tempolu, planlamaya uygun (süre ve ölçü başları yeterli) şarkı.

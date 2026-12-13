@@ -531,6 +531,7 @@ impl MapFile {
             grouping: self.meter.grouping.clone(),
             meter_confidence: self.meter.confidence,
             downbeats: self.downbeats.clone(),
+            bar_starts: super::structure::bar_starts_of(&self.beats, &self.downbeats),
             sections: self
                 .sections
                 .iter()
@@ -780,6 +781,55 @@ mod tests {
             },
             marks,
         )
+    }
+
+    /// Parça parça ölçü dışa aktarılıp geri okunur ve kaydırılınca ölçü başlarının vuruş sırası korunur
+    /// (dosyada yalnızca zamanlar var; sıra vuruşlardan yeniden bulunur).
+    #[test]
+    fn parca_parca_olcu_dosyada_ve_kaydirmada_korunur() {
+        let (_, spectrogram) = original();
+        let saved = spectrogram.saved().unwrap();
+        let beats = spectrogram.beat_grid().unwrap();
+        let mut map = (*spectrogram.song_map().unwrap()).clone();
+        // 4, 4, 3, 3, 4… vuruşluk ölçüler.
+        let mut starts = vec![0usize, 4, 8, 11];
+        while starts.last().unwrap() + 4 < beats.beats.len() {
+            starts.push(starts.last().unwrap() + 4);
+        }
+        map.downbeats = starts.iter().map(|&i| beats.beats[i]).collect();
+        map.bar_starts = starts.clone();
+        let key = saved.key.as_ref().unwrap();
+        let file = MapFile::from_analysis(
+            &AnalysisSnapshot {
+                title: None,
+                artist: None,
+                duration_secs: saved.frames() as f64 / FRAMES_PER_SECOND,
+                sample_rate: RATE,
+                levels: &saved.levels,
+                meters: &saved.meters,
+                chroma: Some(&key.chroma),
+                beats: &beats,
+                map: &map,
+                key: key.key,
+                edited: false,
+            },
+            None,
+        );
+        let (_, back) = file.rhythm();
+        assert_eq!(back.bar_starts, starts);
+        assert!(!back.uniform_meter());
+        // 0,5 sn öne kaydırılır (vuruş 0,5 sn): ilk vuruş düşer, sıralar bir azalır.
+        let duration = saved.frames() as f64 / FRAMES_PER_SECOND;
+        let (shifted_grid, shifted) = file.shifted(-0.5, duration).rhythm();
+        let dropped = beats.beats.len() - shifted_grid.beats.len();
+        assert!(dropped >= 1, "{dropped}");
+        let expected: Vec<usize> = starts
+            .iter()
+            .filter(|&&i| i >= dropped)
+            .map(|&i| i - dropped)
+            .filter(|&i| i < shifted_grid.beats.len())
+            .collect();
+        assert_eq!(shifted.bar_starts, expected);
     }
 
     /// Yerel şarkıyla eşleştirme.
