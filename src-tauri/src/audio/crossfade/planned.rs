@@ -194,6 +194,16 @@ mod tests {
     }
 
     #[test]
+    fn motor_en_uzun_ortusmeyi_kabul_eder_otesini_reddeder() {
+        // 64 BPM'de 16 ölçü tam 60 sn: planlayıcının verebileceği en uzun örtüşme.
+        let mut p = plan(TransitionStyle::Aligned);
+        p.overlap_secs = 64.0 * 60.0 / 64.0;
+        assert!(EnginePlan::from_plan(&p, 1.0).is_some());
+        p.overlap_secs = MAX_OVERLAP_SECS + 1e-9;
+        assert!(EnginePlan::from_plan(&p, 1.0).is_none());
+    }
+
+    #[test]
     fn motorun_hiz_denetimi_simetrik_ve_tam_sinirda_kabul_eder() {
         // §6 düzeltmesindeki hata: `|hız − 1| ≤ 0,05` kayan noktada 1,05'i reddediyor, 0,95'i
         // (%5,26) kabul ediyordu. Sınır iki yönde aynı: `hız` ya da `1 / hız`.

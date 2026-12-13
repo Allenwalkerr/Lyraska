@@ -4707,7 +4707,20 @@ fn planli_gecis_en_uzun_ortusmede_de_esit_gucle_karisir() {
     let a = tone_song("planli-uzun-a.wav", 440.0, 70 * 8_000);
     let b = tone_song("planli-uzun-b.wav", 660.0, 65 * 8_000);
     let (xa, xb) = (decoded(&a), decoded(&b));
-    let plan = engine_plan(5.0, 1.0, MAX_OVERLAP_SECS, 1.0);
+    // Plan planlayıcının çıktısından motorun kendi denetimiyle kurulur: 60 sn'lik plan kabul edilmeli.
+    let plan = crate::audio::crossfade::planned::EnginePlan::from_plan(
+        &crate::audio::transition_plan::TransitionPlan {
+            style: crate::audio::transition_plan::TransitionStyle::Aligned,
+            out_at_secs: 5.0,
+            in_at_secs: 1.0,
+            bars: 16,
+            overlap_secs: MAX_OVERLAP_SECS,
+            varispeed_ratio: 1.0,
+            reason: String::new(),
+        },
+        1.0,
+    )
+    .expect("60 sn'lik planı motor kabul etmeli");
     let (received, _) = decode_planned(&[&a, &b], 8_000, crossfading(1, false), Some(plan), None);
     let mut expected = xa[..5 * 8_000 * 2].to_vec();
     crate::audio::crossfade::mix(

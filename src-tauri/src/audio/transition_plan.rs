@@ -69,7 +69,7 @@ const BEATS_PER_BAR: f64 = crate::audio::crossfade::planned::BEATS_PER_BAR as f6
 pub const SAFE_SECONDS: f64 = 5.0;
 /// Motorun planlı örtüşme sınırı (saniye, `crossfade::planned::MAX_OVERLAP_SECS`, 60 sn). Planlı
 /// geçiş akıtılarak karıştırılır (bellek dilim kadar), bu yüzden sınır bekletme kuyruğuna
-/// (`MAX_HOLD_SAMPLES`; eskiden ≈ 41,7 sn) bağlı değil: yavaş şarkıda 16 ölçü (~88 BPM altında
+/// (`MAX_HOLD_SAMPLES`; eskiden ≈ 41,7 sn) bağlı değil: yavaş şarkıda 16 ölçü (~92 BPM altında
 /// 41,7 sn'yi aşar) 8'e düşmez (kalite taraması 2. iş).
 pub const ENGINE_MAX_OVERLAP_SECS: f64 = crate::audio::crossfade::planned::MAX_OVERLAP_SECS;
 /// Giden şarkıda geçiş şarkının ilk yarısında başlamaz: şarkı en az yarısına kadar dinlenir.
