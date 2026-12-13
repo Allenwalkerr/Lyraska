@@ -45,6 +45,7 @@ fn plan_input(track: &SyntheticTrack) -> PlanInput {
         aksak: false,
         meter_confidence: 0.9,
         downbeats,
+        bar_beats: Vec::new(),
         sections: vec![PlanSection {
             start: 0.0,
             end: track.seconds,
