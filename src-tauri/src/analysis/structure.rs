@@ -1682,6 +1682,45 @@ mod tests {
         assert!(map_song(&bands, 32, &loudness, &grid(7), 60.0, None).is_none());
     }
 
+    /// Ritim modelinin parça parça ölçüsü haritaya olduğu gibi geçer; ölçü başları bozuksa (sırasız ya da
+    /// vuruş dışında) düzenli ölçüye düşülür.
+    #[test]
+    fn modelin_olcu_baslari_haritaya_gecer_bozuksa_duzenli() {
+        use super::super::net_rhythm::NetMeter;
+        let frames = 600;
+        let bands = vec![100u8; frames * 32];
+        let loudness = vec![-20.0f32; frames];
+        let grid = BeatGrid {
+            bpm: 120.0,
+            beats: (0..20).map(|i| 0.5 * f64::from(i)).collect(),
+            variable_tempo: false,
+        };
+        let given = |starts: Vec<usize>| NetMeter {
+            meter: 4,
+            downbeat_phase: 1,
+            confidence: 0.9,
+            bar_starts: starts,
+        };
+        let map = map_song_with_meter(
+            &bands,
+            32,
+            &loudness,
+            &grid,
+            60.0,
+            given(vec![1, 5, 8, 11, 15]),
+        )
+        .unwrap();
+        assert_eq!(map.bar_starts, vec![1, 5, 8, 11, 15]);
+        assert_eq!(map.downbeats, vec![0.5, 2.5, 4.0, 5.5, 7.5]);
+        assert!(!map.uniform_meter());
+        for bad in [vec![1, 5, 5, 9], vec![5, 1], vec![1, 5, 20]] {
+            let map = map_song_with_meter(&bands, 32, &loudness, &grid, 60.0, given(bad.clone()))
+                .unwrap();
+            assert_eq!(map.bar_starts, vec![1, 5, 9, 13, 17], "{bad:?}");
+            assert!(map.uniform_meter());
+        }
+    }
+
     #[test]
     fn enerji_egrisi_saniye_ortalamasi_el_hesabiyla() {
         // Tanım: enerji[s] = ((s. saniyenin ortalama dBFS'i − P5) / max(P95 − P5, 1)) [0, 1]'e

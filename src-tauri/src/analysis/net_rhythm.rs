@@ -120,8 +120,9 @@ impl NetRhythm {
         })
     }
 
-    /// Modelin ölçü başlarına en olası parça parça düzenli ölçü (Viterbi). Eşitlikte küçük ölçü ve erken
-    /// yer (4/4'ü 2/4'e bölmez: fazladan ölçü başları işaretsiz kalır). Ölçü başı ikiden azsa 4/4, güven 0.
+    /// Modelin ölçü başlarına en olası parça parça düzenli ölçü (Viterbi). 4/4'ü 2/4'e bölmez: fazladan
+    /// ölçü başları işaretsiz kalır. Eşitlikte (pratikte olmaz: işaretler yeri belirler) son vuruştaki durum
+    /// küçük ölçü ve küçük yer, öncül küçük ölçü. Ölçü başı ikiden azsa 4/4, güven 0.
     pub fn meter(&self) -> NetMeter {
         let n = self.beats.len();
         let marked: Vec<bool> = self
