@@ -28,7 +28,7 @@ use crate::analysis::grid_fit::GridFit;
 use crate::analysis::key::MusicalKey;
 use crate::analysis::structure::{Section, DROP_CONFIDENCE_MIN};
 use crate::audio::tag_meta::split_genres;
-use crate::audio::transition_plan::bpm_rel_error;
+use crate::audio::transition_plan::{bar_beats_from_starts, bpm_rel_error, intro_regular_run};
 
 /// Girişi ya da çıkışı "sakin" saymak için bölüm enerjisinin şarkı ortalamasına oranı üst sınırı.
 const QUIET_RATIO: f32 = 0.75;
@@ -81,6 +81,9 @@ pub struct FeatureCard {
     pub meter: Option<usize>,
     /// Aksak ölçü (`SongMap::grouping` boş değil).
     pub aksak: bool,
+    /// Girişte art arda düzenli (4 vuruşlu) ölçü sayısı (planlayıcının `intro_regular_run`'ı; parça
+    /// parça ölçü); harita yoksa 0, sınırsızsa `usize::MAX`.
+    pub intro_regular_bars: usize,
     /// Tempo ölçümünün göreli hatası ([`crate::audio::transition_plan::bpm_rel_error`]); ızgarası
     /// uydurulmamış şarkıda sonsuz (planlayıcıda "analiz eksik").
     pub bpm_rel_error: f64,
@@ -108,6 +111,7 @@ pub struct FeatureCard {
 #[serde(rename_all = "camelCase", default)]
 struct MapLite {
     meter: Option<usize>,
+    bar_starts: Vec<usize>,
     grouping: Vec<u8>,
     meter_confidence: Option<f32>,
     sections: Vec<Section>,
@@ -256,6 +260,10 @@ impl RawRow {
             meter_confidence: map.as_ref().and_then(|m| m.meter_confidence),
             meter: map.as_ref().and_then(|m| m.meter),
             aksak: map.as_ref().is_some_and(|m| !m.grouping.is_empty()),
+            intro_regular_bars: map.as_ref().map_or(0, |m| {
+                let meter = m.meter.unwrap_or(0);
+                intro_regular_run(&bar_beats_from_starts(&m.bar_starts, meter), meter)
+            }),
             bpm_rel_error: map
                 .as_ref()
                 .map_or(f64::INFINITY, |m| bpm_rel_error(&m.grid_fit)),
@@ -628,6 +636,16 @@ mod tests {
         let meter = |path: &str| cards.iter().find(|c| c.path == path).unwrap().meter;
         assert_eq!(meter("/m/a.flac"), Some(4));
         assert_eq!(meter("/m/b.flac"), Some(4));
+        // Girişte art arda düzenli ölçü: a sınırsız (hep 4); b [4, 3, 3]: en uzun 1.
+        let intro = |path: &str| {
+            cards
+                .iter()
+                .find(|c| c.path == path)
+                .unwrap()
+                .intro_regular_bars
+        };
+        assert_eq!(intro("/m/a.flac"), usize::MAX);
+        assert_eq!(intro("/m/b.flac"), 1);
     }
 
     #[test]

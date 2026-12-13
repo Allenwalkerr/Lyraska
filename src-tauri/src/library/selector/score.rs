@@ -256,6 +256,7 @@ pub fn align_traits(card: &FeatureCard) -> AlignTraits {
         meter: card.meter.unwrap_or(0),
         meter_confidence: card.meter_confidence.unwrap_or(0.0),
         bpm_rel_error: card.bpm_rel_error,
+        intro_regular_bars: card.intro_regular_bars,
     }
 }
 

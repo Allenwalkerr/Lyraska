@@ -52,6 +52,7 @@ fn plain(path: &str, artist: &str, bpm: f64, energy: f32) -> FeatureCard {
         meter_confidence: Some(0.9),
         meter: Some(4),
         aksak: false,
+        intro_regular_bars: usize::MAX,
         bpm_rel_error: 1e-5,
         key: Some(MusicalKey::new(0, true, 0.9)),
         loudness_lufs: Some(-9.0),
