@@ -242,7 +242,7 @@ sonlu olmayan artık/tempo → hata sonsuz → analiz eksik → `Safe`.
 **Bilinen sınırlar:** tempo farkı simetriktir (`max/min − 1`, oktav düzeltmesinden sonra; eşiklerde 1e-9 kayan nokta payı);
 oktav eşleşmesinde (140↔70) gelenin ölçüsü iki kat uzun/kısa olduğundan cümle hizası yalnızca ilk ölçü başında tutar
 (`reason`'a "yarım/çift tempo eşleşmesi" yazılır); planın en uzun örtüşmesi `PlanConfig.max_overlap_secs` ile sınırlıdır
-(varsayılan motorun bekletme sınırından, ≈ 41,7 sn); bozuk (NaN, negatif) zaman girdisi `Safe`'e düşer; bölüm türü (intro/outro) analizde yok, çıkış bölümü enerjiden çıkarılır; gelen şarkının girişi
+(motorun planlı örtüşme sınırı, 60 sn); bozuk (NaN, negatif) zaman girdisi `Safe`'e düşer; bölüm türü (intro/outro) analizde yok, çıkış bölümü enerjiden çıkarılır; gelen şarkının girişi
 bugün hep ilk ölçü başı (sessiz giriş kırpma, buildup seçimi ileride); motor bugün en çok 10 sn geçiş kabul eder
 (`crossfade::MAX_SECONDS`) ve bekletme kuyruğu `MAX_HOLD_SAMPLES` ile sınırlı; planlı geçiş bu sınırlara bağlı
 değildir (akıtılarak karıştırılır, 3. bölüm).
@@ -298,8 +298,8 @@ mutlak olarak `|hız − 1| ≤ %5` ile sınırlar (`MAX_SPEED_DEVIATION`); aşa
 kullanıcı sararsa/oturum yeniden açılırsa şarkı normal hızda sürer (konum şarkı zamanında korunur).
 
 **Sınırlar (tutarlılık).** Planlı örtüşme `MIN_OVERLAP_SECS` = 1 … `MAX_OVERLAP_SECS` = 60 sn (planlayıcı ≥ ~5 sn,
-≤ `ENGINE_MAX_OVERLAP_SECS` ≈ 41,7 sn verir; `planned.rs` derleme zamanında bunun 60 sn'nin içinde olduğunu ve
-planlayıcının sınırının `MAX_HOLD_SAMPLES`'ten türediğini denetler). Planlı geçişin sınırı bellek değil politikadır
+≤ `ENGINE_MAX_OVERLAP_SECS` = 60 sn verir; bu sabit doğrudan `planned::MAX_OVERLAP_SECS`'tir: planlı geçiş akıtılır,
+bellekte yalnızca bir dilim tutulur, eski 41,7 sn sınırı boşluksuz kuyruğun `MAX_HOLD_SAMPLES`'inden geliyordu). Planlı geçişin sınırı bellek değil politikadır
 (akıtılır). Bekletmeli düz geçiş değişmedi: `MAX_SECONDS` = 10 sn ve `MAX_HOLD_SAMPLES` = 4 000 000 örnek (her biri,
 ≈ 32 MB; son ve gelen başı) üst sınırı korunur. Gelen şarkının analizi giderken `Mix` bellekte dilim kadar kare tutar
 (birkaç yüz KB).

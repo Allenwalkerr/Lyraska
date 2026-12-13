@@ -15,8 +15,8 @@ use crate::audio::transition_plan::{PlanInput, PlanSection, TransitionPlan, Tran
 /// Motorun kabul ettiği en kısa örtüşme (saniye); planlayıcı en az 4 ölçü (≥ ~5 sn) verir.
 pub const MIN_OVERLAP_SECS: f64 = 1.0;
 /// Motorun kabul ettiği en uzun örtüşme (saniye). Planlı geçiş akıtılarak karıştırılır (bellek
-/// dilim kadar); sınır bellek değil, bir politikadır: planlayıcının varsayılanı
-/// ([`crate::audio::transition_plan::ENGINE_MAX_OVERLAP_SECS`], ≈ 41,7 sn) üstünde bir güvenlik payı.
+/// dilim kadar); sınır bellek değil, bir politikadır. Planlayıcının varsayılanı
+/// ([`crate::audio::transition_plan::ENGINE_MAX_OVERLAP_SECS`]) budur.
 pub const MAX_OVERLAP_SECS: f64 = 60.0;
 /// Motorun kabul ettiği hız sapması, planlayıcının tanımıyla simetrik (`max(hız, 1/hız) − 1`):
 /// planlayıcı en çok %2 (varispeed) ya da %4 (germe; motorun sınırı %5, pay) verir; fazlası bozuk plandır.
@@ -28,17 +28,15 @@ pub fn speed_in_range(speed: f64) -> bool {
     speed.is_finite() && speed > 0.0 && speed.max(1.0 / speed) - 1.0 <= MAX_SPEED_DEVIATION + 1e-9
 }
 
-// Derleme zamanı tutarlılık: planlayıcının varsayılan sınırı (bekletme kuyruğundan türer, 48 kHz
-// stereo varsayımıyla), planlı geçişin sınırının içinde; planlı geçiş akıtıldığı için sınırı bellek
-// değil politika belirler ve düz geçişin `MAX_SECONDS`'inden uzundur.
+// Derleme zamanı tutarlılık: planlayıcının varsayılan sınırı planlı geçişin sınırının içinde; planlı
+// geçiş akıtıldığı için sınırı bellek değil politika belirler ve düz geçişin `MAX_SECONDS`'inden uzundur.
 const _: () = {
-    use crate::audio::crossfade::{MAX_HOLD_SAMPLES, MAX_SECONDS};
+    use crate::audio::crossfade::MAX_SECONDS;
     use crate::audio::transition_plan::{
         ENGINE_MAX_OVERLAP_SECS, MAX_STRETCH_DIFF, MAX_VARISPEED_DIFF,
     };
     assert!(ENGINE_MAX_OVERLAP_SECS <= MAX_OVERLAP_SECS);
     assert!(MAX_VARISPEED_DIFF <= MAX_SPEED_DEVIATION && MAX_STRETCH_DIFF <= MAX_SPEED_DEVIATION);
-    assert!(ENGINE_MAX_OVERLAP_SECS * 48_000.0 * 2.0 <= MAX_HOLD_SAMPLES as f64 + 1.0);
     assert!(MIN_OVERLAP_SECS < MAX_SECONDS as f64);
     assert!(MAX_OVERLAP_SECS > MAX_SECONDS as f64);
 };
@@ -193,6 +191,16 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn motor_en_uzun_ortusmeyi_kabul_eder_otesini_reddeder() {
+        // 64 BPM'de 16 ölçü tam 60 sn: planlayıcının verebileceği en uzun örtüşme.
+        let mut p = plan(TransitionStyle::Aligned);
+        p.overlap_secs = 64.0 * 60.0 / 64.0;
+        assert!(EnginePlan::from_plan(&p, 1.0).is_some());
+        p.overlap_secs = MAX_OVERLAP_SECS + 1e-9;
+        assert!(EnginePlan::from_plan(&p, 1.0).is_none());
     }
 
     #[test]
