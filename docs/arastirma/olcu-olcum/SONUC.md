@@ -37,11 +37,11 @@ Yöntem ve sayılar ölçümden önce `ON-KAYIT.md`'ye yazıldı (α = 0,5, β =
 Eski ↔ yeni program aynı şarkılarda, eşli bootstrap (`karar2.py`). Vuruşlar üç sette de bit bit aynı (yalnızca ölçü
 başları değişti).
 
-| Set | Şarkı | Eski | Yeni | Fark (%95 GA) | İyileşen / kötüleşen | Kabul |
-| --- | ---: | ---: | ---: | --- | --- | --- |
-| BHX (tam şarkı) | 200 | 0,861 | 0,920 | +0,060 (+0,042…+0,079) | 52 / 13 | ≥ +0,02, alt uç > 0: **KABUL** |
-| Ballroom (30 sn) | 698 | 0,976 | 0,977 | +0,001 (+0,000…+0,002) | 6 / 1 | ≥ −0,005: **KABUL** |
-| GTZAN (30 sn) | 992 | 0,755 | 0,755 | −0,001 (−0,006…+0,005) | 61 / 63 | ≥ −0,005: **KABUL** |
+| Set              | Şarkı |  Eski |  Yeni | Fark (%95 GA)          | İyileşen / kötüleşen | Kabul                          |
+| ---------------- | ----: | ----: | ----: | ---------------------- | -------------------- | ------------------------------ |
+| BHX (tam şarkı)  |   200 | 0,861 | 0,920 | +0,060 (+0,042…+0,079) | 52 / 13              | ≥ +0,02, alt uç > 0: **KABUL** |
+| Ballroom (30 sn) |   698 | 0,976 | 0,977 | +0,001 (+0,000…+0,002) | 6 / 1                | ≥ −0,005: **KABUL**            |
+| GTZAN (30 sn)    |   992 | 0,755 | 0,755 | −0,001 (−0,006…+0,005) | 61 / 63              | ≥ −0,005: **KABUL**            |
 
 - BHX'te yeni program modelin ham ölçü başlarına (0,929) çok yaklaştı. Ölçüsü sabit şarkılarda 0,938 (eski program
   0,905, model 0,940); ölçüsü değişenlerde 0,793 (eski 0,538, model 0,849).
