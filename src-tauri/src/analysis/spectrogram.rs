@@ -264,12 +264,17 @@ impl Spectrogram {
     /// Ritim modelini çalıştırır (kareler ve ilk ritim yayımlandıktan sonra) ve ritmi onunla
     /// yeniden kurar. Model bu şarkıda çalışamazsa (çok uzun) sonuç boş kalır, ritim karelerden
     /// kalır. İptal edilirse analiz modelin sonucu olmadan saklanabilir.
-    fn run_net(&self, run: NetRun, audio: Option<Vec<f32>>, pace: &mut dyn FnMut()) {
+    fn run_net(
+        &self,
+        run: NetRun,
+        spect: Option<Vec<super::rhythm_model::MelFrame>>,
+        pace: &mut dyn FnMut(),
+    ) {
         self.net_pending.store(true, Ordering::Release);
-        let result = match audio {
-            Some(audio) => run
+        let result = match spect {
+            Some(spect) => run
                 .net
-                .analyze_paced(&audio, run.threads, &self.cancelled, pace),
+                .analyze_mel_paced(&spect, run.threads, &self.cancelled, pace),
             None => Err(RhythmNetError::TooLong),
         };
         let found = match result {
@@ -819,37 +824,46 @@ pub fn analyze_source(decoder: &mut dyn ChunkSource, target: &Spectrogram, pace:
     });
 }
 
-/// Ritim modelinin girişi: şarkının 22 050 Hz mono kopyası, çözerken parça parça. Model için çok
-/// uzun şarkıda kopya bırakılır (bellek tutulmaz).
+/// Ritim modelinin girişi: şarkının 22 050 Hz mono kopyası çözerken parça parça log-mel karelerine
+/// akar ([`super::rhythm_model::LogMelStream`]; bellekte ham ses değil kareler durur, ≈ 1/3,4'ü).
+/// Model için çok uzun şarkıda ([`rhythm_net::MAX_FRAMES`]) kareler bırakılır.
 struct NetAudio {
     converter: Converter,
     mono: Vec<Sample>,
-    out: Vec<f32>,
-    too_long: bool,
+    scratch: Vec<f32>,
+    /// Kareler; şarkı model için çok uzunsa ya da dönüştürme bozulduysa `None` (bellek bırakılır).
+    mel: Option<super::rhythm_model::LogMelStream>,
+    max_frames: usize,
 }
 
 impl NetAudio {
     const BLOCK: usize = 8192;
-    const LIMIT: usize = rhythm_net::MAX_SECS * super::rhythm_model::SAMPLE_RATE as usize;
 
-    /// `duration_secs` biliniyorsa kopyanın yeri baştan ayrılır (büyürken iki katına çıkmasın).
     fn new(sample_rate: u32, duration_secs: Option<f64>) -> Option<Self> {
-        let expected = duration_secs
-            .filter(|d| d.is_finite() && *d > 0.0)
-            .map_or(0, |d| {
-                ((d * f64::from(super::rhythm_model::SAMPLE_RATE)) as usize + Self::BLOCK)
-                    .min(Self::LIMIT)
-            });
+        Self::with_limit(sample_rate, duration_secs, rhythm_net::MAX_FRAMES)
+    }
+
+    /// `duration_secs` biliniyorsa karelerin yeri %2 payla baştan ayrılır (büyürken iki katına
+    /// çıkmasın); süresi sınırı açıkça aşan şarkıda kopya hiç kurulmaz.
+    fn with_limit(sample_rate: u32, duration_secs: Option<f64>, max_frames: usize) -> Option<Self> {
+        let known = duration_secs.filter(|d| d.is_finite() && *d > 0.0);
+        let expected = known.map(|d| (d * super::rhythm_model::FPS) as usize);
+        if expected.is_some_and(|frames| frames > max_frames + max_frames / 50) {
+            return None;
+        }
+        let mut mel = super::rhythm_model::LogMelStream::new();
+        mel.reserve_frames(expected.map_or(0, |f| (f + f / 50 + 2).min(max_frames)));
         Some(Self {
             converter: Converter::new(sample_rate, 1, super::rhythm_model::SAMPLE_RATE, 1).ok()?,
             mono: Vec::with_capacity(Self::BLOCK),
-            out: Vec::with_capacity(expected),
-            too_long: false,
+            scratch: Vec::with_capacity(Self::BLOCK),
+            mel: Some(mel),
+            max_frames,
         })
     }
 
     fn add(&mut self, sample: Sample) {
-        if self.too_long {
+        if self.mel.is_none() {
             return;
         }
         self.mono.push(sample);
@@ -858,38 +872,45 @@ impl NetAudio {
         }
     }
 
-    /// Dönüştürülen örnekleri ekler; dönüştürme bozulduysa (`None`) kopya bırakılır.
-    fn take(&mut self, converted: Option<Vec<Sample>>) {
-        match converted {
-            Some(samples) => {
-                self.out.extend(
-                    samples
-                        .iter()
-                        .map(|&v| if v.is_finite() { v as f32 } else { 0.0 }),
-                )
-            }
-            None => self.too_long = true,
-        }
-        if self.out.len() > Self::LIMIT {
-            self.too_long = true;
-        }
-        if self.too_long {
-            self.out = Vec::new();
+    /// Dönüştürülen örnekleri karelere ekler; dönüştürme bozulduysa (`None`) kareler bırakılır.
+    fn take(&mut self, converted: Option<&[Sample]>) {
+        let Some(mel) = self.mel.as_mut() else {
+            return;
+        };
+        let Some(samples) = converted else {
+            self.mel = None;
+            return;
+        };
+        self.scratch.clear();
+        self.scratch.extend(
+            samples
+                .iter()
+                .map(|&v| if v.is_finite() { v as f32 } else { 0.0 }),
+        );
+        mel.push(&self.scratch);
+        if mel.frame_count() > self.max_frames {
+            self.mel = None;
         }
     }
 
     fn flush(&mut self) {
+        if self.mel.is_none() {
+            self.mono.clear();
+            return;
+        }
         let converted = self.converter.process(&self.mono).map(<[Sample]>::to_vec);
         self.mono.clear();
-        self.take(converted.ok());
+        self.take(converted.ok().as_deref());
     }
 
-    /// Kopyanın tamamı; çok uzunsa ya da dönüştürme bozulduysa `None`.
-    fn finish(mut self) -> Option<Vec<f32>> {
+    /// Bütün kareler; çok uzunsa ya da dönüştürme bozulduysa `None`.
+    fn finish(mut self) -> Option<Vec<super::rhythm_model::MelFrame>> {
         self.flush();
+        self.mel.as_ref()?;
         let rest = self.converter.finish().map(<[Sample]>::to_vec);
-        self.take(rest.ok());
-        (!self.too_long).then_some(self.out)
+        self.take(rest.ok().as_deref());
+        let frames = self.mel?.finish();
+        (frames.len() <= self.max_frames).then_some(frames)
     }
 }
 
@@ -1695,6 +1716,39 @@ pub fn band_edges(bands: usize, sample_rate: f64) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ritim modelinin girişi: sınır içindeki şarkıda kareler `log_mel` ile aynı; sınırı (kare)
+    /// aşınca ya da süresi sınırı açıkça aşınca kareler bırakılır.
+    #[test]
+    fn ritim_girisi_sinir_icinde_aynen_disinda_birakilir() {
+        let rate = crate::analysis::rhythm_model::SAMPLE_RATE;
+        let samples: Vec<Sample> = (0..30_000).map(|n| (n as f64 * 0.05).sin() * 0.3).collect();
+        let feed = |limit: usize, duration: Option<f64>| {
+            let mut audio = NetAudio::with_limit(rate, duration, limit)?;
+            for &x in &samples {
+                audio.add(x);
+            }
+            audio.finish()
+        };
+        let as_f32: Vec<f32> = samples.iter().map(|&x| x as f32).collect();
+        let expected = crate::analysis::rhythm_model::log_mel(&as_f32);
+        let frames = expected.len();
+        assert_eq!(feed(frames, None), Some(expected.clone()));
+        assert_eq!(
+            feed(frames, Some(30_000.0 / f64::from(rate))),
+            Some(expected)
+        );
+        assert_eq!(feed(frames - 1, None), None, "bir kare fazlası bırakılır");
+        assert_eq!(feed(10, None), None, "akarken sınırı aşan bırakılır");
+        assert!(
+            NetAudio::with_limit(rate, Some(4.0 * 60.0 * 60.0 * 2.0), rhythm_net::MAX_FRAMES)
+                .is_none(),
+            "süresi sınırı açıkça aşan şarkıda kopya kurulmaz"
+        );
+        assert!(
+            NetAudio::with_limit(rate, Some(4.0 * 60.0 * 60.0), rhythm_net::MAX_FRAMES).is_some()
+        );
+    }
     use crate::analysis::cache::StaleParts;
     use crate::audio::test_util::{
         sine, temp_path, write_caf, write_wav, write_wav_bits, write_wav_extensible,

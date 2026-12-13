@@ -24,8 +24,12 @@ pub const MODEL_FILE: &str = "ritim-modeli.onnx";
 pub const MODEL_SHA256: &str = "5e63d01be38605bad700160461fcb74be03602d25c166290bb23deb3404db4a3";
 /// Model dosyasının en büyük boyu (gerçeği 9 613 626 bayt).
 const MAX_MODEL_BYTES: u64 = 64 << 20;
-/// En uzun şarkı (sn): söz modeliyle aynı sınır; daha uzunu modelle analiz edilmez.
-pub const MAX_SECS: usize = 20 * 60;
+/// En uzun şarkı (sn): 4 saat (uzun DJ setleri, canlı kayıtlar). Analiz ham sesi değil akan log-mel
+/// karelerini tutar ([`rhythm_model::LogMelStream`]; saniyede 25,6 kB), en uzunda ≈ 370 MB geçici
+/// bellek; daha uzunu modelle analiz edilmez (ritim karelerden kalır). Eskiden 20 dk idi (ham ses).
+pub const MAX_SECS: usize = 4 * 60 * 60;
+/// [`MAX_SECS`]'in log-mel karesi.
+pub const MAX_FRAMES: usize = MAX_SECS * rhythm_model::FPS as usize + 1;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RhythmNetError {
@@ -251,10 +255,22 @@ impl RhythmNet {
             return Err(RhythmNetError::TooLong);
         }
         let spect = rhythm_model::log_mel(samples);
+        self.analyze_mel_paced(&spect, threads, cancel, pace)
+    }
+
+    /// Log-mel karelerinden ([`rhythm_model::log_mel`] ya da akan hâli) vuruşlar ve ölçü başları.
+    pub fn analyze_mel_paced(
+        &self,
+        spect: &[MelFrame],
+        threads: usize,
+        cancel: &AtomicBool,
+        pace: &mut dyn FnMut(),
+    ) -> Result<RhythmNetOutput, RhythmNetError> {
+        check_frames(spect.len())?;
         if cancel.load(Ordering::Relaxed) {
             return Err(RhythmNetError::Cancelled);
         }
-        let (beat_logits, downbeat_logits) = self.logits_paced(&spect, threads, cancel, pace)?;
+        let (beat_logits, downbeat_logits) = self.logits_paced(spect, threads, cancel, pace)?;
         let (beats, downbeats) = rhythm_model::pick(&beat_logits, &downbeat_logits);
         Ok(RhythmNetOutput {
             beats,
@@ -262,6 +278,15 @@ impl RhythmNet {
             beat_logits,
             downbeat_logits,
         })
+    }
+}
+
+/// Modelle analiz edilebilecek uzunluk mu (en çok [`MAX_FRAMES`]).
+fn check_frames(frames: usize) -> Result<(), RhythmNetError> {
+    if frames > MAX_FRAMES {
+        Err(RhythmNetError::TooLong)
+    } else {
+        Ok(())
     }
 }
 
@@ -384,11 +409,17 @@ mod tests {
             net.logits(&varied(3000), 1, &AtomicBool::new(true)),
             Err(RhythmNetError::Cancelled)
         ));
-        let long = vec![0f32; MAX_SECS * rhythm_model::SAMPLE_RATE as usize + 1];
+        // Sınır 4 saat (eskiden 20 dk); 4 saatlik ses ayırmadan sınırın kendisi sınanır.
+        assert_eq!(MAX_SECS, 4 * 60 * 60);
+        assert!(check_frames(MAX_FRAMES).is_ok());
         assert!(matches!(
-            net.analyze(&long, 1, &AtomicBool::new(false)),
+            check_frames(MAX_FRAMES + 1),
             Err(RhythmNetError::TooLong)
         ));
+        // 4 saatlik şarkının kare sayısı sınırın içinde, bir kare fazlası dışında.
+        let samples = MAX_SECS * rhythm_model::SAMPLE_RATE as usize;
+        let frames = 1 + samples / 441;
+        assert!(frames <= MAX_FRAMES, "{frames} kare");
     }
 
     #[test]

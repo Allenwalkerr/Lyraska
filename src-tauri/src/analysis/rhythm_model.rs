@@ -106,6 +106,55 @@ fn reflect(i: isize, len: usize) -> usize {
     i.clamp(0, last) as usize
 }
 
+/// Bir log-mel karesinin hesabı (pencere, FFT, mel süzgeçleri); [`log_mel`] ve [`LogMelStream`] ortak.
+struct MelComputer {
+    window: Vec<f64>,
+    filters: Vec<MelFilter>,
+    fft: std::sync::Arc<dyn rustfft::Fft<f64>>,
+    scale: f64,
+    buffer: Vec<Complex<f64>>,
+    magnitude: [f64; N_BINS],
+}
+
+impl MelComputer {
+    fn new() -> Self {
+        Self {
+            window: (0..N_FFT)
+                .map(|n| 0.5 - 0.5 * (2.0 * std::f64::consts::PI * n as f64 / N_FFT as f64).cos())
+                .collect(),
+            filters: mel_filters(),
+            fft: FftPlanner::new().plan_fft_forward(N_FFT),
+            scale: 1.0 / (N_FFT as f64).sqrt(),
+            buffer: vec![Complex::<f64>::default(); N_FFT],
+            magnitude: [0.0; N_BINS],
+        }
+    }
+
+    /// Penceredeki `n`. örnek `sample(n)` (pencerenin başından); sonlu olmayan sessizlik sayılır.
+    fn frame(&mut self, sample: impl Fn(usize) -> f32) -> MelFrame {
+        for (n, slot) in self.buffer.iter_mut().enumerate() {
+            let x = f64::from(sample(n));
+            let x = if x.is_finite() { x } else { 0.0 };
+            *slot = Complex::new(x * self.window[n], 0.0);
+        }
+        self.fft.process(&mut self.buffer);
+        for (m, c) in self.magnitude.iter_mut().zip(&self.buffer) {
+            *m = c.norm() * self.scale;
+        }
+        let mut frame = [0.0f32; N_MELS];
+        for (value, filter) in frame.iter_mut().zip(&self.filters) {
+            let energy: f64 = filter
+                .weights
+                .iter()
+                .zip(&self.magnitude[filter.first_bin..])
+                .map(|(w, m)| w * m)
+                .sum();
+            *value = (LOG_MULTIPLIER * energy).ln_1p() as f32;
+        }
+        frame
+    }
+}
+
 /// 22 050 Hz mono sesin log-mel spektrumu; kare sayısı `1 + uzunluk / 441`. Ses yarım pencereden
 /// (512 örnek) kısaysa boş (yansıtma için yetmez). Sonlu olmayan örnek sessizlik sayılır.
 pub fn log_mel(samples: &[f32]) -> Vec<MelFrame> {
@@ -113,41 +162,106 @@ pub fn log_mel(samples: &[f32]) -> Vec<MelFrame> {
     if len <= N_FFT / 2 {
         return Vec::new();
     }
-    let window: Vec<f64> = (0..N_FFT)
-        .map(|n| 0.5 - 0.5 * (2.0 * std::f64::consts::PI * n as f64 / N_FFT as f64).cos())
-        .collect();
-    let filters = mel_filters();
-    let fft = FftPlanner::new().plan_fft_forward(N_FFT);
-    let scale = 1.0 / (N_FFT as f64).sqrt();
+    let mut computer = MelComputer::new();
     let half = (N_FFT / 2) as isize;
     let frames = 1 + len / HOP;
-    let mut buffer = vec![Complex::<f64>::default(); N_FFT];
-    let mut magnitude = [0.0f64; N_BINS];
     let mut out = Vec::with_capacity(frames);
     for t in 0..frames {
         let center = (t * HOP) as isize;
-        for (n, slot) in buffer.iter_mut().enumerate() {
-            let x = f64::from(samples[reflect(center - half + n as isize, len)]);
-            let x = if x.is_finite() { x } else { 0.0 };
-            *slot = Complex::new(x * window[n], 0.0);
-        }
-        fft.process(&mut buffer);
-        for (m, c) in magnitude.iter_mut().zip(&buffer) {
-            *m = c.norm() * scale;
-        }
-        let mut frame = [0.0f32; N_MELS];
-        for (value, filter) in frame.iter_mut().zip(&filters) {
-            let energy: f64 = filter
-                .weights
-                .iter()
-                .zip(&magnitude[filter.first_bin..])
-                .map(|(w, m)| w * m)
-                .sum();
-            *value = (LOG_MULTIPLIER * energy).ln_1p() as f32;
-        }
-        out.push(frame);
+        out.push(computer.frame(|n| samples[reflect(center - half + n as isize, len)]));
     }
     out
+}
+
+/// [`log_mel`]'in akan hâli: ses parça parça verilir, bellekte ham ses değil yalnızca kareler ve son
+/// pencere kadar örnek durur (ham sesin ≈ 1/3,4'ü). Sonucu [`log_mel`] ile bit bit aynıdır: kare,
+/// penceresinin bütün örnekleri gelince (sondaki yansıtmaya ihtiyacı yoksa) hesaplanır; kalanlar
+/// [`Self::finish`]'te şarkının gerçek uzunluğuyla yansıtılarak.
+pub struct LogMelStream {
+    computer: MelComputer,
+    /// Saklanan örnekler; ilki şarkının `base`. örneği.
+    recent: Vec<f32>,
+    base: usize,
+    /// Şimdiye kadar gelen örnek sayısı.
+    received: usize,
+    frames: Vec<MelFrame>,
+}
+
+impl Default for LogMelStream {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LogMelStream {
+    pub fn new() -> Self {
+        Self {
+            computer: MelComputer::new(),
+            recent: Vec::new(),
+            base: 0,
+            received: 0,
+            frames: Vec::new(),
+        }
+    }
+
+    /// Kareler için yer ayırır (uzunluğu bilinen şarkıda büyürken iki katına çıkmasın).
+    pub fn reserve_frames(&mut self, frames: usize) {
+        self.frames.reserve(frames);
+    }
+
+    /// Şimdiye kadar hesaplanan kare sayısı.
+    pub fn frame_count(&self) -> usize {
+        self.frames.len()
+    }
+
+    pub fn push(&mut self, samples: &[f32]) {
+        self.recent.extend_from_slice(samples);
+        self.received += samples.len();
+        let half = N_FFT / 2;
+        // Kare t'nin penceresi [441·t − 512, 441·t + 512); hepsi geldiyse (ve şarkı ≥ 513 örnekse,
+        // `log_mel` daha kısasını boş verir) sonuç şarkının uzunluğuna bağlı değil.
+        loop {
+            let center = self.frames.len() * HOP;
+            if center + half >= self.received {
+                break;
+            }
+            let (base, recent) = (self.base, &self.recent);
+            let at = |i: isize| -> f32 {
+                // Yalnızca baştaki yansıtma (i < 0 → −i); sondakine bu karede gerek yok.
+                recent[i.unsigned_abs() - base]
+            };
+            let frame = self
+                .computer
+                .frame(|n| at(center as isize - half as isize + n as isize));
+            self.frames.push(frame);
+        }
+        // Sıradaki karenin penceresinden önceki örnekler bir daha gerekmez (baştaki yansıtma
+        // yalnızca ilk iki karede, `base` 0 iken).
+        let keep_from = (self.frames.len() * HOP).saturating_sub(half);
+        if keep_from > self.base + 4 * N_FFT {
+            self.recent.drain(..keep_from - self.base);
+            self.base = keep_from;
+        }
+    }
+
+    /// Bütün kareler ([`log_mel`]'in sonucu).
+    pub fn finish(mut self) -> Vec<MelFrame> {
+        let len = self.received;
+        if len <= N_FFT / 2 {
+            return Vec::new();
+        }
+        let half = (N_FFT / 2) as isize;
+        let total = 1 + len / HOP;
+        while self.frames.len() < total {
+            let center = (self.frames.len() * HOP) as isize;
+            let (base, recent) = (self.base, &self.recent);
+            let frame = self
+                .computer
+                .frame(|n| recent[reflect(center - half + n as isize, len) - base]);
+            self.frames.push(frame);
+        }
+        self.frames
+    }
 }
 
 /// Parçaların başlangıç karesi (ilki −6: baştaki kenar da atılabilsin diye sıfırla doldurulur). Ardışık
@@ -253,14 +367,7 @@ pub fn pick(beat: &[f32], downbeat: &[f32]) -> (Vec<f64>, Vec<f64>) {
         .collect();
     if !beats.is_empty() {
         for d in &mut downbeats {
-            let nearest = beats
-                .iter()
-                .copied()
-                .fold(None::<f64>, |best, b| match best {
-                    Some(x) if (x - *d).abs() <= (b - *d).abs() => Some(x),
-                    _ => Some(b),
-                });
-            if let Some(b) = nearest {
+            if let Some(b) = nearest_beat(&beats, *d) {
                 *d = b;
             }
         }
@@ -270,10 +377,140 @@ pub fn pick(beat: &[f32], downbeat: &[f32]) -> (Vec<f64>, Vec<f64>) {
     (beats, downbeats)
 }
 
+/// `d`'ye en yakın vuruş; eşitlikte öncekisi (doğrusal taramanın ilk en küçüğü). Vuruşlar artan
+/// ([`deduplicate`]'ın çıktısı): ikili arama, uzun şarkıda ölçü başı × vuruş tarama olmasın.
+fn nearest_beat(beats: &[f64], d: f64) -> Option<f64> {
+    let distance = |i: usize| (beats[i] - d).abs();
+    if !beats.is_sorted() {
+        return (0..beats.len())
+            .fold(None::<usize>, |best, i| match best {
+                Some(x) if distance(x) <= distance(i) => Some(x),
+                _ => Some(i),
+            })
+            .map(|i| beats[i]);
+    }
+    if beats.is_empty() {
+        return None;
+    }
+    // Uzaklık `lo`'dan önce azalır, sonra artar (kayan noktada eşitlik olabilir): en küçüğün en
+    // soldaki yeri.
+    let lo = beats.partition_point(|&b| b < d);
+    let mut best = if lo == beats.len() || (lo > 0 && distance(lo - 1) <= distance(lo)) {
+        lo - 1
+    } else {
+        lo
+    };
+    while best > 0 && distance(best - 1) <= distance(best) {
+        best -= 1;
+    }
+    Some(beats[best])
+}
+
 #[cfg(test)]
 mod tests {
+    /// İkili arama doğrusal taramayla (eski hesap) aynı vuruşu seçer: eşit uzaklıkta öncekini.
+    #[test]
+    fn en_yakin_vurus_taramayla_ayni() {
+        let linear = |beats: &[f64], d: f64| {
+            beats
+                .iter()
+                .copied()
+                .fold(None::<f64>, |best, b| match best {
+                    Some(x) if (x - d).abs() <= (b - d).abs() => Some(x),
+                    _ => Some(b),
+                })
+        };
+        let mut state = 99u64;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        assert_eq!(nearest_beat(&[], 1.0), None);
+        for _ in 0..500 {
+            let n = (next() * 12.0) as usize + 1;
+            let mut beats: Vec<f64> = (0..n).map(|_| (next() * 200.0).round() / 20.0).collect();
+            beats.sort_by(f64::total_cmp);
+            beats.dedup();
+            for _ in 0..30 {
+                // Yarısı tam ortada (eşit uzaklık), yarısı rastgele.
+                let d = if next() < 0.5 && beats.len() > 1 {
+                    let i = (next() * (beats.len() - 1) as f64) as usize;
+                    (beats[i] + beats[i + 1]) / 2.0
+                } else {
+                    next() * 12.0 - 1.0
+                };
+                assert_eq!(nearest_beat(&beats, d), linear(&beats, d), "{d} {beats:?}");
+            }
+        }
+    }
+
     use super::*;
     use std::f64::consts::PI;
+
+    /// Akan log-mel, parça boyu ne olursa olsun `log_mel` ile bit bit aynı: kısa (yansıtma sınırı),
+    /// adım katları, uzun (eski örnekler bırakılırken) ve sonlu olmayan örnekli şarkılarda.
+    #[test]
+    fn akan_log_mel_tek_seferliyle_bit_bit_ayni() {
+        let mut state = 12345u64;
+        let mut noise = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((state >> 33) as f32 / (1u64 << 31) as f32) - 0.5
+        };
+        let long: Vec<f32> = (0..60_000)
+            .map(|n| {
+                if n == 777 || n == 40_001 {
+                    f32::NAN
+                } else {
+                    noise()
+                }
+            })
+            .collect();
+        let lengths = [
+            0, 1, 100, 511, 512, 513, 514, 1023, 1024, 1025, 1500, 4410, 4411, 8820, 8819, 30_000,
+            60_000,
+        ];
+        for len in lengths {
+            let samples = &long[..len];
+            let expected = log_mel(samples);
+            for block in [1usize, 7, 441, 1024, 8192, 100_000] {
+                let mut stream = LogMelStream::new();
+                for part in samples.chunks(block) {
+                    stream.push(part);
+                }
+                let got = stream.finish();
+                assert_eq!(got.len(), expected.len(), "uzunluk {len}, parça {block}");
+                for (t, (a, b)) in got.iter().zip(&expected).enumerate() {
+                    for (x, y) in a.iter().zip(b) {
+                        assert_eq!(
+                            x.to_bits(),
+                            y.to_bits(),
+                            "uzunluk {len}, parça {block}, kare {t}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Akan hesap bellekte ham sesin tamamını tutmaz: uzun şarkıda saklanan örnek bir pencere kadar.
+    #[test]
+    fn akan_log_mel_eski_ornekleri_birakir() {
+        let mut stream = LogMelStream::new();
+        let block = vec![0.1f32; 8192];
+        for _ in 0..100 {
+            stream.push(&block);
+        }
+        assert!(
+            stream.recent.len() < 6 * N_FFT + 8192,
+            "{} örnek saklı",
+            stream.recent.len()
+        );
+        assert_eq!(stream.frame_count(), (100 * 8192 - N_FFT / 2 - 1) / HOP + 1);
+    }
 
     /// Referansların sinyali (`docs/arastirma/ritim-olcum/beat_this_referans.py` ile aynı): üç sinüs ve
     /// her yarım saniyede bir tık, 3 sn.
